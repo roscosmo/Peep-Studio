@@ -5,7 +5,7 @@ const path = require('node:path');
 const readline = require('node:readline');
 const { spawn } = require('node:child_process');
 const { app, BrowserWindow, ipcMain } = require('electron');
-const root = path.resolve(__dirname, '../../..');
+const root = require('./backend-paths.cjs').firmwareRoot;
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'peep-timers-'));
 const projectPath = path.join(temp, 'timer.peepproj');
 fs.cpSync(path.join(root, 'examples/authoring/native_v2_continuity.peepproj'), projectPath, { recursive: true });

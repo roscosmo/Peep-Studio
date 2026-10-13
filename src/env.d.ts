@@ -21,6 +21,9 @@ type StudioBakedTextSourceRecord = {
 };
 
 interface PeepStudioBridge {
+  openCanonicalPet?(): Promise<string>;
+  restartBackend?(): Promise<import("./types").ServiceHello>;
+  onBackendDisconnected?(callback: (reason: string) => void): () => void;
   serviceRequest<T>(operation: string, params: Record<string, unknown>): Promise<T>;
   chooseNewProjectPath(): Promise<string | null>;
   openProject(): Promise<string | null>;

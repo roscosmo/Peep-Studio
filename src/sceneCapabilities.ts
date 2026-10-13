@@ -30,7 +30,16 @@ export function canEditLegacyScene(scene: SceneDocument | null, capability?: Sce
 
 export function canPreviewSceneObjects(service: ServiceHello | null, capability?: SceneCapabilities): boolean {
   return service?.scene_object_authoring?.execution_model === "scene_objects"
-    && capability?.execution_model === "scene_objects" && capability.host_preview;
+    && supportsObjectModel(service, capability, "host_preview") && capability?.host_preview === true;
+}
+
+// Machines use the shared object authoring surface, but retain their own runtime/export model.
+function supportsObjectModel(service: ServiceHello | null, capability: SceneCapabilities | undefined,
+  operation: "host_editing" | "host_preview"): boolean {
+  if (capability?.execution_model === "scene_objects") return true;
+  return capability?.execution_model === "scene_machines_v1"
+    && service?.scene_machines?.[operation] === true
+    && capability.scene_machines?.[operation] === true;
 }
 
 export function supportsObjectCommand(service: ServiceHello | null, capability: SceneCapabilities | undefined, command: string): boolean {
@@ -40,7 +49,7 @@ export function supportsObjectCommand(service: ServiceHello | null, capability: 
       && service.scene_object_authoring.display_names.command === command
       && capability?.object_display_names === true))
     && service.scene_object_authoring.commands.includes(command)
-    && capability?.execution_model === "scene_objects" && capability.host_editing
+    && supportsObjectModel(service, capability, "host_editing") && capability?.host_editing === true
     && capability.supported_commands?.includes(command) === true;
 }
 
@@ -68,8 +77,10 @@ export function supportsSceneConnection(service: ServiceHello | null, capability
     && capability?.scene_connection_commands === true
     && service.scene_object_authoring.connection_commands?.includes(command) === true
     && capability.connection_commands?.includes(command) === true
-    && service.scene_object_authoring.scene_entry_modes?.includes("fresh_default") === true
-    && capability.scene_entry_modes?.includes("fresh_default") === true
+    && (capability.execution_model === "scene_machines_v1"
+      ? capability.scene_entry_modes?.includes("fresh_machine_states") === true
+      : service.scene_object_authoring.scene_entry_modes?.includes("fresh_default") === true
+        && capability.scene_entry_modes?.includes("fresh_default") === true)
     && Array.isArray(service.scene_object_authoring.scene_exit_action_kinds)
     && Array.isArray(capability.scene_exit_action_kinds);
 }

@@ -6,7 +6,7 @@ const readline = require("node:readline");
 const { spawn } = require("node:child_process");
 const { app, BrowserWindow, ipcMain } = require("electron");
 
-const root = path.resolve(__dirname, "../../..");
+const root = require('./backend-paths.cjs').firmwareRoot;
 const output = path.resolve("dist/scene-objects-check");
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "peep-scene-objects-"));
 const fixture = path.join(temporary, "mixed.peepproj");

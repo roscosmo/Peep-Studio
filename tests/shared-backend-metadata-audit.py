@@ -8,7 +8,7 @@ import sys
 import tempfile
 import unittest
 
-ROOT = Path(__file__).resolve().parents[3]
+from backend_paths import ROOT, STUDIO
 sys.path.insert(0, str(ROOT / "tools/authoring"))
 from peepshow_authoring.protocol import ServiceRequest, ProtocolError
 from peepshow_authoring.service import AuthoringService

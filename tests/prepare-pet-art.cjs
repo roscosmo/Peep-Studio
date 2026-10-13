@@ -6,7 +6,7 @@ const { app, nativeImage } = require("electron");
 const { convertSpritePixels } = require("../dist-test/src/spriteImportConversion.js");
 
 try {
-  const assets = path.resolve(__dirname, "../../../examples/authoring/native_v2_pet_machines.peepproj/assets");
+  const assets = path.join(require("./backend-paths.cjs").copyProject("examples/authoring/native_v2_pet_machines.peepproj"), "assets");
   const source = nativeImage.createFromPath(path.join(assets, "pet_states_fixed.png"));
   assert.deepEqual(source.getSize(), { width: 328, height: 40 });
   const bgra = source.toBitmap();

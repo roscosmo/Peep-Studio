@@ -844,6 +844,7 @@ export default function App() {
   const [projectReplacing, setProjectReplacing] = useState(false);
   // Synchronous invalidation also covers replies arriving before React effect cleanup.
   const projectReplacementRef = useRef({ pending: false, generation: 0 });
+  const reconnectingBackendRef = useRef(false);
   const [preview, setPreview] = useState<PreviewSnapshot | null>(null);
   const [placementPreview, setPlacementPreview] = useState<PlacementPreviewSnapshot | null>(null);
   const [placementPreviewLoading, setPlacementPreviewLoading] = useState(false);
@@ -1305,6 +1306,30 @@ export default function App() {
     });
   }, [preview?.project_revision, preview?.scene.scene_id, preview?.scene.state_id, project?.project_revision, startPreview]);
 
+  const invalidateBackend = useCallback((reason: string) => {
+    projectReplacementRef.current = { pending: false, generation: projectReplacementRef.current.generation + 1 };
+    projectRevisionRef.current = null;
+    previewRef.current = null;
+    previewStartRef.current = null;
+    setService(null);
+    setProject(null);
+    setBuild(null);
+    setPreview(null);
+    setPlacementPreview(null);
+    setPlacementPreviewLoading(false);
+    setSceneThumbnails({});
+    setDirty(false);
+    setCanUndo(false);
+    setCanRedo(false);
+    setPlaying(false);
+    setBusy(reconnectingBackendRef.current ? "Reconnecting backend" : null);
+    setProjectReplacing(false);
+    stopAudioPlayback();
+    setMessage(`${reason} Reconnect to reload the last saved project. Unsaved backend edits are no longer available.`);
+  }, [stopAudioPlayback]);
+
+  useEffect(() => bridge?.onBackendDisconnected?.(invalidateBackend), [bridge, invalidateBackend]);
+
   const loadProject = useCallback(
     async (path: string) => {
       if (bridge === undefined || projectReplacementRef.current.pending) {
@@ -1352,6 +1377,37 @@ export default function App() {
     },
     [bridge, startPreview],
   );
+
+  const reconnectBackend = async () => {
+    if (!bridge?.restartBackend || busy !== null || dirty) return;
+    reconnectingBackendRef.current = true;
+    const savedPath = projectPath;
+    invalidateBackend("Restarting authoring backend.");
+    setBusy("Reconnecting backend");
+    try {
+      const hello = await bridge.restartBackend();
+      reconnectingBackendRef.current = false;
+      setService(hello);
+      if (savedPath !== null) await loadProject(savedPath);
+      else setMessage("Backend connected. Capabilities rediscovered.");
+    } catch (error) {
+      setMessage(errorText(error));
+    } finally {
+      reconnectingBackendRef.current = false;
+      setBusy(null);
+    }
+  };
+
+  const openCanonicalPet = async () => {
+    if (!bridge?.openCanonicalPet || busy !== null) return;
+    try {
+      const copyPath = await bridge.openCanonicalPet();
+      setTemporaryProject(true);
+      await loadProject(copyPath);
+    } catch (error) {
+      setMessage(errorText(error));
+    }
+  };
 
   const openProject = async () => {
     if (bridge === undefined) {
@@ -9201,6 +9257,11 @@ export default function App() {
             <MonitorDot size={15} aria-hidden="true" />
             {connected ? `API ${service.service_api_version}` : "Offline"}
           </span>
+          {bridge?.restartBackend && <button className="topbar-button" onClick={reconnectBackend}
+            disabled={busy !== null || dirty} aria-label="Reconnect backend"
+            title={dirty ? "Save or undo project changes before restarting the backend" : "Restart backend, rediscover capabilities and reload saved project"}>
+            <RotateCcw size={15} aria-hidden="true" />
+          </button>}
         </div>
 
         <div className="toolbar-actions topbar-file-actions" aria-label="Project actions">
@@ -9224,6 +9285,10 @@ export default function App() {
               <span className="sr-only">Open</span>
             </summary>
             <div className="topbar-dropdown-menu">
+              {bridge?.openCanonicalPet && <button type="button" onClick={event => {
+                (event.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open");
+                void openCanonicalPet();
+              }}><FileCode2 size={14} aria-hidden="true" />Canonical pet (working copy)</button>}
               <button type="button" onClick={(event) => { (event.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open"); void openExample(); }}>
                 <FileCode2 size={14} aria-hidden="true" />
                 Example

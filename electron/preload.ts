@@ -1,8 +1,28 @@
 import { contextBridge, ipcRenderer } from "electron";
 
+let backendEpoch = 0;
+ipcRenderer.on("peep:backend-disconnected", () => { backendEpoch += 1; });
+
+async function serviceRequest(operation: string, params: Record<string, unknown>) {
+  const epoch = backendEpoch;
+  const result = await ipcRenderer.invoke("peep:service-request", operation, params);
+  if (epoch !== backendEpoch) throw new Error("Backend session changed; reload the saved project.");
+  return result;
+}
+
 contextBridge.exposeInMainWorld("peepStudio", {
-  serviceRequest: (operation: string, params: Record<string, unknown>) =>
-    ipcRenderer.invoke("peep:service-request", operation, params),
+  openCanonicalPet: () => ipcRenderer.invoke("peep:open-canonical-pet"),
+  restartBackend: async () => {
+    backendEpoch += 1;
+    await ipcRenderer.invoke("peep:restart-backend");
+    return serviceRequest("service.hello", {});
+  },
+  onBackendDisconnected: (callback: (reason: string) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, reason: string) => callback(reason);
+    ipcRenderer.on("peep:backend-disconnected", listener);
+    return () => ipcRenderer.removeListener("peep:backend-disconnected", listener);
+  },
+  serviceRequest,
   chooseNewProjectPath: () => ipcRenderer.invoke("peep:choose-new-project-path"),
   openProject: () => ipcRenderer.invoke("peep:open-project"),
   openExampleProject: () => ipcRenderer.invoke("peep:open-example"),

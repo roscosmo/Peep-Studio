@@ -81,3 +81,20 @@ for (const removed of [{scene_connection_commands:false},{connection_commands:[]
 }
 assert(!supportsSceneConnection(connectionHost,{...connectionScene,supported_commands:[]},"scene_exit.add"));
 assert(!supportsSceneConnection(connectionHost,connectionScene,"scene_exit.delete"));
+
+const machineSupport = { host_editing: true, host_preview: true };
+const machineHost = { ...connectionHost, scene_machines: machineSupport } as unknown as ServiceHello;
+const machineScene = { ...connectionScene, execution_model: "scene_machines_v1", scene_entry_modes: ["fresh_machine_states"], scene_machines: machineSupport } as unknown as SceneCapabilities;
+assert(supportsObjectCommand(machineHost, machineScene, "scene_exit.add"));
+assert(supportsSceneConnection(machineHost, machineScene, "scene_exit.add"));
+assert(!supportsSceneConnection(machineHost, { ...machineScene, scene_entry_modes: [] }, "scene_exit.add"));
+assert(canPreviewSceneObjects(machineHost, machineScene));
+assert(!supportsObjectCommand(connectionHost, machineScene, "scene_exit.add"));
+assert(!canPreviewSceneObjects(connectionHost, machineScene));
+assert(!supportsObjectCommand(machineHost, { ...machineScene, supported_commands: [] }, "scene_exit.add"));
+for (const patch of [{ scene_machines: undefined }, { execution_model: "future_model" }]) {
+  assert(!supportsObjectCommand(machineHost, { ...machineScene, ...patch }, "scene_exit.add"));
+  assert(!canPreviewSceneObjects(machineHost, { ...machineScene, ...patch }));
+}
+assert(!supportsObjectCommand(machineHost, { ...machineScene, scene_machines: { ...machineSupport, host_editing: false } } as SceneCapabilities, "scene_exit.add"));
+assert(!canPreviewSceneObjects(machineHost, { ...machineScene, scene_machines: { ...machineSupport, host_preview: false } } as SceneCapabilities));

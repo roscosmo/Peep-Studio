@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),readline=require('node:readline');
 const {spawn}=require('node:child_process');
-const root=path.resolve(__dirname,'../../..');
-const source=path.join(root,'examples/authoring/native_v2_scene_connections.peepproj');
+const root = require('./backend-paths.cjs').firmwareRoot;
+const source = require('./backend-paths.cjs').fixtureProject('examples/authoring/native_v2_scene_connections.peepproj', process.argv.includes('--create'));
 const child=spawn(process.env.PEEPSHOW_PYTHON||'python',['-u','tools/authoring/egg_tool.py','service'],{cwd:root,windowsHide:true});
 let id=0,revision;const pending=new Map();
 readline.createInterface({input:child.stdout}).on('line',line=>{const r=JSON.parse(line),p=pending.get(r.id);pending.delete(r.id);r.ok?p.resolve(r.result):p.reject(new Error(JSON.stringify(r.error)))});

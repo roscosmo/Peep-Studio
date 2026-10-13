@@ -6,11 +6,11 @@ const readline = require('node:readline');
 const { spawn } = require('node:child_process');
 const { canBuildProject } = require('../dist-test/src/exportReadiness.js');
 
-const root = path.resolve(__dirname, '../../..');
+const root = require('./backend-paths.cjs').firmwareRoot;
 const flowcharts = process.argv.includes('--flowcharts');
 const retained = process.argv.includes('--retained');
 const projectPath = path.join(root, retained ? 'build/retained_pet_hardware/pet.peepproj' : flowcharts ? 'build/flowchart_pet_bench/pet.peepproj' : 'examples/authoring/native_v2_pet_machines.peepproj');
-const outputPath = path.join(root, retained ? 'tools/peep-studio/dist/api64-retained-export/retained_pet.egg' : flowcharts ? 'tools/peep-studio/dist/api61-flowchart-export/flowchart_pet.egg' : 'tools/peep-studio/dist/api58-machine-export/pet_machines.egg');
+const outputPath = path.join(require('./backend-paths.cjs').studioRoot, retained ? 'dist/api64-retained-export/retained_pet.egg' : flowcharts ? 'dist/api61-flowchart-export/flowchart_pet.egg' : 'dist/api58-machine-export/pet_machines.egg');
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
 function sourceHashes(directory) {
   return fs.readdirSync(directory, { withFileTypes:true }).flatMap((entry) => {

@@ -52,6 +52,9 @@ export function FlowchartCondition({ value, scene, document, disabled, onChange,
 }) {
   const variables = flowVariables(scene, document);
   const mode = "machine_ref" in value ? "state" : "variable_ref" in value ? "variable" : "all" in value ? "all" : "any" in value ? "any" : "not";
+  if (!["machine_ref", "variable_ref", "all", "any", "not"].some(key => key in value)) {
+    return <p className="field-help">This condition is preserved unchanged. Its editor is not available yet.</p>;
+  }
   const children = "all" in value ? value.all : "any" in value ? value.any : "not" in value ? [value.not] : [];
   const updateChildren = (items: FlowchartPredicate[]) => onChange(mode === "all" ? { all: items } : mode === "any" ? { any: items } : { not: items[0]! });
   const variable = "variable_ref" in value ? variables.find(item => item.variable_id === value.variable_ref && item.variable_scope === (value.variable_scope ?? "scene")) : undefined;
@@ -112,6 +115,7 @@ export function FlowchartActions({ actions, scene, document, kinds, disabled, li
     return (document.animations ?? []).filter(clip => clip.loop_policy === "loop" && clip.frame_refs.length > 0 && clip.frame_refs.every(id => ids.has(id)));
   };
   const defaultAction = (kind: string): StateAction | undefined => {
+    if (!(kind in actionNames) && kind !== "object.play_effect") return undefined;
     if (kind === "object.play_effect") return effects && effectTargets[0] && effects.kinds[0] ? effectAction(effectTargets[0].object_id, effects.kinds[0]) : undefined;
     if (kind === "run_flowchart") return logic.flowcharts?.[0] && { kind, flowchart_ref: logic.flowcharts[0].flowchart_id };
     if (kind === "send_event") return logic.events[0] && logic.machines[0] && { kind, machine_ref: logic.machines[0].machine_id, event_ref: logic.events[0].event_id };
@@ -133,6 +137,10 @@ export function FlowchartActions({ actions, scene, document, kinds, disabled, li
     return kind === "request_render" ? { kind } : undefined;
   };
   return <div className="flow-actions">{actions.map((action, index) => {
+    if (!(action.kind in actionNames) && action.kind !== "object.play_effect") {
+      return <fieldset key={index}><legend>{index + 1}. {action.kind}</legend>
+        <p className="field-help">Preserved unchanged. Its editor is not available yet.</p></fieldset>;
+    }
     const change = (next: StateAction) => onChange(actions.map((item, i) => i === index ? next : item));
     const move = (offset: number) => { const next = [...actions]; [next[index], next[index + offset]] = [next[index + offset]!, next[index]!]; onChange(next); };
     return <fieldset key={index}><legend>{index + 1}. {action.kind === "object.play_effect" ? "Play sprite effect" : actionNames[action.kind] ?? action.kind}</legend>

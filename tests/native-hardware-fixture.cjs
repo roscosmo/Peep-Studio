@@ -4,12 +4,12 @@ const path = require('node:path');
 const readline = require('node:readline');
 const { spawn } = require('node:child_process');
 
-const root = path.resolve(__dirname, '../../..');
+const root = require('./backend-paths.cjs').firmwareRoot;
 const admission = process.argv.includes('--admission');
 const fourFrames = admission || process.argv.includes('--four-frames');
 const timers = fourFrames || process.argv.includes('--timers');
 const fixtureName = admission ? 'native_v2_installation' : fourFrames ? 'native_v2_timer_four_frames' : timers ? 'native_v2_scene_timer' : 'native_v2_continuity';
-const projectPath = path.join(root, `examples/authoring/${fixtureName}.peepproj`);
+const projectPath = require('./backend-paths.cjs').fixtureProject(`examples/authoring/${fixtureName}.peepproj`, process.argv.includes('--create'));
 const frameRefs = fourFrames ? ['pulse.a', 'pulse.b', 'pulse.c', 'pulse.d'] : ['pulse.a', 'pulse.b'];
 const create = process.argv.includes('--create');
 const child = spawn(process.env.PEEPSHOW_PYTHON || 'python', ['-u', 'tools/authoring/egg_tool.py', 'service'], {
@@ -221,7 +221,7 @@ const object = (snapshot, id) => snapshot.objects.find(item => item.object_id ==
       assert.equal(object(snapshot, 'position_marker').effective.y, 68);
       assert.equal(object(snapshot, 'timer_marker').effective.x, 76);
       assert.equal(object(snapshot, 'timer_marker').effective.y, 116);
-      const output = path.join(root, 'tools/peep-studio/dist/native-v2-installation');
+      const output = path.join(require('./backend-paths.cjs').studioRoot, 'dist/native-v2-installation');
       fs.mkdirSync(output, {recursive:true});
       fs.writeFileSync(path.join(output,'host-preview.json'), JSON.stringify(snapshot,null,2));
       fs.writeFileSync(path.join(output,'build-issues.json'), JSON.stringify(loaded.build_issues,null,2));

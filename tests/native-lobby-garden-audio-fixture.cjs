@@ -5,9 +5,9 @@ const path = require('node:path');
 const readline = require('node:readline');
 const { spawn } = require('node:child_process');
 
-const root = path.resolve(__dirname, '../../..');
+const root = require('./backend-paths.cjs').firmwareRoot;
 const projectPath = path.join(root, 'examples/authoring/native_v2_lobby_garden_audio.peepproj');
-const outputDir = path.join(root, 'tools/peep-studio/dist/api45-v2-audio');
+const outputDir = path.join(require('./backend-paths.cjs').studioRoot, 'dist/api45-v2-audio');
 const outputPath = path.join(outputDir, 'dev.peepshow.native_v2_lobby_garden_audio.egg');
 const child = spawn(process.env.PEEPSHOW_PYTHON || 'python', ['-u', 'tools/authoring/egg_tool.py', 'service'], {
   cwd: root,

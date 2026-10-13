@@ -1,9 +1,8 @@
 import { app, BrowserWindow, dialog, ipcMain, nativeImage } from "electron";
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { AuthoringSidecar } from "./authoringSidecar.js";
 import { cp, mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import readline from "node:readline";
 import {
   findAudioEditVersion,
   parseAudioEditCatalog,
@@ -14,8 +13,6 @@ import {
 import { readThumbnailAudio } from "./audioThumbnail.js";
 import { inspectPcmWave, preparePcmWave } from "./audioNormalization.js";
 
-const PROTOCOL_VERSION = 1;
-const REQUEST_TIMEOUT_MS = 30_000;
 const MAX_SOURCE_IMAGE_DIMENSION = 4096;
 const MAX_GENERATED_PNG_BYTES = 16 * 1024 * 1024;
 const EMULATOR_POPOUT_CONTENT_WIDTH = 430;
@@ -53,149 +50,26 @@ type BakedTextSourceRecord = {
   updated_at: string;
 };
 
-type PendingRequest = {
-  resolve: (value: unknown) => void;
-  reject: (reason: Error) => void;
-  timeout: NodeJS.Timeout;
-};
-
-type ServiceResponse = {
-  protocol_version: number;
-  id: string;
-  ok: boolean;
-  result?: unknown;
-  error?: {
-    code?: string;
-    message?: string;
-    details?: unknown;
-  };
-};
-
-class AuthoringSidecar {
-  private process: ChildProcessWithoutNullStreams | null = null;
-  private nextId = 1;
-  private pending = new Map<string, PendingRequest>();
-  private stderrTail: string[] = [];
-
-  constructor(private readonly repositoryRoot: string) {}
-
-  private start(): void {
-    if (this.process !== null) {
-      return;
-    }
-
-    const python = process.env.PEEPSHOW_PYTHON || "python";
-    const tool = path.join(this.repositoryRoot, "tools", "authoring", "egg_tool.py");
-    const child = spawn(python, ["-u", tool, "service"], {
-      cwd: this.repositoryRoot,
-      windowsHide: true,
-      stdio: ["pipe", "pipe", "pipe"],
-    });
-    this.process = child;
-
-    const output = readline.createInterface({ input: child.stdout });
-    output.on("line", (line) => this.handleLine(line));
-    child.stderr.setEncoding("utf8");
-    child.stderr.on("data", (chunk: string) => {
-      this.stderrTail.push(chunk.trim());
-      this.stderrTail = this.stderrTail.slice(-8);
-    });
-    child.on("error", (error) => this.failAll(error));
-    child.on("exit", (code, signal) => {
-      this.process = null;
-      this.failAll(
-        new Error(
-          `Authoring service exited (${signal ?? code ?? "unknown"}). ${this.stderrTail.join(" ")}`.trim(),
-        ),
-      );
-    });
-  }
-
-  private handleLine(line: string): void {
-    let response: ServiceResponse;
-    try {
-      response = JSON.parse(line) as ServiceResponse;
-    } catch {
-      this.failAll(new Error(`Authoring service returned invalid JSON: ${line.slice(0, 160)}`));
-      return;
-    }
-
-    const pending = this.pending.get(response.id);
-    if (pending === undefined) {
-      return;
-    }
-    clearTimeout(pending.timeout);
-    this.pending.delete(response.id);
-
-    if (response.ok) {
-      pending.resolve(response.result);
-      return;
-    }
-
-    const code = response.error?.code ?? "SERVICE_ERROR";
-    const message = response.error?.message ?? "Authoring service request failed";
-    pending.reject(new Error(`${code}: ${message}`));
-  }
-
-  private failAll(error: Error): void {
-    for (const request of this.pending.values()) {
-      clearTimeout(request.timeout);
-      request.reject(error);
-    }
-    this.pending.clear();
-  }
-
-  request(operation: string, params: Record<string, unknown>): Promise<unknown> {
-    this.start();
-    const child = this.process;
-    if (child === null) {
-      return Promise.reject(new Error("Authoring service did not start"));
-    }
-
-    const id = `studio-${this.nextId++}`;
-    const message = JSON.stringify({
-      protocol_version: PROTOCOL_VERSION,
-      id,
-      operation,
-      params,
-    });
-
-    return new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => {
-        this.pending.delete(id);
-        reject(new Error(`Authoring service timed out during ${operation}`));
-      }, REQUEST_TIMEOUT_MS);
-      this.pending.set(id, { resolve, reject, timeout });
-      child.stdin.write(`${message}\n`, (error) => {
-        if (error !== null && error !== undefined) {
-          clearTimeout(timeout);
-          this.pending.delete(id);
-          reject(error);
-        }
-      });
-    });
-  }
-
-  stop(): void {
-    const child = this.process;
-    this.process = null;
-    if (child !== null && !child.killed) {
-      child.kill();
-    }
-  }
-}
-
 const studioRoot = path.resolve(__dirname, "..");
 const firmwareRoot = path.resolve(
-  process.env.PEEPSHOW_FIRMWARE_ROOT ?? path.join(studioRoot, "..", "PeepOS"),
+  process.env.PEEPSHOW_FIRMWARE_ROOT || path.join(studioRoot, "..", "PeepOS"),
 );
-const sidecar = new AuthoringSidecar(firmwareRoot);
+const sidecar = new AuthoringSidecar(firmwareRoot, reason => {
+  if (studioWindow && !studioWindow.isDestroyed()) studioWindow.webContents.send("peep:backend-disconnected", reason);
+});
 const exampleProject = path.join(firmwareRoot, "examples", "authoring", "native_v2_menu.peepproj");
 
 async function createWritableExampleCopy(): Promise<string> {
   const parent = await mkdtemp(path.join(os.tmpdir(), "peep-studio-example-"));
   const destination = path.join(parent, "menu_selection_v2.peepproj");
   await cp(exampleProject, destination, { recursive: true });
+  return destination;
+}
+
+async function createCanonicalPetCopy(): Promise<string> {
+  const parent = await mkdtemp(path.join(os.tmpdir(), "peep-studio-canonical-"));
+  const destination = path.join(parent, "virtual_pet.peepproj");
+  await cp(path.join(firmwareRoot, "examples", "authoring", "virtual_pet.peepproj"), destination, { recursive: true });
   return destination;
 }
 
@@ -722,6 +596,10 @@ ipcMain.handle("peep:choose-new-project-path", async () => {
 });
 
 ipcMain.handle("peep:open-example", () => createWritableExampleCopy());
+ipcMain.handle("peep:open-canonical-pet", () => createCanonicalPetCopy());
+ipcMain.handle("peep:restart-backend", () => {
+  sidecar.stop();
+});
 
 ipcMain.handle("peep:import-sprite-png", async (_event, projectPath: unknown) => {
   if (typeof projectPath !== "string") {

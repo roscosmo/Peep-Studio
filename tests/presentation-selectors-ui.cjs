@@ -9,7 +9,7 @@ app.setPath("userData", path.join(output, "profile"));
 let server;
 app.whenReady().then(async () => {
   const { createServer } = await import("vite");
-  server = await createServer({ root: path.resolve(__dirname, ".."), server: { host: "127.0.0.1", port: 0, fs: { allow: [path.resolve(__dirname, "../../..")] } } });
+  server = await createServer({ root: path.resolve(__dirname, ".."), server: { host: "127.0.0.1", port: 0, fs: { allow: [require('./backend-paths.cjs').firmwareRoot] } } });
   await server.listen();
   const win = new BrowserWindow({ show: false, width: 1200, height: 850, webPreferences: { sandbox: true } });
   win.webContents.session.webRequest.onBeforeRequest({ urls: ["http://*/*", "https://*/*", "ws://*/*", "wss://*/*"] }, (details, callback) => {

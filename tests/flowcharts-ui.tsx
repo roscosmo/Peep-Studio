@@ -7,11 +7,11 @@ import { machineFeatureControls } from "../src/machineFeatures";
 import type { SceneCapabilities } from "../src/types";
 import type { SceneSelection } from "../src/SceneInspection";
 import type { SceneDocument, ProjectDocument, FlowchartCapability, CallableFlowchart, SceneMachinesCapability, PreviewSnapshot } from "../src/types";
-import source from "../../../build/flowchart_pet_bench/pet.peepproj/scenes/pet.state.json";
-import catalog from "../../../build/flowchart_pet_bench/pet.peepproj/assets/catalog.json";
-import project from "../../../build/flowchart_pet_bench/pet.peepproj/project.json";
-import retainedSource from "../../../build/retained_pet_hardware/pet.peepproj/scenes/pet.state.json";
-import localSource from "../../../build/retained_pet_hardware/pet.peepproj/scenes/local.state.json";
+import source from "@peepos/build/flowchart_pet_bench/pet.peepproj/scenes/pet.state.json";
+import catalog from "@peepos/build/flowchart_pet_bench/pet.peepproj/assets/catalog.json";
+import project from "@peepos/build/flowchart_pet_bench/pet.peepproj/project.json";
+import retainedSource from "@peepos/build/retained_pet_hardware/pet.peepproj/scenes/pet.state.json";
+import localSource from "@peepos/build/retained_pet_hardware/pet.peepproj/scenes/local.state.json";
 import "../src/styles.css";
 const capability: FlowchartCapability = { host_editing:true,host_preview:true,runtime:true,export:true,
   commands:["scene.flowcharts.set","scene.flowcharts.clear"],node_kinds:["actions","decision","return"],

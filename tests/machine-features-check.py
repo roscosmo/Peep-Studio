@@ -9,8 +9,7 @@ import sys
 import tempfile
 import unittest
 
-ROOT = Path(__file__).resolve().parents[3]
-STUDIO = ROOT / 'tools/peep-studio'
+from backend_paths import ROOT, STUDIO
 sys.path.insert(0, str(ROOT / 'tools/authoring'))
 from build_object_effect_fixture import source as effects_source
 from build_machine_calendar_fixture import source as calendar_source

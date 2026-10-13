@@ -4,8 +4,8 @@ import { PresentationSelectors } from "../src/PresentationSelectors";
 import { SceneMachinesGraph } from "../src/SceneMachines";
 import { AnimationClipEditor } from "../src/AnimationClipEditor";
 import type { SceneDocument, ProjectDocument, PresentationSelector, CompiledAssetFrame } from "../src/types";
-import sceneData from "../../../examples/authoring/native_v2_pet_machines.peepproj/scenes/pet.state.json";
-import catalog from "../../../examples/authoring/native_v2_pet_machines.peepproj/assets/catalog.json";
+import sceneData from "@peepos/examples/authoring/native_v2_pet_machines.peepproj/scenes/pet.state.json";
+import catalog from "@peepos/examples/authoring/native_v2_pet_machines.peepproj/assets/catalog.json";
 import "../src/styles.css";
 
 const scene = sceneData as unknown as SceneDocument;

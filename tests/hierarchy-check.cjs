@@ -5,7 +5,7 @@ const readline = require("node:readline");
 const { spawn } = require("node:child_process");
 const { app, BrowserWindow, ipcMain } = require("electron");
 
-const root = path.resolve(__dirname, "../../..");
+const root = require('./backend-paths.cjs').firmwareRoot;
 const output = path.resolve("dist/hierarchy-check");
 fs.mkdirSync(output, { recursive: true });
 app.setPath("userData", path.join(output, "profile"));

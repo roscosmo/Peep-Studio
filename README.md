@@ -29,6 +29,60 @@ preview execution, or compilation rules in TypeScript.
 Device installation, SEQUENCE, and PROGRAM authoring remain outside the current
 shell.
 
+## Current backend integration
+
+Open **Canonical pet (working copy)** from the Open menu to copy the configured
+PeepOS checkout's `examples/authoring/virtual_pet.peepproj` into a temporary
+directory. Save edits there, or use Save As to keep a working project. The
+PeepOS-owned example is never edited by this command. The older Example menu
+entry remains available.
+
+Machine Scenes use the shared object-editing and preview capabilities while
+device export remains gated by the machine export profile and whole-project
+readiness. Newer actions and conditions without an inspector are displayed as
+preserved, read-only records; editing surrounding supported records keeps them.
+
+The reconnect button beside the API indicator restarts the backend, rediscovers
+capabilities and reloads the last saved project. Save or undo project changes
+first: reconnect is disabled while the backend project is dirty. A backend exit
+invalidates preview, build and undo/redo state; unsaved backend edits cannot be
+recovered after that process exits. Reconnect does not replay edits automatically.
+
+Headless verification from the Studio root:
+
+```powershell
+npm run typecheck
+npm test
+npm run test:canonical
+```
+
+`npm test` runs every TypeScript unit-test file plus audio, sidecar/preload
+lifecycle and checkout-resolution tests. `test:canonical` uses a disposable copy
+of the PeepOS example for edits, undo/redo, save/reopen, preview and public export;
+it verifies the reviewed canonical hash and confirms the source is unchanged.
+Neither command launches or controls the desktop GUI.
+
+Existing Node/Python integration harnesses resolve PeepOS through
+`PEEPSHOW_FIRMWARE_ROOT` with the sibling fallback. Browser fixture imports use
+the same root through Vite's `@peepos` alias. Historical fixture tests still need
+their named examples/generated benches; they are not canonical-pet acceptance.
+Legacy fixture generators with `--create` now write under Studio's
+`dist/fixtures`, never into PeepOS. Generated exports stay under Studio's `dist`.
+
+Manual app checks (user verification):
+
+1. Open the canonical working copy; select its Scene and inspect Placement and
+   machine logic. Confirm the pet preview and input selection work.
+2. Change one object property, undo/redo, save, then reopen the copied project.
+   Newer clip/time/inversion fields should remain present and unchanged.
+3. Build and export the unchanged pet: expect 92,664 bytes and SHA-256
+   `899ef1d1fa60edaa273d6b769aeacd1ffe32ebe7cb504d48210d038e86bb6b7d`.
+4. Reconnect after saving. Confirm API discovery and project preview return,
+   while Export stays disabled until a fresh build. Confirm reconnect is
+   disabled while edits are unsaved.
+
+These checks establish host/editor behavior, not hardware qualification.
+
 ## Run
 
 From the Peep Studio repository root:

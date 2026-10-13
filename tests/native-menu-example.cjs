@@ -1,8 +1,8 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), readline = require('node:readline');
 const {spawn} = require('node:child_process');
-const root = path.resolve(__dirname,'../../..');
-const source = path.join(root,'examples/authoring/native_v2_menu.peepproj');
+const root = require('./backend-paths.cjs').firmwareRoot;
+const source = require('./backend-paths.cjs').fixtureProject('examples/authoring/native_v2_menu.peepproj', process.argv.includes('--create'));
 const create = process.argv.includes('--create');
 const child = spawn(process.env.PEEPSHOW_PYTHON || 'python',['-u','tools/authoring/egg_tool.py','service'],{cwd:root,windowsHide:true});
 const pending = new Map();let id=0,revision;

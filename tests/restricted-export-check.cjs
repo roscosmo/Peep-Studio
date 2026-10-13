@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
 const {spawn} = require('node:child_process'), readline = require('node:readline');
 const {app, BrowserWindow, ipcMain} = require('electron');
-const root = path.resolve(__dirname, '../../..');
+const root = require('./backend-paths.cjs').firmwareRoot;
 const source = path.join(root, 'examples/authoring/native_v2_installation.peepproj');
 const output = path.resolve('dist/restricted-v2-export');
 fs.mkdirSync(output, {recursive:true});
@@ -21,7 +21,7 @@ let child, window, id=0, latest, built, writes=0, fault=null, blocked=false;
 const wait = ms => new Promise(resolve=>setTimeout(resolve,ms));
 const watchdog = setTimeout(()=>{child?.kill();app.exit(1)},60000);
 app.whenReady().then(async()=>{
-  child=spawn(process.env.PEEPSHOW_PYTHON,['-u','tools/authoring/egg_tool.py','service'],{cwd:root,windowsHide:true});
+  child=spawn(require('./backend-paths.cjs').python,['-u','tools/authoring/egg_tool.py','service'],{cwd:root,windowsHide:true});
   readline.createInterface({input:child.stdout}).on('line',line=>{
     const r=JSON.parse(line), p=pending.get(r.id); pending.delete(r.id);
     if(r.ok)p.resolve(r.result);else p.reject(new Error(JSON.stringify(r.error)));
