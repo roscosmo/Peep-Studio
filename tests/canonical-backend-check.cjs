@@ -42,6 +42,9 @@ async function build() {
     assert(canPreviewSceneObjects(hello, cap));
     assert(supportsSceneConnection(hello, cap, 'scene_exit.add'));
     assert(canBuildProject(hello, loaded));
+    for (const feature of ['object_clips', 'scene_inversion', 'local_time_conditions', 'time_reconciliation', 'random_delay_timers']) {
+      assert(!canBuildProject({ ...hello, package_export: { ...hello.package_export, machine_profile: { ...hello.package_export.machine_profile, [feature]: false } } }, loaded), `${feature}: host editing must not grant device export`);
+    }
     const hostOnly = { ...hello, scene_machines: { ...hello.scene_machines, runtime: false, export: false } };
     assert(canPreviewSceneObjects(hostOnly, cap));
     assert(supportsObjectCommand(hostOnly, cap, 'object.set_defaults'));

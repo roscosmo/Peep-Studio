@@ -44,7 +44,18 @@ export type ProjectSummary = {
   audio_cue_count: number;
 };
 
-export type SceneCapabilities = {
+export type CanonicalCapabilities = {
+  object_inversion?: ObjectInversionCapability;
+  scene_inversion?: { host_editing: boolean; modes: string[]; property: string };
+  object_clips?: { host_editing: boolean; action_kinds: string[]; end_policies: string[]; maximum_steps: number; target_kind: string };
+  local_time_conditions?: { host_editing: boolean; predicate_kinds: string[]; reconciliation_field: string; commands: string[] };
+};
+export type ObjectInversionCapability = {
+  status: string; property: string; modes: string[]; object_kinds: string[]; state_overrides: boolean;
+};
+export type ObjectClippingCapability = { status: string; coordinate_min: number; coordinate_max: number };
+
+export type SceneCapabilities = CanonicalCapabilities & {
   object_effects?: ObjectEffectsCapability;
   calendar_schedules?: MachineCalendarCapability;
   relative_timers?: MachineRelativeTimersCapability;
@@ -84,7 +95,7 @@ export type SceneCapabilities = {
 export type SceneObject = Omit<RenderElement, "element_id" | "x" | "y" | "visible" | "visual_ref"> & {
   object_id: string;
   display_name?: string;
-  defaults: { x: number; y: number; visible: boolean; visual_ref?: string };
+  defaults: { x: number; y: number; visible: boolean; visual_ref?: string; inverted?: boolean };
   animation_ref?: string;
 };
 
@@ -168,6 +179,12 @@ export type MachineSceneReplacementCapability = {
 };
 
 export type MachineExportProfile = {
+  object_clips?: boolean;
+  object_inversion?: ObjectInversionCapability;
+  scene_inversion?: boolean;
+  local_time_conditions?: boolean;
+  time_reconciliation?: boolean;
+  random_delay_timers?: boolean;
   object_effects?: boolean;
   object_effect_kinds?: string[];
   relative_timer_modes?: string[];
@@ -202,10 +219,11 @@ export type MachineCalendarCapability = {
   day_offset: { minimum: number; maximum: number };
 };
 export type MachineRelativeTimersCapability = {
+  random_delay?: { host_editing: boolean; minimum_ms: number; maximum_ms: number; mode: string; minimum_field: string; maximum_field: string };
   host_editing: boolean; modes: string[]; maximum_combined_timers: number;
   periodic?: { runtime: boolean; export: boolean };
 };
-export type SceneMachinesCapability = {
+export type SceneMachinesCapability = CanonicalCapabilities & {
   object_effects?: ObjectEffectsCapability;
   calendar_schedules?: MachineCalendarCapability;
   relative_timers?: MachineRelativeTimersCapability;
@@ -232,6 +250,7 @@ export type SceneMachinesCapability = {
 };
 
 export type SceneMachineDeclaration = {
+  scene_writes?: string[];
   effect_writes?: string[];
   retain_state?: boolean;
   machine_id: string;
@@ -262,6 +281,8 @@ export type SceneMachineRoute = {
 };
 
 export type FlowchartPredicate =
+  | { time_available: true }
+  | { time_of_day_range: { start_seconds: number; end_seconds: number } }
   | { machine_ref: string; state_ref: string }
   | StateGuard
   | { all: FlowchartPredicate[] }
@@ -286,6 +307,7 @@ export type FlowchartCapability = {
 };
 
 export type SceneMachineLogic = {
+  time_reconcile?: { machine_ref: string; event_ref: string };
   scene_activated?: { machine_ref: string; event_ref: string };
   flowcharts?: CallableFlowchart[];
   presentation_selectors?: PresentationSelector[];
@@ -357,7 +379,7 @@ export type StateRecord = {
   state_id: string;
   display_name: string;
   waiting_visual_ref?: string;
-  object_overrides?: Array<{ object_ref: string; x?: number; y?: number; visible?: boolean; visual_ref?: string }>;
+  object_overrides?: Array<{ object_ref: string; x?: number; y?: number; visible?: boolean; visual_ref?: string; inverted?: boolean }>;
   render_model_ref?: string;
   placement_overrides?: StatePlacementOverride[];
 };
@@ -378,6 +400,8 @@ export type StateGuard = {
 };
 
 export type StateAction = {
+  mode?: string;
+  end_policy?: string;
   effect?: string;
   duration_ms?: number;
   step_ms?: number;
@@ -436,6 +460,7 @@ export type EventHandler = {
 };
 
 export type RenderElement = {
+  inverted?: boolean;
   element_id: string;
   kind: string;
   visual_ref?: string;
@@ -460,7 +485,7 @@ export type RenderModel = {
   elements: RenderElement[];
 };
 
-export type PlacementProperty = "position" | "visible" | "visual_ref";
+export type PlacementProperty = "position" | "visible" | "visual_ref" | "inverted";
 
 export type PlacementStateProjection = {
   changes: Record<string, {
@@ -944,6 +969,8 @@ export type ServiceHello = {
     version_parameter: string; supported_versions: number[]; default_version: number;
   };
   scene_object_authoring?: {
+    object_clipping?: ObjectClippingCapability;
+    object_inversion?: ObjectInversionCapability;
     display_names?: {
       supported: boolean;
       command: string;

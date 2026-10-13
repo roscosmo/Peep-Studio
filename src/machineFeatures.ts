@@ -1,4 +1,5 @@
 import type { SceneCapabilities, SceneMachinesCapability, StateAction, SceneDocument, MachineExportProfile, EventBinding, SceneMachineLogic, CallableFlowchart } from "./types";
+import { canonicalControls } from "./canonicalEditing";
 
 export function machineFeatureControls(service?: SceneMachinesCapability, scene?: SceneCapabilities | null) {
   const effects = service?.object_effects;
@@ -8,6 +9,11 @@ export function machineFeatureControls(service?: SceneMachinesCapability, scene?
   const relative = service?.relative_timers;
   const localRelative = scene?.relative_timers;
   return {
+    ...canonicalControls(service, scene),
+    randomDelay: relative?.host_editing && localRelative?.host_editing && relative.random_delay?.host_editing && localRelative.random_delay?.host_editing
+      && [relative.random_delay, localRelative.random_delay].every(cap => cap.mode === "one_shot" && cap.minimum_field === "delay_ms" && cap.maximum_field === "delay_max_ms")
+      ? { ...localRelative.random_delay, minimum_ms: Math.max(relative.random_delay.minimum_ms, localRelative.random_delay.minimum_ms),
+        maximum_ms: Math.min(relative.random_delay.maximum_ms, localRelative.random_delay.maximum_ms) } : undefined,
     effects: effects?.host_editing && localEffects?.host_editing ? {
       ...localEffects,
       kinds: localEffects.kinds.filter(kind => effects.kinds.includes(kind)),

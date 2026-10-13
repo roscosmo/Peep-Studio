@@ -118,7 +118,7 @@ const flowchartCapability = { host_editing:true,host_preview:true,runtime:true,e
   commands:["scene.flowcharts.set","scene.flowcharts.clear"] };
 const flowService = {...machineService,scene_machines:{...machineService.scene_machines!,flowcharts:flowchartCapability}} as ServiceHello;
 const flowProject = {...machineProject,document:{...machineProject.document!,scenes:[{
-  ...machineProject.document!.scenes![0],machine_logic:{...machineProject.document!.scenes![0]!.machine_logic!,flowcharts:[{flowchart_id:"chart"}]},
+  ...machineProject.document!.scenes![0],machine_logic:{...machineProject.document!.scenes![0]!.machine_logic!,flowcharts:[{flowchart_id:"chart",nodes:[{node_id:"end",kind:"return"}]}]},
 }]},scene_capabilities:{main:{...machineProject.scene_capabilities!.main,flowcharts:flowchartCapability}}} as unknown as ProjectLoadResult;
 assert(canBuildProject(flowService,flowProject));
 assert(!canBuildProject(machineService,flowProject));

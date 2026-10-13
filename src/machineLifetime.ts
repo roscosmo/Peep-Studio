@@ -11,7 +11,8 @@ export function machineLifetimeControls(service: ServiceHello | null, scene?: Sc
     retainState: canEdit && machines?.retain_state?.host_editing === true && scene?.retain_state?.host_editing === true,
     sceneActivated: canEdit && machines?.scene_activated?.host_editing === true && scene?.scene_activated?.host_editing === true,
     sceneExits: !!(canEdit && replacement?.runtime && replacement.export && local?.runtime && local.export
-      && replacement.triggers.includes("direct_input") && local.triggers.includes("direct_input")),
+      && replacement.triggers.some(trigger => local.triggers.includes(trigger))),
+    exitTriggers: replacement?.triggers.filter(trigger => local?.triggers.includes(trigger)) ?? [],
     exitActionKinds: replacement?.action_kinds.filter(kind => local?.action_kinds.includes(kind)) ?? [],
     exitActionLimit: Math.min(replacement?.maximum_actions ?? 0, local?.maximum_actions ?? 0),
   };
@@ -30,4 +31,22 @@ export function addSceneActivation(logic: SceneMachineLogic): SceneMachineLogic 
 
 export function isDirectMachineInput(logic: SceneMachineLogic, route: SceneMachineRoute) {
   return route.machine_ref !== null && logic.input_receivers[route.event_ref] === route.machine_ref;
+}
+
+export function canExitMachineRoute(logic: SceneMachineLogic, route: SceneMachineRoute, controls: MachineLifetimeControls) {
+  if (!controls.sceneExits || route.machine_ref === null || route.outcomes !== undefined) return false;
+  if (logic.scene_activated?.machine_ref === route.machine_ref && logic.scene_activated.event_ref === route.event_ref) return false;
+  if (isDirectMachineInput(logic, route)) return controls.exitTriggers.includes("direct_input");
+  if (logic.timer_receivers[route.event_ref] === route.machine_ref) return controls.exitTriggers.includes("timer");
+  // Completion uses a named address, not the generic timeline binding. If that
+  // address also has ordinary sends, both advertised trigger kinds are required.
+  if (logic.events.some(event => event.event_id === route.event_ref)) {
+    const actions = [...logic.routes.flatMap(item => [...(item.actions ?? []), ...(item.outcomes ?? []).flatMap(outcome => outcome.actions)]),
+      ...(logic.flowcharts ?? []).flatMap(chart => chart.nodes.flatMap(node => node.kind === "actions" ? node.actions : []))];
+    const completion = actions.some(action => action.completion?.machine_ref === route.machine_ref && action.completion.event_ref === route.event_ref);
+    const sent = actions.some(action => action.kind === "send_event" && action.machine_ref === route.machine_ref && action.event_ref === route.event_ref);
+    return (!completion || controls.exitTriggers.includes("animation_completion"))
+      && (!(sent || !completion) || controls.exitTriggers.includes("addressed_named_event"));
+  }
+  return false;
 }

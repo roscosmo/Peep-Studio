@@ -24,7 +24,7 @@ const lifetime = {host_editing:true,host_preview:true,runtime:true,export:true};
 const replacement = {runtime:true,export:true,maximum_scenes:8,triggers:["direct_input"],action_kinds:["play_sfx"],maximum_actions:7};
 const lifetimeService = {scene_machines:{host_editing:true,commands:["scene.machines.set"],retain_state:lifetime,scene_activated:lifetime,scene_replacement:replacement}} as unknown as ServiceHello;
 const lifetimeScene = {scene_machines:lifetimeService.scene_machines,retain_state:lifetime,scene_activated:lifetime,machine_scene_replacement:replacement} as SceneCapabilities;
-assert.deepEqual(machineLifetimeControls(lifetimeService,lifetimeScene),{retainState:true,sceneActivated:true,sceneExits:true,exitActionKinds:["play_sfx"],exitActionLimit:7});
+assert.deepEqual(machineLifetimeControls(lifetimeService,lifetimeScene),{retainState:true,sceneActivated:true,sceneExits:true,exitTriggers:["direct_input"],exitActionKinds:["play_sfx"],exitActionLimit:7});
 assert.equal(machineLifetimeControls(null,lifetimeScene).retainState,false);
 assert.equal(machineLifetimeControls(lifetimeService,{...lifetimeScene,retain_state:undefined}).retainState,false);
 assert.equal(machineLifetimeControls(lifetimeService,{...lifetimeScene,scene_activated:undefined}).sceneActivated,false);

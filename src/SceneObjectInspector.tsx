@@ -3,23 +3,24 @@ import { AlignCenter, AlignLeft, AlignRight, EyeOff, Maximize2, RotateCcw, Trash
 import { FramePreviewCanvas } from "./FramebufferCanvas";
 import { isFillableShapeKind, shapeKindWithFill } from "./placementGeometry";
 import type { AssetRecord, AuthoredClip, CompiledAssetFrame, PlacementOwnership, RenderElement, RuntimeTextProfile, SceneDocument, SceneObject } from "./types";
+import type { ObjectInversionCapability } from "./types";
 
-type Property = "x" | "y" | "visible" | "visual_ref";
+type Property = "x" | "y" | "visible" | "visual_ref" | "inverted";
 type Command = Record<string, unknown>;
 
-function Coordinate({ axis, value, maximum, disabled, onCommit }: {
-  axis: "x" | "y"; value: number | undefined; maximum: number; disabled: boolean;
+function Coordinate({ axis, value, minimum, maximum, disabled, onCommit }: {
+  axis: "x" | "y"; value: number | undefined; minimum: number; maximum: number; disabled: boolean;
   onCommit: (value: number) => Promise<boolean>;
 }) {
   const [draft, setDraft] = useState(value === undefined ? "" : String(value));
   useEffect(() => setDraft(value === undefined ? "" : String(value)), [value]);
   const restore = () => setDraft(value === undefined ? "" : String(value));
-  return <input aria-label={`Object ${axis.toUpperCase()}`} type="number" min={0} max={maximum} step={1}
+  return <input aria-label={`Object ${axis.toUpperCase()}`} type="number" min={minimum} max={maximum} step={1}
     disabled={disabled} value={draft} placeholder="Mixed" onChange={event => setDraft(event.target.value)}
     onBlur={async event => {
       const raw = event.currentTarget.value;
       const next = Number(raw);
-      if (!raw.trim() || !Number.isInteger(next) || next < 0 || next > maximum || next === value) { restore(); return; }
+      if (!raw.trim() || !Number.isInteger(next) || next < minimum || next > maximum || next === value) { restore(); return; }
       if (!await onCommit(next)) restore();
     }} onKeyDown={event => {
       if (event.key === "Escape") {
@@ -37,7 +38,9 @@ function Visibility({ value, disabled, onChange }: { value: boolean | undefined;
     checked={value === true} onChange={event => onChange(event.target.checked)} />;
 }
 
-export function SceneObjectInspector({ scene, object, label, stateIds, ownership, frames, clips, busy, supports, onApply, assets = [], runtimeTextProfile }: {
+export function SceneObjectInspector({ scene, object, label, stateIds, ownership, frames, clips, busy, supports, onApply, assets = [], runtimeTextProfile, bounds, inversion }: {
+  bounds?: { minX: number; minY: number; maxX: number; maxY: number };
+  inversion?: ObjectInversionCapability;
   scene: SceneDocument; object: SceneObject | undefined; label: string; stateIds: string[];
   ownership: PlacementOwnership["scenes"][string] | null;
   frames: CompiledAssetFrame[]; clips: AuthoredClip[]; busy: boolean;
@@ -57,7 +60,10 @@ export function SceneObjectInspector({ scene, object, label, stateIds, ownership
   const shared = <K extends Property,>(property: K): RenderElement[K] | undefined => {
     const defaults: Pick<RenderElement, Property> = object.defaults;
     if (!stateScope) return defaults[property];
-    const values = targets.map(item => item?.[property]);
+    const values = targets.map(item => {
+      const resolved: RenderElement | undefined = item === undefined ? undefined : { ...item, inverted: item.inverted ?? false };
+      return resolved?.[property];
+    });
     return values.every(value => value === values[0]) ? values[0] : undefined;
   };
   const setKind = stateScope ? "object_override.set" : "object.set_defaults";
@@ -125,13 +131,17 @@ export function SceneObjectInspector({ scene, object, label, stateIds, ownership
     </dl>
     {(["x", "y"] as const).map(axis => <div className="scene-object-property" key={axis}>
       <label><span>{axis === "x" ? "X (from left)" : "Y (from top)"}</span>
-        <Coordinate axis={axis} value={shared(axis)} maximum={(axis === "x" ? 168 : 144) - (axis === "x" ? object.width : object.height)}
+        <Coordinate axis={axis} value={shared(axis)} minimum={axis === "x" ? bounds?.minX ?? 0 : bounds?.minY ?? 0} maximum={(axis === "x" ? bounds?.maxX : bounds?.maxY) ?? (axis === "x" ? 168 - object.width : 144 - object.height)}
           disabled={!editable} onCommit={value => set(axis, value)} /></label>
       {reset(axis)}<small>{status(axis)}</small>
     </div>)}
     <div className="scene-object-property"><label className="scene-object-visibility"><span>Visible</span>
       <Visibility value={shared("visible")} disabled={!editable} onChange={value => void set("visible", value)} /></label>
       {reset("visible")}<small>{status("visible")}</small></div>
+    {(inversion?.object_kinds.includes(object.kind) || object.defaults.inverted !== undefined) && <div className="scene-object-property"><label>Inverted
+      <select aria-label="Object inverted" value={shared("inverted") === undefined && stateScope ? "mixed" : String(shared("inverted") ?? false)} disabled={!editable || !inversion || (stateScope && !inversion.state_overrides)} onChange={event => void set("inverted", event.target.value === "true")}>
+        <option value="mixed" disabled>Mixed</option><option value="false">Normal</option><option value="true">Inverted</option>
+      </select></label>{inversion && reset("inverted")}<small>{status("inverted")}{stateScope && scene.machine_logic ? "; the State's machine must own Inversion under Write ownership." : ""}</small></div>}
     {fillableShape && <div className="scene-object-property"><label className="scene-object-visibility"><span>Filled</span>
       <input
         aria-label="Object filled"

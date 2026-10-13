@@ -1,5 +1,6 @@
 import type { ProjectLoadResult, ServiceHello } from "./types";
 import { machineFeaturesExportable } from "./machineFeatures";
+import { canonicalFeaturesExportable } from "./canonicalEditing";
 
 export function canBuildProject(service: ServiceHello | null, project: ProjectLoadResult | null): boolean {
   if (!project?.valid || !service?.operations.includes("project.build_package")) return false;
@@ -25,6 +26,7 @@ export function canBuildProject(service: ServiceHello | null, project: ProjectLo
         const audio = (project.document?.audio_assets?.length ?? 0) > 0 || (project.document?.audio_cues?.length ?? 0) > 0;
         return scene.machine_logic !== undefined && capability?.execution_model === profile.execution_model
           && machineFeaturesExportable(scene, machines, capability, [profile, packageProfile])
+          && canonicalFeaturesExportable(scene, [profile, packageProfile])
           && capability.egg_export === true && capability.export_ready === true
           && capability.export_readiness_scope === "whole_project" && capability.export_profile_id === profile.profile_id
           && capability.scene_machines?.export === true

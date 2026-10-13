@@ -84,6 +84,7 @@ import { FlowchartInspector } from "./Flowcharts";
 import { canEditFlowcharts } from "./flowchartModel";
 import { machineLifetimeControls } from "./machineLifetime";
 import { machineFeatureControls, timerControlCommandConflicts } from "./machineFeatures";
+import { canonicalControls, positionBounds } from "./canonicalEditing";
 import { PresentationSelectors } from "./PresentationSelectors";
 import { previewRevisionIsStale } from "./previewRevision";
 import { ObjectActionContext } from "./ObjectActionContext";
@@ -4180,8 +4181,9 @@ export default function App() {
     if (selectedSceneDocument === null) {
       return;
     }
-    const nextX = Math.min(Math.max(0, 168 - element.width), Math.max(0, Math.round(x)));
-    const nextY = Math.min(Math.max(0, 144 - element.height), Math.max(0, Math.round(y)));
+    const bounds = positionBounds(service, objectSceneSelected ? selectedSceneCapability : null, element.width, element.height);
+    const nextX = Math.min(bounds.maxX, Math.max(bounds.minX, Math.round(x)));
+    const nextY = Math.min(bounds.maxY, Math.max(bounds.minY, Math.round(y)));
     if (objectSceneSelected) {
       const properties: Record<string, number> = {};
       if (nextX !== element.x) properties.x = nextX;
@@ -5401,8 +5403,9 @@ export default function App() {
     const key = placementDraftKey(renderModelId, element.element_id);
     const startX = element.x;
     const startY = element.y;
-    const maxX = Math.max(0, 168 - element.width);
-    const maxY = Math.max(0, 144 - element.height);
+    const bounds = positionBounds(service, objectSceneSelected ? selectedSceneCapability : null, element.width, element.height);
+    const maxX = bounds.maxX;
+    const maxY = bounds.maxY;
     let latestX = startX;
     let latestY = startY;
     setSelectedPlacementElement(element.element_id);
@@ -5417,8 +5420,8 @@ export default function App() {
     const move = (moveEvent: PointerEvent) => {
       const dx = Math.round(((moveEvent.clientX - startClientX) / rect.width) * 168);
       const dy = Math.round(((moveEvent.clientY - startClientY) / rect.height) * 144);
-      latestX = Math.min(maxX, Math.max(0, startX + dx));
-      latestY = Math.min(maxY, Math.max(0, startY + dy));
+      latestX = Math.min(maxX, Math.max(bounds.minX, startX + dx));
+      latestY = Math.min(maxY, Math.max(bounds.minY, startY + dy));
       setPlacementDraftPositions((current) => ({ ...current, [key]: { x: latestX, y: latestY } }));
     };
     const stop = () => {
@@ -8664,6 +8667,8 @@ export default function App() {
       return <>{renderPlacementEditScope()}<SceneObjectInspector
         key={`${selectedSceneDocument.scene_id}:${selectedPlacementElement}:${placementEditStateIds.join(",")}`}
         scene={selectedSceneDocument} object={object}
+        bounds={positionBounds(service, selectedSceneCapability, object?.width ?? 0, object?.height ?? 0)}
+        inversion={canonicalControls(service?.scene_object_authoring, selectedSceneCapability).inversion}
         label={object?.display_name ?? (selectedElement === null ? "" : placementObjectLabelBase(selectedElement))}
         stateIds={placementEditStateTargets()} ownership={placementOwnershipScene}
         frames={compiledAssetFrames} clips={project?.document?.animations ?? []} busy={busy !== null}
@@ -9912,6 +9917,7 @@ export default function App() {
           {!projectRootSelected && workspaceMode === "logic" && selectedSceneDocument?.machine_logic && project?.document
             && selectedSceneCapability?.flowcharts && <FlowchartInspector scene={selectedSceneDocument} document={project.document}
               capability={selectedSceneCapability.flowcharts} selection={sceneSelection} onSelect={setSceneSelection}
+              controls={canonicalControls(service?.scene_machines, selectedSceneCapability)}
               disabled={busy !== null || !canEditFlowcharts(service, selectedSceneCapability)}
               onApply={charts => canEditFlowcharts(service, selectedSceneCapability)
                 ? applySceneObjectCommands([{ kind: charts.length ? "scene.flowcharts.set" : "scene.flowcharts.clear", scene_id: selectedSceneDocument.scene_id, ...(charts.length ? { flowcharts: charts } : {}) }])

@@ -32,7 +32,7 @@ export function MachineSchedules({ bindings, logic, features, disabled, onChange
       {calendar ? <>
         <label className="select-field">Schedule<select aria-label={`Schedule ${index + 1} mode`} value={String(config.mode)} onChange={event => {
           const mode = event.target.value;
-          update(index, { ...binding, configuration: { mode, time_of_day_seconds: seconds,
+          update(index, { ...binding, configuration: { ...Object.fromEntries(Object.entries(config).filter(([key]) => !["day_offset", "weekday", "weekdays"].includes(key))), mode, time_of_day_seconds: seconds,
             ...(mode === "today_offset" ? { day_offset: 0 } : mode === "next_weekday" ? { weekday: 1 } : mode === "weekly" ? { weekdays: [1] } : {}) } });
         }}>{(features.calendar?.modes ?? [String(config.mode)]).map(mode => <option key={mode} value={mode}>{names[mode] ?? mode}</option>)}</select></label>
         <label>Local time<input aria-label={`Schedule ${index + 1} time`} type="time" step={1} value={clock} onChange={event => { if (event.target.value) { const [h = 0, m = 0, s = 0] = event.target.value.split(":").map(Number); set({ time_of_day_seconds: h * 3600 + m * 60 + s }); } }} /></label>
@@ -44,8 +44,18 @@ export function MachineSchedules({ bindings, logic, features, disabled, onChange
           const { start_policy, ...configuration } = config;
           update(index, { ...binding, event_type: event.target.value, configuration: event.target.value === "time.scene_elapsed" ? { ...configuration, start_policy: "scene_entry" } : configuration });
         }}><option value="time.scene_elapsed">Scene</option><option value="time.state_entry_elapsed" disabled={!logic.timer_receivers[binding.binding_id]}>Receiving state</option></select></label>
-        <label>Interval (ms)<input aria-label={`Schedule ${index + 1} interval`} type="number" step={1} min={10} max={86400000} value={config.delay_ms} onChange={event => set({ delay_ms: Number(event.target.value) })} /></label>
-        <label>Recurrence<select aria-label={`Schedule ${index + 1} recurrence`} value={String(config.mode ?? "one_shot")} onChange={event => set({ mode: event.target.value })}>{(features.relative?.modes ?? [String(config.mode ?? "one_shot")]).map(mode => <option key={mode} value={mode}>{mode === "periodic" ? "Periodic" : "One shot"}</option>)}</select></label>
+        <label>Interval (ms)<input aria-label={`Schedule ${index + 1} interval`} type="number" step={1} min={features.randomDelay?.minimum_ms ?? 10} max={features.randomDelay?.maximum_ms ?? 86400000} value={config.delay_ms} onChange={event => set({ delay_ms: Number(event.target.value) })} /></label>
+        {(features.randomDelay || config.delay_max_ms !== undefined) && <fieldset disabled={!features.randomDelay}><legend>Random one-shot delay</legend>
+          <label><input aria-label={`Schedule ${index + 1} random delay`} type="checkbox" checked={config.delay_max_ms !== undefined} disabled={config.mode === "periodic"} onChange={event => {
+            if (event.target.checked) set({ delay_max_ms: config.delay_ms });
+            else { const { delay_max_ms, ...configuration } = config; update(index, { ...binding, configuration }); }
+          }} />Use inclusive minimum / maximum</label>
+          {config.delay_max_ms !== undefined && <label>Maximum delay (ms)<input aria-label={`Schedule ${index + 1} maximum delay`} type="number" step={1}
+            min={Math.max(Number(config.delay_ms), features.randomDelay?.minimum_ms ?? 0)} max={features.randomDelay?.maximum_ms}
+            value={Number(config.delay_max_ms)} onChange={event => set({ delay_max_ms: Number(event.target.value) })} /></label>}
+          <small>The interval above is the minimum. The backend samples once when armed; periodic random timers are not supported.</small>
+        </fieldset>}
+        <label>Recurrence<select aria-label={`Schedule ${index + 1} recurrence`} value={String(config.mode ?? "one_shot")} onChange={event => set({ mode: event.target.value })}>{(features.relative?.modes ?? [String(config.mode ?? "one_shot")]).map(mode => <option key={mode} value={mode} disabled={mode === "periodic" && config.delay_max_ms !== undefined}>{mode === "periodic" ? "Periodic" : "One shot"}</option>)}</select></label>
         {binding.event_type === "time.scene_elapsed" && <label>Start<select value={config.start_policy ?? "scene_entry"} onChange={event => set({ start_policy: event.target.value })}><option value="scene_entry">On scene entry</option><option value="action">By action</option></select></label>}
       </>}
     </fieldset>;

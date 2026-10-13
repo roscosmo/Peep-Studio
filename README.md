@@ -39,8 +39,26 @@ entry remains available.
 
 Machine Scenes use the shared object-editing and preview capabilities while
 device export remains gated by the machine export profile and whole-project
-readiness. Newer actions and conditions without an inspector are displayed as
-preserved, read-only records; editing surrounding supported records keeps them.
+readiness. Fields without a supported inspector are displayed as preserved,
+read-only records; editing surrounding supported records keeps them.
+
+The existing machine/flowchart inspectors now include capability-discovered
+local-time availability/ranges, time reconciliation, random one-shot delay
+maximums, finite sprite clips with restore/hold-last and addressed completion,
+and persistent object/Scene inversion. Signed placement works through coordinate
+entry, dragging and nudging when the backend advertises viewport clipping.
+Scene destinations are offered for supported machine input, timer, named-event
+and completion routes, not weighted outcomes or direct Scene schedule handlers.
+Scene activation cannot immediately depart. The backend validates complete event
+chains and conflicts; Studio does not reproduce transaction execution.
+
+Ownership remains explicit. A clip requires the sprite's Appearance write;
+object inversion requires its Inversion write; Scene inversion belongs to one
+machine. Set these in Write ownership / Scene inversion ownership before adding
+actions. State inversion overrides also require their machine to own that
+property. No writer is silently assigned. A timed invert effect is separate
+from persistent inversion. Host editing does not grant device export: both
+advertised machine export profiles must admit the features in the project.
 
 The reconnect button beside the API indicator restarts the backend, rediscovers
 capabilities and reloads the last saved project. Save or undo project changes
@@ -56,8 +74,9 @@ npm test
 npm run test:canonical
 ```
 
-`npm test` runs every TypeScript unit-test file plus audio, sidecar/preload
-lifecycle and checkout-resolution tests. `test:canonical` uses a disposable copy
+`npm test` runs every TypeScript unit-test file, including headless inspector
+callback/rendering checks, plus audio, sidecar/preload lifecycle and
+checkout-resolution tests. `test:canonical` uses disposable copies
 of the PeepOS example for edits, undo/redo, save/reopen, preview and public export;
 it verifies the reviewed canonical hash and confirms the source is unchanged.
 Neither command launches or controls the desktop GUI.
@@ -82,6 +101,32 @@ Manual app checks (user verification):
    disabled while edits are unsaved.
 
 These checks establish host/editor behavior, not hardware qualification.
+
+Step-2 manual checks (use a canonical working copy and undo changes afterward):
+
+1. Placement: set a sprite's X to -5, then move it across an edge with dragging
+   or arrow keys. Check clipping and undo/redo. Toggle its default Inverted
+   property; verify a State override only after declaring its machine writer.
+2. Logic: inspect the Day/Night flowchart's nested Local time available/range
+   conditions. Change a range, Apply flowcharts, then undo. Ranges may wrap
+   midnight; the end is exclusive. Changing a range alone does not run it.
+3. Select the Scene's machine inspector: inspect Local-time reconciliation and
+   the random timer's maximum delay. Edit/apply/save/reopen on the working copy.
+   Random delay is one-shot only; disable it before choosing periodic recurrence.
+4. In the appearance flowchart, inspect finite clip end policies and completion
+   machine/event fields. In the Light machine's transition, inspect persistent
+   Scene inversion. Check Apply and undo without dropping surrounding fields.
+5. For a working project with another machine Scene and a declared Scene exit,
+   inspect a timer/named-event/completion transition's Scene destination. Weighted
+   outcomes still select States. Export remains subject to shared backend checks.
+
+The headless canonical checks cover placement, inversion, time, timer and clip
+field edits, undo/redo, save/reopen and public export, while preserving the
+original example and its exact export identity. Scene-exit eligibility is covered
+by unit tests; the multi-Scene app check above remains manual. The tests do not
+launch the app. API83 variable-based appearance selectors,
+structured failed-build diagnostics and broader preview lifecycle work remain
+separate integration work; no dynamic text or new runtime behavior is implied.
 
 ## Run
 

@@ -5,7 +5,7 @@ import { FlowchartActions, WriteOwnership } from "./FlowchartFields";
 import { MachineSchedules } from "./MachineSchedules";
 import { incompatibleTimerActions, machineFeatureControls, type MachineFeatureControls } from "./machineFeatures";
 import { newFlowchart, nodePosition } from "./flowchartModel";
-import { addSceneActivation, isDirectMachineInput, machineLifetimeControls, type MachineLifetimeControls } from "./machineLifetime";
+import { addSceneActivation, canExitMachineRoute, machineLifetimeControls, type MachineLifetimeControls } from "./machineLifetime";
 import type { SceneSelection } from "./SceneInspection";
 import type {
   EventBinding,
@@ -295,7 +295,13 @@ export function SceneMachinesInspector({ scene, document, capability, selection,
       </label>}
       <dl className="inspector-list"><div><dt>States</dt><dd>{selectedMachine.states.length}</dd></div>
         <div><dt>Owned properties</dt><dd>{selectedMachine.object_writes.reduce((sum, write) => sum + write.properties.length, 0)}</dd></div></dl>
-      <WriteOwnership scene={{ ...scene, machine_logic: draft }} document={document} ownerId={selectedMachine.machine_id} value={selectedMachine} disabled={disabled}
+      {(features.sceneInversion || selectedMachine.scene_writes?.includes("inversion")) && <label>Scene inversion ownership
+        <input aria-label="Scene inversion ownership" type="checkbox" checked={selectedMachine.scene_writes?.includes("inversion") ?? false}
+          disabled={disabled || !features.sceneInversion || draft.machines.some(machine => machine.machine_id !== selectedMachine.machine_id && machine.scene_writes?.includes("inversion"))}
+          onChange={event => updateMachine(selectedMachine.machine_id, { scene_writes: event.target.checked
+            ? [...(selectedMachine.scene_writes ?? []), "inversion"] : selectedMachine.scene_writes?.filter(property => property !== "inversion") })} />
+      </label>}
+      <WriteOwnership controls={features} scene={{ ...scene, machine_logic: draft }} document={document} ownerId={selectedMachine.machine_id} value={selectedMachine} disabled={disabled}
         onChange={writes => updateMachine(selectedMachine.machine_id, writes)} />
       {(features.effects || selectedMachine.effect_writes?.length) && <fieldset disabled={disabled || !features.effects}><legend>Effect ownership</legend>{scene.objects?.filter(object => object.kind === "sprite").map((object, i) => {
         const owner = draft.machines.find(machine => machine.machine_id !== selectedMachine.machine_id && machine.effect_writes?.includes(object.object_id));
@@ -326,11 +332,28 @@ export function SceneMachinesInspector({ scene, document, capability, selection,
         <option value="">Choose destination...</option>{document.scenes?.filter(item => item.scene_id !== scene.scene_id && item.machine_logic).map(item => <option key={item.scene_id} value={item.scene_id}>{item.display_name}</option>)}
       </select></label>}
       <h4>Named events</h4>
+      {(features.time || draft.time_reconcile) && <fieldset disabled={disabled || !features.time?.commands.includes("scene.machines.set") || features.time.reconciliation_field !== "time_reconcile"}><legend>Local-time reconciliation</legend>
+        <label><input aria-label="Time reconciliation enabled" type="checkbox" checked={!!draft.time_reconcile}
+          disabled={!draft.time_reconcile && (!draft.machines.length || !draft.events.length)} onChange={event => {
+            if (event.target.checked) setDraft({ ...draft, time_reconcile: { machine_ref: draft.machines[0]!.machine_id, event_ref: draft.events[0]!.event_id } });
+            else { const { time_reconcile, ...rest } = draft; setDraft(rest); }
+            setDirty(true);
+          }} />Check on clock changes and shell resume</label>
+        {draft.time_reconcile && <>
+          <label>Machine<select aria-label="Reconciliation machine" value={draft.time_reconcile.machine_ref} onChange={event => { setDraft({ ...draft, time_reconcile: { ...draft.time_reconcile!, machine_ref: event.target.value } }); setDirty(true); }}>
+            {draft.machines.map(machine => <option key={machine.machine_id} value={machine.machine_id}>{machine.display_name}</option>)}
+          </select></label>
+          <label>Event<select aria-label="Reconciliation event" value={draft.time_reconcile.event_ref} onChange={event => { setDraft({ ...draft, time_reconcile: { ...draft.time_reconcile!, event_ref: event.target.value } }); setDirty(true); }}>
+            {draft.events.map(event => <option key={event.event_id} value={event.event_id}>{event.display_name}</option>)}
+          </select></label>
+        </>}
+        <small>Requires a local-time condition in this Scene. This sends an authored event; fresh-entry checks use Scene activation separately.</small>
+      </fieldset>}
       {draft.events.map((event, index) => <div className="machine-event-row" key={event.event_id}>
         <input value={event.display_name} disabled={disabled} aria-label="Event name" onChange={change => {
           const events = [...draft.events]; events[index] = { ...event, display_name: change.target.value }; setDraft({ ...draft, events }); setDirty(true);
         }} />
-        <button className="icon-button danger" type="button" disabled={disabled || draft.scene_activated?.event_ref === event.event_id || draft.routes.some(route => route.event_ref === event.event_id
+        <button className="icon-button danger" type="button" disabled={disabled || draft.time_reconcile?.event_ref === event.event_id || draft.scene_activated?.event_ref === event.event_id || draft.routes.some(route => route.event_ref === event.event_id
           || sentEvents(route).some(sent => sent.event === event.event_id)
           || [...(route.actions ?? []), ...(route.outcomes ?? []).flatMap(outcome => outcome.actions)].some(action => action.completion?.event_ref === event.event_id))} title="Delete event" onClick={() => {
             setDraft({ ...draft, events: draft.events.filter(item => item.event_id !== event.event_id) }); setDirty(true);
@@ -379,7 +402,7 @@ function MachineRouteEditor({ scene, document, capability, lifetime, features, c
   const states = machine?.states ?? [];
   const weighted = route.outcomes !== undefined;
   const exiting = route.scene_exit_ref !== undefined || route.target_scene !== undefined;
-  const canExit = lifetime.sceneExits && isDirectMachineInput(logic, route) && !weighted;
+  const canExit = canExitMachineRoute(logic, route, lifetime);
   return <div className="machine-route-editor">
     <div className="variable-row-heading"><strong>Transition</strong><button className="icon-button danger" type="button" disabled={disabled} onClick={onDelete}><Trash2 size={13} /></button></div>
     <label className="select-field">Machine<select value={route.machine_ref ?? "__scene__"} disabled={disabled} onChange={event => {
@@ -406,20 +429,23 @@ function MachineRouteEditor({ scene, document, capability, lifetime, features, c
         const outcomes = [...route.outcomes!]; outcomes[index] = { ...outcome, target_state: event.target.value || undefined }; onChange({ outcomes });
       }}><option value="">No state change</option>{states.map(stateId => <option key={stateId} value={stateId}>{stateName(scene, stateId)}</option>)}</select></label>
       <FlowchartActions actions={outcome.actions} scene={{ ...scene, machine_logic: logic }} document={document}
+        controls={features} ownerId={machine?.machine_id}
         effects={machine ? features.effects : undefined} effectOwner={machine?.machine_id}
         kinds={[...capability.action_kinds.filter(kind => kind !== "run_flowchart"), ...(canCallCharts ? ["run_flowchart"] : [])]} disabled={disabled} limit={8}
         onChange={actions => { const outcomes = [...route.outcomes!]; outcomes[index] = { ...outcome, actions }; onChange({ outcomes }); }} />
     </div>)}<p className="field-help">Otherwise: no change ({Math.max(0, 100 - route.outcomes!.reduce((sum, item) => sum + item.weight, 0))}%)</p></>
-      : machine && <label className="select-field">Then<select aria-label="Transition destination" value={route.scene_exit_ref ? `exit:${route.scene_exit_ref}` : route.target_state ? `state:${route.target_state}` : ""} disabled={disabled} onChange={event => {
+      : machine && <label className="select-field">Then<select aria-label="Transition destination" value={route.scene_exit_ref ? `exit:${route.scene_exit_ref}` : route.target_scene ? `scene:${route.target_scene}` : route.target_state ? `state:${route.target_state}` : ""} disabled={disabled} onChange={event => {
         const value = event.target.value;
         const exit = scene.scene_exits?.find(item => `exit:${item.scene_exit_id}` === value);
         onChange(exit ? { target_state: undefined, target_scene: exit.target_scene, scene_exit_ref: exit.scene_exit_id }
-          : { target_state: value.startsWith("state:") ? value.slice(6) : undefined, target_scene: undefined, scene_exit_ref: undefined });
+          : { target_state: value.startsWith("state:") ? value.slice(6) : undefined, target_scene: value.startsWith("scene:") ? value.slice(6) : undefined, scene_exit_ref: undefined });
       }}><option value="">Stay in current state</option>{states.map(stateId => <option key={stateId} value={`state:${stateId}`}>{stateName(scene, stateId)}</option>)}
         {(scene.scene_exits ?? []).map(exit => <option key={exit.scene_exit_id} value={`exit:${exit.scene_exit_id}`} disabled={!canExit}>Scene: {document.scenes?.find(item => item.scene_id === exit.target_scene)?.display_name ?? exit.display_name}</option>)}
+        {route.target_scene && !route.scene_exit_ref && <option value={`scene:${route.target_scene}`} disabled={!canExit}>Scene: {document.scenes?.find(item => item.scene_id === route.target_scene)?.display_name ?? route.target_scene}</option>}
       </select></label>}
     {!weighted && <><h4>Effects</h4><FlowchartActions actions={route.actions ?? []} scene={{ ...scene, machine_logic: logic }} document={document}
-      effects={machine && !exiting ? features.effects : undefined} effectOwner={machine && !exiting ? machine.machine_id : undefined}
+      controls={features} ownerId={machine?.machine_id}
+      effects={machine ? features.effects : undefined} effectOwner={machine?.machine_id}
       kinds={exiting ? lifetime.exitActionKinds : [...capability.action_kinds.filter(kind => kind !== "run_flowchart"), ...(canCallCharts ? ["run_flowchart"] : [])]} disabled={disabled} limit={exiting ? lifetime.exitActionLimit : 8} onChange={actions => onChange({ actions })} /></>}
   </div>;
 }

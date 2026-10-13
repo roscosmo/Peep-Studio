@@ -2,8 +2,11 @@ import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import type { FlowchartPredicate, ProjectDocument, SceneDocument, StateAction, SceneMachineDeclaration } from "./types";
 import type { ObjectEffectsCapability } from "./types";
 import { effectAction, controllableTimerBindings } from "./machineFeatures";
+import { canonicalActionNames, canonicalActionSupported, newCanonicalAction, type CanonicalControls } from "./canonicalEditing";
+import { CanonicalActionFields } from "./CanonicalActionFields";
 
-export function WriteOwnership({ scene, document, ownerId, value, disabled, onChange }: {
+export function WriteOwnership({ scene, document, ownerId, value, disabled, onChange, controls }: {
+  controls?: CanonicalControls;
   scene: SceneDocument; document: ProjectDocument; ownerId: string;
   value: Pick<SceneMachineDeclaration, "variable_writes" | "object_writes">; disabled: boolean;
   onChange: (value: Pick<SceneMachineDeclaration, "variable_writes" | "object_writes">) => void;
@@ -23,16 +26,17 @@ export function WriteOwnership({ scene, document, ownerId, value, disabled, onCh
       </label>;
     })}
     {scene.objects?.map((object, index) => <fieldset key={object.object_id}><legend>{object.display_name || `${object.kind} ${index + 1}`}</legend>
-      {["x", "y", "visible", ...(object.kind === "sprite" ? ["visual_ref"] : [])].map(property => {
+      {["x", "y", "visible", ...(object.kind === "sprite" ? ["visual_ref"] : []), ...(controls?.inversion?.object_kinds.includes(object.kind) ? ["inverted"] : [])].map(property => {
         const owned = value.object_writes.some(write => write.object_ref === object.object_id && write.properties.includes(property));
         const other = owners.find(owner => owner.object_writes.some(write => write.object_ref === object.object_id && write.properties.includes(property)));
         const selector = property === "visual_ref" && logic.presentation_selectors?.some(item => item.object_ref === object.object_id);
         const ownerName = other?.display_name ?? (selector ? "Appearance selector" : undefined);
         return <label key={property} title={ownerName ? `Written by ${ownerName}` : undefined}><input type="checkbox" disabled={disabled || (!owned && !!ownerName)} checked={owned} onChange={event => {
-          const previous = value.object_writes.find(write => write.object_ref === object.object_id)?.properties ?? [];
+          const record = value.object_writes.find(write => write.object_ref === object.object_id);
+          const previous = record?.properties ?? [];
           const properties = event.target.checked ? [...previous, property] : previous.filter(item => item !== property);
-          onChange({ ...value, object_writes: [...value.object_writes.filter(write => write.object_ref !== object.object_id), ...(properties.length ? [{ object_ref: object.object_id, properties }] : [])] });
-        }} />{({ x: "Horizontal position", y: "Vertical position", visible: "Visibility", visual_ref: "Appearance" })[property]}{ownerName ? ` (${ownerName})` : ""}</label>;
+          onChange({ ...value, object_writes: [...value.object_writes.filter(write => write.object_ref !== object.object_id), ...(properties.length ? [{ ...record, object_ref: object.object_id, properties }] : [])] });
+        }} />{({ x: "Horizontal position", y: "Vertical position", visible: "Visibility", visual_ref: "Appearance", inverted: "Inversion" })[property]}{ownerName ? ` (${ownerName})` : ""}</label>;
       })}
     </fieldset>)}
   </details>;
@@ -46,28 +50,41 @@ export function initialPredicate(scene: SceneDocument): FlowchartPredicate {
   const machine = scene.machine_logic!.machines[0]!;
   return { machine_ref: machine.machine_id, state_ref: machine.entry_state };
 }
-export function FlowchartCondition({ value, scene, document, disabled, onChange, depth = 1, maxDepth }: {
+export function FlowchartCondition({ value, scene, document, disabled, onChange, depth = 1, maxDepth, controls }: {
+  controls?: CanonicalControls;
   value: FlowchartPredicate; scene: SceneDocument; document: ProjectDocument; disabled: boolean;
   onChange: (value: FlowchartPredicate) => void; depth?: number; maxDepth: number;
 }) {
   const variables = flowVariables(scene, document);
-  const mode = "machine_ref" in value ? "state" : "variable_ref" in value ? "variable" : "all" in value ? "all" : "any" in value ? "any" : "not";
-  if (!["machine_ref", "variable_ref", "all", "any", "not"].some(key => key in value)) {
+  const timeKinds = controls?.time?.commands.includes("scene.flowcharts.set") ? controls.time.predicate_kinds.filter(kind => ["time_available", "time_of_day_range"].includes(kind)) : [];
+  const mode = "time_available" in value ? "time_available" : "time_of_day_range" in value ? "time_of_day_range" : "machine_ref" in value ? "state" : "variable_ref" in value ? "variable" : "all" in value ? "all" : "any" in value ? "any" : "not";
+  if (!["machine_ref", "variable_ref", "all", "any", "not", ...timeKinds].some(key => key in value)) {
     return <p className="field-help">This condition is preserved unchanged. Its editor is not available yet.</p>;
   }
   const children = "all" in value ? value.all : "any" in value ? value.any : "not" in value ? [value.not] : [];
-  const updateChildren = (items: FlowchartPredicate[]) => onChange(mode === "all" ? { all: items } : mode === "any" ? { any: items } : { not: items[0]! });
+  const updateChildren = (items: FlowchartPredicate[]) => onChange(mode === "all" ? { ...value, all: items } : mode === "any" ? { ...value, any: items } : { ...value, not: items[0]! });
   const variable = "variable_ref" in value ? variables.find(item => item.variable_id === value.variable_ref && item.variable_scope === (value.variable_scope ?? "scene")) : undefined;
   return <div className="flow-condition">
     <select aria-label="Condition type" disabled={disabled} value={mode} onChange={event => {
+      if (event.target.value === "time_available") { onChange({ time_available: true }); return; }
+      if (event.target.value === "time_of_day_range") { onChange({ time_of_day_range: { start_seconds: 28800, end_seconds: 72000 } }); return; }
       const base = initialPredicate(scene);
       const first = variables[0];
       onChange(event.target.value === "state" ? base : event.target.value === "variable" && first
         ? { variable_scope: first.variable_scope, variable_ref: first.variable_id, operator: "eq", value: first.initial }
         : event.target.value === "not" ? { not: base } : event.target.value === "all" ? { all: [base, base] } : { any: [base, base] });
     }}><option value="state">State is</option><option value="variable" disabled={!variables.length}>Variable</option>
+      {timeKinds.map(kind => <option key={kind} value={kind}>{kind === "time_available" ? "Local time available" : "Local time range"}</option>)}
       {["all", "any", "not"].map(kind => <option key={kind} value={kind} disabled={depth >= maxDepth}>{kind === "all" ? "All" : kind === "any" ? "Any" : "Not"}</option>)}</select>
-    {"machine_ref" in value ? <>
+    {"time_available" in value ? <small>True when local time is available. Use Not for unavailable time.</small> : "time_of_day_range" in value ? <>
+      {(["start_seconds", "end_seconds"] as const).map(key => <label key={key}>{key === "start_seconds" ? "From (inclusive)" : "Until (exclusive)"}<input aria-label={key === "start_seconds" ? "Local range start" : "Local range end"} type="time" step={1} disabled={disabled}
+        value={new Date(value.time_of_day_range[key] * 1000).toISOString().slice(11, 19)} onChange={event => {
+          if (!event.target.value) return;
+          const [h = 0, m = 0, s = 0] = event.target.value.split(":").map(Number);
+          onChange({ ...value, time_of_day_range: { ...value.time_of_day_range, [key]: h * 3600 + m * 60 + s } });
+        }} /></label>)}
+      <small>May wrap midnight. Endpoints must differ. Evaluated only when this flowchart is called; use schedules for boundary events.</small>
+    </> : "machine_ref" in value ? <>
       <select aria-label="Machine" disabled={disabled} value={value.machine_ref} onChange={event => {
         const machine = scene.machine_logic!.machines.find(item => item.machine_id === event.target.value)!;
         onChange({ machine_ref: machine.machine_id, state_ref: machine.entry_state });
@@ -86,14 +103,15 @@ export function FlowchartCondition({ value, scene, document, disabled, onChange,
       {typeof value.value === "boolean" ? <input aria-label="Condition value" type="checkbox" disabled={disabled} checked={value.value} onChange={event => onChange({ ...value, value: event.target.checked })} />
         : <input aria-label="Condition value" type="number" step={1} disabled={disabled} value={value.value} onChange={event => onChange({ ...value, value: Number(event.target.value) })} />}
     </> : <div className="flow-condition-children">{children.map((child, index) => <div key={index}>
-      <FlowchartCondition value={child} scene={scene} document={document} disabled={disabled} depth={depth + 1} maxDepth={maxDepth} onChange={next => updateChildren(children.map((item, i) => i === index ? next : item))} />
+      <FlowchartCondition value={child} scene={scene} document={document} disabled={disabled} controls={controls} depth={depth + 1} maxDepth={maxDepth} onChange={next => updateChildren(children.map((item, i) => i === index ? next : item))} />
       {mode !== "not" && <button className="icon-button" title="Remove condition" disabled={disabled || children.length <= 2} onClick={() => updateChildren(children.filter((_, i) => i !== index))}><Trash2 size={14} /></button>}
     </div>)}{mode !== "not" && <button className="icon-button" title="Add condition" disabled={disabled || children.length >= 8} onClick={() => updateChildren([...children, initialPredicate(scene)])}><Plus size={14} /></button>}</div>}
   </div>;
 }
 
 const actionNames: Record<string, string> = { run_flowchart: "Call flowchart", send_event: "Send event", set_variable: "Change variable", play_sfx: "Play sound", request_render: "Request render", start_timer: "Start timer", restart_timer: "Restart timer", cancel_timer: "Cancel timer", "object.select_visual": "Select appearance", "object.set_position": "Set position", "object.move_by": "Move", "object.set_visibility": "Set visibility", "object.set_frame": "Set frame", "object.clear_frame": "Clear frame" };
-export function FlowchartActions({ actions, scene, document, kinds, disabled, limit, onChange, effectOwner, effects }: {
+export function FlowchartActions({ actions, scene, document, kinds, disabled, limit, onChange, effectOwner, effects, controls, ownerId }: {
+  controls?: CanonicalControls; ownerId?: string;
   effectOwner?: string; effects?: ObjectEffectsCapability;
   actions: StateAction[]; scene: SceneDocument; document: ProjectDocument; kinds: string[];
   disabled: boolean; limit: number; onChange: (actions: StateAction[]) => void;
@@ -115,6 +133,7 @@ export function FlowchartActions({ actions, scene, document, kinds, disabled, li
     return (document.animations ?? []).filter(clip => clip.loop_policy === "loop" && clip.frame_refs.length > 0 && clip.frame_refs.every(id => ids.has(id)));
   };
   const defaultAction = (kind: string): StateAction | undefined => {
+    if (kind in canonicalActionNames) return newCanonicalAction(kind, scene, document, ownerId ?? effectOwner, controls);
     if (!(kind in actionNames) && kind !== "object.play_effect") return undefined;
     if (kind === "object.play_effect") return effects && effectTargets[0] && effects.kinds[0] ? effectAction(effectTargets[0].object_id, effects.kinds[0]) : undefined;
     if (kind === "run_flowchart") return logic.flowcharts?.[0] && { kind, flowchart_ref: logic.flowcharts[0].flowchart_id };
@@ -137,13 +156,15 @@ export function FlowchartActions({ actions, scene, document, kinds, disabled, li
     return kind === "request_render" ? { kind } : undefined;
   };
   return <div className="flow-actions">{actions.map((action, index) => {
-    if (!(action.kind in actionNames) && action.kind !== "object.play_effect") {
+    const canonical = action.kind in canonicalActionNames;
+    if ((canonical && (!kinds.includes(action.kind) || !canonicalActionSupported(action.kind, controls))) || (!canonical && !(action.kind in actionNames) && action.kind !== "object.play_effect")) {
       return <fieldset key={index}><legend>{index + 1}. {action.kind}</legend>
         <p className="field-help">Preserved unchanged. Its editor is not available yet.</p></fieldset>;
     }
     const change = (next: StateAction) => onChange(actions.map((item, i) => i === index ? next : item));
     const move = (offset: number) => { const next = [...actions]; [next[index], next[index + offset]] = [next[index + offset]!, next[index]!]; onChange(next); };
-    return <fieldset key={index}><legend>{index + 1}. {action.kind === "object.play_effect" ? "Play sprite effect" : actionNames[action.kind] ?? action.kind}</legend>
+    return <fieldset key={index}><legend>{index + 1}. {action.kind === "object.play_effect" ? "Play sprite effect" : canonicalActionNames[action.kind] ?? actionNames[action.kind] ?? action.kind}</legend>
+      {canonical && controls && <CanonicalActionFields action={action} scene={scene} document={document} controls={controls} owner={ownerId ?? effectOwner} disabled={disabled} onChange={change} />}
       {action.kind === "run_flowchart" && <select aria-label="Called flowchart" disabled={disabled} value={action.flowchart_ref} onChange={event => change({ ...action, flowchart_ref: event.target.value })}>{logic.flowcharts?.map(chart => <option key={chart.flowchart_id} value={chart.flowchart_id}>{chart.display_name}</option>)}</select>}
       {action.kind === "send_event" && <>
         <select aria-label="Recipient" disabled={disabled} value={action.machine_ref} onChange={event => change({ ...action, machine_ref: event.target.value })}>{logic.machines.map(machine => <option key={machine.machine_id} value={machine.machine_id}>{machine.display_name}</option>)}</select>
@@ -156,7 +177,7 @@ export function FlowchartActions({ actions, scene, document, kinds, disabled, li
       </>}
       {action.kind === "play_sfx" && <select aria-label="Sound" disabled={disabled} value={action.cue_ref} onChange={event => change({ ...action, cue_ref: event.target.value })}>{document.audio_cues?.map((cue, i) => <option key={cue.cue_id} value={cue.cue_id}>{cue.display_name || `Sound ${i + 1}`}</option>)}</select>}
       {action.timer_ref !== undefined && <select aria-label="Timer" disabled={disabled} value={action.timer_ref} onChange={event => change({ ...action, timer_ref: event.target.value })}>{!timers.some(timer => timer.binding_id === action.timer_ref) && <option value={action.timer_ref} disabled>Incompatible timer reference</option>}{timers.map(timer => <option key={timer.binding_id} value={timer.binding_id}>Scene timer {(scene.event_bindings?.indexOf(timer) ?? 0) + 1}</option>)}</select>}
-      {action.object_ref !== undefined && <select aria-label="Object" disabled={disabled || (action.kind === "object.play_effect" && !effects)} value={action.object_ref} onChange={event => change({ ...action, object_ref: event.target.value })}>{(action.kind === "object.play_effect" ? effectTargets : scene.objects)?.filter(object => !["object.select_visual", "object.set_frame", "object.clear_frame"].includes(action.kind) || object.kind === "sprite").map((object, i) => <option key={object.object_id} value={object.object_id}>{object.display_name || `${object.kind} ${i + 1}`}</option>)}</select>}
+      {!canonical && action.object_ref !== undefined && <select aria-label="Object" disabled={disabled || (action.kind === "object.play_effect" && !effects)} value={action.object_ref} onChange={event => change({ ...action, object_ref: event.target.value })}>{(action.kind === "object.play_effect" ? effectTargets : scene.objects)?.filter(object => !["object.select_visual", "object.set_frame", "object.clear_frame"].includes(action.kind) || object.kind === "sprite").map((object, i) => <option key={object.object_id} value={object.object_id}>{object.display_name || `${object.kind} ${i + 1}`}</option>)}</select>}
       {action.kind === "object.play_effect" && <fieldset className="sprite-effect-fields" disabled={disabled || !effects || !effectOwner}><legend>Sprite effect</legend>
         <label>Effect<select aria-label="Sprite effect" value={action.effect} onChange={event => change({ ...action, effect: event.target.value, amplitude: event.target.value === "shake" ? 2 : 0 })}>{(effects?.kinds ?? [action.effect!]).map(kind => <option key={kind} value={kind}>{kind === "invert" ? "Invert" : "Shake"}</option>)}</select></label>
         <label>Duration (ms)<input aria-label="Effect duration" type="number" min={1} step={1} max={effects?.maximum_duration_ms} value={action.duration_ms} onChange={event => change({ ...action, duration_ms: Number(event.target.value) })} /></label>
@@ -177,5 +198,5 @@ export function FlowchartActions({ actions, scene, document, kinds, disabled, li
       {(action.kind === "object.set_position" ? ["x", "y"] as const : action.kind === "object.move_by" ? ["dx", "dy"] as const : []).map(key => <label key={key}>{key}<input type="number" step={1} disabled={disabled} value={action[key] ?? 0} onChange={event => change({ ...action, [key]: Number(event.target.value) })} /></label>)}
       <div className="flow-inline-tools"><button className="icon-button" title="Move action up" disabled={disabled || index === 0} onClick={() => move(-1)}><ArrowUp size={14} /></button><button className="icon-button" title="Move action down" disabled={disabled || index === actions.length - 1} onClick={() => move(1)}><ArrowDown size={14} /></button><button className="icon-button danger" title="Delete action" disabled={disabled} onClick={() => onChange(actions.filter((_, i) => i !== index))}><Trash2 size={14} /></button></div>
     </fieldset>;
-  })}<select aria-label="Add action" disabled={disabled || actions.length >= limit} value="" onChange={event => { const action = defaultAction(event.target.value); if (action) onChange([...actions, action]); }}><option value="">Add action...</option>{kinds.filter(kind => defaultAction(kind)).map(kind => <option key={kind} value={kind}>{kind === "object.play_effect" ? "Play sprite effect" : actionNames[kind] ?? kind}</option>)}</select></div>;
+  })}<select aria-label="Add action" disabled={disabled || actions.length >= limit} value="" onChange={event => { const action = defaultAction(event.target.value); if (action) onChange([...actions, action]); }}><option value="">Add action...</option>{kinds.filter(kind => defaultAction(kind)).map(kind => <option key={kind} value={kind}>{kind === "object.play_effect" ? "Play sprite effect" : canonicalActionNames[kind] ?? actionNames[kind] ?? kind}</option>)}</select></div>;
 }

@@ -4,6 +4,7 @@ import type { SceneSelection } from "./SceneInspection";
 import type { CallableFlowchart, FlowchartCapability, FlowchartNode, PreviewSnapshot, ProjectDocument, SceneDocument } from "./types";
 import { FlowchartActions, FlowchartCondition, WriteOwnership, initialPredicate } from "./FlowchartFields";
 import { flowchartId, nodeEdges, nodeLabel, nodePosition } from "./flowchartModel";
+import type { CanonicalControls } from "./canonicalEditing";
 
 export function FlowchartCanvas({ chart, scene, document, selection, preview, onSelect, disabled, onMove }: {
   document?: ProjectDocument;
@@ -55,7 +56,8 @@ export function FlowchartCanvas({ chart, scene, document, selection, preview, on
   </section>;
 }
 
-export function FlowchartInspector({ scene, document, capability, selection, disabled, onSelect, onApply }: {
+export function FlowchartInspector({ scene, document, capability, selection, disabled, onSelect, onApply, controls }: {
+  controls?: CanonicalControls;
   scene: SceneDocument; document: ProjectDocument; capability: FlowchartCapability; selection: SceneSelection;
   disabled: boolean; onSelect: (selection: SceneSelection) => void;
   onApply: (charts: CallableFlowchart[]) => Promise<boolean>;
@@ -76,9 +78,9 @@ export function FlowchartInspector({ scene, document, capability, selection, dis
     <label className="text-field">Name<input aria-label="Flowchart name" disabled={disabled} maxLength={128} value={chart.display_name} onChange={event => edit({ ...chart, display_name: event.target.value })} /></label>
     <label className="select-field">Entry<select disabled={disabled} value={chart.root} onChange={event => edit({ ...chart, root: event.target.value })}>{chart.nodes.map(item => <option key={item.node_id} value={item.node_id}>{nodeLabel(chart, item)}</option>)}</select></label>
     <label className="select-field">Node<select value={node?.node_id ?? ""} onChange={event => onSelect({ kind: "flowchart", id: chart.flowchart_id, nodeId: event.target.value || undefined })}><option value="">Chart properties</option>{chart.nodes.map(item => <option key={item.node_id} value={item.node_id}>{nodeLabel(chart, item)}</option>)}</select></label>
-    {node?.kind === "actions" && <><FlowchartActions actions={node.actions} scene={scene} document={document} kinds={capability.action_kinds} disabled={disabled} limit={capability.maximum_actions_per_node} onChange={actions => editNode({ ...node, actions })} /><label>Next{targets(node.next, next => editNode({ ...node, next }))}</label></>}
+    {node?.kind === "actions" && <><FlowchartActions controls={controls} ownerId={chart.flowchart_id} actions={node.actions} scene={{ ...scene, machine_logic: { ...scene.machine_logic!, flowcharts: charts } }} document={document} kinds={capability.action_kinds} disabled={disabled} limit={capability.maximum_actions_per_node} onChange={actions => editNode({ ...node, actions })} /><label>Next{targets(node.next, next => editNode({ ...node, next }))}</label></>}
     {node?.kind === "decision" && <>{node.branches.map((branch, index) => <fieldset key={index}><legend>When {index + 1}</legend>
-      <FlowchartCondition value={branch.when} scene={scene} document={document} disabled={disabled} maxDepth={capability.maximum_predicate_depth} onChange={when => editNode({ ...node, branches: node.branches.map((item, i) => i === index ? { ...item, when } : item) })} />
+      <FlowchartCondition controls={controls} value={branch.when} scene={scene} document={document} disabled={disabled} maxDepth={capability.maximum_predicate_depth} onChange={when => editNode({ ...node, branches: node.branches.map((item, i) => i === index ? { ...item, when } : item) })} />
       {targets(branch.next, next => editNode({ ...node, branches: node.branches.map((item, i) => i === index ? { ...item, next } : item) }))}
       <div className="flow-inline-tools">{[-1, 1].map(offset => <button key={offset} className="icon-button" title={offset < 0 ? "Move branch up" : "Move branch down"} disabled={disabled || index + offset < 0 || index + offset >= node.branches.length} onClick={() => { const branches = [...node.branches]; [branches[index], branches[index + offset]] = [branches[index + offset]!, branches[index]!]; editNode({ ...node, branches }); }}>{offset < 0 ? <ArrowUp size={14} /> : <ArrowDown size={14} />}</button>)}<button className="icon-button danger" title="Delete branch" disabled={disabled || node.branches.length <= 1} onClick={() => editNode({ ...node, branches: node.branches.filter((_, i) => i !== index) })}><Trash2 size={14} /></button></div>
     </fieldset>)}<button className="button secondary" disabled={disabled || node.branches.length >= capability.maximum_branches_per_node} onClick={() => editNode({ ...node, branches: [...node.branches, { when: initialPredicate(scene), next: node.default }] })}><Plus size={14} /> Condition</button>
@@ -95,7 +97,7 @@ export function FlowchartInspector({ scene, document, capability, selection, dis
       const layout = { ...chart.layout }; delete layout[node.node_id];
       edit({ ...chart, root: chart.root === node.node_id ? successor : chart.root, nodes, layout }); onSelect({ kind: "flowchart", id: chart.flowchart_id });
     }}><Trash2 size={14} /></button>}</div>
-    <WriteOwnership scene={{ ...scene, machine_logic: { ...scene.machine_logic!, flowcharts: charts } }} document={document} ownerId={chart.flowchart_id} value={chart} disabled={disabled} onChange={writes => edit({ ...chart, ...writes })} />
+    <WriteOwnership controls={controls} scene={{ ...scene, machine_logic: { ...scene.machine_logic!, flowcharts: charts } }} document={document} ownerId={chart.flowchart_id} value={chart} disabled={disabled} onChange={writes => edit({ ...chart, ...writes })} />
     <div className="flow-inline-tools"><button className="button secondary" disabled={disabled} onClick={() => { setCharts(charts.filter(item => item.flowchart_id !== chart.flowchart_id)); setDirty(true); void onApply(charts.filter(item => item.flowchart_id !== chart.flowchart_id)).then(ok => { if (ok) onSelect({ kind: "scene" }); else setCharts(charts); }); }}><Trash2 size={14} /> Delete chart</button>
       <button className="button primary" disabled={disabled || !dirty} onClick={() => void onApply(charts).then(ok => { if (ok) setDirty(false); })}><Save size={14} /> Apply flowcharts</button></div>
   </section>;
