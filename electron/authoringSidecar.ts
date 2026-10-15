@@ -5,6 +5,12 @@ import readline from "node:readline";
 const PROTOCOL_VERSION = 1;
 const REQUEST_TIMEOUT_MS = 30_000;
 
+export class AuthoringServiceError extends Error {
+  constructor(readonly code: string, message: string, readonly details?: unknown) {
+    super(`${code}: ${message}`);
+  }
+}
+
 type PendingRequest = {
   resolve: (value: unknown) => void;
   reject: (reason: Error) => void;
@@ -92,7 +98,7 @@ export class AuthoringSidecar {
 
     const code = response.error?.code ?? "SERVICE_ERROR";
     const message = response.error?.message ?? "Authoring service request failed";
-    pending.reject(new Error(`${code}: ${message}`));
+    pending.reject(new AuthoringServiceError(code, message, response.error?.details));
   }
 
   private failAll(error: Error): void {
@@ -101,6 +107,17 @@ export class AuthoringSidecar {
       request.reject(error);
     }
     this.pending.clear();
+  }
+
+  async requestResult(operation: string, params: Record<string, unknown>) {
+    try { return { ok: true as const, result: await this.request(operation, params) }; }
+    catch (error) {
+      return { ok: false as const, error: {
+        code: error instanceof AuthoringServiceError ? error.code : "BACKEND_ERROR",
+        message: error instanceof Error ? error.message : String(error),
+        details: error instanceof AuthoringServiceError ? error.details : undefined,
+      } };
+    }
   }
 
   request(operation: string, params: Record<string, unknown>): Promise<unknown> {

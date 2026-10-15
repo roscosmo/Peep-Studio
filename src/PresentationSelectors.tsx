@@ -1,41 +1,71 @@
 import { useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, Plus, Save, Trash2 } from "lucide-react";
 import type { ProjectDocument, SceneDocument, PresentationPredicate, PresentationSelector, PresentationSelectorCapability, PresentationRule } from "./types";
+import { presentationVariables } from "./presentationBindings";
 
 function firstCondition(scene: SceneDocument): PresentationPredicate {
   const machine = scene.machine_logic!.machines[0]!;
   return { machine_ref: machine.machine_id, state_ref: machine.entry_state };
 }
 
-function Condition({ value, scene, capability, disabled, onChange, depth = 1 }: {
+export function PresentationCondition({ value, scene, document, capability, disabled, onChange, depth = 1 }: {
+  document: ProjectDocument;
   value: PresentationPredicate; scene: SceneDocument; capability: PresentationSelectorCapability;
   disabled: boolean; onChange: (value: PresentationPredicate) => void; depth?: number;
 }) {
-  const mode = "machine_ref" in value ? "state" : "all" in value ? "all" : "any" in value ? "any" : "not";
+  const comparison = capability.variable_comparison;
+  const variables = presentationVariables(document, scene).filter(v => comparison?.scopes.includes(v.variable_scope)
+    && comparison.operators[v.value_type]?.length);
+  const variable = "variable_ref" in value ? variables.find(v => v.variable_scope === value.variable_scope && v.variable_id === value.variable_ref) : undefined;
+  const mode = "variable_ref" in value ? "variable" : "machine_ref" in value ? "state" : "all" in value ? "all" : "any" in value ? "any" : "not" in value ? "not" : "unknown";
+  const literalSupported = "variable_ref" in value && variable && (variable.value_type === "bool"
+    ? typeof value.value === "boolean" : typeof value.value === "number" && Number.isInteger(value.value));
+  if (mode === "unknown" || (mode === "variable" && (!variable || !literalSupported || !comparison?.operators[variable.value_type]?.includes((value as { operator: string }).operator)))) {
+    return <div className="selector-condition"><small>Unsupported condition — preserved unchanged</small><pre>{JSON.stringify(value, null, 2)}</pre></div>;
+  }
   const children = "all" in value ? value.all : "any" in value ? value.any : "not" in value ? [value.not] : [];
-  const replaceChildren = (items: PresentationPredicate[]) => onChange(mode === "all" ? { all: items } : mode === "any" ? { any: items } : { not: items[0]! });
+  const replaceChildren = (items: PresentationPredicate[]) => onChange(mode === "all" ? { ...value, all: items } : mode === "any" ? { ...value, any: items } : { ...value, not: items[0]! });
   return <div className="selector-condition">
     <select aria-label="Condition type" disabled={disabled} value={mode} onChange={event => {
+      if (event.target.value === "variable") {
+        const v = variables[0]!;
+        onChange({ variable_scope: v.variable_scope, variable_ref: v.variable_id, operator: comparison!.operators[v.value_type][0]!, value: v.value_type === "bool" ? false : 0 });
+        return;
+      }
       const base = firstCondition(scene);
       onChange(event.target.value === "state" ? base : event.target.value === "not" ? { not: base }
         : event.target.value === "all" ? { all: [base, base] } : { any: [base, base] });
     }}>
       <option value="state">State is</option>
+      {variables.length > 0 && <option value="variable">Variable comparison</option>}
       <option value="all" disabled={depth >= capability.maximum_predicate_depth}>All</option>
       <option value="any" disabled={depth >= capability.maximum_predicate_depth}>Any</option>
       <option value="not" disabled={depth >= capability.maximum_predicate_depth}>Not</option>
     </select>
-    {"machine_ref" in value ? <>
+    {"variable_ref" in value && variable && comparison ? <>
+      <select aria-label="Comparison variable" disabled={disabled} value={`${value.variable_scope}:${value.variable_ref}`} onChange={event => {
+        const v = variables.find(item => `${item.variable_scope}:${item.variable_id}` === event.target.value)!;
+        onChange({ ...value, variable_scope: v.variable_scope, variable_ref: v.variable_id, operator: comparison.operators[v.value_type][0]!, value: v.value_type === "bool" ? false : 0 });
+      }}>{variables.map(v => <option key={`${v.variable_scope}:${v.variable_id}`} value={`${v.variable_scope}:${v.variable_id}`}>{v.variable_scope}: {v.variable_id}</option>)}</select>
+      <select aria-label="Comparison operator" disabled={disabled} value={value.operator} onChange={event => onChange({ ...value, operator: event.target.value })}>
+        {comparison.operators[variable.value_type].map(op => <option key={op} value={op}>{op}</option>)}
+      </select>
+      {variable.value_type === "bool" ? <input aria-label="Comparison boolean" type="checkbox" disabled={disabled} checked={value.value === true} onChange={event => onChange({ ...value, value: event.target.checked })} />
+        : <input aria-label="Comparison integer" type="number" step={1} disabled={disabled} value={Number(value.value)} onChange={event => {
+          const next = Number(event.target.value);
+          if (event.target.value.trim() && Number.isInteger(next)) onChange({ ...value, value: next });
+        }} />}
+    </> : "machine_ref" in value ? <>
       <select aria-label="Behavior" disabled={disabled} value={value.machine_ref} onChange={event => {
         const machine = scene.machine_logic!.machines.find(item => item.machine_id === event.target.value)!;
-        onChange({ machine_ref: machine.machine_id, state_ref: machine.entry_state });
+        onChange({ ...value, machine_ref: machine.machine_id, state_ref: machine.entry_state });
       }}>{scene.machine_logic!.machines.map(machine => <option key={machine.machine_id} value={machine.machine_id}>{machine.display_name}</option>)}</select>
       <select aria-label="State" disabled={disabled} value={value.state_ref} onChange={event => onChange({ ...value, state_ref: event.target.value })}>
         {scene.machine_logic!.machines.find(machine => machine.machine_id === value.machine_ref)?.states.map(id =>
           <option key={id} value={id}>{scene.states?.find(state => state.state_id === id)?.display_name ?? "Unnamed state"}</option>)}
       </select>
     </> : <div className="selector-conditions">{children.map((child, index) => <div key={index}>
-      <Condition value={child} scene={scene} capability={capability} disabled={disabled} depth={depth + 1}
+      <PresentationCondition value={child} scene={scene} document={document} capability={capability} disabled={disabled} depth={depth + 1}
         onChange={next => replaceChildren(children.map((item, i) => i === index ? next : item))} />
       {mode !== "not" && <button className="icon-button" title="Remove condition" disabled={disabled || children.length <= 2}
         onClick={() => replaceChildren(children.filter((_, i) => i !== index))}><Trash2 size={14} /></button>}
@@ -71,8 +101,10 @@ export function PresentationSelectors({ scene, document, capability, disabled, o
       ...frames.map(frame => ({ value: `frame:${frame.id}`, name: frame.name })),
     ];
   };
-  const outputRule = (value: string): PresentationRule => value.startsWith("animation:")
-    ? { animation_ref: value.slice(10) } : { visual_ref: value.slice(6) };
+  const outputRule = (value: string, source: PresentationRule = {}): PresentationRule => {
+    const { animation_ref: _animation, visual_ref: _visual, ...rest } = source;
+    return { ...rest, ...(value.startsWith("animation:") ? { animation_ref: value.slice(10) } : { visual_ref: value.slice(6) }) };
+  };
   const available = sprites.filter(sprite => !draft.some(item => item.object_ref === sprite.object_id) && outputs(sprite.object_id).length > 0);
   return <section className="presentation-selectors" onClick={event => event.stopPropagation()}>
     <header><h3>Sprite appearance</h3><div>
@@ -86,7 +118,7 @@ export function PresentationSelectors({ scene, document, capability, disabled, o
     {draft.map((selector, index) => <div className="selector-editor" key={selector.selector_id}>
       <header><label>Sprite <select aria-label="Sprite" value={selector.object_ref} disabled={disabled} onChange={event => {
         const object_ref = event.target.value;
-        update(index, { object_ref, rules: selector.rules.map(rule => ({ ...(rule.when ? { when: rule.when } : {}), ...outputRule(outputs(object_ref)[0]!.value) })) });
+        update(index, { object_ref, rules: selector.rules.map(rule => outputRule(outputs(object_ref)[0]!.value, rule)) });
       }}>{sprites.filter(sprite => sprite.object_id === selector.object_ref || available.includes(sprite)).map((sprite, i) =>
         <option key={sprite.object_id} value={sprite.object_id}>{sprite.display_name || `Sprite ${i + 1}`}</option>)}</select></label>
       <button className="icon-button danger" title="Remove appearance" disabled={disabled} onClick={() => edit(draft.filter((_, i) => i !== index))}><Trash2 size={16} /></button></header>
@@ -99,9 +131,9 @@ export function PresentationSelectors({ scene, document, capability, disabled, o
         };
         return <div className="selector-rule" key={ruleIndex}>
           <strong>{fallback ? "Otherwise" : `${ruleIndex + 1}. When`}</strong>
-          {rule.when && <Condition value={rule.when} scene={scene} capability={capability} disabled={disabled} onChange={when => changeRule({ ...rule, when })} />}
+          {rule.when && <PresentationCondition value={rule.when} scene={scene} document={document} capability={capability} disabled={disabled} onChange={when => changeRule({ ...rule, when })} />}
           <select aria-label="Appearance" disabled={disabled} value={rule.animation_ref ? `animation:${rule.animation_ref}` : `frame:${rule.visual_ref}`}
-            onChange={event => changeRule({ ...(rule.when ? { when: rule.when } : {}), ...outputRule(event.target.value) })}>
+            onChange={event => changeRule(outputRule(event.target.value, rule))}>
             {outputs(selector.object_ref).map(output => <option key={output.value} value={output.value}>{output.name}</option>)}
           </select>
           {!fallback && <div className="selector-rule-tools">

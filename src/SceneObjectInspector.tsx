@@ -4,6 +4,8 @@ import { FramePreviewCanvas } from "./FramebufferCanvas";
 import { isFillableShapeKind, shapeKindWithFill } from "./placementGeometry";
 import type { AssetRecord, AuthoredClip, CompiledAssetFrame, PlacementOwnership, RenderElement, RuntimeTextProfile, SceneDocument, SceneObject } from "./types";
 import type { ObjectInversionCapability } from "./types";
+import type { BoundTextCapability, ProjectDocument } from "./types";
+import { BoundTextEditor, textCommand } from "./BoundTextEditor";
 
 type Property = "x" | "y" | "visible" | "visual_ref" | "inverted";
 type Command = Record<string, unknown>;
@@ -38,7 +40,9 @@ function Visibility({ value, disabled, onChange }: { value: boolean | undefined;
     checked={value === true} onChange={event => onChange(event.target.checked)} />;
 }
 
-export function SceneObjectInspector({ scene, object, label, stateIds, ownership, frames, clips, busy, supports, onApply, assets = [], runtimeTextProfile, bounds, inversion }: {
+export function SceneObjectInspector({ scene, object, label, stateIds, ownership, frames, clips, busy, supports, onApply, assets = [], runtimeTextProfile, bounds, inversion, boundText, document }: {
+  boundText?: BoundTextCapability;
+  document?: ProjectDocument;
   bounds?: { minX: number; minY: number; maxX: number; maxY: number };
   inversion?: ObjectInversionCapability;
   scene: SceneDocument; object: SceneObject | undefined; label: string; stateIds: string[];
@@ -157,8 +161,15 @@ export function SceneObjectInspector({ scene, object, label, stateIds, ownership
         }}
       />
     </label><small>All states</small></div>}
-    {object.kind === "text" && runtimeTextProfile && <RuntimeTextEditor scene={scene} object={object}
-      profile={runtimeTextProfile} busy={busy || stateScope || !supports("object.set_text")} onApply={onApply} />}
+    {object.kind === "text" && (Array.isArray(object.text) && runtimeTextProfile && boundText && document
+      ? <BoundTextEditor scene={scene} object={object} document={document} capability={boundText}
+          profile={runtimeTextProfile} busy={busy || stateScope || !supports("object.set_text")} onApply={onApply} />
+      : Array.isArray(object.text) ? <div><small>Bound text — preserved unchanged; editing unavailable.</small><pre>{JSON.stringify(object.text, null, 2)}</pre></div>
+      : runtimeTextProfile && <RuntimeTextEditor scene={scene} object={object}
+          profile={runtimeTextProfile} busy={busy || stateScope || !supports("object.set_text")} onApply={onApply} />)}
+    {object.kind === "text" && typeof object.text === "string" && boundText?.token_kinds.includes("literal") &&
+      <button type="button" disabled={busy || stateScope || !supports("object.set_text")}
+        onClick={() => void onApply([textCommand(scene, object, { text: [{ kind: "literal", text: object.text as string }] })])}>Use typed tokens</button>}
     {object.kind === "sprite" && <>
       {(stateScope || animated) && <div className="scene-object-property">
         <details key={selectionKey} className="object-frame-picker">
@@ -202,13 +213,13 @@ function RuntimeTextEditor({ scene, object, profile, busy, onApply }: {
   busy: boolean;
   onApply: (commands: Command[]) => Promise<boolean>;
 }) {
-  const [text, setText] = useState(object.text ?? "");
+  const [text, setText] = useState(typeof object.text === "string" ? object.text : "");
   const [scale, setScale] = useState(object.scale ?? profile.scale.minimum);
   const [alignment, setAlignment] = useState<"left" | "center" | "right">(object.alignment ?? "left");
   const [width, setWidth] = useState(object.width);
   const [height, setHeight] = useState(object.height);
   useEffect(() => {
-    setText(object.text ?? "");
+    setText(typeof object.text === "string" ? object.text : "");
     setScale(object.scale ?? profile.scale.minimum);
     setAlignment(object.alignment ?? "left");
     setWidth(object.width);

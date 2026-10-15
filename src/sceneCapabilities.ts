@@ -88,7 +88,8 @@ export function supportsSceneConnection(service: ServiceHello | null, capability
 // Presentation adapter only: defaults are displayed verbatim; state resolution stays in the host.
 export function baseObjectRows(scene: SceneDocument, ownership?: PlacementOwnership["scenes"][string] | null): RenderElement[] {
   if (!usesSceneObjects(scene)) return scene.render_models?.[0]?.elements ?? [];
-  return (ownership?.objects ?? []).map(({ object_id, display_name: _name, defaults, animation_ref: _clip, ...geometry }) => ({
-    ...geometry, ...defaults, element_id: object_id,
+  return (ownership?.objects ?? []).map(({ object_id, display_name: _name, defaults, animation_ref: _clip, text, ...geometry }) => ({
+    // Token text is rendered in the backend framebuffer, never resolved in this geometry adapter.
+    ...geometry, ...defaults, element_id: object_id, ...(typeof text === "string" ? { text } : {}),
   }));
 }

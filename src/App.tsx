@@ -86,6 +86,10 @@ import { machineLifetimeControls } from "./machineLifetime";
 import { machineFeatureControls, timerControlCommandConflicts } from "./machineFeatures";
 import { canonicalControls, positionBounds } from "./canonicalEditing";
 import { PresentationSelectors } from "./PresentationSelectors";
+import { boundTextEditingCapability, selectorEditingCapability } from "./presentationBindings";
+import { serviceClient, ServiceRequestError } from "./serviceClient";
+import { AdmissionPanel } from "./AdmissionPanel";
+import { currentAdmission, record, type AdmissionSnapshot } from "./admissionDiagnostics";
 import { previewRevisionIsStale } from "./previewRevision";
 import { ObjectActionContext } from "./ObjectActionContext";
 import { CALENDAR_SCHEDULE, SCENE_TIMER, STATE_TIMER, calendarScheduleCapability, calendarScheduleSummary, timerBounds, deleteTimerCommands } from "./timerAuthoring";
@@ -839,7 +843,7 @@ function SpriteSheetAssetCard({
 }
 
 export default function App() {
-  const bridge = window.peepStudio;
+  const bridge = serviceClient(window.peepStudio);
   const [service, setService] = useState<ServiceHello | null>(null);
   const [project, setProject] = useState<ProjectLoadResult | null>(null);
   const [projectReplacing, setProjectReplacing] = useState(false);
@@ -858,6 +862,7 @@ export default function App() {
   const [placementEditStateIds, setPlacementEditStateIds] = useState<string[]>([]);
   const [selectedPlacementElement, setSelectedPlacementElement] = useState<string | null>(null);
   const [build, setBuild] = useState<PackageBuildResult | null>(null);
+  const [admission, setAdmission] = useState<AdmissionSnapshot | null>(null);
   const [dirty, setDirty] = useState(false);
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
@@ -1652,23 +1657,45 @@ export default function App() {
     });
   }, [advancePreview, bridge, resetProjectPreview, sendInput]);
 
+  const checkResources = async () => {
+    const operation = service?.package_export?.admission_diagnostics?.report_operation;
+    if (!bridge || !project || !service || busy || !operation || !service.operations.includes(operation)) return;
+    const generation = projectReplacementRef.current.generation;
+    setBusy("Checking resources"); setAdmission(null);
+    try {
+      const result = await bridge.serviceRequest<{ project_revision: number; report: Record<string, unknown> }>(operation, { project_revision: project.project_revision });
+      if (result.project_revision === projectRevisionRef.current && generation === projectReplacementRef.current.generation && !projectReplacementRef.current.pending) {
+        setAdmission({ revision: result.project_revision, generation, project, service, report: result.report });
+        setMessage("Backend resource report updated.");
+      }
+    } catch (error) { setMessage(errorText(error)); }
+    finally { setBusy(null); }
+  };
+
   const buildPackage = async () => {
     if (bridge === undefined || project === null || busy !== null || !canBuildProject(service, project)) {
       return;
     }
     setBusy("Building package");
     setBuild(null);
+    setAdmission(null);
+    const generation = projectReplacementRef.current.generation;
     try {
       const result = await bridge.serviceRequest<PackageBuildResult>("project.build_package", {
         project_revision: project.project_revision,
       });
-      if (result.project_revision !== projectRevisionRef.current || projectReplacementRef.current.pending) {
+      if (result.project_revision !== projectRevisionRef.current || projectReplacementRef.current.pending || generation !== projectReplacementRef.current.generation) {
         setMessage("Project changed during build. Build the current revision before exporting.");
         return;
       }
       setBuild(result);
+      if (service) setAdmission({ revision: result.project_revision, generation, project, service, report: result.compatibility_report });
       setMessage(`Built ${result.package.package_id}.egg`);
     } catch (error) {
+      const details = error instanceof ServiceRequestError ? record(error.details) : {};
+      if (service && details.project_revision === projectRevisionRef.current && generation === projectReplacementRef.current.generation && !projectReplacementRef.current.pending && details.compatibility_report) {
+        setAdmission({ revision: project.project_revision, generation, project, service, report: record(details.compatibility_report), issues: details.issues });
+      }
       setMessage(errorText(error));
     } finally {
       setBusy(null);
@@ -4220,9 +4247,10 @@ export default function App() {
       if (definition?.kind !== "text") return;
       const profile = selectedSceneCapability?.runtime_text_profile;
       const scale = definition.scale ?? profile?.scale.minimum ?? 1;
-      const lines = (definition.text ?? "").split("\n");
-      const requiredWidth = Math.max(1, ...lines.map(line => line.length)) * (profile?.glyph_cell.width ?? 1) * scale;
-      const requiredHeight = lines.length * (profile?.glyph_cell.height ?? 1) * scale;
+      const lines = typeof definition.text === "string" ? definition.text.split("\n") : [];
+      // Token output size is backend-owned; submit bounds for semantic validation.
+      const requiredWidth = lines.length ? Math.max(1, ...lines.map(line => line.length)) * (profile?.glyph_cell.width ?? 1) * scale : 1;
+      const requiredHeight = lines.length ? lines.length * (profile?.glyph_cell.height ?? 1) * scale : 1;
       const width = Math.max(requiredWidth, Math.min(PLACEMENT_WIDTH, Math.round(bounds.width)));
       const height = Math.max(requiredHeight, Math.min(PLACEMENT_HEIGHT, Math.round(bounds.height)));
       const x = Math.max(0, Math.min(PLACEMENT_WIDTH - width, Math.round(bounds.x)));
@@ -8674,6 +8702,7 @@ export default function App() {
         frames={compiledAssetFrames} clips={project?.document?.animations ?? []} busy={busy !== null}
         assets={assets}
         runtimeTextProfile={selectedSceneCapability?.runtime_text_profile ?? null}
+        boundText={boundTextEditingCapability(service, selectedSceneCapability)} document={project?.document ?? undefined}
         supports={kind => supportsObjectCommand(service, selectedSceneCapability, kind)}
         onApply={applySceneObjectCommands}
       /></>;
@@ -9196,7 +9225,7 @@ export default function App() {
           <h3>Last build</h3>
           <dl className="inspector-list">
             <div><dt>Size</dt><dd>{build.package.size_bytes} B</dd></div>
-            <div><dt>Chunks</dt><dd>{build.package.chunk_count}</dd></div>
+            <div><dt>Package chunks</dt><dd>{build.package.chunk_count}</dd></div>
             <div><dt>Scenes</dt><dd>{build.package.scene_count}</dd></div>
             {build.package.container_version !== undefined && <div><dt>Container</dt><dd>V{build.package.container_version}</dd></div>}
             {build.package.export_profile_id && <div><dt>Profile</dt><dd>{build.package.export_profile_id}</dd></div>}
@@ -9204,6 +9233,12 @@ export default function App() {
           <code>{build.package.sha256.slice(0, 16)}...</code>
         </section>
       )}
+      {project && <section className="inspector-section">
+        <h3>Backend resources</h3>
+        <button className="button secondary" disabled={busy !== null || !service?.package_export?.admission_diagnostics?.report_operation
+          || !service.operations.includes(service.package_export.admission_diagnostics.report_operation)} onClick={() => void checkResources()}>Check resources</button>
+        <AdmissionPanel snapshot={currentAdmission(admission, project, service, projectReplacementRef.current.generation)} />
+      </section>}
     </>
   );
   const workspaceDetail = workspaceMode === "placement"
@@ -9535,7 +9570,7 @@ export default function App() {
               && selectedSceneCapability?.presentation_selectors?.host_editing
               && selectedSceneCapability.presentation_selectors.commands.includes("scene.presentation_selectors.set") && <PresentationSelectors
                 scene={selectedSceneDocument} document={project.document}
-                capability={selectedSceneCapability.presentation_selectors} disabled={busy !== null}
+                capability={selectorEditingCapability(service.scene_machines.presentation_selectors, selectedSceneCapability.presentation_selectors)} disabled={busy !== null}
                 onApply={selectors => applySceneObjectCommands([{ kind: selectors.length ? "scene.presentation_selectors.set" : "scene.presentation_selectors.clear",
                   scene_id: selectedSceneDocument.scene_id, ...(selectors.length ? { selectors } : {}) }])}
               />}</SceneMachinesGraph> : <StateGraphView

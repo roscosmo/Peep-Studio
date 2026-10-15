@@ -492,7 +492,7 @@ ipcMain.handle(
     if (typeof operation !== "string" || params === null || typeof params !== "object") {
       throw new Error("Invalid service request from renderer");
     }
-    return sidecar.request(operation, params as Record<string, unknown>);
+    return sidecar.requestResult(operation, params as Record<string, unknown>);
   },
 );
 

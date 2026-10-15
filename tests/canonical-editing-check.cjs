@@ -9,6 +9,14 @@ const { CanonicalActionFields } = require('../dist-test/src/CanonicalActionField
 const { FlowchartCondition } = require('../dist-test/src/FlowchartFields.js');
 const { machineFeatureControls } = require('../dist-test/src/machineFeatures.js');
 const { MachineSchedules } = require('../dist-test/src/MachineSchedules.js');
+const { createElement } = require('react');
+const { renderToStaticMarkup } = require('react-dom/server');
+const { SceneObjectInspector } = require('../dist-test/src/SceneObjectInspector.js');
+const { PresentationCondition } = require('../dist-test/src/PresentationSelectors.js');
+const { TextTokenFields, textCommand } = require('../dist-test/src/BoundTextEditor.js');
+const { boundTextEditingCapability, selectorEditingCapability } = require('../dist-test/src/presentationBindings.js');
+const { reportMatchesProject } = require('../dist-test/src/admissionDiagnostics.js');
+const { AdmissionPanel } = require('../dist-test/src/AdmissionPanel.js');
 const { machineLifetimeControls, canExitMachineRoute } = require('../dist-test/src/machineLifetime.js');
 const source = path.join(firmwareRoot, 'examples/authoring/virtual_pet.peepproj');
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -62,6 +70,36 @@ async function exercise(name, edit) {
 (async () => {
   try {
     hello = await call('service.hello');
+    await exercise('Variable appearance comparison', ({ scene, loaded, capability }) => {
+      const selectors = structuredClone(scene.machine_logic.presentation_selectors);
+      const rule = selectors.find(selector => selector.object_ref === 'status_hunger_hearts').rules[0];
+      const tree = PresentationCondition({ value: rule.when, scene, document: loaded.document,
+        capability: selectorEditingCapability(hello.scene_machines.presentation_selectors, capability.presentation_selectors),
+        disabled: false, onChange: next => { rule.when = next; } });
+      change(tree, 'Comparison integer', '24');
+      return { commands: [{ kind: 'scene.presentation_selectors.set', scene_id: scene.scene_id, selectors }],
+        verify: next => { assert.deepEqual(next.machine_logic.presentation_selectors, selectors); assert.deepEqual(next.objects, scene.objects); } };
+    });
+    await exercise('Bound-text style preservation and inspector rendering', ({ scene, loaded, capability }) => {
+      const object = scene.objects.find(item => item.object_id === 'status_care_value');
+      const markup = renderToStaticMarkup(createElement(SceneObjectInspector, { scene, object, label: 'Care mistakes',
+        stateIds: [], ownership: null, frames: [], clips: [], busy: false, supports: () => true,
+        runtimeTextProfile: capability.runtime_text_profile, boundText: boundTextEditingCapability(hello, capability),
+        document: loaded.document, onApply: async () => true }));
+      assert(markup.includes('Text variable') && markup.includes('package: care_mistakes'));
+      return { commands: [textCommand(scene, object, { alignment: 'right' })],
+        verify: next => assert.deepEqual(next.objects.find(item => item.object_id === object.object_id), { ...object, alignment: 'right' }) };
+    });
+    await exercise('Typed text token editing', ({ scene, loaded, capability }) => {
+      const object = scene.objects.find(item => item.object_id === 'status_care_value');
+      let token;
+      const tree = TextTokenFields({ token: object.text[0], scene, document: loaded.document,
+        capability: boundTextEditingCapability(hello, capability), disabled: false, onChange: next => { token = next; } });
+      change(tree, 'Text variable', 'package:hunger');
+      const text = [{ kind: 'literal', text: 'N=' }, token];
+      return { commands: [textCommand(scene, object, { text })],
+        verify: next => assert.deepEqual(next.objects.find(item => item.object_id === object.object_id), { ...object, text }) };
+    });
     await exercise('Signed placement and object inversion', ({ scene, capability }) => {
       const object = scene.objects[0];
       const bounds = positionBounds(hello, capability, object.width, object.height);
@@ -130,9 +168,34 @@ async function exercise(name, edit) {
     assert(canExitMachineRoute(scene.machine_logic, scene.machine_logic.routes.find(route => route.event_ref === 'meal_finished'), lifetime));
     const built = await call('project.build_package');
     const bytes = Buffer.from(built.package.blob_base64, 'base64');
-    assert.equal(bytes.length, 92664);
-    assert.equal(digest(bytes), '899ef1d1fa60edaa273d6b769aeacd1ffe32ebe7cb504d48210d038e86bb6b7d');
+    assert.equal(bytes.length, 94664);
+    assert.equal(digest(bytes), 'b3cf8150219583a072ba1a01af05cad7f81c206d9da09418e11594c19fcce8c7');
+    const checked = await call('project.compatibility_report');
+    assert.equal(checked.project_revision, revision);
+    assert(reportMatchesProject(checked.report, loaded, hello));
+    const analysis = checked.report.budgets.waiting_visual_sequences.scene_analyses.pet;
+    assert.equal(analysis.analysis_strategy, 'individual_animation_profiles');
+    assert.equal(analysis.static_appearance_combinations, false);
+    assert.equal(analysis.profiles_evaluated, 4);
+    assert.equal(analysis.working_set.text_bank_count, 2);
+    assert.equal(analysis.working_set.text_binding_count, 1);
+    assert(analysis.choices.some(choice => Object.values(choice.resources).some(resource => resource.used > resource.limit && resource.status === 'not_applicable_live_only')));
+    const clip = loaded.document.animations.find(item => item.animation_id === 'poop.idle');
+    const oversized = await call('project.apply_commands', { commands: [{ kind: 'animation.upsert', animation: { ...clip, frame_duration_ms: [1000, 990] } }] });
+    assert(oversized.valid && oversized.build_issues.length > 0);
+    const failure = await service.requestResult('project.build_package', { project_revision: revision });
+    assert.equal(failure.ok, false); assert.equal(failure.error.code, 'PACKAGE_NOT_READY');
+    const details = failure.error.details;
+    assert.equal(details.project_revision, revision);
+    assert.equal(details.compatibility_report.budgets.waiting_visual_sequences.status, 'blocked');
+    assert(!failure.result && !details.package, 'Failed admission cannot expose an export candidate');
+    assert(reportMatchesProject(details.compatibility_report, { ...loaded, ...oversized }, hello));
+    const markup = renderToStaticMarkup(createElement(AdmissionPanel, { snapshot: { revision, generation: 1,
+      project: { ...loaded, ...oversized }, service: hello, report: details.compatibility_report, issues: details.issues } }));
+    assert(markup.includes('blocked') && markup.includes('combined_steps'));
+    await call('project.undo');
+    assert.equal(digest(Buffer.from((await call('project.build_package')).package.blob_base64, 'base64')), digest(bytes));
     assert.deepEqual(hashes(source), before);
-    console.log('Step-2 canonical editing passed; unchanged canonical export identity and source hashes verified. No GUI or hardware verification.');
+    console.log('API85 canonical editing and actual failed-export reports passed; reviewed export identity and source hashes verified. No GUI or hardware verification.');
   } finally { service.stop(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

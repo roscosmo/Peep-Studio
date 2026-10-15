@@ -85,7 +85,7 @@ const machineService = {
 } as unknown as ServiceHello;
 const machineProject = {
   ...project,
-  document:{scenes:[{scene_id:"main",schema_version:2,machine_logic:{presentation_selectors:[{}]}}]},
+  document:{scenes:[{scene_id:"main",schema_version:2,machine_logic:{presentation_selectors:[{rules:[{visual_ref:"frame"}]}]}}]},
   scene_capabilities:{main:{...project.scene_capabilities!.main,
     execution_model:"scene_machines_v1",export_profile_id:machineProfile.profile_id,
     scene_machines:{export:true},presentation_selectors:{export:true},

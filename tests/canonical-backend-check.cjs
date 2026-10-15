@@ -42,6 +42,10 @@ async function build() {
     assert(canPreviewSceneObjects(hello, cap));
     assert(supportsSceneConnection(hello, cap, 'scene_exit.add'));
     assert(canBuildProject(hello, loaded));
+    for (const feature of ['bound_text', 'selector_variable_comparison']) {
+      assert(!canBuildProject({ ...hello, package_export: { ...hello.package_export, machine_profile: { ...hello.package_export.machine_profile, [feature]: undefined } } }, loaded), `${feature}: package profile required`);
+      assert(!canBuildProject({ ...hello, scene_machines: { ...hello.scene_machines, export_profile: { ...hello.scene_machines.export_profile, [feature]: undefined } } }, loaded), `${feature}: machine profile required`);
+    }
     for (const feature of ['object_clips', 'scene_inversion', 'local_time_conditions', 'time_reconciliation', 'random_delay_timers']) {
       assert(!canBuildProject({ ...hello, package_export: { ...hello.package_export, machine_profile: { ...hello.package_export.machine_profile, [feature]: false } } }, loaded), `${feature}: host editing must not grant device export`);
     }
@@ -52,7 +56,7 @@ async function build() {
     assert(!canBuildProject({ ...hello, package_export: { ...hello.package_export, machine_profile: undefined } }, loaded));
     assert(!canBuildProject({ ...hello, package_export: { ...hello.package_export, machine_profile: { ...hello.package_export.machine_profile, profile_revision: -1 } } }, loaded));
     const baseline = await build();
-    assert.deepEqual(baseline, { bytes: 92664, sha256: '899ef1d1fa60edaa273d6b769aeacd1ffe32ebe7cb504d48210d038e86bb6b7d' });
+    assert.deepEqual(baseline, { bytes: 94664, sha256: 'b3cf8150219583a072ba1a01af05cad7f81c206d9da09418e11594c19fcce8c7' });
     const original = structuredClone(loaded.document);
     const renamedLogic = structuredClone(scene.machine_logic);
     renamedLogic.machines[0].display_name += ' test';
@@ -87,6 +91,22 @@ async function build() {
     assert.equal(preview.framebuffer.height, 144);
     preview = await call('project.preview_input', { preview_revision: preview.preview_revision, logical_source: 'JOY_RIGHT' });
     assert.equal(preview.machines.find(m => m.machine_id === 'input').state_id, 'menu_play');
+    preview = await call('project.preview_reset', { scene_id: scene.scene_id });
+    const otherStates = preview.machines.filter(m => m.machine_id !== 'input').map(m => [m.machine_id, m.state_id, m.activation]);
+    for (const [logical_source, state] of [['JOY_DOWN', 'menu_status'], ['BUTTON_A', 'status']]) {
+      preview = await call('project.preview_input', { preview_revision: preview.preview_revision, logical_source });
+      assert.equal(preview.scene.scene_id, scene.scene_id);
+      assert.equal(preview.machines.find(m => m.machine_id === 'input').state_id, state);
+      assert.deepEqual(preview.machines.filter(m => m.machine_id !== 'input').map(m => [m.machine_id, m.state_id, m.activation]), otherStates);
+    }
+    assert.equal(preview.objects.find(o => o.object_id === 'status_care_value').effective.text, '0');
+    assert.equal(preview.objects.find(o => o.object_id === 'status_hunger_hearts').effective.visual_ref, 'hearts.4');
+    preview = await call('project.preview_advance', { preview_revision: preview.preview_revision, elapsed_ms: 600000 });
+    assert.equal(preview.machines.find(m => m.machine_id === 'input').state_id, 'status');
+    assert(preview.package_variables.hunger > 0, 'Timers actually update pet variables while Status remains selected');
+    preview = await call('project.preview_input', { preview_revision: preview.preview_revision, logical_source: 'BUTTON_B' });
+    assert.equal(preview.machines.find(m => m.machine_id === 'input').state_id, 'menu_status');
+    assert.equal(preview.scene.scene_id, scene.scene_id);
     service.stop();
     assert.equal(disconnects.length, 1);
     await assert.rejects(() => call('project.validate'), /BACKEND_DISCONNECTED/);

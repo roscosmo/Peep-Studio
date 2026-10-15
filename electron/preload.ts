@@ -3,11 +3,17 @@ import { contextBridge, ipcRenderer } from "electron";
 let backendEpoch = 0;
 ipcRenderer.on("peep:backend-disconnected", () => { backendEpoch += 1; });
 
-async function serviceRequest(operation: string, params: Record<string, unknown>) {
+async function serviceRequestResult(operation: string, params: Record<string, unknown>) {
   const epoch = backendEpoch;
   const result = await ipcRenderer.invoke("peep:service-request", operation, params);
-  if (epoch !== backendEpoch) throw new Error("Backend session changed; reload the saved project.");
+  if (epoch !== backendEpoch) return { ok: false, error: { code: "BACKEND_SESSION_CHANGED", message: "Backend session changed; reload the saved project." } };
   return result;
+}
+
+async function serviceRequest(operation: string, params: Record<string, unknown>) {
+  const response = await serviceRequestResult(operation, params);
+  if (!response.ok) throw new Error(response.error.message);
+  return response.result;
 }
 
 contextBridge.exposeInMainWorld("peepStudio", {
@@ -23,6 +29,8 @@ contextBridge.exposeInMainWorld("peepStudio", {
     return () => ipcRenderer.removeListener("peep:backend-disconnected", listener);
   },
   serviceRequest,
+  // Plain data crosses contextBridge; custom Error properties do not reliably survive it.
+  serviceRequestResult,
   chooseNewProjectPath: () => ipcRenderer.invoke("peep:choose-new-project-path"),
   openProject: () => ipcRenderer.invoke("peep:open-project"),
   openExampleProject: () => ipcRenderer.invoke("peep:open-example"),

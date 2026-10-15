@@ -92,7 +92,18 @@ export type SceneCapabilities = CanonicalCapabilities & {
   legacy_command_catalog: boolean;
 };
 
-export type SceneObject = Omit<RenderElement, "element_id" | "x" | "y" | "visible" | "visual_ref"> & {
+export type TextToken = { kind: "literal"; text: string } | { kind: "variable"; variable_scope: "scene" | "package"; variable_ref: string };
+export type BoundTextCapability = {
+  host_editing: boolean; runtime: boolean; export: boolean;
+  text_forms: string[]; token_kinds: string[]; scopes: string[];
+  maximum_tokens: number; maximum_resolved_bytes: number;
+};
+export type VariableComparisonCapability = {
+  scopes: string[]; operators: Record<"bool" | "int32", string[]>;
+  explicit_scope_required: boolean; literal_type: string;
+};
+export type SceneObject = Omit<RenderElement, "element_id" | "x" | "y" | "visible" | "visual_ref" | "text"> & {
+  text?: string | TextToken[];
   object_id: string;
   display_name?: string;
   defaults: { x: number; y: number; visible: boolean; visual_ref?: string; inverted?: boolean };
@@ -155,6 +166,7 @@ export type SceneDocument = {
 };
 
 export type PresentationPredicate =
+  | (StateGuard & { variable_scope: "scene" | "package" })
   | { machine_ref: string; state_ref: string }
   | { all: PresentationPredicate[] }
   | { any: PresentationPredicate[] }
@@ -162,6 +174,8 @@ export type PresentationPredicate =
 export type PresentationRule = { when?: PresentationPredicate; animation_ref?: string; visual_ref?: string };
 export type PresentationSelector = { selector_id: string; object_ref: string; rules: PresentationRule[] };
 export type PresentationSelectorCapability = {
+  conditions?: string[];
+  variable_comparison?: VariableComparisonCapability;
   runtime?: boolean;
   export?: boolean;
   host_editing: boolean; commands: string[];
@@ -179,6 +193,8 @@ export type MachineSceneReplacementCapability = {
 };
 
 export type MachineExportProfile = {
+  bound_text?: BoundTextCapability;
+  selector_variable_comparison?: VariableComparisonCapability;
   object_clips?: boolean;
   object_inversion?: ObjectInversionCapability;
   scene_inversion?: boolean;
@@ -948,6 +964,7 @@ export type ServiceHello = {
     };
   };
   package_export?: {
+    admission_diagnostics?: { report_operation: string; machine_failed_export_analysis: boolean };
     machine_profile?: MachineExportProfile;
     operation: string;
     container_versions: number[];
@@ -959,7 +976,7 @@ export type ServiceHello = {
       runtime_text?: RuntimeTextProfile;
     };
   };
-  target_profiles?: { available: Array<{ profile_id: string; state_scene_events?: {
+  target_profiles?: { available: Array<{ profile_id: string; profile_hash?: string; profile_version?: number; state_scene_events?: {
     sources: Array<{ event_type: string; status: string; configuration_schema: {
       delay_ms?: { minimum: number; maximum: number };
     } }>;

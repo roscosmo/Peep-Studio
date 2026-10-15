@@ -60,6 +60,31 @@ property. No writer is silently assigned. A timed invert effect is separate
 from persistent inversion. Host editing does not grant device export: both
 advertised machine export profiles must admit the features in the project.
 
+The reviewed backend is now service API85 / machine profile22. Availability is
+still capability-discovered, not inferred from those version numbers. Generic
+appearance predicates support explicitly scoped Boolean/integer variable
+comparisons. Text objects support ordered literal/variable tokens alongside the
+existing literal-text editor. PeepOS resolves and validates text, including
+declared-range box fit and shared memory; Studio does not format variable values
+or estimate token budgets. Unknown predicates/tokens remain read-only and are
+preserved by surrounding edits. These are not pet-specific controls.
+
+The canonical Status view is a State within the existing Scene, not another
+Scene. Its visibility, heart selectors and decimal care-mistake text use those
+generic capabilities; other machines and timers continue running.
+
+The project inspector's **Backend resources / Check resources** requests the
+shared compatibility report, including when device export is blocked. Build
+failures retain structured issues and their report across IPC. Reports show
+backend statuses, units, bounds, contributors, source checksums and target hash;
+they are invalidated by edits, reloads, profile rediscovery and backend restart.
+This is on-demand analysis, not filesystem monitoring or hardware qualification.
+All Scenes are included. API85 animation-profile counts are diagnostics, not
+combination-count limits. Live-only LPBAM resources retain their not-applicable
+status even when a numeric bound exceeds an autonomous limit. Shared working-set
+RAM and package bytes are reported separately; no local admission calculator or
+percentage-based warning is added.
+
 The reconnect button beside the API indicator restarts the backend, rediscovers
 capabilities and reloads the last saved project. Save or undo project changes
 first: reconnect is disabled while the backend project is dirty. A backend exit
@@ -94,8 +119,8 @@ Manual app checks (user verification):
    machine logic. Confirm the pet preview and input selection work.
 2. Change one object property, undo/redo, save, then reopen the copied project.
    Newer clip/time/inversion fields should remain present and unchanged.
-3. Build and export the unchanged pet: expect 92,664 bytes and SHA-256
-   `899ef1d1fa60edaa273d6b769aeacd1ffe32ebe7cb504d48210d038e86bb6b7d`.
+3. Build and export the unchanged pet: expect 94,664 bytes and SHA-256
+   `b3cf8150219583a072ba1a01af05cad7f81c206d9da09418e11594c19fcce8c7`.
 4. Reconnect after saving. Confirm API discovery and project preview return,
    while Export stays disabled until a fresh build. Confirm reconnect is
    disabled while edits are unsaved.
@@ -124,9 +149,16 @@ The headless canonical checks cover placement, inversion, time, timer and clip
 field edits, undo/redo, save/reopen and public export, while preserving the
 original example and its exact export identity. Scene-exit eligibility is covered
 by unit tests; the multi-Scene app check above remains manual. The tests do not
-launch the app. API83 variable-based appearance selectors,
-structured failed-build diagnostics and broader preview lifecycle work remain
-separate integration work; no dynamic text or new runtime behavior is implied.
+launch the app. API85 checks also cover variable-selector and token-text edits,
+Status entry/return, continued timer work while Status is selected, inspector
+server rendering and a real failed-export resource report on a disposable copy.
+The unmodified PeepOS source is hashed before and after the checks.
+
+For this increment, the short manual smoke check is: open a fresh canonical
+working copy, press Down then A to view Status, then B to return. Inspect the
+care-mistake text without a crash, and request Backend resources from the project
+inspector. The broader frontend/logic-layout redesign remains separate work.
+Animated icons, age/discipline mechanics and cosmetic pet changes remain deferred.
 
 ## Run
 
