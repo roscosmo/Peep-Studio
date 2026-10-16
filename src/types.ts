@@ -256,6 +256,7 @@ export type SceneMachinesCapability = CanonicalCapabilities & {
   export: boolean;
   commands: string[];
   maximum_machines: number;
+  maximum_inputs?: number;
   maximum_events: number;
   maximum_routes: number;
   maximum_outcomes: number;

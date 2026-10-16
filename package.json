@@ -10,7 +10,7 @@
     "dev:electron": "wait-on tcp:5173 && tsc -p tsconfig.electron.json && set ELECTRON_RUN_AS_NODE=&& electron .",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.electron.json --noEmit",
     "test": "tsc -p tsconfig.test.json && tsc -p tsconfig.electron.json && node tests/run-unit-tests.cjs && node tests/audio-normalization-check.cjs && node tests/backend-lifecycle-check.cjs && node tests/backend-paths-check.cjs",
-    "test:canonical": "tsc -p tsconfig.test.json && tsc -p tsconfig.electron.json && node tests/canonical-backend-check.cjs && node tests/canonical-editing-check.cjs",
+    "test:canonical": "tsc -p tsconfig.test.json && tsc -p tsconfig.electron.json && node tests/canonical-backend-check.cjs && node tests/canonical-editing-check.cjs && node tests/machine-map-backend-check.cjs",
     "test:flowcharts-ui": "set ELECTRON_RUN_AS_NODE=&& electron tests/flowcharts-ui.cjs",
     "test:flowcharts-export": "node tests/native-pet-public-export.cjs --flowcharts",
     "visual:check": "electron tests/visual-check.cjs",

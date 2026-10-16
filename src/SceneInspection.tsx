@@ -50,7 +50,7 @@ import {
   Volume2,
   Variable,
 } from "lucide-react";
-import { Fragment, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { Fragment, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type PointerEvent as ReactPointerEvent } from "react";
 import { ObjectActionContext, ObjectActionPosition } from "./ObjectActionContext";
 import { FramebufferCanvas } from "./FramebufferCanvas";
 import { ObjectMotionFields } from "./ObjectMotionFields";
@@ -354,7 +354,12 @@ function visibleEffectCount(actions: Array<{ kind: string }>): number {
   return actions.filter((action) => action.kind !== "request_render" && action.kind !== "exit_to_shell").length;
 }
 
-type StateCardNodeData = {
+export type StateCardNodeData = {
+  showInputs?: boolean;
+  compact?: boolean;
+  connectable?: boolean;
+  inputSources?: string[];
+  onCreatePhysicalTrigger?: (source: string) => void;
   graphNode: RoutedGraphStateNode;
   activeEntryHandles: string[];
   runtimeActive: boolean;
@@ -561,7 +566,7 @@ function routeStateNode(
   };
 }
 
-function StateCardNode({ data, selected }: NodeProps<Node<StateCardNodeData>>) {
+export function StateCardNode({ data, selected }: { data: StateCardNodeData; selected?: boolean }) {
   const {
     activeEntryHandles,
     canEdit,
@@ -575,6 +580,11 @@ function StateCardNode({ data, selected }: NodeProps<Node<StateCardNodeData>>) {
     onOpenPeepOSTriggers,
     onSelectRoute,
     onSelectState,
+    showInputs = true,
+    compact = false,
+    connectable = true,
+    inputSources,
+    onCreatePhysicalTrigger,
   } = data;
   const updateNodeInternals = useUpdateNodeInternals();
   const cardRef = useRef<HTMLDivElement>(null);
@@ -597,14 +607,14 @@ function StateCardNode({ data, selected }: NodeProps<Node<StateCardNodeData>>) {
     ...OPTIONAL_DIAGONAL_CONTROLS.map((control) => control.source),
   ]);
   const dynamicOutputs = graphNode.outputs.filter(
-    (output) => output.triggerKind === "platform" || !physicalSources.has(output.logicalSource),
+    (output) => !showInputs || output.triggerKind === "platform" || !physicalSources.has(output.logicalSource),
   );
-  const physicalControls = [
+  const physicalControls = !showInputs || compact ? [] : [
     ...PHYSICAL_TRIGGER_CONTROLS,
     ...OPTIONAL_DIAGONAL_CONTROLS.filter(
       (control) => joystickPolicy === "eight_way" || physicalOutputsBySource.has(control.source),
     ),
-  ];
+  ].filter(control => !inputSources || inputSources.includes(control.source) || physicalOutputsBySource.has(control.source));
   const outputSideKey = graphNode.outputs
     .map((output) => `${output.id}:${output.logicalSource}:${output.exitSide}`)
     .join("|");
@@ -613,11 +623,11 @@ function StateCardNode({ data, selected }: NodeProps<Node<StateCardNodeData>>) {
     .join("|");
   useEffect(() => {
     updateNodeInternals(graphNode.id);
-  }, [graphNode.id, outputSideKey, stemSocketKey, updateNodeInternals]);
+  }, [graphNode.id, outputSideKey, stemSocketKey, showInputs, compact, updateNodeInternals]);
 
   useEffect(() => {
     const card = cardRef.current;
-    if (card === null) {
+    if (card === null || compact || !showInputs) {
       return;
     }
     const measure = () => {
@@ -658,7 +668,12 @@ function StateCardNode({ data, selected }: NodeProps<Node<StateCardNodeData>>) {
           y2: endpoint.y,
         }];
       });
-      setStemLayout({ width, height, lines, sockets });
+      setStemLayout(previous => previous.width === width && previous.height === height
+        && previous.lines.length === lines.length && previous.lines.every((line, index) => {
+          const next = lines[index];
+          return line.slot === next.slot && line.x1 === next.x1 && line.y1 === next.y1
+            && line.x2 === next.x2 && line.y2 === next.y2;
+        }) ? previous : { width, height, lines, sockets });
     };
     const frame = window.requestAnimationFrame(measure);
     const observer = new ResizeObserver(measure);
@@ -667,9 +682,10 @@ function StateCardNode({ data, selected }: NodeProps<Node<StateCardNodeData>>) {
       window.cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, [graphNode.id, outputSideKey]);
+  }, [graphNode.id, outputSideKey, showInputs, compact, joystickPolicy, inputSources]);
 
   const renderPhysicalControl = (source: string, label: string, slot: string) => {
+    if (inputSources && !inputSources.includes(source) && !physicalOutputsBySource.has(source)) return null;
     const outputs = physicalOutputsBySource.get(source) ?? [];
     const primaryOutput = outputs.find((output) => output.eventKind === "press") ?? outputs[0];
     const isActive = outputs.length > 0;
@@ -681,7 +697,7 @@ function StateCardNode({ data, selected }: NodeProps<Node<StateCardNodeData>>) {
       <button
         className={`state-physical-trigger trigger-${slot} nodrag nopan ${isActive ? "active" : "inactive"} ${isSelected ? "selected" : ""}`}
         type="button"
-        disabled={!isActive}
+        disabled={!isActive && !onCreatePhysicalTrigger}
         aria-label={`${label} trigger${isActive ? ", configured" : ", unused"}`}
         title={`${label}${isActive ? " trigger" : " unused"}`}
         data-trigger-slot={slot}
@@ -689,6 +705,8 @@ function StateCardNode({ data, selected }: NodeProps<Node<StateCardNodeData>>) {
           event.stopPropagation();
           if (primaryOutput !== undefined) {
             onSelectRoute(primaryOutput.routeId, graphNode.id);
+          } else {
+            onCreatePhysicalTrigger?.(source);
           }
         }}
       >
@@ -707,7 +725,7 @@ function StateCardNode({ data, selected }: NodeProps<Node<StateCardNodeData>>) {
   return (
     <div
       ref={cardRef}
-      className={`state-card-node ${graphNode.isEntry ? "entry" : ""} ${runtimeActive ? "runtime-active" : ""} ${selected ? "selected" : ""}`}
+      className={`state-card-node ${graphNode.isEntry ? "entry" : ""} ${runtimeActive ? "runtime-active" : ""} ${selected ? "selected" : ""}${compact ? " state-card-compact" : ""}${!showInputs ? " state-card-basic" : ""}`}
       role="button"
       tabIndex={0}
       aria-current={runtimeActive ? "step" : undefined}
@@ -733,6 +751,7 @@ function StateCardNode({ data, selected }: NodeProps<Node<StateCardNodeData>>) {
           className="state-entry-port"
           style={port.style}
           type="target"
+          isConnectable={connectable}
           position={port.position}
         />
       ))}
@@ -741,7 +760,7 @@ function StateCardNode({ data, selected }: NodeProps<Node<StateCardNodeData>>) {
         const primaryOutput = outputs.find((output) => output.eventKind === "press") ?? outputs[0];
         const side = primaryOutput?.exitSide ?? control.side;
         const availableEventKinds = availablePhysicalEventKinds(graphNode, control.source, physicalEventKinds);
-        const canCreate = canEdit && availableEventKinds.length > 0;
+        const canCreate = connectable && canEdit && availableEventKinds.length > 0;
         const className = `state-physical-socket socket-${control.slot} ${outputs.length === 0 ? "inactive" : "active"} ${outputs.some((output) => selectedRouteId === output.routeId) ? "selected" : ""}`;
         const socket = stemLayout.sockets[control.slot];
         const socketStyle = socket === undefined ? undefined : {
@@ -776,12 +795,15 @@ function StateCardNode({ data, selected }: NodeProps<Node<StateCardNodeData>>) {
               type="source"
             />
             ) : (
-              <span className={className} data-socket-slot={control.slot} style={socketStyle} aria-hidden="true" />
+              onCreatePhysicalTrigger ? <button className={`${className} nodrag nopan`} data-socket-slot={control.slot} style={socketStyle}
+                type="button" aria-label={`${control.label} trigger socket`} title={primaryOutput ? `Edit ${control.label} trigger` : `Author ${control.label} trigger`}
+                onClick={event => { event.stopPropagation(); if (primaryOutput) onSelectRoute(primaryOutput.routeId, graphNode.id); else onCreatePhysicalTrigger(control.source); }} />
+                : <span className={className} data-socket-slot={control.slot} style={socketStyle} aria-hidden="true" />
             )}
           </Fragment>
         );
       })}
-      {stemLayout.width > 0 && stemLayout.height > 0 && (
+      {showInputs && !compact && stemLayout.width > 0 && stemLayout.height > 0 && (
         <svg
           aria-hidden="true"
           className="state-trigger-stem-layer"
@@ -793,7 +815,7 @@ function StateCardNode({ data, selected }: NodeProps<Node<StateCardNodeData>>) {
           ))}
         </svg>
       )}
-      <div className="state-card-topline">
+      {showInputs && !compact && <div className="state-card-topline">
         {renderPhysicalControl("BUTTON_L", "L", "button-l")}
         <div className="state-badge-strip" aria-label="State summary">
           <span className="state-summary-badge" title="Variables used by this state">
@@ -806,9 +828,12 @@ function StateCardNode({ data, selected }: NodeProps<Node<StateCardNodeData>>) {
           </span>
         </div>
         {renderPhysicalControl("BUTTON_R", "R", "button-r")}
-      </div>
+      </div>}
       <strong className="state-card-name">{graphNode.label}</strong>
-      {dynamicOutputs.length > 0 && (
+      {compact && graphNode.outputs.map((output, index) => <Handle key={output.id} id={output.id} type="source" position={Position.Right}
+        isConnectable={false} className="state-physical-socket" style={{ top: `${25 + (index + 1) * 50 / (graphNode.outputs.length + 1)}%` }}
+        title={output.label} onClick={event => { event.stopPropagation(); onSelectRoute(output.routeId, graphNode.id); }} />)}
+      {!compact && dynamicOutputs.length > 0 && (
         <div className="state-output-list">
           {dynamicOutputs.map((output) => (
             <span
@@ -832,12 +857,12 @@ function StateCardNode({ data, selected }: NodeProps<Node<StateCardNodeData>>) {
               {output.guardCount > 0 && (
                 <small>{output.guardCount} condition{output.guardCount === 1 ? "" : "s"}</small>
               )}
-              <Handle id={output.id} type="source" position={output.exitSide === "left" ? Position.Left : Position.Right} />
+              <Handle id={output.id} type="source" isConnectable={connectable} position={output.exitSide === "left" ? Position.Left : Position.Right} />
             </span>
           ))}
         </div>
       )}
-      <div className="state-add-trigger nodrag nopan">
+      {!compact && <div className="state-add-trigger nodrag nopan">
         <button
           aria-expanded={peepOSTriggerOpen}
           className="state-add-trigger-row"
@@ -854,8 +879,8 @@ function StateCardNode({ data, selected }: NodeProps<Node<StateCardNodeData>>) {
         </button>
         <span className="state-add-trigger-socket left" aria-hidden="true" />
         <span className="state-add-trigger-socket right" aria-hidden="true" />
-      </div>
-      <div className="state-controller-map" aria-label="Physical triggers">
+      </div>}
+      {showInputs && !compact && <div className="state-controller-map" aria-label="Physical triggers">
         <div className="state-joystick-triggers">
           {OPTIONAL_DIAGONAL_CONTROLS
             .filter((control) => physicalOutputsBySource.has(control.source))
@@ -870,7 +895,7 @@ function StateCardNode({ data, selected }: NodeProps<Node<StateCardNodeData>>) {
           {renderPhysicalControl("BUTTON_A", "A", "button-a")}
           {renderPhysicalControl("BUTTON_B", "B", "button-b")}
         </div>
-      </div>
+      </div>}
     </div>
   );
 }
@@ -949,9 +974,16 @@ function SceneEndpointNode({ data, selected }: NodeProps<Node<SceneEndpointNodeD
 type TimerGraphNodeData = {
   timer: GraphTimerNode;
   onSelect: (timerId: string) => void;
+  icon?: ReactNode;
+  showOutput?: boolean;
+  summary?: string;
 };
 
 function TimerGraphNode({ data, selected }: NodeProps<Node<TimerGraphNodeData>>) {
+  return <TimerCard data={data} selected={selected} />;
+}
+
+export function TimerCard({ data, selected }: { data: TimerGraphNodeData; selected?: boolean }) {
   const { timer, onSelect } = data;
   const iconName = timer.eventType === "time.scene_elapsed" ? "sceneTimer" : "stateTimer";
   return (
@@ -969,16 +1001,16 @@ function TimerGraphNode({ data, selected }: NodeProps<Node<TimerGraphNodeData>>)
         }
       }}
     >
-      <Handle className="state-timer-node-handle" id="timer-out" type="source" position={Position.Right} isConnectable={false} />
+      {data.showOutput !== false && <Handle className="state-timer-node-handle" id="timer-out" type="source" position={Position.Right} isConnectable={false} />}
       <span className="state-timer-node-icon" aria-hidden="true">
-        {timer.eventType === "time.local_schedule" ? <CalendarClock size={28} /> : <SceneToolIcon name={iconName} />}
+        {data.icon ?? (timer.eventType === "time.local_schedule" ? <CalendarClock size={28} /> : <SceneToolIcon name={iconName} />)}
       </span>
       <strong>{timer.label}</strong>
       <small>{timer.detail}</small>
       <span className="state-timer-node-summary">
-        {timer.guardCount > 0 ? `${timer.guardCount} check${timer.guardCount === 1 ? "" : "s"}` : "No checks"}
+        {data.summary ?? <>{timer.guardCount > 0 ? `${timer.guardCount} check${timer.guardCount === 1 ? "" : "s"}` : "No checks"}
         {" / "}
-        {timer.actionCount > 0 ? `${timer.actionCount} effect${timer.actionCount === 1 ? "" : "s"}` : "No effects"}
+        {timer.actionCount > 0 ? `${timer.actionCount} effect${timer.actionCount === 1 ? "" : "s"}` : "No effects"}</>}
       </span>
     </div>
   );
@@ -1020,7 +1052,14 @@ const STATE_NODE_TYPES = {
   timerEnd: TimerEndNode,
 };
 
-type StateTransitionEdgeData = {
+export type StateTransitionEdgeData = {
+  hideArrow?: boolean;
+  loopClearance?: number;
+  compact?: boolean;
+  numberedActions?: boolean;
+  actionDescriptions?: string[];
+  guardDescriptions?: string[];
+  pathLabel?: string;
   tone?: "blue" | "green";
   route_id?: string;
   timer_id?: string;
@@ -1232,6 +1271,11 @@ function closestRouteSegment(points: EditorNodePosition[], point: EditorNodePosi
 }
 
 function TransitionActionIcon({ action }: { action: StateAction }) {
+  if (action.kind === "run_flowchart") return <GitBranch size={15} aria-hidden="true" />;
+  if (action.kind === "send_event") return <Network size={15} aria-hidden="true" />;
+  if (action.kind === "start_timer") return <Hourglass size={15} aria-hidden="true" />;
+  if (action.kind === "restart_timer") return <RotateCcw size={15} aria-hidden="true" />;
+  if (action.kind === "cancel_timer") return <X size={15} aria-hidden="true" />;
   if (action.kind === "set_variable") {
     return <span className="state-transition-xy-icon">Xy</span>;
   }
@@ -1361,7 +1405,59 @@ function visualTransitionSegmentsCross(
   return { x: vertical.fixed, y: horizontal.fixed };
 }
 
-function StateTransitionEdge({
+type TransitionPeerGeometry = { order: Map<string, number>; segments: Map<string, StateTransitionVisualSegment[]> };
+const transitionPeerCache = new WeakMap<Edge[], { stamp: string; geometry: TransitionPeerGeometry }>();
+
+// React Flow mutates its node lookup in place. Include measured sockets and absolute
+// positions in the stamp, rather than trusting the Map identity after a resize/drag.
+export function stateTransitionPeerGeometry(edges: Edge[], nodes: Map<string, InternalNode>): TransitionPeerGeometry {
+  const ids = new Set(edges.flatMap(edge => [edge.source, edge.target]));
+  const stamp = JSON.stringify([...ids].map(id => {
+    const node = nodes.get(id);
+    return [id, node?.type, node?.internals.positionAbsolute, node?.internals.handleBounds];
+  }));
+  const cached = transitionPeerCache.get(edges);
+  if (cached?.stamp === stamp) return cached.geometry;
+  const geometry: TransitionPeerGeometry = {
+    order: new Map(edges.map((edge, index) => [edge.id, index])), segments: new Map(),
+  };
+  for (const edge of edges) {
+    if (edge.type !== "stateTransition") continue;
+    const sourceNode = nodes.get(edge.source), targetNode = nodes.get(edge.target);
+    const sourceHandle = sourceNode?.internals.handleBounds?.source?.find(handle => handle.id === edge.sourceHandle);
+    const targetHandle = targetNode?.internals.handleBounds?.target?.find(handle => handle.id === edge.targetHandle);
+    if (!sourceNode || !targetNode || !sourceHandle || !targetHandle) continue;
+    const data = edge.data as StateTransitionEdgeData | undefined;
+    const source = handleBoundary(sourceNode.internals.positionAbsolute, sourceHandle);
+    const targetSide = data?.targetSide ?? edgeTargetSide(targetHandle.position);
+    const targetPoint = handleBoundary(targetNode.internals.positionAbsolute, targetHandle);
+    const target = graphEntryArrow(edges, targetNode, edge, targetPoint, targetSide).routeTarget;
+    const laneX = typeof data?.laneX === "number" ? data.laneX
+      : edge.source === edge.target && data?.loopClearance !== undefined
+        ? sourceHandle.position === Position.Left ? Math.min(source.x, targetPoint.x) - data.loopClearance
+          : sourceHandle.position === Position.Right ? Math.max(source.x, targetPoint.x) + data.loopClearance
+          : sourceHandle.position === Position.Top ? Math.min(source.y, targetPoint.y) - data.loopClearance
+          : Math.max(source.y, targetPoint.y) + data.loopClearance
+        : undefined;
+    const route = buildStateTransitionRoute({ sourceX: source.x, sourceY: source.y, targetX: target.x, targetY: target.y,
+      sourceSide: edgeSourceSide(sourceHandle.position), targetSide, laneX,
+      rails: Array.isArray(data?.rails) ? data.rails : undefined });
+    geometry.segments.set(edge.id, visualSegmentsForTransition(edge.id, route.points));
+  }
+  transitionPeerCache.set(edges, { stamp, geometry });
+  return geometry;
+}
+
+export function transitionActionTokens(guards: StateGuard[], actions: StateAction[], descriptions?: Pick<StateTransitionEdgeData, "actionDescriptions" | "guardDescriptions">) {
+  return [
+    ...(guards.length === 0 ? [] : [{ key: "condition", kind: "condition" as const,
+      description: `Only if ${(descriptions?.guardDescriptions ?? guards.map(stateGuardDescription)).join(" and ")}`, count: guards.length }]),
+    ...actions.map((action, index) => ({ key: `action-${index}`, kind: "action" as const,
+      description: descriptions?.actionDescriptions?.[index] ?? stateActionDescription(action) ?? "Background screen update", action, number: index + 1 })),
+  ];
+}
+
+export function StateTransitionEdge({
   data,
   id,
   selected,
@@ -1437,27 +1533,22 @@ function StateTransitionEdge({
   const green = edgeData?.tone === "green";
   const laneX = usesReactFlowTarget && typeof edgeData?.laneX === "number"
     ? edgeData.laneX
-    : undefined;
-  const automaticRoute = buildStateTransitionRoute({
+    : source === draftTargetState && edgeData?.loopClearance !== undefined
+      ? sourcePosition === Position.Left ? Math.min(sourceX, targetPoint.x) - edgeData.loopClearance
+        : sourcePosition === Position.Right ? Math.max(sourceX, targetPoint.x) + edgeData.loopClearance
+        : sourcePosition === Position.Top ? Math.min(sourceY, targetPoint.y) - edgeData.loopClearance
+        : Math.max(sourceY, targetPoint.y) + edgeData.loopClearance
+      : undefined;
+  const route = useMemo(() => buildStateTransitionRoute({
     sourceX,
     sourceY,
     targetX: arrow.routeTarget.x,
     targetY: arrow.routeTarget.y,
     sourceSide: edgeSourceSide(sourcePosition),
     targetSide: effectiveTargetSide,
-    laneX,
-  });
-  const route = draftRails.length === 0
-    ? automaticRoute
-    : buildStateTransitionRoute({
-        sourceX,
-        sourceY,
-        targetX: arrow.routeTarget.x,
-        targetY: arrow.routeTarget.y,
-        sourceSide: edgeSourceSide(sourcePosition),
-        targetSide: effectiveTargetSide,
-        rails: draftRails,
-      });
+    laneX: draftRails.length === 0 ? laneX : undefined,
+    rails: draftRails.length === 0 ? undefined : draftRails,
+  }), [sourceX, sourceY, arrow.routeTarget.x, arrow.routeTarget.y, sourcePosition, effectiveTargetSide, laneX, draftRails]);
   const routeSections = stateTransitionRouteSections(route.controlPoints);
   const gradientId = `state-transition-gradient-${id.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
   const edgeStyle = {
@@ -1467,8 +1558,9 @@ function StateTransitionEdge({
     strokeLinecap: "round" as const,
     strokeLinejoin: "round" as const,
   };
+  const peerGeometry = stateTransitionPeerGeometry(flowEdges, nodeLookup);
   const visualCrossings = useMemo(() => {
-    const edgeOrder = new Map(flowEdges.map((edge, index) => [edge.id, index]));
+    const edgeOrder = peerGeometry.order;
     const currentOrder = edgeOrder.get(id) ?? 0;
     const currentSegments = visualSegmentsForTransition(id, route.points);
     const crossings: StateTransitionVisualCrossing[] = [];
@@ -1486,39 +1578,8 @@ function StateTransitionEdge({
         return;
       }
 
-      const sourceNode = nodeLookup.get(flowEdge.source);
-      const targetNode = nodeLookup.get(flowEdge.target);
-      const sourceHandle = sourceNode?.internals.handleBounds?.source?.find(
-        (handle) => handle.id === flowEdge.sourceHandle,
-      );
-      const targetHandle = targetNode?.internals.handleBounds?.target?.find(
-        (handle) => handle.id === flowEdge.targetHandle,
-      );
-      if (sourceNode === undefined || targetNode === undefined || sourceHandle === undefined || targetHandle === undefined) {
-        return;
-      }
-
-      const candidateData = flowEdge.data as StateTransitionEdgeData | undefined;
-      const peerSource = handleBoundary(sourceNode.internals.positionAbsolute, sourceHandle);
-      const peerTargetSide = candidateData?.targetSide ?? edgeTargetSide(targetHandle.position);
-      const peerTarget = graphEntryArrow(
-        flowEdges,
-        targetNode,
-        flowEdge,
-        handleBoundary(targetNode.internals.positionAbsolute, targetHandle),
-        peerTargetSide,
-      ).routeTarget;
-      const peerRoute = buildStateTransitionRoute({
-        sourceX: peerSource.x,
-        sourceY: peerSource.y,
-        targetX: peerTarget.x,
-        targetY: peerTarget.y,
-        sourceSide: edgeSourceSide(sourceHandle.position),
-        targetSide: peerTargetSide,
-        laneX: typeof candidateData?.laneX === "number" ? candidateData.laneX : undefined,
-        rails: Array.isArray(candidateData?.rails) ? candidateData.rails : undefined,
-      });
-      const peerSegments = visualSegmentsForTransition(flowEdge.id, peerRoute.points);
+      const peerSegments = peerGeometry.segments.get(flowEdge.id);
+      if (!peerSegments) return;
       currentSegments.forEach((segment) => {
         peerSegments.forEach((peerSegment) => {
           const crossing = visualTransitionSegmentsCross(segment, peerSegment, 14);
@@ -1536,23 +1597,10 @@ function StateTransitionEdge({
     });
 
     return crossings;
-  }, [flowEdges, id, nodeLookup, route.points, source, target]);
+  }, [flowEdges, id, peerGeometry, route.points, source, target]);
   const guards = Array.isArray(edgeData?.guards) ? edgeData.guards : [];
   const actions = Array.isArray(edgeData?.actions) ? edgeData.actions : [];
-  const tokens = [
-    ...(guards.length === 0 ? [] : [{
-      key: "condition",
-      kind: "condition" as const,
-      description: `Only if ${guards.map(stateGuardDescription).join(" and ")}`,
-      count: guards.length,
-    }]),
-    ...actions.map((action, index) => ({
-      key: `action-${index}`,
-      kind: "action" as const,
-      description: stateActionDescription(action) ?? "Background screen update",
-      action,
-    })),
-  ];
+  const tokens = transitionActionTokens(guards, actions, edgeData);
   const hasConditionToken = guards.length > 0;
   const persistedTokenPositions = edgeData?.tokenPositions;
   const persistedTokenKey = JSON.stringify(persistedTokenPositions ?? {});
@@ -1724,7 +1772,7 @@ function StateTransitionEdge({
           <stop offset="100%" stopColor={green ? "#2f9e44" : selected ? "#1864ab" : "#1971c2"} />
         </linearGradient>
       </defs>
-      <BaseEdge id={id} path={route.path + arrow.leadPath} style={edgeStyle} />
+      <BaseEdge id={id} path={route.path + arrow.leadPath + (edgeData?.hideArrow ? ` L ${targetPoint.x} ${targetPoint.y}` : "")} style={edgeStyle} />
       <path
         className="state-transition-hit-path"
         d={route.path + arrow.leadPath}
@@ -1749,12 +1797,12 @@ function StateTransitionEdge({
           </g>
         );
       })}
-      <path
+      {!edgeData?.hideArrow && <path
         className={`state-transition-arrow ${selected ? "selected" : ""} ${arrowHovered ? "hovered" : ""}`}
         d={arrow.arrowPath}
         style={green ? { fill: "#2f9e44" } : undefined}
-      />
-      <EdgeLabelRenderer>
+      />}
+      {!edgeData?.hideArrow && <EdgeLabelRenderer>
         <button
           className={`state-transition-arrow-hit nodrag nopan ${arrowCanMove ? "editable" : ""}`}
           data-edge-id={id}
@@ -1769,8 +1817,11 @@ function StateTransitionEdge({
           onPointerLeave={() => setArrowHovered(false)}
           onPointerDown={beginArrowDrag}
         />
-      </EdgeLabelRenderer>
-      {tokens.map((token, index) => {
+      </EdgeLabelRenderer>}
+      {!edgeData?.compact && edgeData?.pathLabel && <EdgeLabelRenderer>
+        <span className="machine-map-path-label" style={{ transform: `translate(-50%, -50%) translate(${routeLabelPoint(route.points, 0.08).x}px, ${routeLabelPoint(route.points, 0.08).y - 18}px)` }}>{edgeData.pathLabel}</span>
+      </EdgeLabelRenderer>}
+      {!edgeData?.compact && tokens.map((token, index) => {
         const fraction = draftTokenFractions[index] ?? initialTokenFractions[index] ?? 0.5;
         const labelPoint = routeLabelPoint(route.points, fraction);
         return (
@@ -1870,6 +1921,7 @@ function StateTransitionEdge({
                 {token.kind === "condition" && (
                   <span className="state-transition-token-count">{token.count}</span>
                 )}
+                {token.kind === "action" && edgeData?.numberedActions && <span className="state-transition-token-count">{token.number}</span>}
                 <span className="state-transition-token-tooltip" role="tooltip">{token.description}</span>
               </button>
             </div>

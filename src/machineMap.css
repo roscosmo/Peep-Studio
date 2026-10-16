@@ -1,0 +1,84 @@
+.machine-map-shell { display:flex; flex-direction:column; height:100%; min-height:0; overflow:hidden; background:#e7eeea; }
+.machine-map-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 12px; border-bottom:1px solid #b8c7bf; font-size:12px; }
+.machine-map-toolbar span { flex:1; font-size:10px; color:#52695e; }
+.machine-map-toolbar button, .machine-map-toolbar select, .machine-map-references button { border:1px solid #b1c1b8; border-radius:5px; background:#f7faf8; padding:5px 8px; color:#263c30; }
+.machine-map-viewport { flex:1; min-height:180px; position:relative; }
+/* Paint-only semantic zoom. Keep layout boxes and connection handles mounted.
+   visibility removes fully faded controls from hit testing and keyboard focus
+   without changing their measurements. Titles, corners and paths never fade. */
+.machine-map-viewport :is(.state-card-topline, .state-controller-map, .state-add-trigger,
+  .state-trigger-stem-layer, .machine-map-handler-scope, .machine-map-time-mode,
+  .machine-map-time-display, .machine-map-time-detail, .machine-map-time-edit,
+  .state-timer-node-icon, .state-timer-node-summary, .state-timer-node > small,
+  .machine-map-event-card small, .machine-map-group-handle small) {
+  opacity:var(--map-detail-opacity, 1);
+  visibility:var(--map-detail-visibility, visible);
+}
+.machine-map-viewport :is(.state-transition-token-anchor, .machine-map-path-label) {
+  opacity:var(--map-action-opacity, 1);
+  visibility:var(--map-action-visibility, visible);
+}
+/* Output rows contain live sockets: fade their surface and text, not the Handle. */
+.machine-map-viewport .state-output-row {
+  background:rgb(255 216 168 / var(--map-detail-opacity, 1));
+  border-color:rgb(44 49 46 / var(--map-detail-opacity, 1));
+  visibility:var(--map-detail-visibility, visible);
+}
+.machine-map-viewport .state-output-row.trigger-platform { background:rgb(250 176 5 / var(--map-detail-opacity, 1)); }
+.machine-map-viewport .state-output-row:is(:hover, .selected) { background:rgb(253 126 20 / var(--map-detail-opacity, 1)); }
+.machine-map-viewport .state-output-row.trigger-platform:is(:hover, .selected) { background:rgb(245 159 0 / var(--map-detail-opacity, 1)); }
+.machine-map-viewport .state-output-row :is(.state-trigger-label, small),
+.machine-map-viewport .state-output-row::before { opacity:var(--map-detail-opacity, 1); }
+.machine-map-viewport .state-output-row .react-flow__handle { visibility:visible; }
+.machine-map-group { position:relative; border:1px solid #a5b9ac; background:rgb(215 228 220 / 22%); border-radius:14px; pointer-events:none; }
+.machine-map-group-handle { display:flex; flex-direction:column; gap:3px; padding:10px 15px; cursor:grab; pointer-events:auto; color:#344e3e; }
+.machine-map-group-handle small { font-size:10px; color:#5f7668; }
+.state-card-node.state-card-compact { min-height:64px; align-content:center; }
+.state-card-node .state-physical-trigger.inactive:not(:disabled) { cursor:pointer; }
+.machine-map-references { display:flex; align-items:center; gap:6px; flex-wrap:wrap; max-height:125px; overflow:auto; padding:8px 12px; border-top:1px solid #b8c7bf; font-size:11px; }
+.machine-map-references .call { color:#74479a; border-color:#ad93c3; }
+.machine-map-references .send { color:#90611e; border-color:#ceae7d; }
+.machine-map-resources { flex-shrink:0; max-height:30%; overflow:auto; border-top:1px solid #b8c7bf; font-size:11px; padding:7px 12px; }
+.machine-map-resources summary { cursor:pointer; }
+.machine-map-chart { flex:1; min-height:0; overflow:auto; padding:15px; }
+.machine-state-inspector { display:flex; flex-direction:column; gap:10px; }
+.machine-state-inspector fieldset { display:flex; flex-direction:column; gap:8px; }
+.machine-state-inspector small { display:block; color:#617568; font-size:11px; }
+.machine-map-lane-title { position:absolute; top:57px; font-size:12px; color:#5f7668; }
+.machine-map-handler { width:300px; display:flex; flex-direction:column; align-items:flex-start; gap:8px; }
+.machine-map-handler .state-timer-node { cursor:pointer; }
+.machine-map-handler-scope { width:300px; font-size:10px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#5f7668; }
+.machine-map-handler.compact .machine-map-handler-scope, .machine-map-handler.compact .state-timer-node > :is(.state-timer-node-icon, small, .state-timer-node-summary) { display:none; }
+.machine-map-handler.compact .state-timer-node { min-height:64px; grid-template-columns:1fr; }
+.machine-map-time-card { position:relative; width:300px; min-height:226px; display:flex; flex-direction:column; align-items:stretch; gap:10px; padding:18px; border:2px solid #38443f; border-radius:15px; background:#e9ecef; color:#17201b; }
+.machine-map-time-card.selected, .machine-map-event-card.selected { box-shadow:0 0 0 3px #175f8a; }
+.machine-map-time-mode { align-self:center; border:1px solid currentColor; border-radius:5px; padding:3px 8px; font-size:10px; }
+.machine-map-time-name { border:0; background:transparent; color:inherit; font-weight:850; text-align:center; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; cursor:pointer; }
+.machine-map-time-display { display:flex; flex-direction:column; border:2px solid #38443f; border-radius:15px; background:#fff; color:#17201b; padding:8px 4px; font-family:monospace; font-size:30px; font-variant-numeric:tabular-nums; cursor:pointer; }
+.machine-map-time-maximum { font-size:17px; }
+.machine-map-time-detail { font-size:10px; text-align:center; }
+.machine-map-time-edit { border:1px dashed #69756e; border-radius:7px; padding:7px 4px; background:#fff4d6; color:#17201b; font-size:10px; cursor:pointer; }
+.machine-map-time-card .machine-map-time-output { width:13px; height:13px; right:-7px; top:110px; background:#fa5252; border:1px solid #38443f; }
+.machine-map-handler.compact .machine-map-time-card { min-height:64px; justify-content:center; padding:14px 18px; }
+.machine-map-handler.compact .machine-map-time-card > :is(.machine-map-time-mode, .machine-map-time-display, .machine-map-time-detail, .machine-map-time-edit) { display:none; }
+.machine-map-handler.compact .machine-map-time-output { top:50%; }
+.machine-map-event-card { position:relative; width:260px; min-height:80px; display:flex; align-items:center; gap:10px; padding:12px 18px; border:2px solid #75638a; border-radius:40px 9px 9px 40px; background:#f3edf9; color:#49395b; }
+.machine-map-event-card button { display:flex; min-width:0; flex-direction:column; align-items:flex-start; gap:5px; border:0; background:transparent; color:inherit; cursor:pointer; }
+.machine-map-event-card strong { max-width:195px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.machine-map-event-card small { font-size:10px; }
+.machine-map-event-card .react-flow__handle { background:#fa5252; width:10px; height:10px; }
+.machine-map-handler.compact .machine-map-event-card small { display:none; }
+.machine-map-response-end { position:relative; width:110px; }
+.machine-map-response-end > button { display:flex; flex-direction:column; align-items:flex-start; background:transparent; border:0; color:#fa5252; padding:0; cursor:pointer; }
+.machine-map-response-end small { max-width:110px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:9px; color:#5f7668; }
+.machine-map-response-end .react-flow__handle { left:0; top:17px; width:1px; height:1px; opacity:0; }
+.machine-map-response-end.compact small { display:none; }
+.machine-map-return-junction { position:relative; width:2px; height:2px; pointer-events:none; }
+.machine-map-return-junction .react-flow__handle { left:1px; top:1px; width:2px; height:2px; min-width:2px; min-height:2px; opacity:0; pointer-events:none; }
+.machine-map-path-label { position:absolute; padding:2px 4px; border-radius:3px; background:#edf4f0; color:#244150; font-size:11px; pointer-events:none; }
+.machine-map-action-detail { flex-shrink:0; max-height:140px; overflow:auto; display:flex; flex-wrap:wrap; gap:8px 25px; padding:8px 12px; border-top:1px solid #b8c7bf; font-size:11px; }
+.machine-map-action-detail ol { margin:4px 0; padding-left:22px; }
+.studio-shell[data-theme="dark"] .machine-map-time-card { background:#303b40; color:#edf4f0; border-color:#a4b7bf; }
+.studio-shell[data-theme="dark"] .machine-map-time-display { background:#151f24; color:#edf4f0; border-color:#a4b7bf; }
+.studio-shell[data-theme="dark"] .machine-map-event-card { background:#302b3a; color:#e7dbf5; border-color:#a493bc; }
+.studio-shell[data-theme="dark"] :is(.machine-map-handler-scope, .machine-map-lane-title, .machine-map-response-end small) { color:#b8c7bf; }

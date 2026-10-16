@@ -4,6 +4,7 @@ import "@xyflow/react/dist/style.css";
 import App from "./App";
 import { EmulatorPopoutApp, isEmulatorPopoutRoute } from "./EmulatorPopoutApp";
 import "./styles.css";
+import "./machineMap.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

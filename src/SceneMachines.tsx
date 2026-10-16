@@ -1,41 +1,23 @@
 import { useEffect, useMemo, useState } from "react";
 import { GitBranch, Plus, Save, Trash2 } from "lucide-react";
-import { FlowchartCanvas } from "./Flowcharts";
 import { FlowchartActions, WriteOwnership } from "./FlowchartFields";
 import { MachineSchedules } from "./MachineSchedules";
 import { incompatibleTimerActions, machineFeatureControls, type MachineFeatureControls } from "./machineFeatures";
-import { newFlowchart, nodePosition } from "./flowchartModel";
 import { addSceneActivation, canExitMachineRoute, machineLifetimeControls, type MachineLifetimeControls } from "./machineLifetime";
 import type { SceneSelection } from "./SceneInspection";
 import type {
   EventBinding,
-  InputAction,
-  PreviewSnapshot,
   SceneDocument,
   SceneMachineDeclaration,
   SceneMachineLogic,
   SceneMachineRoute,
   SceneMachinesCapability,
   StateAction,
-  CallableFlowchart,
   ProjectDocument,
 } from "./types";
 
-const GROUP_WIDTH = 248;
-const GROUP_GAP = 72;
-const GROUP_TOP = 118;
-const STATE_TOP = 76;
-const STATE_STEP = 58;
-
 function stateName(scene: SceneDocument, stateId: string): string {
   return scene.states?.find(state => state.state_id === stateId)?.display_name ?? stateId;
-}
-
-function eventName(scene: SceneDocument, logic: SceneMachineLogic, eventId: string): string {
-  return logic.events.find(event => event.event_id === eventId)?.display_name
-    ?? scene.input_actions?.find(action => action.action_id === eventId)?.logical_source.replace("BUTTON_", "")
-    ?? scene.event_bindings?.find(binding => binding.binding_id === eventId)?.event_type.replace("time.", "")
-    ?? eventId;
 }
 
 function sentEvents(route: SceneMachineRoute): Array<{ machine: string; event: string }> {
@@ -45,166 +27,7 @@ function sentEvents(route: SceneMachineRoute): Array<{ machine: string; event: s
     : []);
 }
 
-export function SceneMachinesGraph({ scene, document, preview, selection, onSelect, children, canEditCharts = false, chartLimit = 0, onApplyCharts }: {
-  document?: ProjectDocument;
-  canEditCharts?: boolean; chartLimit?: number;
-  onApplyCharts?: (charts: CallableFlowchart[]) => Promise<boolean>;
-  children?: import("react").ReactNode;
-  scene: SceneDocument;
-  preview: PreviewSnapshot | null;
-  selection: SceneSelection;
-  onSelect: (selection: SceneSelection) => void;
-}) {
-  const logic = scene.machine_logic;
-  if (!logic) return null;
-  const ordered = [...logic.machines].sort((left, right) => {
-    const lx = logic.layout?.[left.machine_id]?.x ?? logic.machines.indexOf(left) * 350;
-    const rx = logic.layout?.[right.machine_id]?.x ?? logic.machines.indexOf(right) * 350;
-    return lx - rx;
-  });
-  const positions = new Map(ordered.map((machine, index) => [machine.machine_id, {
-    x: 56 + index * (GROUP_WIDTH + GROUP_GAP), y: GROUP_TOP,
-  }]));
-  const canvasWidth = Math.max(980, 112 + ordered.length * GROUP_WIDTH + Math.max(0, ordered.length - 1) * GROUP_GAP,
-    ...(logic.flowcharts ?? []).flatMap(chart => chart.nodes.map(node => nodePosition(chart, node).x + 310)));
-  const maxStates = Math.max(1, ...ordered.map(machine => machine.states.length));
-  const chartTop = Math.max(620, ...ordered.map(machine => GROUP_TOP + 170 + machine.states.length * STATE_STEP + logic.routes.filter(route => route.machine_ref === machine.machine_id).length * 55));
-  let nextChartY = chartTop;
-  const chartPositions = new Map((logic.flowcharts ?? []).map(chart => {
-    const y = nextChartY;
-    nextChartY += Math.max(220, ...chart.nodes.map(node => nodePosition(chart, node).y + 120)) + 72;
-    return [chart.flowchart_id, y];
-  }));
-  const canvasHeight = Math.max(590, GROUP_TOP + 150 + maxStates * STATE_STEP, nextChartY + 24);
-  const active = new Map((preview?.scene.scene_id === scene.scene_id ? preview.machines ?? [] : [])
-    .map(machine => [machine.machine_id, machine.state_id]));
-  const machineRoutes = logic.routes.filter(route => route.machine_ref !== null);
-  const scheduleRoutes = logic.routes.filter(route => route.machine_ref === null);
-
-  return <div className="machine-graph-scroll" onClick={() => onSelect({ kind: "scene" })}>
-    {children}
-    <div className="machine-graph-canvas" style={{ width: canvasWidth, height: canvasHeight }}>
-      <svg className="machine-graph-wires" width={canvasWidth} height={canvasHeight} aria-hidden="true">
-        <defs>
-          <marker id="machine-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" /></marker>
-          <marker id="message-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" /></marker>
-        </defs>
-        {machineRoutes.flatMap(route => {
-          const machine = logic.machines.find(item => item.machine_id === route.machine_ref);
-          const position = route.machine_ref ? positions.get(route.machine_ref) : undefined;
-          if (!machine || !position) return [];
-          const targets = route.outcomes?.flatMap(outcome => outcome.target_state ? [{ target: outcome.target_state, weight: outcome.weight }] : [])
-            ?? (route.target_state ? [{ target: route.target_state, weight: undefined }] : []);
-          return route.from_states.flatMap(source => targets.map((target, index) => {
-            const sourceIndex = machine.states.indexOf(source);
-            const targetIndex = machine.states.indexOf(target.target);
-            if (sourceIndex < 0 || targetIndex < 0) return null;
-            const x = position.x + GROUP_WIDTH - 35;
-            const sy = position.y + STATE_TOP + sourceIndex * STATE_STEP + 18;
-            const ty = position.y + STATE_TOP + targetIndex * STATE_STEP + 18;
-            const bend = x + 20 + Math.abs(targetIndex - sourceIndex) * 8 + index * 5;
-            return <path key={`${route.route_id}-${source}-${target.target}-${index}`} className="machine-transition-wire"
-              d={`M ${x} ${sy} C ${bend} ${sy}, ${bend} ${ty}, ${x} ${ty}`} markerEnd="url(#machine-arrow)" />;
-          }));
-        })}
-        {machineRoutes.flatMap(route => {
-          const source = route.machine_ref ? positions.get(route.machine_ref) : undefined;
-          if (!source) return [];
-          return sentEvents(route).map((sent, index) => {
-            const target = positions.get(sent.machine);
-            if (!target) return null;
-            const sx = source.x + GROUP_WIDTH / 2;
-            const tx = target.x + GROUP_WIDTH / 2;
-            const sy = source.y + 34;
-            const ty = target.y + 34;
-            const lift = 52 + index * 10;
-            return <g key={`${route.route_id}-${sent.machine}-${sent.event}-${index}`}>
-              <path className="machine-message-wire" d={`M ${sx} ${sy} C ${sx} ${lift}, ${tx} ${lift}, ${tx} ${ty}`} markerEnd="url(#message-arrow)" />
-              <text className="machine-wire-label" x={(sx + tx) / 2} y={lift - 4}>{eventName(scene, logic, sent.event)}</text>
-            </g>;
-          });
-        })}
-        {scheduleRoutes.flatMap((route, routeIndex) => sentEvents(route).map((sent, index) => {
-          const target = positions.get(sent.machine);
-          if (!target) return null;
-          const sx = 112 + routeIndex * 170;
-          const sy = 58;
-          const tx = target.x + GROUP_WIDTH / 2;
-          const ty = target.y;
-          return <path key={`${route.route_id}-${sent.machine}-${index}`} className="machine-schedule-wire"
-            d={`M ${sx} ${sy} C ${sx} 88, ${tx} 82, ${tx} ${ty}`} markerEnd="url(#message-arrow)" />;
-        }))}
-        {logic.routes.flatMap(route => (route.actions ?? route.outcomes?.flatMap(outcome => outcome.actions) ?? []).flatMap((action, index) => {
-          if (action.kind !== "run_flowchart" || !action.flowchart_ref) return [];
-          const targetY = chartPositions.get(action.flowchart_ref);
-          const source = route.machine_ref ? positions.get(route.machine_ref) : { x: 28, y: 22 };
-          if (targetY === undefined || !source) return [];
-          const sx = source.x + 12; const sy = source.y + 25;
-          return <path key={`call-${route.route_id}-${index}`} className="machine-call-wire" d={`M ${sx} ${sy} H ${20 + index * 6} V ${targetY + 20} H 50`}><title>Call / return: {eventName(scene, logic, route.event_ref)}</title></path>;
-        }))}
-        {(logic.flowcharts ?? []).flatMap(chart => chart.nodes.flatMap(node => node.kind !== "actions" ? [] : node.actions.flatMap((action, index) => {
-          if (action.kind !== "send_event" || !action.machine_ref) return [];
-          const target = positions.get(action.machine_ref); if (!target) return [];
-          const source = nodePosition(chart, node);
-          const sx = source.x + 250; const sy = chartPositions.get(chart.flowchart_id)! + source.y + 37;
-          const tx = target.x + GROUP_WIDTH; const ty = target.y + 34; const rail = canvasWidth - 12 - index * 6;
-          return <path key={`chart-send-${chart.flowchart_id}-${node.node_id}-${index}`} className="machine-message-wire" d={`M ${sx} ${sy} H ${rail} V ${ty} H ${tx}`} markerEnd="url(#message-arrow)"><title>Send {eventName(scene, logic, action.event_ref ?? "")} to {logic.machines.find(machine => machine.machine_id === action.machine_ref)?.display_name}</title></path>;
-        })))}
-      </svg>
-
-      {scheduleRoutes.map((route, index) => <button key={route.route_id} type="button"
-        className={`machine-schedule-node ${selection.kind === "machineRoute" && selection.id === route.route_id ? "selected" : ""}`}
-        style={{ left: 28 + index * 170, top: 22 }} onClick={event => { event.stopPropagation(); onSelect({ kind: "machineRoute", id: route.route_id }); }}>
-        <span>Scheduled check</span><small>{eventName(scene, logic, route.event_ref)}</small>
-      </button>)}
-      {logic.scene_activated && <button className="machine-schedule-node machine-activation-node" style={{ left: 28 + scheduleRoutes.length * 170, top: 22 }} type="button"
-        title="Runs after restored/default selections, not on shell Resume" onClick={event => {
-          event.stopPropagation(); const route = logic.routes.find(item => item.machine_ref === logic.scene_activated!.machine_ref && item.event_ref === logic.scene_activated!.event_ref);
-          onSelect(route ? { kind: "machineRoute", id: route.route_id } : { kind: "scene" });
-        }}><span>Scene Activated</span><small>{logic.machines.find(machine => machine.machine_id === logic.scene_activated!.machine_ref)?.display_name}</small></button>}
-
-      {ordered.map(machine => {
-        const position = positions.get(machine.machine_id)!;
-        const routes = machineRoutes.filter(route => route.machine_ref === machine.machine_id);
-        return <section key={machine.machine_id}
-          className={`machine-group ${selection.kind === "machine" && selection.id === machine.machine_id ? "selected" : ""}`}
-          style={{ left: position.x, top: position.y, width: GROUP_WIDTH, minHeight: 132 + machine.states.length * STATE_STEP }}
-          onClick={event => { event.stopPropagation(); onSelect({ kind: "machine", id: machine.machine_id }); }}>
-          <header><GitBranch size={18} /><span><strong>{machine.display_name}</strong><small>{active.get(machine.machine_id) ? "Running" : "Behavior machine"}</small></span></header>
-          <div className="machine-state-stack">
-            {machine.states.map(stateId => <button key={stateId} type="button"
-              className={`machine-state-node ${active.get(machine.machine_id) === stateId ? "runtime-active" : ""} ${selection.kind === "state" && selection.id === stateId ? "selected" : ""}`}
-              onClick={event => { event.stopPropagation(); onSelect({ kind: "state", id: stateId }); }}>
-              <span>{stateName(scene, stateId)}</span>{machine.entry_state === stateId && <small>Initial</small>}
-            </button>)}
-          </div>
-          <div className="machine-route-list">
-            {routes.map(route => {
-              const weighted = route.outcomes !== undefined;
-              const remainder = weighted ? 100 - route.outcomes!.reduce((sum, outcome) => sum + outcome.weight, 0) : 0;
-              return <button key={route.route_id} type="button"
-                className={selection.kind === "machineRoute" && selection.id === route.route_id ? "selected" : ""}
-                onClick={event => { event.stopPropagation(); onSelect({ kind: "machineRoute", id: route.route_id }); }}>
-                <span>{eventName(scene, logic, route.event_ref)}</span>
-                <small>{weighted ? `${route.outcomes!.map(outcome => `${outcome.weight}%`).join(" + ")}${remainder > 0 ? `; otherwise no change` : ""}`
-                  : route.target_scene ? `Scene: ${document?.scenes?.find(item => item.scene_id === route.target_scene)?.display_name ?? "Scene exit"}`
-                  : route.target_state ? `→ ${stateName(scene, route.target_state)}` : sentEvents(route).length > 0 ? "Sends event" : "No state change"}</small>
-              </button>;
-            })}
-          </div>
-        </section>;
-      })}
-      {(canEditCharts || (logic.flowcharts?.length ?? 0) > 0) && <div className="flowchart-toolbar" style={{ top: chartTop - 48 }}><strong>Flowcharts</strong><button className="icon-button" title="Add flowchart" disabled={!canEditCharts || (logic.flowcharts?.length ?? 0) >= chartLimit} onClick={event => {
-        event.stopPropagation(); const chart = newFlowchart();
-        void onApplyCharts?.([...(logic.flowcharts ?? []), chart]).then(ok => { if (ok) onSelect({ kind: "flowchart", id: chart.flowchart_id }); });
-      }}><Plus size={22} /></button><span className="logic-connection-key"><i className="transition-key" />Transition <i className="send-key" />Send <i className="call-key" />Call / return</span></div>}
-      {(logic.flowcharts ?? []).map(chart => <div key={chart.flowchart_id} style={{ position: "absolute", left: 50, top: chartPositions.get(chart.flowchart_id) }}>
-        <FlowchartCanvas chart={chart} scene={scene} document={document} selection={selection} preview={preview} onSelect={onSelect} disabled={!canEditCharts}
-          onMove={next => { void onApplyCharts?.(logic.flowcharts!.map(item => item.flowchart_id === next.flowchart_id ? next : item)); }} />
-      </div>)}
-    </div>
-  </div>;
-}
+export { MachineMap as SceneMachinesGraph } from "./MachineMapView";
 
 function generatedId(prefix: string, existing: string[]): string {
   let index = 1;

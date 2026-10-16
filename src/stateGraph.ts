@@ -306,7 +306,7 @@ function inputSource(inputActions: InputAction[], actionRef: string): string {
   return inputActions.find((item) => item.action_id === actionRef)?.logical_source ?? actionRef;
 }
 
-const PHYSICAL_TRIGGER_EXITS: Record<string, { side: StateGraphExitSide; ratio: number }> = {
+export const PHYSICAL_TRIGGER_EXITS: Record<string, { side: StateGraphExitSide; ratio: number }> = {
   BUTTON_L: { side: "top", ratio: 0.183 },
   BUTTON_R: { side: "top", ratio: 0.817 },
   JOY_UP: { side: "left", ratio: 0.63 },
@@ -447,7 +447,7 @@ function timerBindingLabel(binding: EventBinding): string {
     : binding.event_type === SCENE_TIMER_EVENT ? "Scene timer" : "State-entry timer";
 }
 
-function timerBindingDetail(binding: EventBinding): string {
+export function timerBindingDetail(binding: EventBinding): string {
   if (binding.event_type === CALENDAR_SCHEDULE_EVENT) {
     const seconds = Number(binding.configuration.time_of_day_seconds ?? 0);
     const time = `${String(Math.floor(seconds / 3600)).padStart(2, "0")}:${String(Math.floor((seconds % 3600) / 60)).padStart(2, "0")}`;
@@ -512,7 +512,7 @@ export const STATE_GRAPH_ENTRY_PORTS: StateGraphEntryPort[] = [
   { handle: "entry-bottom-right", side: "right" },
 ];
 
-function stateCardHeight(platformOutputCount?: number): number {
+export function stateCardHeight(platformOutputCount?: number): number {
   return STATE_CARD_BASE_HEIGHT + (platformOutputCount ?? 0) * STATE_OUTPUT_STEP_Y;
 }
 

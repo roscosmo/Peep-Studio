@@ -41,6 +41,9 @@ import { FramebufferCanvas, FramePreviewCanvas } from "./FramebufferCanvas";
 import { parseSpriteSheetGrid } from "./spriteSheetImport";
 import { convertSpritePixels, spriteImportOutputScale, type SpriteImportAlphaMode, type SpriteImportConversion, type SpriteImportConversionMode } from "./spriteImportConversion";
 import { useEditorPreferences } from "./editorPreferences";
+import { useMachineMapPreferences } from "./machineMapPreferences";
+import { machineMapMoveCommands, machineMapArrangeCommands, machineCardPresentation, newMachineTriggerCommands, type CardPresentation } from "./machineMap";
+import { MachineStateInspector } from "./MachineStateInspector";
 import { SpriteAssetCard } from "./SpriteAssetCard";
 import { AnimationClipEditor } from "./AnimationClipEditor";
 import { canBuildProject } from "./exportReadiness";
@@ -858,6 +861,11 @@ export default function App() {
   const [projectPath, setProjectPath] = useState<string | null>(null);
   const [temporaryProject, setTemporaryProject] = useState(false);
   const [sceneSelection, setSceneSelection] = useState<SceneSelection>({ kind: "project" });
+  const machineMapPreferences = useMachineMapPreferences(projectPath);
+  const [machineMapFocus, setMachineMapFocus] = useState<{ scene: string; machine: string | null; serial: number } | null>(null);
+  const [machineTriggerRequest, setMachineTriggerRequest] = useState<{ stateId: string; source?: string; serial: number } | null>(null);
+  const emptyMachineCards = useMemo<Record<string, CardPresentation>>(() => ({}), []);
+  useEffect(() => { setMachineMapFocus(null); setMachineTriggerRequest(null); }, [projectPath]);
   const [placementStateId, setPlacementStateId] = useState<string | null>(null);
   const [placementEditStateIds, setPlacementEditStateIds] = useState<string[]>([]);
   const [selectedPlacementElement, setSelectedPlacementElement] = useState<string | null>(null);
@@ -4032,6 +4040,28 @@ export default function App() {
     const validIds = new Set(states.map((state) => state.state_id));
     return placementEditStateIds.filter((stateId) => validIds.has(stateId));
   };
+  const applyMachineMapLayout = async (commands: Record<string, unknown>[]) => {
+    if (!bridge || !project || !selectedSceneDocument || busy !== null || !commands.length
+      || commands.length > (service?.state_scene_graph.command_batch_maximum ?? 0)
+      || commands.some(command => command.scene_id !== selectedSceneDocument.scene_id
+        || !supportsObjectCommand(service, selectedSceneCapability, String(command.kind)))) return false;
+    setBusy("Saving machine map layout");
+    setPlaying(false);
+    stopAudioPlayback();
+    try {
+      await layoutSaveChain.current;
+      if (projectRevisionRef.current !== project.project_revision) return false;
+      const result = await bridge.serviceRequest<ProjectCommandResult>("project.apply_commands", {
+        project_revision: project.project_revision, commands,
+      });
+      applyProjectResult(result, { preserveDerivedViews: true });
+      setPreview(null);
+      setMessage("Map layout updated. Save to write it to the project. The backend invalidated the preview; start the emulator again when ready.");
+      return true;
+    } catch (error) { setMessage(errorText(error)); return false; }
+    finally { setBusy(null); }
+  };
+
   const applySceneObjectCommands = async (commands: Record<string, unknown>[]) => {
     const supportedAnimationCommands = service?.state_scene_presentation.general_frame_animation.commands ?? [];
     const machineCommand = commands.every(command => ["scene.machines.set", "scene.machines.clear"].includes(String(command.kind)));
@@ -8328,7 +8358,12 @@ export default function App() {
               {scene.machine_logic ? <MachineSceneHierarchy scene={scene}
                 selection={sceneSelected && workspaceMode === "logic" ? sceneSelection : null} preview={preview}
                 collapsedIds={collapsedHierarchyIds} onToggle={toggleHierarchyGroup} emulatorIcon={TOPBAR_ICONS.emulator}
-                onLogic={selection => { setSelectedScene(scene.scene_id); setWorkspaceMode("logic"); setSelectedPlacementElement(null); setSceneSelection(selection); }}
+                onLogic={selection => {
+                  setSelectedScene(scene.scene_id); setWorkspaceMode("logic"); setSelectedPlacementElement(null); setSceneSelection(selection);
+                  if (selection.kind === "machine" || selection.kind === "scene") setMachineMapFocus(current => ({
+                    scene: scene.scene_id, machine: selection.kind === "machine" ? selection.id : null, serial: (current?.serial ?? 0) + 1,
+                  }));
+                }}
                 onVariables={() => { setSelectedScene(scene.scene_id); setSceneSelection({ kind: "scene" }); setWorkspaceMode("variables"); }}
                 onObjects={() => void openHierarchyPlacementTarget(scene, null)}
                 renderTimer={(binding, index) => renderHierarchyTimerRow(binding,
@@ -9556,8 +9591,31 @@ export default function App() {
         <section className="state-graph-pane">
           <div className="graph-surface">
             {selectedSceneDocument?.machine_logic ? <SceneMachinesGraph
+              key={`${projectPath}:${selectedSceneDocument.scene_id}`}
               scene={selectedSceneDocument}
               document={project?.document ?? undefined}
+              cards={machineMapPreferences.cards[selectedSceneDocument.scene_id] ?? emptyMachineCards}
+              inputs={service?.state_scene_presentation.logical_inputs ?? []}
+              viewport={machineMapPreferences.viewports[selectedSceneDocument.scene_id]}
+              onViewport={viewport => machineMapPreferences.setViewport(selectedSceneDocument.scene_id, viewport)}
+              focusRequest={machineMapFocus}
+              onAddTrigger={(stateId, source) => {
+                setSceneSelection({ kind: "state", id: stateId });
+                setMachineTriggerRequest(current => ({ stateId, source, serial: (current?.serial ?? 0) + 1 }));
+              }}
+              canMoveStates={busy === null && supportsObjectCommand(service, selectedSceneCapability, "editor.state_graph.set_node_position")}
+              canMoveMachines={busy === null && service?.scene_machines?.machine_layout === true
+                && selectedSceneCapability?.scene_machines?.machine_layout === true
+                && supportsObjectCommand(service, selectedSceneCapability, "scene.machines.set")
+                && supportsObjectCommand(service, selectedSceneCapability, "editor.state_graph.set_node_position")
+                && selectedSceneDocument.machine_logic.machines.every(machine => machine.states.length + 1 <= (service?.state_scene_graph.command_batch_maximum ?? 0))}
+              onMove={(positions, kind, id, point) => applyMachineMapLayout(machineMapMoveCommands(selectedSceneDocument, positions, kind, id, point))}
+              canArrange={busy === null && service?.scene_machines?.machine_layout === true
+                && selectedSceneCapability?.scene_machines?.machine_layout === true
+                && supportsObjectCommand(service, selectedSceneCapability, "scene.machines.set")
+                && supportsObjectCommand(service, selectedSceneCapability, "editor.state_graph.set_node_position")
+                && selectedSceneDocument.machine_logic.machines.reduce((count, machine) => count + machine.states.length, 1) <= (service?.state_scene_graph.command_batch_maximum ?? 0)}
+              onArrange={positions => applyMachineMapLayout(machineMapArrangeCommands(selectedSceneDocument, positions))}
               canEditCharts={busy === null && canEditFlowcharts(service, selectedSceneCapability)}
               chartLimit={selectedSceneCapability?.flowcharts?.maximum_flowcharts ?? 0}
               onApplyCharts={charts => canEditFlowcharts(service, selectedSceneCapability)
@@ -9925,7 +9983,32 @@ export default function App() {
           )}
 
           {!projectRootSelected && workspaceMode === "logic" && machineSceneSelected && selectedSceneDocument?.machine_logic
-            && project?.document && sceneSelection.kind !== "flowchart" && selectedSceneCapability?.scene_machines?.host_editing === true && (
+            && project?.document && sceneSelection.kind === "state" && <MachineStateInspector
+              key={`${projectPath}:${selectedSceneDocument.scene_id}:${sceneSelection.id}`}
+              scene={selectedSceneDocument} stateId={sceneSelection.id}
+              presentation={machineCardPresentation(selectedSceneDocument, sceneSelection.id, machineMapPreferences.cards[selectedSceneDocument.scene_id]?.[sceneSelection.id])}
+              onPresentation={card => machineMapPreferences.setCard(selectedSceneDocument.scene_id, sceneSelection.id, card)}
+              onSelect={setSceneSelection}
+              inputs={service?.state_scene_presentation.logical_inputs ?? []}
+              eventKinds={service?.state_scene_presentation.logical_input_events ?? []}
+              triggerRequest={machineTriggerRequest?.stateId === sceneSelection.id ? machineTriggerRequest : null}
+              disabled={busy !== null}
+              canAddInput={supportsObjectCommand(service, selectedSceneCapability, "input_action.add")
+                && (selectedSceneDocument.input_actions?.length ?? 0) < (selectedSceneCapability?.scene_machines?.maximum_inputs ?? 0)}
+              canAddRoute={supportsObjectCommand(service, selectedSceneCapability, "scene.machines.set")
+                && selectedSceneDocument.machine_logic.routes.length < (selectedSceneCapability?.scene_machines?.maximum_routes ?? 0)}
+              onCreate={async (trigger, assignReceiver) => {
+                try {
+                  const next = newMachineTriggerCommands(selectedSceneDocument, sceneSelection.id, trigger, assignReceiver);
+                  const ok = await applySceneObjectCommands(next.commands);
+                  if (ok) setSceneSelection({ kind: "machineRoute", id: next.routeId });
+                  return ok;
+                } catch (error) { setMessage(errorText(error)); return false; }
+              }}
+            />}
+
+          {!projectRootSelected && workspaceMode === "logic" && machineSceneSelected && selectedSceneDocument?.machine_logic
+            && project?.document && sceneSelection.kind !== "flowchart" && sceneSelection.kind !== "state" && selectedSceneCapability?.scene_machines?.host_editing === true && (
             <SceneMachinesInspector
               scene={selectedSceneDocument}
               document={project.document}

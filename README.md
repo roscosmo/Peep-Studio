@@ -31,6 +31,144 @@ shell.
 
 ## Current backend integration
 
+### Machine-map first pass
+
+The Logic workspace shows every machine as a group of State cards. Single-click
+selects a State; double-click has no emulator action. Select a machine through
+the hierarchy to focus it; **Return to map** restores the previous camera.
+Pan/zoom are user-controlled, with **Fit visible** available explicitly. Zooming
+out progressively fades controls and action details, retaining titles, transition
+lines and backend-reported active State highlights. Cards keep their full-size
+layout and sockets at every zoom; there is no compact-card switch. Fully faded
+controls are not clickable or keyboard-focusable. Selection and runtime activity
+have separate outlines. Zoom updates paint properties without rebuilding map
+data or remeasuring sockets. Connection geometry is shared and cached, with
+invalidation when positions or sockets change through editing.
+
+**Arrange map** gives the current Scene a spatial starting layout: State
+destinations determine left-to-right layers from each machine's entry State,
+branches sit alongside one another, and machine groups are packed into a wider
+map. Cycles terminate, disconnected States stay visible, and long chains wrap.
+This is a layout heuristic, not a prescribed execution order or a change to logic.
+The existing canonical layout stays unchanged until you press Arrange map.
+Fresh maps with no saved machine/State positions start with this spatial layout.
+
+Arrangement replaces all machine and State positions in the current Scene in
+one backend command batch; one Undo restores the prior layout. Save persists it.
+It requires the advertised layout commands and enough batch capacity for the
+whole Scene. Return from machine focus before arranging. The camera stays put;
+use **Fit visible** afterwards. Arrangement does not change authored handlers.
+Like other layout edits, arranging ends the current backend preview.
+
+Machine cards reuse the original `StateCardNode` renderer and its existing CSS,
+controller glyphs, corner entries and measured physical-socket anchors. Basic
+cards omit the input sections of that same component; there is no separate
+machine-card controller layout to align or maintain.
+
+States with existing physical-input handlers default to input cards; other States
+start basic. Explicit presentation choices take precedence, so disabling **Inputs**
+keeps the trigger-row alternative. Select any State and enable **Inputs** to expose
+physical controls, including unused ones. Click a control or **Add trigger** to
+author a handler; click an existing trigger or its blue transition to edit checks,
+actions and destinations in the existing route inspector. New input ownership
+requires explicit confirmation, and inputs owned by another machine are not
+silently reassigned. Named events and addressed timers can also be added to a
+State. This is generic authoring, not a canonical-pet-specific interface.
+
+Shared non-input responses appear once beside their owning machine's States,
+instead of being repeated on every State. Elapsed timers use countdown-style
+cards; calendar schedules retain the original calendar card, and received named
+events use compact receive markers. Each card labels its exact State scope. Physical
+inputs remain on State cards, as do handlers restricted to one State in a
+multi-State machine. Single-State machines also use this area for non-input events.
+Click a card to edit its original checks, actions and destination in the existing
+inspector. State inspectors retain links to all applicable responses.
+
+State, timer and event paths reuse the original **StateTransitionEdge** renderer:
+dashed blue connections, condition diamonds, ordered transition-action diamonds
+and endpoint arrows. Map action diamonds retain their action-specific symbols
+and add order numbers matching the selected transition's action list. Hover for
+descriptions; click to select the original route. Calls, event sends and timer
+start/restart/cancel operations are actions on these paths, not extra States.
+Weighted outcomes keep separate paths, weights and ordered actions.
+
+A path with no direct destination shows its actions and returns to its source
+State. Shared paths show the actions once, then alternative return lines labelled
+for the applicable active State. These lines are not simultaneous transitions to
+every State. Actions can still cause indirect State changes through flowcharts
+or events. Authored State and Scene destinations remain explicit. A visual return
+does not add a target State, State re-entry or timer restart to the project.
+This is a projection of existing routes, not changed runtime logic.
+
+Countdown cards display the **configured duration** (or random delay range),
+recurrence and start policy. They are not live remaining-time readouts. Their
+green corners follow the existing entry visual language, but this pass does not
+add timer-entry wiring, new timer triggers or timer-start simulation. Start,
+restart and cancel operations remain explicit authored actions. Zooming out
+fades action diamonds and card details without modifying the underlying paths.
+Shared cards are positioned beside the States in a derived lane and move with the
+machine; individual shared-card dragging is not yet supported by this view.
+Saved State positions are not moved on opening. After this presentation update,
+use **Arrange map**, then **Fit visible**, to reserve room between machine groups
+for their lanes. Arrange/Undo/Save retain the same layout-only behavior described above.
+
+Green corner sockets mark entries; red sockets mark configured triggers. Blue
+paths show checks and transition actions leading to a State, continuation return
+or authored Scene exit.
+Selected-State/trigger references distinguish purple
+flowchart calls from amber addressed event sends. Flowcharts open individually;
+Scene schedules and presentation selectors remain available below the map.
+Drag-to-wire, manual transition rails and animated event-trace playback are not
+part of this first pass.
+
+Drag a State card or a machine header, then Save. Positions use the backend's
+existing `machine_logic.layout` and `project.editor.state_graph` storage; moving
+a machine saves its State positions atomically. The backend currently invalidates
+preview on **every project edit, including layout changes**. Studio stops and
+clears that invalidated preview; it does not reset/replay the emulator automatically
+after a layout edit. Start the emulator explicitly when ready. Pan, zoom, selection
+and presentation choices do not edit the project or invalidate preview.
+
+Card presentation and the overview camera are Studio-local preferences keyed by
+project path. They survive reopening that path on this installation, but are not
+embedded in `.peepproj`, carried to a different Save As path, or included in
+project undo/redo. Project schema fields have not been added for them.
+
+Manual checks (user verification, not automated GUI evidence):
+
+1. Open a canonical working copy, use Fit visible, then focus a machine through
+   the hierarchy and return. Confirm the overview camera is restored.
+2. Select a State, enable Inputs, and inspect an unused control. Double-click a
+   State and confirm it neither loads a State nor changes zoom.
+3. Press Arrange map, then Fit visible. Check the spatial group layout and Undo
+   it once to restore the previous arrangement. Move a State and a machine,
+   Save/reopen and undo/redo. Check that other cards
+   retain their layout. A layout edit ends any current backend preview.
+4. Start the emulator and use its controls. Watch active-State highlights across
+   machines without camera movement. Zoom out and back: controls and action
+   details should fade progressively while card dimensions, sockets and paths
+   stay put. Fully faded controls should not intercept clicks or keyboard focus.
+5. Select a trigger, inspect its destination/actions, and open a flowchart call.
+   Return to the map and confirm the overview has not been rearranged.
+6. In the Input machine, confirm Check Time, morning and bedtime each appear
+   once beside the States, not as repeated rows. Check Time is a named event;
+   morning/bedtime show daily 08:00/20:00 schedules. Inspect Need Check in Hunger
+   and Poop Due/Care Due in Hygiene for periodic/random timer details. Confirm
+   cards select the existing route inspector, and focus/zoom retain them.
+7. Use Arrange map and Fit visible to reserve room for action paths. Follow Need
+   Check's two diamonds: hunger flowchart call, then Check Happiness event send.
+   Follow the alternative returns to the applicable active State; there should
+   be no dead-end X. Select the path and compare the ordered action list. Check
+   a State input path uses the same diamonds and returns when it has no destination.
+   Check Poop Due's configured random range and Care Due's periodic/action-start
+   labels. No timer should appear to restart merely because its action path ends.
+
+`npm test` includes headless map/card/helper tests. `npm run test:canonical` also
+checks machine/State layout persistence, undo/redo, unchanged package bytes,
+preview invalidation and new-input authoring on disposable canonical copies.
+
+### Backend capabilities
+
 Open **Canonical pet (working copy)** from the Open menu to copy the configured
 PeepOS checkout's `examples/authoring/virtual_pet.peepproj` into a temporary
 directory. Save edits there, or use Save As to keep a working project. The
