@@ -5,6 +5,10 @@ Peep Studio is the desktop shell for authoring PeepShow projects and exporting
 existing Python authoring service; it does not duplicate package validation,
 preview execution, or compilation rules in TypeScript.
 
+New agents: read [NEW_AGENT_ALIGNMENT.md](NEW_AGENT_ALIGNMENT.md) before planning
+changes. It captures the agreed editor/runtime boundary and GUI design intent;
+the sections below describe current implementation status.
+
 ## Current shell
 
 - creates a valid writable `.peepproj` with one starter STATE scene, or opens a

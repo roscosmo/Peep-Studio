@@ -1,15 +1,23 @@
 # Peep Studio Agent Rules
 
+Read [NEW_AGENT_ALIGNMENT.md](NEW_AGENT_ALIGNMENT.md) before planning or changing
+Studio. It records agreed editor ownership, visual semantics and working rules.
+
 Peep Studio is a client of the PeepOS firmware repository.
 
 - PeepOS is authoritative for egg format, package schema, target capabilities,
-  authoring semantics, and the runtime contract.
-- Studio must not introduce a capability that PeepOS does not already expose.
+  executable authoring semantics, and the runtime contract.
+- Studio owns editor interaction and presentation. Diagram positions, connection
+  bends and visual detail levels are editor metadata, not hardware capabilities.
+  A missing persistence hook is not a hardware restriction; see the alignment
+  document before proposing backend work for editor-only features.
+- Studio must not introduce a runtime or package capability that PeepOS does not
+  already expose. This does not restrict Studio-only editing interactions.
 - Studio may provide abstractions or convenience tools that compose existing
   PeepOS capabilities. For example, one UI tool may author an oval by
   combining existing circle and line primitives when that remains within the
   published contract.
-- When a new capability is required, define and implement it in PeepOS first,
+- When a new runtime or package capability is required, define and implement it in PeepOS first,
   update its authoritative documentation/schema/tooling, and only then add
   Studio support.
 - Do not bypass capability validation, hardcode unsupported package fields, or
