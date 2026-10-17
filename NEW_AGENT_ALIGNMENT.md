@@ -83,6 +83,14 @@ check or transition action rather than calling everything a "handler".
 - Green corner entries and red configured exits retain their established
   meanings. Transition actions belong on connection diamonds, with order made
   clear, just as in V2. Conditions remain distinguishable from actions.
+- Hexagons for checks and diamonds for actions are temporary placeholders. The
+  user will supply custom nodes matching the established icon/card artwork.
+  A check is created from the palette and dropped onto its transition at the
+  intended action position, not created through the transition inspector.
+  A check may choose several paths. Rejection is no transition: the current
+  State remains active, without a return arrow or re-entry. An explicitly wired
+  path back to the source State is a different, deliberate outcome. Never
+  manufacture that connection as the default for an unconnected/rejected branch.
 - Authoring paths start with a trigger: an input or timer expiry can be a State
   exit. A timer exit references its existing timer definition, not a new timer
   started by entering that State. Conditional checks run authored flowcharts and

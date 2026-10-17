@@ -52,7 +52,8 @@ input. **Create transition** adds the input, receiver and destination together.
 The chosen green corner is saved in Studio layout and undoes with that connection.
 An input owned by another machine is not reassigned. Existing transitions are
 still edited in the inspector; arrow dragging remains same-State corner placement,
-not semantic retargeting. Flowchart and cross-machine wiring are later slices.
+not semantic retargeting. Check-outcome wiring is described below; cross-machine
+wiring remains a later slice.
 
 Manual first-slice check (user runs the app):
 
@@ -72,6 +73,66 @@ uses the same command helpers as the GUI, tests both input transitions and a
 second machine, atomic undo/redo, rejected-edit rollback, save/reopen and the
 empty-object export rejection. It does not copy the canonical project, operate
 the desktop app or provide hardware evidence.
+
+### From-scratch authoring: conditional checks
+
+Create a variable in the existing **Variables** workspace, then return to Logic
+and drag the palette's **Conditional check** hexagon onto a physical-input
+transition line. Its position relative to existing action diamonds determines
+the insertion order; the form lets you confirm/change that order before creation.
+Name the check, choose its condition and When true destination. Otherwise defaults
+to **No transition (rejected)**, not the source State. Creation and the dropped
+diagram position form one undoable edit. No variable writer is assigned.
+
+The map displays a compact SVG-outlined hexagon with labelled outcomes. Hexagons
+and numbered diamonds are temporary artwork awaiting the user's custom designs.
+Rejected outcomes have no outgoing connection; explicit destinations do.
+Click the check to edit its original flowchart. Drag an outcome's red socket
+to a green corner of a State in the same machine and confirm **Connect outcome**
+to change its destination. The new destination and corner undo together and save
+with the project. The confirmation warns that a shared flowchart's other calls
+use the same outcome destination. This does not enable arbitrary transition-arrow
+retargeting or cross-machine State jumps.
+Adding another State keeps these private, whole-machine outcome connections
+available without broadening unrelated input or explicitly restricted routes.
+
+Insertion currently accepts a single-State physical-input route with a direct
+State destination and either no actions or only variable/render actions, without
+weighted outcomes. Actions before the dropped check execute first; rejection
+skips later actions and leaves State activation unchanged. Accepted paths retain
+the remaining actions in their original order. Existing guards
+and unknown surrounding fields are preserved. More elaborate routes retain their
+existing editors. Choosing the source State explicitly is still a real
+transition, distinct from rejection. Existing authored self-transitions are not
+automatically converted; to change an older check to rejection, open its flowchart
+and point its default branch to the existing Return node, then Apply flowcharts.
+The helper composes ordinary flowchart calls and queued addressed outcomes. The
+backend evaluates conditions and processes the event chain; Studio does not
+execute the flowchart or add package fields. Export admission is unchanged.
+
+Manual check using the scratch project:
+
+1. In Variables, add a Scene number `level`, range 0–2, initially 0.
+2. Drag the palette hexagon onto the A transition from Start to your second State:
+   `level` **At least** 1; When true → second State; Otherwise → No transition.
+3. Start/reset the emulator and press A: Start remains highlighted. Set the
+   variable's initial value to 1 in Variables, save that edit, and restart the
+   emulator; A should now select the second State. This edits the initial value,
+   not the running emulator's variable.
+4. Return to the map; drag the True outcome socket to Start and confirm. Restart
+   and press A: Start remains selected. Undo/redo, save/reopen, and check both
+   the connection and its chosen corner. Cancel a proposed connection and verify
+   that its destination does not change.
+5. Click the check, edit its condition through the existing flowchart inspector,
+   Apply flowcharts, and return to the map. The branch label should reflect it.
+
+`npm run test:authoring` now also tests both conditional outcomes in backend
+preview, capability denials, atomic creation and outcome-rewiring undo/redo, and
+save/reopen execution. These are headless tests; GUI interaction remains user
+verification. No canonical records are copied or edited.
+The ordered-path fixture additionally proves rejection retains the source
+activation, executes prefix actions, skips suffix actions, and runs suffix actions
+only on acceptance. Unit tests check that rejection creates no return wire.
 
 ### Machine-map first pass
 

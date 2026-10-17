@@ -5,6 +5,9 @@ import { ReactFlow, Background, Controls, Handle, Position, Panel, applyNodeChan
 import { FlowchartCanvas } from "./Flowcharts";
 import { MachineCreationPalette } from "./MachineCreationPalette";
 import { machineInputConnection, type MachineInputConnection } from "./machineAuthoring";
+import { checkOutcomeConnection, type CheckConnection } from "./machineCheckAuthoring";
+import { canInsertCheck, type CheckDraft } from "./machineCheckAuthoring";
+import { MachineCheckCreator } from "./MachineCheckCreator";
 import { availablePhysicalEventKinds } from "./SceneInspection";
 import { newFlowchart } from "./flowchartModel";
 import { activeMachineStates, CARD_WIDTH, machineEventName, machineCardPresentation,
@@ -33,7 +36,7 @@ type HandlerData = Record<string, unknown> & { scene: SceneDocument; route: Scen
   selection: SceneSelection; onSelect: (selection: SceneSelection) => void };
 type HandlerNode = Node<HandlerData, "sharedHandler">;
 type EndNode = Node<Record<string, unknown> & { routeId: string; targetScene: string; compact: boolean; onSelect: (selection: SceneSelection) => void }, "sceneDestination">;
-type DecisionNode = Node<Record<string, unknown> & { decision: MachineDecision; onSelect: (selection: SceneSelection) => void }, "decisionPoint">;
+type DecisionNode = Node<Record<string, unknown> & { decision: MachineDecision; canWire?: boolean; onSelect: (selection: SceneSelection) => void }, "decisionPoint">;
 type MapNode = StateNode | GroupNode | HandlerNode | EndNode | DecisionNode;
 
 export function machineStateCardData(data: StateData): StateCardNodeData {
@@ -206,16 +209,20 @@ export function MachineGroupNode({ id, data }: Pick<NodeProps<GroupNode>, "id" |
 export function MachineDecisionPoint({ data }: { data: DecisionNode["data"] }) {
   const { decision, onSelect } = data;
   return <div className="machine-map-decision" style={decisionNodeSize(decision)}>
+    <svg className="machine-map-decision-shape" viewBox="0 0 160 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="22,2 138,2 158,50 138,98 22,98 2,50" vectorEffect="non-scaling-stroke" /></svg>
     <span className="machine-map-card-grip" title="Drag decision point"><GripVertical size={18} /></span>
     <Handle id="check-in" type="target" position={Position.Left} isConnectable={false} />
     <button className="machine-map-decision-heading nodrag nopan" onClick={() => onSelect({ kind: "flowchart", id: decision.chart.flowchart_id })}>
-      <GitBranch size={22} /><span><small>Conditional check</small><strong>{decision.chart.display_name}</strong></span>
+      <span><strong title={decision.chart.display_name}>{decision.chart.display_name}</strong></span>
     </button>
-    {decision.outcomes.map((outcome, index) => <div key={index} className="machine-map-decision-outcome" style={{ top: 75 + index * 38 }}>
+    {decision.outcomes.map((outcome, index) => <div key={index} className="machine-map-decision-outcome" style={{ top: 32 + index * 24 }}>
       <button className="nodrag nopan" title={`${outcome.label}. Queues the authored event; does not change State synchronously.`}
         onClick={() => onSelect({ kind: "flowchart", id: decision.chart.flowchart_id, nodeId: decision.chart.root })}>{outcome.label}</button>
-      <Handle id={`outcome:${index}`} type="source" position={Position.Right} isConnectable={false} />
+      <Handle id={`outcome:${index}`} type="source" position={Position.Right} isConnectable={data.canWire ?? false} />
     </div>)}
+    {decision.rejected?.map((label, index) => <button key={`rejected:${index}`} className="machine-map-rejected nodrag nopan"
+      style={{ top: 32 + (decision.outcomes.length + index) * 24 }} title={`${label}: no transition; current State remains active`}
+      onClick={() => onSelect({ kind: "flowchart", id: decision.chart.flowchart_id, nodeId: decision.chart.root })}>{label}: no transition</button>)}
   </div>;
 }
 function DecisionPointNode({ id, data }: NodeProps<DecisionNode>) {
@@ -260,7 +267,7 @@ export function machineMapEdges(scene: SceneDocument, selection: SceneSelection,
       target: `state:${outcome.route.target_state}`, targetHandle: "entry-top-left:left", type: "stateTransition",
       selected: selection.kind === "machineRoute" && selection.id === outcome.route.route_id,
       className: "state-transition-edge", data: { routeId: outcome.route.route_id, route_id: outcome.route.route_id,
-        guards: [], actions: [], numberedActions: true, targetHandle: "entry-top-left", targetSide: "left",
+        guards: [], actions: outcome.route.actions ?? [], numberedActions: true, targetHandle: "entry-top-left", targetSide: "left",
         // Labels live at the decision socket, not as overlapping text on the wire.
         onSelect: () => onSelect({ kind: "machineRoute", id: outcome.route.route_id }) },
     }))];
@@ -271,6 +278,9 @@ const EMPTY_INPUTS: string[] = [];
 const EMPTY_EVENT_KINDS: Array<NonNullable<InputAction["event_kind"]>> = [];
 
 export type MachineMapProps = {
+  onInsertCheck?: (routeId: string, draft: CheckDraft, point: EditorNodePosition) => Promise<boolean>;
+  checkMaxDepth?: number;
+  onConnectCheck?: (connection: CheckConnection) => Promise<boolean>;
   canAuthor?: boolean; canAddMachine?: boolean; canWire?: boolean;
   eventKinds?: Array<NonNullable<InputAction["event_kind"]>>;
   onCreateMachine?: (name: string, point: EditorNodePosition) => Promise<boolean>;
@@ -294,6 +304,10 @@ export function MachineMap(props: MachineMapProps) {
     layout = EMPTY_MAP_LAYOUT, canEditLayout = false, onApplyLayout } = props;
   const { canAuthor = false, canAddMachine = false, canWire = false, eventKinds = EMPTY_EVENT_KINDS } = props;
   const [pendingInput, setPendingInput] = useState<(MachineInputConnection & { kinds: typeof eventKinds; kind: NonNullable<InputAction["event_kind"]>; assign: boolean }) | null>(null);
+  const [pendingCheck, setPendingCheck] = useState<CheckConnection | null>(null);
+  const [newCheck, setNewCheck] = useState<{ routeId: string; actionIndex: number; point: EditorNodePosition } | null>(null);
+  useEffect(() => setNewCheck(null), [scene]);
+  useEffect(() => setPendingCheck(null), [scene]);
   useEffect(() => setPendingInput(null), [scene]);
   const logic = scene.machine_logic!;
   const [flow, setFlow] = useState<ReactFlowInstance<MapNode, Edge> | null>(null);
@@ -383,11 +397,11 @@ export function MachineMap(props: MachineMapProps) {
         builtNodes.push({ id, type: "decisionPoint", parentId: `machine:${machine.machine_id}`,
           position: relativeMapPoint(id, item.position, origin, layout), hidden, selectable: false,
           draggable: canEditLayout && !saving, dragHandle: ".machine-map-card-grip", style: decisionNodeSize(item.path.decision!),
-          data: { decision: item.path.decision!, onSelect } });
+          data: { decision: item.path.decision!, onSelect, canWire: canWire && !saving && !!props.onConnectCheck } });
       }
     }
     return builtNodes;
-  }, [scene, positions, groupBounds, focus, canEditLayout, saving, active, cards, selection, inputs, onSelect, onAdd, layout, frontMachine, canWire, eventKinds]);
+  }, [scene, positions, groupBounds, focus, canEditLayout, saving, active, cards, selection, inputs, onSelect, onAdd, layout, frontMachine, canWire, eventKinds, props.onConnectCheck]);
   const [nodes, setNodes] = useState<MapNode[]>(builtNodes);
   const nodesRef = useRef(nodes); nodesRef.current = nodes;
   const dragging = useRef(false);
@@ -395,8 +409,11 @@ export function MachineMap(props: MachineMapProps) {
   const builtRef = useRef(builtNodes); builtRef.current = builtNodes;
   // Sync data without changing the viewport. Only user gestures or explicit hierarchy focus move the camera.
   useEffect(() => { if (!dragging.current && !saving) setNodes(current => refreshMapNodes(current, builtNodes)); }, [builtNodes, saving]);
-  const baseEdges = useMemo(() => machineMapEdges(scene, selection, onSelect, false, focus, cards),
-    [scene, selection, onSelect, focus, cards]);
+  const baseEdges = useMemo(() => machineMapEdges(scene, selection, onSelect, false, focus, cards).map(edge => {
+    const route = logic.routes.find(item => item.route_id === edge.data?.routeId);
+    return !saving && props.onInsertCheck && route && canInsertCheck(scene, route) ? { ...edge, data: { ...edge.data,
+      onInsertCheckDrop: (actionIndex: number, point: EditorNodePosition) => setNewCheck({ routeId: route.route_id, actionIndex, point }) } } : edge;
+  }), [scene, selection, onSelect, focus, cards, saving, props.onInsertCheck, logic]);
   const persistLayout = useCallback(async (next: SceneLayout) => {
     if (!canEditLayout || saving || !onApplyLayout) return;
     setSaving(true); setLayoutError("");
@@ -551,9 +568,12 @@ export function MachineMap(props: MachineMapProps) {
       <ReactFlow<MapNode, Edge> nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={MACHINE_MAP_EDGE_TYPES} onInit={setFlow}
         defaultViewport={viewport ?? { x: 45, y: 50, zoom: 0.7 }} minZoom={0.1} maxZoom={2}
         zoomOnDoubleClick={false} panOnDrag={false} nodesConnectable={canWire && !saving} elementsSelectable={false} deleteKeyCode={null}
-        isValidConnection={connection => canWire && !saving && machineInputConnection(scene, connection) !== null}
+        isValidConnection={connection => canWire && !saving && (machineInputConnection(scene, connection) !== null || (!!props.onConnectCheck && checkOutcomeConnection(scene, connection) !== null))}
         onConnect={connection => {
           if (!canWire || saving) return;
+          const check = props.onConnectCheck && checkOutcomeConnection(scene, connection);
+          if (check) { setPendingInput(null); setPendingCheck(check); return; }
+          setPendingCheck(null);
           const pending = machineInputConnection(scene, connection);
           const data = nodes.find(node => node.id === connection.source)?.data as StateData | undefined;
           if (!pending || !data || !inputs.includes(pending.source)) return;
@@ -570,10 +590,23 @@ export function MachineMap(props: MachineMapProps) {
         onMove={(_event, view) => paintZoom(view.zoom)} onMoveEnd={(_event, view) => { paintZoom(view.zoom); if (!focusRef.current) onViewport?.(view); }}>
         <Background gap={24} /><Controls showInteractive={false} showFitView={false} />
         <Panel position="top-left"><MachineCreationPalette machines={logic.machines}
+          canAddCheck={!!props.onInsertCheck}
           selectedMachine={selection.kind === "machine" ? selection.id : selection.kind === "state" ? logic.machines.find(machine => machine.states.includes(selection.id))?.machine_id : focus ?? undefined}
           disabled={!canAuthor || saving} canAddMachine={canAddMachine && !focus}
           onMachine={name => props.onCreateMachine?.(name, insertionPoint()) ?? Promise.resolve(false)}
           onState={(machine, name) => props.onCreateState?.(machine, name, insertionPoint(machine)) ?? Promise.resolve(false)} /></Panel>
+        {newCheck && document && props.onInsertCheck && <Panel position="top-right" className="state-graph-trigger-panel machine-check-drop-form">
+          <MachineCheckCreator key={`${newCheck.routeId}:${newCheck.actionIndex}:${newCheck.point.x}:${newCheck.point.y}`} initiallyOpen
+            scene={scene} document={document} route={logic.routes.find(route => route.route_id === newCheck.routeId)!} disabled={saving || !canWire}
+            maxDepth={props.checkMaxDepth ?? 1} actionIndex={newCheck.actionIndex} onCancel={() => setNewCheck(null)}
+            onCreate={(id, draft) => props.onInsertCheck!(id, draft, newCheck.point)} />
+        </Panel>}
+        {pendingCheck && <Panel position="top-center" className="state-graph-trigger-panel">
+          <strong>Connect this check outcome to {scene.states?.find(state => state.state_id === pendingCheck.targetState)?.display_name}?</strong>
+          <p>This changes its destination, including every use of this flowchart. Other outcomes are unchanged.</p>
+          <button className="button primary" disabled={!canWire || saving} onClick={() => void props.onConnectCheck?.(pendingCheck).then(ok => { if (ok) setPendingCheck(null); })}>Connect outcome</button>
+          <button className="button secondary" onClick={() => setPendingCheck(null)}>Cancel</button>
+        </Panel>}
         {pendingInput && <Panel position="top-center" className="state-graph-trigger-panel">
           <strong>Create transition: {scene.states?.find(state => state.state_id === pendingInput.sourceState)?.display_name} → {scene.states?.find(state => state.state_id === pendingInput.targetState)?.display_name}</strong>
           <label>Input event<select aria-label="Connection input event" disabled={!canWire} value={pendingInput.kind}

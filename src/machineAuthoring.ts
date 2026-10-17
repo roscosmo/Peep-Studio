@@ -4,6 +4,7 @@ import { supportsObjectCommand } from "./sceneCapabilities";
 import { STATE_GRAPH_ENTRY_PORTS } from "./stateGraph";
 import type { SceneLayout, LayoutPath } from "../electron/studioLayout";
 import { pathLayoutSignature } from "./machineMapLayout";
+import { machineDecisionModel } from "./machineDecisions";
 
 export const nextAuthoringId = (prefix: string, existing: string[]) => {
   let index = 1; while (existing.includes(`${prefix}_${index}`)) index++;
@@ -52,9 +53,15 @@ export function createMachineStateCommands(scene: SceneDocument, machineId: stri
   const logic = scene.machine_logic;
   if (!logic?.machines.some(machine => machine.machine_id === machineId)) throw new Error("Choose the machine that owns this State.");
   const stateId = nextAuthoringId("state", (scene.states ?? []).map(state => state.state_id));
+  const checkOutcomes = machineDecisionModel(scene).foldedRoutes;
   return { stateId, commands: [
     { kind: "state.add", scene_id: scene.scene_id, state: { state_id: stateId, display_name: nameOf(name), object_overrides: [] } },
-    { kind: "scene.machines.set", scene_id: scene.scene_id, machine_logic: { ...logic, machines: logic.machines.map(machine => machine.machine_id === machineId
+    { kind: "scene.machines.set", scene_id: scene.scene_id, machine_logic: { ...logic,
+      // Private, whole-machine check destinations remain whole-machine when a
+      // State is added. Do not broaden unrelated or explicitly restricted routes.
+      routes: logic.routes.map(route => route.machine_ref === machineId && checkOutcomes.has(route.route_id)
+        ? { ...route, from_states: [...route.from_states, stateId] } : route),
+      machines: logic.machines.map(machine => machine.machine_id === machineId
       ? { ...machine, states: [...machine.states, stateId] } : machine) } }, positionCommand(scene, stateId, point),
   ] };
 }

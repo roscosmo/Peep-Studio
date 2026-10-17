@@ -7,21 +7,23 @@
 .machine-creation-palette { position:relative; }
 .machine-creation-palette .scene-flow-tool-popover { display:flex; flex-direction:column; gap:8px; min-width:220px; padding:10px; }
 .machine-creation-palette label { display:flex; flex-direction:column; gap:4px; }
-.machine-map-decision { position:relative; box-sizing:border-box; padding:16px 22px; color:#203e63; }
-.machine-map-decision::before { content:""; position:absolute; inset:0; background:#dbeaff; border:2px solid #759ac5; clip-path:polygon(12% 0,88% 0,100% 50%,88% 100%,12% 100%,0 50%); pointer-events:none; }
+.machine-map-decision { position:relative; box-sizing:border-box; padding:8px 20px; color:#203e63; }
+.machine-map-decision-shape { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; fill:#dbeaff; stroke:#759ac5; stroke-width:2px; }
 .machine-map-decision-heading { position:relative; display:flex; align-items:center; gap:8px; border:0; background:transparent; color:inherit; cursor:pointer; width:100%; text-align:left; }
 .machine-map-decision-heading span { display:flex; flex-direction:column; min-width:0; }
 .machine-map-decision-heading small { font-size:10px; }
-.machine-map-decision-heading strong { font-size:14px; overflow:hidden; text-overflow:ellipsis; }
+.machine-map-decision-heading strong { font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:block; }
 .machine-map-decision-outcome { position:absolute; left:26px; right:0; height:30px; }
 .machine-map-decision-outcome button { background:transparent; border:0; color:inherit; text-align:left; font-size:11px; width:calc(100% - 20px); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer; }
 .machine-map-decision .react-flow__handle { background:#b2f2bb; }
 .machine-map-decision-outcome .react-flow__handle { background:#fa5252; top:14px; }
+.machine-map-rejected { position:absolute; left:22px; width:116px; padding:0; background:none; border:0; color:inherit; font-size:10px; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; text-align:left; }
+.machine-check-drop-form { max-height:75%; max-width:340px; overflow:auto; padding:12px; }
 .machine-map-viewport .state-output-row.state-timer-exit { background:#dbeaff; border-color:#759ac5; border-radius:0; margin-left:40%; margin-right:-18px; padding:8px 22px; }
 .machine-map-viewport .state-timer-exit::before { content:""; position:absolute; left:-12px; right:auto; top:50%; width:24px; height:24px; background:inherit; border-top:0; border-left:1px solid #759ac5; border-bottom:1px solid #759ac5; transform:translateY(-50%) rotate(45deg); }
 .state-timer-exit .state-trigger-label { position:relative; display:flex; align-items:center; gap:5px; }
 .studio-shell[data-theme="dark"] .machine-map-decision { color:#dcecff; }
-.studio-shell[data-theme="dark"] .machine-map-decision::before { background:#263f59; }
+.studio-shell[data-theme="dark"] .machine-map-decision-shape { fill:#263f59; }
 /* Paint-only semantic zoom. Keep layout boxes and connection handles mounted.
    visibility removes fully faded controls from hit testing and keyboard focus
    without changing their measurements. Titles, corners and paths never fade. */

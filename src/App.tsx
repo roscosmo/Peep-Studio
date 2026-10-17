@@ -47,6 +47,7 @@ import { initializeWorkingCopyLayout } from "./machineMapLayout";
 import { MachineStateInspector } from "./MachineStateInspector";
 import { MachineCreationPalette } from "./MachineCreationPalette";
 import { canAuthorMachines, canEnableMachineVariables, isMachineStarter, createMachineCommands, createMachineStateCommands, connectMachineInputCommands, connectedInputLayout } from "./machineAuthoring";
+import { canAuthorChecks, insertMachineCheck, retargetCheckOutcome, connectedCheckLayout } from "./machineCheckAuthoring";
 import { SpriteAssetCard } from "./SpriteAssetCard";
 import { AnimationClipEditor } from "./AnimationClipEditor";
 import { canBuildProject } from "./exportReadiness";
@@ -9637,6 +9638,23 @@ export default function App() {
               canAddMachine={(selectedSceneDocument.machine_logic.machines.length < (selectedSceneCapability?.scene_machines?.maximum_machines ?? 0))}
               canWire={busy === null && supportsObjectCommand(service, selectedSceneCapability, "scene.machines.set") && supportsObjectCommand(service, selectedSceneCapability, "input_action.add")}
               onCreateMachine={authorMachine}
+              checkMaxDepth={Math.min(service?.scene_machines?.flowcharts?.maximum_predicate_depth ?? 1, selectedSceneCapability?.flowcharts?.maximum_predicate_depth ?? 1)}
+              onInsertCheck={busy === null && canAuthorChecks(service, selectedSceneCapability, selectedSceneDocument) ? async (routeId, draft, point) => {
+                try {
+                  const next = insertMachineCheck(selectedSceneDocument, routeId, draft);
+                  const source = selectedSceneDocument.machine_logic!.routes.find(route => route.route_id === routeId)!.from_states[0];
+                  const layout = project?.studio_layout?.scenes[selectedSceneDocument.scene_id] ?? { nodes: {}, paths: {} };
+                  return await applyMachineAuthoring(next.commands, { kind: "machineRoute", id: routeId }, { ...layout,
+                    nodes: { ...layout.nodes, [`decision:${routeId}:state:${source}:0`]: { x: point.x - 80, y: point.y - 46 } } });
+                } catch (error) { setMessage(errorText(error)); return false; }
+              } : undefined}
+              onConnectCheck={busy === null && canEditFlowcharts(service, selectedSceneCapability) && supportsObjectCommand(service, selectedSceneCapability, "scene.machines.set") ? async connection => {
+                try {
+                  const commands = retargetCheckOutcome(selectedSceneDocument, connection.routeId, connection.targetState);
+                  const layout = connectedCheckLayout(project?.studio_layout?.scenes[selectedSceneDocument.scene_id] ?? { nodes: {}, paths: {} }, connection);
+                  return await applyMachineAuthoring(commands, { kind: "machineRoute", id: connection.routeId }, layout);
+                } catch (error) { setMessage(errorText(error)); return false; }
+              } : undefined}
               onCreateState={async (machine, name, point) => {
                 try {
                   const next = createMachineStateCommands(selectedSceneDocument, machine, name, point);

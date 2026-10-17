@@ -1055,6 +1055,7 @@ const STATE_NODE_TYPES = {
 };
 
 export type StateTransitionEdgeData = {
+  onInsertCheckDrop?: (actionIndex: number, point: EditorNodePosition) => void;
   hideArrow?: boolean;
   loopClearance?: number;
   compact?: boolean;
@@ -1796,6 +1797,17 @@ export function StateTransitionEdge({
       <path
         className="state-transition-hit-path"
         d={route.path + arrow.leadPath}
+        onDragOver={event => {
+          if (edgeData?.onInsertCheckDrop && event.dataTransfer.types.includes("application/x-peep-check")) { event.preventDefault(); event.dataTransfer.dropEffect = "copy"; }
+        }}
+        onDrop={event => {
+          if (!edgeData?.onInsertCheckDrop || event.dataTransfer.getData("application/x-peep-check") !== "check") return;
+          event.preventDefault(); event.stopPropagation();
+          const point = screenToFlowPosition({ x: event.clientX, y: event.clientY });
+          const fraction = closestRouteFraction(route.points, point);
+          const index = tokens.filter((token, i) => token.kind === "action" && (draftTokenFractions[i] ?? initialTokenFractions[i] ?? 0.5) < fraction).length;
+          edgeData.onInsertCheckDrop(index, point);
+        }}
         onDoubleClick={(event) => {
           event.stopPropagation();
           selectEdge();

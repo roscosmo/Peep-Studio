@@ -3,7 +3,8 @@ import { Boxes } from "lucide-react";
 import { SceneToolIcon } from "./SceneInspection";
 import type { SceneMachineDeclaration } from "./types";
 
-export function MachineCreationPalette({ machines, selectedMachine, disabled, canAddMachine, onMachine, onState }: {
+export function MachineCreationPalette({ machines, selectedMachine, disabled, canAddMachine, onMachine, onState, canAddCheck = false }: {
+  canAddCheck?: boolean;
   machines: SceneMachineDeclaration[]; selectedMachine?: string; disabled: boolean; canAddMachine: boolean;
   onMachine: (name: string) => Promise<boolean>; onState: (machine: string, name: string) => Promise<boolean>;
 }) {
@@ -16,6 +17,10 @@ export function MachineCreationPalette({ machines, selectedMachine, disabled, ca
     <div className="scene-flow-tool-palette" role="toolbar" aria-label="Machine authoring tools">
       <button type="button" title="New machine" aria-label="New machine" disabled={disabled || !canAddMachine} onClick={() => choose("machine")}><Boxes size={24} /></button>
       <button type="button" title="Add state" aria-label="Add state" disabled={disabled || !machines.length} onClick={() => choose("state")}><SceneToolIcon name="newState" className="graph-panel-button-icon" /></button>
+      <button type="button" title="Drag a conditional check onto a transition. Temporary artwork." aria-label="Conditional check palette tool" disabled={disabled || !canAddCheck}
+        draggable={!disabled && canAddCheck} onDragStart={event => { event.dataTransfer.setData("application/x-peep-check", "check"); event.dataTransfer.effectAllowed = "copy"; }}>
+        <svg width="26" height="24" viewBox="0 0 26 24" aria-hidden="true"><polygon points="7,2 19,2 25,12 19,22 7,22 1,12" fill="#dbeaff" stroke="#759ac5" strokeWidth="2" /></svg>
+      </button>
     </div>
     {tool && <form className="scene-flow-tool-popover" onSubmit={event => {
       event.preventDefault(); if (!canSubmit) return;

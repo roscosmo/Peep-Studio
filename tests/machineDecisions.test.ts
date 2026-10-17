@@ -96,7 +96,7 @@ function staysRaw(change: (copy: SceneDocument) => void, reason: string) {
   assert.equal(machineDecisionModel(copy).foldedRoutes.size, 0, reason);
   assert(machineTransitionPaths(copy).some(path => path.route.route_id === "to_high"), reason);
 }
-staysRaw(copy => { copy.machine_logic!.routes[1]!.actions = [{ kind: "set_variable", variable_ref: "value", operation: "add", value: 1 }]; }, "receivers with effects are not flattened");
+staysRaw(copy => { copy.machine_logic!.routes[1]!.actions = [{ kind: "send_event", machine_ref: "level", event_ref: "other" }]; }, "receivers with further dispatch are not flattened");
 staysRaw(copy => { copy.machine_logic!.routes[1]!.guards = [{ variable_ref: "value", operator: "ge", value: 1 }]; }, "guarded receiver remains explicit");
 staysRaw(copy => { copy.machine_logic!.routes[1]!.from_states = ["low"]; }, "restricted receiver remains explicit");
 staysRaw(copy => { copy.machine_logic!.routes[0]!.actions!.push({ kind: "send_event", machine_ref: "level", event_ref: "other" }); }, "nonfinal call retains caller continuation");
