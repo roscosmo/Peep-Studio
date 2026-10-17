@@ -1,0 +1,106 @@
+import { readFile, writeFile, rename, lstat, unlink } from "node:fs/promises";
+import path from "node:path";
+import { randomUUID } from "node:crypto";
+
+export type LayoutPoint = { x: number; y: number };
+export type LayoutPath = {
+  signature: string;
+  rails: Array<{ axis: "x" | "y"; value: number }>;
+  tokenPositions?: { condition?: number; guards?: number[]; actions?: number[] };
+  targetHandle?: "entry-top-left" | "entry-top-right" | "entry-bottom-left" | "entry-bottom-right";
+  targetSide?: "left" | "right" | "top" | "bottom";
+};
+export type LayoutSize = { width: number; height: number };
+export type SceneLayout = { nodes: Record<string, LayoutPoint>; paths: Record<string, LayoutPath>; frames?: Record<string, LayoutSize> };
+export type StudioLayout = { version: 1; scenes: Record<string, SceneLayout> };
+export const STUDIO_LAYOUT_FILE = ".peep-studio-layout.json";
+export const emptyStudioLayout = (): StudioLayout => ({ version: 1, scenes: {} });
+
+function object(value: unknown): Record<string, any> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid Studio layout object");
+  return value as Record<string, any>;
+}
+function keys(value: Record<string, any>, allowed: string[]) {
+  if (Object.keys(value).some(key => !allowed.includes(key))) throw new Error("Unknown Studio layout field; refusing to discard it");
+}
+function entries(value: unknown) {
+  const result = Object.entries(object(value));
+  if (result.length > 20000 || result.some(([key]) => !/^[a-zA-Z0-9_.:-]{1,512}$/.test(key)
+    || ["__proto__", "constructor", "prototype"].includes(key))) throw new Error("Invalid Studio layout identifier");
+  return result;
+}
+function coordinate(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || Math.abs(value) > 100000) throw new Error("Invalid Studio layout coordinate");
+  return value;
+}
+function fraction(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0.02 || value > 0.98) throw new Error("Invalid diagram token position");
+  return value;
+}
+export function parseStudioLayout(value: unknown): StudioLayout {
+  const root = object(value); keys(root, ["version", "scenes"]);
+  if (root.version !== 1) throw new Error("Unsupported Studio layout version; the file has not been changed");
+  const scenes = Object.fromEntries(entries(root.scenes).map(([id, raw]) => {
+    const scene = object(raw); keys(scene, ["nodes", "paths", "frames"]);
+    const frames = scene.frames === undefined ? undefined : Object.fromEntries(entries(scene.frames).map(([key, value]) => {
+      if (!key.startsWith("machine:")) throw new Error("Invalid machine frame identifier");
+      const size = object(value); keys(size, ["width", "height"]);
+      const width = coordinate(size.width), height = coordinate(size.height);
+      if (width <= 0 || height <= 0) throw new Error("Invalid machine frame size");
+      return [key, { width, height }];
+    }));
+    const nodes = Object.fromEntries(entries(scene.nodes).map(([key, rawPoint]) => {
+      const p = object(rawPoint); keys(p, ["x", "y"]);
+      return [key, { x: coordinate(p.x), y: coordinate(p.y) }];
+    }));
+    const paths = Object.fromEntries(entries(scene.paths).map(([key, rawPath]) => {
+      const p = object(rawPath); keys(p, ["signature", "rails", "tokenPositions", "targetHandle", "targetSide"]);
+      if (typeof p.signature !== "string" || p.signature.length > 65536 || !Array.isArray(p.rails) || p.rails.length > 128) throw new Error("Invalid diagram path");
+      const rails = p.rails.map((rawRail: unknown) => {
+        const rail = object(rawRail); keys(rail, ["axis", "value"]);
+        if (rail.axis !== "x" && rail.axis !== "y") throw new Error("Invalid diagram bend axis");
+        return { axis: rail.axis as "x" | "y", value: coordinate(rail.value) };
+      });
+      if (p.targetHandle !== undefined && !["entry-top-left", "entry-top-right", "entry-bottom-left", "entry-bottom-right"].includes(p.targetHandle)) throw new Error("Invalid diagram socket");
+      if (p.targetSide !== undefined && !["left", "right", "top", "bottom"].includes(p.targetSide)) throw new Error("Invalid diagram side");
+      let tokens: LayoutPath["tokenPositions"];
+      if (p.tokenPositions !== undefined) {
+        const t = object(p.tokenPositions); keys(t, ["condition", "guards", "actions"]);
+        tokens = {};
+        if (t.condition !== undefined) tokens.condition = fraction(t.condition);
+        for (const name of ["guards", "actions"] as const) if (t[name] !== undefined) {
+          if (!Array.isArray(t[name]) || t[name].length > 128) throw new Error("Invalid diagram tokens");
+          tokens[name] = t[name].map(fraction);
+        }
+      }
+      return [key, { signature: p.signature, rails, ...(tokens ? { tokenPositions: tokens } : {}),
+        ...(p.targetHandle ? { targetHandle: p.targetHandle } : {}), ...(p.targetSide ? { targetSide: p.targetSide } : {}) } as LayoutPath];
+    }));
+    return [id, { nodes, paths, ...(frames ? { frames } : {}) }];
+  }));
+  return { version: 1, scenes };
+}
+
+export async function readStudioLayout(root: string): Promise<StudioLayout> {
+  const file = path.join(root, STUDIO_LAYOUT_FILE);
+  try {
+    const info = await lstat(file);
+    if (!info.isFile() || info.isSymbolicLink() || info.size > 4 * 1024 * 1024) throw new Error("Invalid Studio layout file");
+    return parseStudioLayout(JSON.parse(await readFile(file, "utf8")));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return emptyStudioLayout();
+    throw error;
+  }
+}
+export async function writeStudioLayout(root: string, layout: StudioLayout): Promise<void> {
+  const text = JSON.stringify(parseStudioLayout(layout), null, 2) + "\n";
+  if (Buffer.byteLength(text) > 4 * 1024 * 1024) throw new Error("Studio layout is too large to save");
+  const file = path.join(root, STUDIO_LAYOUT_FILE);
+  const temporary = `${file}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(temporary, text, { encoding: "utf8", flag: "wx" });
+    await rename(temporary, file);
+  } finally {
+    await unlink(temporary).catch(error => { if (error.code !== "ENOENT") throw error; });
+  }
+}

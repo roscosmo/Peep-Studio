@@ -97,6 +97,9 @@ export type StateTransitionLayout = {
 };
 
 export type GraphStateOutput = {
+  presentationKind?: "timer";
+  triggerDetail?: string;
+  triggerTitle?: string;
   id: string;
   routeId: string;
   label: string;

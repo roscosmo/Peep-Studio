@@ -73,6 +73,17 @@ function compiledModule(file, overrides, extras = {}) {
   const structured = bridge.serviceRequestResult('project.build_package', {});
   invocations.at(-1).resolve(failure);
   assert.equal(JSON.stringify(await structured), JSON.stringify(failure), 'IPC preserves structured diagnostics as plain data');
+  const layoutParams = { project_revision: 2, layout_revision: 1, scene_id: 'test', layout: { nodes: {}, paths: {} } };
+  const layoutEdit = bridge.setMachineMapLayout(layoutParams);
+  assert.equal(invocations.at(-1).channel, 'peep:set-machine-map-layout');
+  assert.equal(invocations.at(-1).args[0], layoutParams);
+  invocations.at(-1).resolve({ ok: true, result: { studio_layout_only: true } });
+  assert.equal((await layoutEdit).studio_layout_only, true);
+  const staleLayout = assert.rejects(bridge.setMachineMapLayout(layoutParams), /session changed/);
+  ipc.emit('peep:backend-disconnected', {}, 'lost');
+  invocations.at(-1).resolve({ ok: true, result: { studio_layout_only: true } }); await staleLayout;
+  const failedLayout = assert.rejects(bridge.setMachineMapLayout(layoutParams), /stale layout/);
+  invocations.at(-1).resolve({ ok: false, error: { message: 'stale layout' } }); await failedLayout;
   const staleFailure = bridge.serviceRequestResult('project.build_package', {});
   ipc.emit('peep:backend-disconnected', {}, 'lost');
   invocations.at(-1).resolve(failure);

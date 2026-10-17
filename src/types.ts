@@ -713,7 +713,15 @@ export type AuthoredClip = {
   loop_policy: string;
 };
 
-export type ProjectLoadResult = {
+export type StudioLayoutResult = {
+  studio_layout?: import("../electron/studioLayout").StudioLayout;
+  studio_layout_revision?: number;
+  studio_layout_only?: boolean;
+  studio_undo_kind?: "layout" | "backend";
+  studio_redo_kind?: "layout" | "backend";
+};
+
+export type ProjectLoadResult = StudioLayoutResult & {
   scene_capabilities?: Record<string, SceneCapabilities>;
   build_issues?: ValidationIssue[];
   project_revision: number;
@@ -729,7 +737,7 @@ export type ProjectLoadResult = {
   undo_limit: number;
 };
 
-export type ProjectCommandResult = {
+export type ProjectCommandResult = StudioLayoutResult & {
   scene_capabilities?: Record<string, SceneCapabilities>;
   build_issues?: ValidationIssue[];
   project_revision: number;
@@ -745,7 +753,7 @@ export type ProjectCommandResult = {
   undo_limit: number;
 };
 
-export type ProjectSaveResult = {
+export type ProjectSaveResult = StudioLayoutResult & {
   scene_capabilities?: Record<string, SceneCapabilities>;
   build_issues?: ValidationIssue[];
   project_revision: number;
@@ -761,7 +769,7 @@ export type ProjectSaveResult = {
   saved_sources: string[];
 };
 
-export type ProjectHistoryResult = {
+export type ProjectHistoryResult = StudioLayoutResult & {
   scene_capabilities?: Record<string, SceneCapabilities>;
   build_issues?: ValidationIssue[];
   project_revision: number;

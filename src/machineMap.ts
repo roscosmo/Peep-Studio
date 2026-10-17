@@ -1,5 +1,6 @@
 import type { EditorNodePosition, InputAction, PreviewSnapshot, ProjectEditorData, SceneDocument, SceneMachineRoute, StateAction } from "./types.js";
 import { PHYSICAL_TRIGGER_EXITS, stateCardHeight, stateActionDescription, timerBindingDetail } from "./stateGraph.js";
+import { machineDecisionModel, decisionNodeSize, type MachineDecision } from "./machineDecisions";
 
 export const CARD_WIDTH = 300;
 export type CardPresentation = "basic" | "inputs";
@@ -21,22 +22,25 @@ export function stateMachineRoutes(scene: SceneDocument, stateId: string): Scene
   return scene.machine_logic?.routes.filter(route => route.machine_ref === machine?.machine_id && route.from_states.includes(stateId)) ?? [];
 }
 
-// Presentation only: one authored route, one shared card. Never merge similar routes,
-// widen from_states, or turn a received named event into an autonomous timer.
+// Elapsed timers are State exit references to one shared timer definition.
+// Other shared routes use one card. Never widen from_states or turn a received
+// named event into an autonomous timer.
 export function isSharedMachineRoute(scene: SceneDocument, route: SceneMachineRoute): boolean {
   const machine = scene.machine_logic?.machines.find(item => item.machine_id === route.machine_ref);
   const states = new Set(route.from_states);
-  return !!machine && !scene.input_actions?.some(input => input.action_id === route.event_ref)
+  const timer = scene.event_bindings?.find(binding => binding.binding_id === route.event_ref);
+  return !!machine && !["time.scene_elapsed", "time.state_entry_elapsed"].includes(timer?.event_type ?? "")
+    && !scene.input_actions?.some(input => input.action_id === route.event_ref)
     && states.size > 0 && [...states].every(id => machine.states.includes(id))
     && (states.size > 1 || machine.states.length === 1);
 }
 
 export function machineSharedRoutes(scene: SceneDocument, machineId: string): SceneMachineRoute[] {
-  return scene.machine_logic?.routes.filter(route => route.machine_ref === machineId && isSharedMachineRoute(scene, route)) ?? [];
+  return scene.machine_logic?.routes.filter(route => route.machine_ref === machineId && !machineDecisionModel(scene).foldedRoutes.has(route.route_id) && isSharedMachineRoute(scene, route)) ?? [];
 }
 
 export function stateCardRoutes(scene: SceneDocument, stateId: string): SceneMachineRoute[] {
-  return stateMachineRoutes(scene, stateId).filter(route => !isSharedMachineRoute(scene, route));
+  return stateMachineRoutes(scene, stateId).filter(route => !machineDecisionModel(scene).foldedRoutes.has(route.route_id) && !isSharedMachineRoute(scene, route));
 }
 
 export function machineHandlerPresentation(scene: SceneDocument, route: SceneMachineRoute) {
@@ -59,6 +63,13 @@ export function machineHandlerPresentation(scene: SceneDocument, route: SceneMac
     eventType: binding?.event_type ?? "named_event" };
 }
 
+function machineSharedLane(scene: SceneDocument, machineId: string) {
+  const routes = machineSharedRoutes(scene, machineId);
+  const step = Math.max(700, ...routes.map(route => machineSharedCardSize(scene, route).width + 100));
+  return { routes, step, width: Math.ceil(routes.length / 4) * step,
+    rowStep: Math.max(340, ...routes.map(route => Math.max(160 + (route.outcomes?.length ?? 1) * 65, machineSharedCardSize(scene, route).height + 30))) };
+}
+
 // Derived editor geometry, not new package metadata. The lane follows its owning
 // machine and sits beside saved States; it never repositions them implicitly.
 export function machineMapGroupBounds(scene: SceneDocument, machineId: string, positions: MachineMapPositions,
@@ -67,7 +78,6 @@ export function machineMapGroupBounds(scene: SceneDocument, machineId: string, p
   const origin = positions.machines[machineId]!;
   const paths = machineTransitionPaths(scene).filter(path => path.route.machine_ref === machineId);
   const ends: Array<{ path: MachineTransitionPath; position: EditorNodePosition }> = [];
-  const returns: typeof ends = [];
   for (const state of machine.states) {
     paths.filter(path => path.source.state === state && path.targetScene).forEach((path, index) => ends.push({ path, position: {
       x: positions.states[state]!.x - origin.x + CARD_WIDTH + Math.max(160, path.actions.length * 52),
@@ -76,45 +86,74 @@ export function machineMapGroupBounds(scene: SceneDocument, machineId: string, p
   }
   const stateRight = Math.max(320, ...machine.states.map(id => positions.states[id]!.x - origin.x + CARD_WIDTH), ...ends.map(end => end.position.x + 110));
   const stateBottom = Math.max(150, ...machine.states.map(id => positions.states[id]!.y - origin.y + stateMapHeight(scene, id, cards[id])), ...ends.map(end => end.position.y + 55));
-  const laneX = stateRight + 100;
+  const shared = machineSharedLane(scene, machineId);
+  const stateLeft = Math.min(...machine.states.map(id => positions.states[id]!.x - origin.x));
+  // Arranged maps reserve the left side. Old layouts with no such space keep
+  // their derived cards on the right until the author explicitly arranges them.
+  const laneX = stateLeft >= 30 + shared.width + 100 ? 30 : stateRight + 100;
   const sharedPaths = paths.filter(path => path.source.state === undefined);
-  const laneStep = 300 + Math.max(220, ...sharedPaths.map(path => path.actions.length * 52)) + 180;
-  const rowStep = Math.max(340, ...machineSharedRoutes(scene, machineId).map(route => 160 + (route.outcomes?.length ?? 1) * 65));
-  const handlers = machineSharedRoutes(scene, machineId).map((route, index) => ({ route,
+  const laneStep = shared.step, rowStep = shared.rowStep;
+  const handlers = shared.routes.map((route, index) => ({ route,
     position: { x: laneX + Math.floor(index / 4) * laneStep, y: 90 + (index % 4) * rowStep } }));
   for (const item of handlers) {
     sharedPaths.filter(path => path.route.route_id === item.route.route_id && !path.targetState).forEach((path, index) => {
       const point = { path, position: { x: item.position.x + laneStep - 140, y: item.position.y + 110 + index * 65 } };
       if (path.targetScene) ends.push(point);
-      else if (machinePathReturnStates(path).length > 1) returns.push(point);
     });
   }
-  return { handlers, ends, returns, laneX,
-    width: Math.max(stateRight + 30, ...handlers.map(item => item.position.x + 330), ...[...ends, ...returns].map(end => end.position.x + 140)),
-    height: Math.max(stateBottom + 30, ...handlers.map(item => item.position.y + 310), ...[...ends, ...returns].map(end => end.position.y + 70)) };
+  const decisionOffsets = new Map<string, number>();
+  const decisions = paths.filter(path => path.decision).map(path => {
+    const source = path.source.state ? { x: positions.states[path.source.state]!.x - origin.x, y: positions.states[path.source.state]!.y - origin.y }
+      : handlers.find(item => item.route.route_id === path.route.route_id)!.position;
+    const offset = decisionOffsets.get(path.source.node) ?? 40;
+    decisionOffsets.set(path.source.node, offset + decisionNodeSize(path.decision!).height + 40);
+    return { path, position: { x: source.x + CARD_WIDTH + 180, y: source.y + offset } };
+  });
+  return { handlers, ends, decisions, laneX,
+    width: Math.max(stateRight + 30, ...handlers.map(item => item.position.x + laneStep - 40), ...ends.map(end => end.position.x + 140), ...decisions.map(item => item.position.x + 290)),
+    height: Math.max(stateBottom + 30, ...handlers.map(item => item.position.y + machineSharedCardSize(scene, item.route).height + 30), ...ends.map(end => end.position.y + 70), ...decisions.map(item => item.position.y + decisionNodeSize(item.path.decision!).height + 30)) };
 }
 
 export type MachineTransitionPath = {
   id: string; route: SceneMachineRoute; source: ReturnType<typeof machineRouteSources>[number];
   actions: StateAction[]; targetState?: string; targetScene?: string; weight?: number;
+  decision?: MachineDecision;
 };
 
 // Display-only continuation targets. Do not add these to authored target_state:
 // staying active does not re-enter the State or re-arm its timers.
 export function machinePathReturnStates(path: MachineTransitionPath): string[] {
-  if (path.targetState || path.targetScene) return [];
-  return path.source.state ? [path.source.state] : [...new Set(path.route.from_states)];
+  if (path.targetState || path.targetScene || path.decision) return [];
+  return path.source.state ? [path.source.state] : [];
 }
 
 // Preserve branch order and action order. An absent destination is an action-only
 // response, not a self-transition, a stopped timer, or an implicit restart.
 export function machineTransitionPaths(scene: SceneDocument): MachineTransitionPath[] {
-  return (scene.machine_logic?.routes ?? []).filter(route => route.machine_ref !== null).flatMap(route =>
-    machineRouteSources(scene, route).flatMap(source => (route.outcomes
+  return (scene.machine_logic?.routes ?? []).filter(route => route.machine_ref !== null && !machineDecisionModel(scene).foldedRoutes.has(route.route_id)).flatMap(route => machineRoutePaths(scene, route));
+}
+
+export function machineRoutePaths(scene: SceneDocument, route: SceneMachineRoute): MachineTransitionPath[] {
+  return machineRouteSources(scene, route).flatMap(source => (route.outcomes
       ? route.outcomes.map(outcome => ({ actions: outcome.actions, targetState: outcome.target_state, weight: outcome.weight }))
       : [{ actions: route.actions ?? [], targetState: route.target_state,
         targetScene: route.target_scene ?? scene.scene_exits?.find(exit => exit.scene_exit_id === route.scene_exit_ref)?.target_scene }])
-      .map((branch, index) => ({ id: `${route.route_id}:${source.node}:${index}`, route, source, ...branch }))));
+      .map((branch, index) => ({ id: `${route.route_id}:${source.node}:${index}`, route, source, ...branch, decision: machineDecisionModel(scene).calls.get(route.route_id) })));
+}
+
+export function isMachineLocalActionPath(path: MachineTransitionPath): boolean {
+  return !path.decision && path.source.state === undefined && !path.targetState && !path.targetScene;
+}
+
+// Include the card-attached diamonds in Fit visible and the machine boundary.
+export function machineSharedCardSize(scene: SceneDocument, route: SceneMachineRoute) {
+  const decision = machineDecisionModel(scene).calls.get(route.route_id);
+  if (decision) return { width: 780, height: Math.max(310, decisionNodeSize(decision).height + 70) };
+  const local = machineRoutePaths(scene, route).filter(isMachineLocalActionPath);
+  return {
+    width: Math.max(300, ...local.map(path => 328 + (path.actions.length + (route.guards.length ? 1 : 0)) * 52 + (path.weight === undefined ? 0 : 100))),
+    height: Math.max(310, 80 + local.length * 65),
+  };
 }
 
 export function machineActionDescription(scene: SceneDocument, action: StateAction): string {
@@ -135,8 +174,11 @@ export function formatTimerDuration(value: unknown): string {
 }
 
 function stateMapHeight(scene: SceneDocument, stateId: string, choice?: CardPresentation) {
-  const ends = machineTransitionPaths(scene).filter(path => path.source.state === stateId && !path.targetState).length;
-  return Math.max(cardHeight(scene, stateId, machineCardPresentation(scene, stateId, choice)), ends ? 95 + (ends - 1) * 65 : 0);
+  const paths = machineTransitionPaths(scene).filter(path => path.source.state === stateId);
+  const ends = paths.filter(path => !path.targetState && !path.decision).length;
+  const decisions = paths.filter(path => path.decision);
+  const decisionHeight = decisions.reduce((height, path) => height + decisionNodeSize(path.decision!).height + 40, 0);
+  return Math.max(cardHeight(scene, stateId, machineCardPresentation(scene, stateId, choice)), ends ? 95 + (ends - 1) * 65 : 0, decisionHeight);
 }
 
 export function machineRouteSources(scene: SceneDocument, route: SceneMachineRoute) {
@@ -164,10 +206,13 @@ export function arrangeMachineMap(scene: SceneDocument, cards: Record<string, Ca
   const logic = scene.machine_logic;
   const result: MachineMapPositions = { machines: {}, states: {} };
   if (!logic) return result;
-  const columnGap = Math.max(180, ...machineTransitionPaths(scene).filter(path => path.source.state && !path.targetState).map(path => Math.max(160, path.actions.length * 52) + 180));
+  const columnGap = Math.max(180, ...machineTransitionPaths(scene).filter(path => path.source.state && !path.targetState)
+    .map(path => path.decision ? 180 + decisionNodeSize(path.decision).width + 100 : Math.max(160, path.actions.length * 52) + 180));
   const rowGap = 130;
   const groupGap = 180;
   const groups = logic.machines.map(machine => {
+    const sharedWidth = machineSharedLane(scene, machine.machine_id).width;
+    const stateLeft = sharedWidth ? 30 + sharedWidth + 100 : 30;
     const ids = new Set(machine.states);
     const neighbours = new Map(machine.states.map(id => [id, new Set<string>()]));
     for (const route of logic.routes.filter(route => route.machine_ref === machine.machine_id)) {
@@ -201,7 +246,7 @@ export function arrangeMachineMap(scene: SceneDocument, cards: Record<string, Ca
       columns.slice(start, start + maxColumns).forEach((column, columnIndex) => {
         let y = bandTop + Math.round((bandHeight - heights[start + columnIndex]!) / 2);
         for (const id of column) {
-          local[id] = { x: 30 + columnIndex * (CARD_WIDTH + columnGap), y };
+          local[id] = { x: stateLeft + columnIndex * (CARD_WIDTH + columnGap), y };
           y += stateMapHeight(scene, id, cards[id]) + rowGap;
         }
       });

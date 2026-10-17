@@ -132,7 +132,7 @@ export function SceneMachinesInspector({ scene, document, capability, selection,
         return <label key={object.object_id} title={owner ? `Effects owned by ${owner.display_name}` : undefined}><input aria-label={`Effect ownership ${object.display_name || `Sprite ${i + 1}`}`} type="checkbox" checked={owned} disabled={!!owner} onChange={event => updateMachine(selectedMachine.machine_id, { effect_writes: event.target.checked ? [...(selectedMachine.effect_writes ?? []), object.object_id] : selectedMachine.effect_writes?.filter(id => id !== object.object_id) })} />{object.display_name || `Sprite ${i + 1}`}{owner ? ` (${owner.display_name})` : ""}</label>;
       })}</fieldset>}
     </> : selectedRoute ? <MachineRouteEditor scene={{ ...scene, event_bindings: bindings }} document={document} capability={capability} features={features} lifetime={lifetime} canCallCharts={canCallCharts} logic={draft} route={selectedRoute} eventOptions={eventOptions}
-      disabled={disabled} onChange={change => updateRoute(selectedRoute.route_id, change)}
+      disabled={disabled} onSelect={dirty ? undefined : onSelect} onChange={change => updateRoute(selectedRoute.route_id, change)}
       onDelete={() => { setDraft({ ...draft, routes: draft.routes.filter(route => route.route_id !== selectedRoute.route_id) }); setDirty(true); }} /> : <>
       <h4>Machines</h4>
       <div className="machine-summary-list">{draft.machines.map(machine => <div key={machine.machine_id}><strong>{machine.display_name}</strong><span>{machine.states.length} states</span></div>)}</div>
@@ -214,7 +214,8 @@ export function SceneMachinesInspector({ scene, document, capability, selection,
   </section>;
 }
 
-function MachineRouteEditor({ scene, document, capability, lifetime, features, canCallCharts, logic, route, eventOptions, disabled, onChange, onDelete }: {
+function MachineRouteEditor({ scene, document, capability, lifetime, features, canCallCharts, logic, route, eventOptions, disabled, onChange, onDelete, onSelect }: {
+  onSelect?: (selection: SceneSelection) => void;
   features: MachineFeatureControls;
   lifetime: MachineLifetimeControls;
   document: ProjectDocument; capability: SceneMachinesCapability; canCallCharts: boolean;
@@ -266,7 +267,12 @@ function MachineRouteEditor({ scene, document, capability, lifetime, features, c
         {(scene.scene_exits ?? []).map(exit => <option key={exit.scene_exit_id} value={`exit:${exit.scene_exit_id}`} disabled={!canExit}>Scene: {document.scenes?.find(item => item.scene_id === exit.target_scene)?.display_name ?? exit.display_name}</option>)}
         {route.target_scene && !route.scene_exit_ref && <option value={`scene:${route.target_scene}`} disabled={!canExit}>Scene: {document.scenes?.find(item => item.scene_id === route.target_scene)?.display_name ?? route.target_scene}</option>}
       </select></label>}
-    {!weighted && <><h4>Effects</h4><FlowchartActions actions={route.actions ?? []} scene={{ ...scene, machine_logic: logic }} document={document}
+    {!weighted && <><h4>Checks and actions</h4>
+      {(route.actions ?? []).filter(action => action.kind === "run_flowchart").map((action, index) => <button key={index} className="button secondary" type="button"
+        disabled={!onSelect} title={!onSelect ? "Apply transition changes before opening its flowchart" : "Open the original flowchart"}
+        onClick={() => action.flowchart_ref && onSelect?.({ kind: "flowchart", id: action.flowchart_ref })}>
+        Edit flowchart: {logic.flowcharts?.find(chart => chart.flowchart_id === action.flowchart_ref)?.display_name ?? action.flowchart_ref}
+      </button>)}<FlowchartActions actions={route.actions ?? []} scene={{ ...scene, machine_logic: logic }} document={document}
       controls={features} ownerId={machine?.machine_id}
       effects={machine ? features.effects : undefined} effectOwner={machine?.machine_id}
       kinds={exiting ? lifetime.exitActionKinds : [...capability.action_kinds.filter(kind => kind !== "run_flowchart"), ...(canCallCharts ? ["run_flowchart"] : [])]} disabled={disabled} limit={exiting ? lifetime.exitActionLimit : 8} onChange={actions => onChange({ actions })} /></>}

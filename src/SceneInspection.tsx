@@ -122,7 +122,7 @@ const SCENE_TOOL_ICONS = {
   stateTimer: "/ui-icons/state_timer.png",
 } as const;
 type SceneToolIconName = keyof typeof SCENE_TOOL_ICONS;
-function SceneToolIcon({ name, className = "" }: { name: SceneToolIconName; className?: string }) {
+export function SceneToolIcon({ name, className = "" }: { name: SceneToolIconName; className?: string }) {
   return <img className={`scene-tool-icon ${className}`.trim()} src={SCENE_TOOL_ICONS[name]} alt="" aria-hidden="true" />;
 }
 
@@ -435,7 +435,7 @@ function physicalEventKindsForSource(
   return PHYSICAL_TRIGGER_EVENT_KINDS.filter((eventKind) => advertisedKinds.includes(eventKind));
 }
 
-function availablePhysicalEventKinds(
+export function availablePhysicalEventKinds(
   graphNode: GraphStateNode,
   source: string,
   advertisedKinds: StateTriggerEventKind[],
@@ -837,7 +837,8 @@ export function StateCardNode({ data, selected }: { data: StateCardNodeData; sel
         <div className="state-output-list">
           {dynamicOutputs.map((output) => (
             <span
-              className={`state-output-row trigger-${output.triggerKind} exit-${output.exitSide} ${selectedRouteId === output.routeId ? "selected" : ""}`}
+              className={`state-output-row trigger-${output.triggerKind} exit-${output.exitSide} ${output.presentationKind === "timer" ? "state-timer-exit" : ""} ${selectedRouteId === output.routeId ? "selected" : ""}`}
+              title={output.triggerTitle}
               key={output.id}
               role="button"
               tabIndex={0}
@@ -853,7 +854,8 @@ export function StateCardNode({ data, selected }: { data: StateCardNodeData; sel
                 }
               }}
             >
-              <span className="state-trigger-label">{output.label}</span>
+              <span className="state-trigger-label">{output.presentationKind === "timer" && <Hourglass size={15} aria-hidden="true" />}{output.label}</span>
+              {output.triggerDetail && <small>{output.triggerDetail}</small>}
               {output.guardCount > 0 && (
                 <small>{output.guardCount} condition{output.guardCount === 1 ? "" : "s"}</small>
               )}
@@ -1069,8 +1071,11 @@ export type StateTransitionEdgeData = {
   actions?: StateAction[];
   rails?: EditorRouteRail[];
   tokenPositions?: EditorRouteTokenPositions;
+  layoutRevision?: number;
   targetHandle?: StateGraphEntryHandle;
   targetSide?: StateGraphEntrySide;
+  // Machine-map layout only: offer measured sockets on this destination, never another State.
+  sameStateEntryPorts?: boolean;
   targetEntryPorts?: Array<{
     stateId?: string;
     handle: StateGraphEntryHandle;
@@ -1270,7 +1275,7 @@ function closestRouteSegment(points: EditorNodePosition[], point: EditorNodePosi
   return closestIndex;
 }
 
-function TransitionActionIcon({ action }: { action: StateAction }) {
+export function TransitionActionIcon({ action }: { action: StateAction }) {
   if (action.kind === "run_flowchart") return <GitBranch size={15} aria-hidden="true" />;
   if (action.kind === "send_event") return <Network size={15} aria-hidden="true" />;
   if (action.kind === "start_timer") return <Hourglass size={15} aria-hidden="true" />;
@@ -1301,6 +1306,26 @@ function TransitionActionIcon({ action }: { action: StateAction }) {
     return <LogOut size={15} aria-hidden="true" />;
   }
   return <Route size={15} aria-hidden="true" />;
+}
+
+export function measuredStateEntryPorts(node: InternalNode | undefined): NonNullable<StateTransitionEdgeData["targetEntryPorts"]> {
+  if (node?.type !== "stateCard") return [];
+  return STATE_GRAPH_ENTRY_PORTS.flatMap(port => {
+    const handle = node.internals.handleBounds?.target?.find(candidate => candidate.id === stateEntryPortId(port.handle, port.side));
+    return handle ? [{ ...port, stateId: node.id, point: {
+      x: node.internals.positionAbsolute.x + handle.x + handle.width / 2,
+      y: node.internals.positionAbsolute.y + handle.y + handle.height / 2,
+    } }] : [];
+  });
+}
+
+export function closestStateEntryPort(ports: StateTransitionEdgeData["targetEntryPorts"], point: EditorNodePosition) {
+  let closest: (NonNullable<typeof ports>[number] & { distance: number }) | null = null;
+  for (const port of ports ?? []) {
+    const distance = Math.hypot(point.x - port.point.x, point.y - port.point.y);
+    if (distance <= 72 && (closest === null || distance < closest.distance)) closest = { ...port, distance };
+  }
+  return closest;
 }
 
 function graphEntryArrow(
@@ -1476,6 +1501,8 @@ export function StateTransitionEdge({
   const { screenToFlowPosition } = useReactFlow();
   const flowEdges = useStore((state) => state.edges);
   const nodeLookup = useStore((state) => state.nodeLookup);
+  const targetEntryPorts = edgeData?.sameStateEntryPorts
+    ? measuredStateEntryPorts(nodeLookup.get(target)) : edgeData?.targetEntryPorts;
   const [draftTargetState, setDraftTargetState] = useState(target);
   const persistedRails = Array.isArray(edgeData?.rails) ? edgeData.rails : [];
   const persistedRailKey = persistedRails.map((rail) => `${rail.axis}:${rail.value}`).join("|");
@@ -1489,6 +1516,7 @@ export function StateTransitionEdge({
   const draftTargetSideRef = useRef<StateGraphEntrySide | undefined>(persistedTargetSide);
   const [selectedSection, setSelectedSection] = useState<number | null>(null);
   const [arrowHovered, setArrowHovered] = useState(false);
+  const arrowDraggedRef = useRef(false);
   const dragCleanupRef = useRef<(() => void) | null>(null);
   useEffect(() => {
     const next = persistedRails.map((rail) => ({ ...rail }));
@@ -1500,7 +1528,7 @@ export function StateTransitionEdge({
     setDraftTargetSide(persistedTargetSide);
     setSelectedSection(null);
     setDraftTargetState(target);
-  }, [persistedRailKey, persistedTargetHandle, persistedTargetSide, target]);
+  }, [persistedRailKey, persistedTargetHandle, persistedTargetSide, target, edgeData?.layoutRevision]);
   useEffect(() => () => dragCleanupRef.current?.(), []);
 
   const routeId = typeof edgeData?.route_id === "string" ? edgeData.route_id : id;
@@ -1516,7 +1544,7 @@ export function StateTransitionEdge({
   const showSectionHandles = edgeData?.showSectionHandles === true;
   const effectiveTargetHandle = draftTargetHandle ?? persistedTargetHandle;
   const effectiveTargetSide = draftTargetSide ?? persistedTargetSide ?? edgeTargetSide(targetPosition);
-  const targetPort = edgeData?.targetEntryPorts?.find((port) => (
+  const targetPort = targetEntryPorts?.find((port) => (
     port.handle === effectiveTargetHandle && port.side === effectiveTargetSide
     && (port.stateId === undefined || port.stateId === draftTargetState)
   ));
@@ -1620,7 +1648,7 @@ export function StateTransitionEdge({
     );
     draftTokenFractionsRef.current = next;
     setDraftTokenFractions(next);
-  }, [actions.length, hasConditionToken, persistedTokenKey, tokenKey]);
+  }, [actions.length, hasConditionToken, persistedTokenKey, tokenKey, edgeData?.layoutRevision]);
 
   const commitLayout = (
     rails: EditorRouteRail[],
@@ -1677,25 +1705,15 @@ export function StateTransitionEdge({
     commitLayout(inserted, effectiveTargetHandle ?? null, effectiveTargetSide);
   };
 
-  const closestEntryPort = (point: EditorNodePosition): {
-    stateId?: string;
-    handle: StateGraphEntryHandle;
-    side: StateGraphEntrySide;
-    distance: number;
-  } | null => {
-    let closest: { stateId?: string; handle: StateGraphEntryHandle; side: StateGraphEntrySide; distance: number } | null = null;
-    for (const port of edgeData?.targetEntryPorts ?? []) {
-      const distance = Math.hypot(point.x - port.point.x, point.y - port.point.y);
-      if (closest === null || distance < closest.distance) {
-        closest = { stateId: port.stateId, handle: port.handle, side: port.side, distance };
-      }
-    }
-    return closest;
-  };
-  const arrowCanMove = canEdit && (edgeData?.targetEntryPorts?.length ?? 0) > 0;
+  const closestEntryPort = (point: EditorNodePosition) => closestStateEntryPort(targetEntryPorts, point);
+  const arrowCanMove = canEdit && (targetEntryPorts?.length ?? 0) > 0;
   const beginArrowDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (event.button !== 0) return;
     event.stopPropagation();
-    selectEdge();
+    arrowDraggedRef.current = false;
+    // Machine-map layout dragging must not open an inspector on pointer-down.
+    // A stationary click still selects through the button's onClick handler.
+    if (!edgeData?.sameStateEntryPorts) selectEdge();
     if (!arrowCanMove) {
       return;
     }
@@ -1705,11 +1723,19 @@ export function StateTransitionEdge({
     const originalHandle = effectiveTargetHandle;
     const originalSide = effectiveTargetSide;
     const originalState = draftTargetState;
+    const restoreArrow = () => {
+      setDraftTargetState(originalState);
+      draftTargetHandleRef.current = originalHandle;
+      setDraftTargetHandle(originalHandle);
+      draftTargetSideRef.current = originalSide;
+      setDraftTargetSide(originalSide);
+    };
     const onPointerMove = (pointerEvent: globalThis.PointerEvent) => {
       if (pointerEvent.pointerId !== pointerId) {
         return;
       }
       pointerEvent.preventDefault();
+      if (Math.hypot(pointerEvent.clientX - event.clientX, pointerEvent.clientY - event.clientY) >= 3) arrowDraggedRef.current = true;
       const point = screenToFlowPosition({ x: pointerEvent.clientX, y: pointerEvent.clientY });
       const closest = closestEntryPort(point);
       if (closest !== null && closest.distance <= 72) {
@@ -1729,17 +1755,15 @@ export function StateTransitionEdge({
       dragCleanupRef.current?.();
       dragCleanupRef.current = null;
       if (closest !== null && closest.distance <= 72) {
-        if (edgeData?.onSetEntryTarget !== undefined) {
+        if (edgeData?.sameStateEntryPorts && closest.handle === originalHandle && closest.side === originalSide) {
+          restoreArrow(); // Selecting an arrow, or returning it to its socket, is not a layout edit.
+        } else if (!edgeData?.sameStateEntryPorts && edgeData?.onSetEntryTarget !== undefined) {
           edgeData.onSetEntryTarget(closest.stateId ?? target, closest.handle, closest.side);
         } else {
           commitLayout(draftRailsRef.current, closest.handle, closest.side);
         }
       } else {
-        setDraftTargetState(originalState);
-        draftTargetHandleRef.current = originalHandle;
-        setDraftTargetHandle(originalHandle);
-        draftTargetSideRef.current = originalSide;
-        setDraftTargetSide(originalSide);
+        restoreArrow();
       }
     };
     const cancelDrag = (pointerEvent: globalThis.PointerEvent) => {
@@ -1748,11 +1772,7 @@ export function StateTransitionEdge({
       }
       dragCleanupRef.current?.();
       dragCleanupRef.current = null;
-      setDraftTargetState(originalState);
-      draftTargetHandleRef.current = originalHandle;
-      setDraftTargetHandle(originalHandle);
-      draftTargetSideRef.current = originalSide;
-      setDraftTargetSide(originalSide);
+      restoreArrow();
     };
     window.addEventListener("pointermove", onPointerMove, true);
     window.addEventListener("pointerup", finishDrag, true);
@@ -1807,10 +1827,12 @@ export function StateTransitionEdge({
           className={`state-transition-arrow-hit nodrag nopan ${arrowCanMove ? "editable" : ""}`}
           data-edge-id={id}
           type="button"
-          aria-label={arrowCanMove ? "Move transition destination" : "Select transition"}
+          aria-label={arrowCanMove ? edgeData?.sameStateEntryPorts ? "Move arrow to another corner of this State" : "Move transition destination" : "Select transition"}
+          title={arrowCanMove && edgeData?.sameStateEntryPorts ? "Drag to another green corner of this State" : undefined}
           style={arrow.hitStyle}
           onClick={(event) => {
             event.stopPropagation();
+            if (edgeData?.sameStateEntryPorts && arrowDraggedRef.current) return;
             selectEdge();
           }}
           onPointerEnter={() => setArrowHovered(true)}
@@ -1956,11 +1978,15 @@ export function StateTransitionEdge({
               const basePoints = route.controlPoints.map((point) => ({ ...point }));
               setSelectedSection(section.controlSegmentIndex);
               const pointerId = event.pointerId;
+              const startX = event.clientX, startY = event.clientY;
+              let moved = false;
               const onPointerMove = (pointerEvent: globalThis.PointerEvent) => {
                 if (pointerEvent.pointerId !== pointerId) {
                   return;
                 }
                 pointerEvent.preventDefault();
+                if (!moved && Math.hypot(pointerEvent.clientX - startX, pointerEvent.clientY - startY) < 3) return;
+                moved = true;
                 const point = screenToFlowPosition({ x: pointerEvent.clientX, y: pointerEvent.clientY });
                 const next = moveStateTransitionRouteSection(
                   basePoints,
@@ -1980,6 +2006,8 @@ export function StateTransitionEdge({
                 }
                 dragCleanupRef.current?.();
                 dragCleanupRef.current = null;
+                // A click selects a bend for Delete; it must not save/reset the selection.
+                if (!moved) return;
                 commitLayout(draftRailsRef.current, effectiveTargetHandle ?? null, effectiveTargetSide);
               };
               const cancelDrag = (pointerEvent: globalThis.PointerEvent) => {

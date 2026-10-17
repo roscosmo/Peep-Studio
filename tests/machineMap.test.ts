@@ -5,13 +5,14 @@ import { ReactFlowProvider } from "@xyflow/react";
 import { activeMachineStates, arrangeMachineMap, machineMapArrangeCommands, cardHeight, machineCardPresentation, machineEventName, machineInputLabel, machineMapPositions, machineMapMoveCommands,
   machineRouteReferences, machineTransitionTargets, newMachineTriggerCommands, stateMachineRoutes,
   isSharedMachineRoute, machineSharedRoutes, stateCardRoutes, machineHandlerPresentation, machineMapGroupBounds, machineRouteSources,
-  machineTransitionPaths, machinePathReturnStates, machineActionDescription, formatTimerDuration } from "../src/machineMap.js";
-import { MachineStateCard, machineStateCardData, MachineMap, MachineSharedHandler, MachineSceneDestination, MachineReturnJunction, machineMapEdges, MACHINE_MAP_EDGE_TYPES } from "../src/MachineMapView.js";
+  machineTransitionPaths, machinePathReturnStates, machineActionDescription, formatTimerDuration, isMachineLocalActionPath, machineSharedCardSize } from "../src/machineMap.js";
+import { MachineStateCard, machineStateCardData, MachineMap, MachineSharedHandler, MachineSceneDestination, machineMapEdges, MACHINE_MAP_EDGE_TYPES } from "../src/MachineMapView.js";
 import { StateCardNode as SharedStateCard, TimerCard, StateTransitionEdge, transitionActionTokens, type StateTransitionEdgeData } from "../src/SceneInspection.js";
 import { stateCardHeight } from "../src/stateGraph.js";
 import { CardPresentationField, MachineStateInspector } from "../src/MachineStateInspector.js";
 import { readMapPreferences } from "../src/machineMapPreferences.js";
 import { machineMapZoomStyle } from "../src/machineMapZoom.js";
+import { arrangedMachineMapLayout, machineLocalActionConnector } from "../src/machineMapLayout.js";
 import type { PreviewSnapshot, SceneDocument, SceneMachineLogic } from "../src/types.js";
 
 const logic: SceneMachineLogic = { model: "scene_machines_v1", seed: 7, machines: [
@@ -158,6 +159,11 @@ assert.match(html, /Show input controls/); assert.match(html, /Add trigger/);
 html = renderToStaticMarkup(createElement(MachineMap, { scene, preview: null, selection: { kind: "scene" }, onSelect() {} }));
 assert.match(html, /All machines/); assert.match(html, /Flowcharts/);
 assert.match(html, /Arrange map/);
+for (const selection of [{ kind: "state", id: "a" }, { kind: "machineRoute", id: "go" }] as const) {
+  const selectedMap = renderToStaticMarkup(createElement(MachineMap, { scene, preview: null, selection, onSelect() {} }));
+  assert.doesNotMatch(selectedMap, /machine-map-references|machine-map-action-detail/, "selection never adds a duplicate bottom inspector");
+  assert.match(selectedMap, /Scene schedules, activation and presentation selectors/, "existing Scene authoring controls remain available");
+}
 for (const zoom of [0.1, 0.55, 1]) {
   const overview = renderToStaticMarkup(createElement(MachineMap, {
     scene, preview: null, selection: { kind: "scene" }, onSelect() {}, viewport: { x: 0, y: 0, zoom },
@@ -202,13 +208,17 @@ assert.equal(machineHandlerPresentation(sharedScene, { ...shared, from_states: [
 assert.deepEqual(machineRouteSources(sharedScene, shared), [{ node: "handler:morning", handle: "timer-out", state: undefined }]);
 assert.equal(machineRouteSources(sharedScene, logic.routes[0]!).length, 2);
 const laneLayout = arrangeMachineMap(sharedScene);
+const studioArrangement = arrangedMachineMapLayout(sharedScene);
+assert.deepEqual(studioArrangement.nodes["state:a"], laneLayout.states.a);
+assert.deepEqual(studioArrangement.paths, {}, "explicit Arrange resets old manual paths");
 const boxes = sharedScene.machine_logic!.machines.map(machine => ({ ...laneLayout.machines[machine.machine_id]!,
   ...machineMapGroupBounds(sharedScene, machine.machine_id, laneLayout) }));
 for (const box of boxes) for (const handler of box.handlers) {
+  assert.deepEqual(studioArrangement.nodes[`handler:${handler.route.route_id}`], { x: box.x + handler.position.x, y: box.y + handler.position.y }, "Arrange stores shared-card positions, not just State positions");
   assert(handler.position.x + 220 <= box.width);
   assert(handler.position.y + 220 <= box.height);
   for (const id of sharedScene.machine_logic!.machines.find(m => m.machine_id === handler.route.machine_ref)!.states) {
-    assert(laneLayout.states[id]!.x + 300 < box.x + handler.position.x, "shared lane is beside, not on top of States");
+    assert(box.x + handler.position.x + machineSharedCardSize(sharedScene, handler.route).width < laneLayout.states[id]!.x, "Arrange puts the complete timer/event action chain left of the States");
   }
 }
 for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
@@ -224,7 +234,18 @@ assert.deepEqual(selected, { kind: "machineRoute", id: "morning" }, "selects the
 html = renderCard(handlerCard);
 assert.match(html, /state-timer-node selected/); assert.match(html, /calendar-clock/);
 assert.match(html, /Only: A, B/);
-assert.match(html, /data-handleid="timer-out"/, "action-only responses now have real action paths, not fake State destinations");
+assert.doesNotMatch(html, /return-junction|Continue if/, "machine-local actions have no fake State transition or junction");
+assert.match(html, /data-handleid="timer-out"/, "timer output is retained for the action chain");
+assert.match(html, /machine-map-local-connectors/, "machine-local action diamonds retain their connector renderer");
+assert.match(html, /machine-map-local-actions/); assert.match(html, /Call chart/);
+assert(machineSharedCardSize(sharedScene, shared).width > 300, "Fit visible includes the diamonds beside the card");
+const localActionButton = element(handlerCard, node => node.props["aria-label"] === "Call chart")!;
+(localActionButton.props.onClick as () => void)();
+assert.deepEqual(selected, { kind: "machineRoute", id: "morning" }, "local action diamonds still select the original inspector");
+assert.equal(machineLocalActionConnector({ x: 260, y: 40 }, [{ x: 344, y: 96 }, { x: 396, y: 96 }]),
+  "M 260 40 H 276 V 96 L 344 96 L 396 96", "connect the actual socket through ordered diamonds, with no trailing arm or State return");
+assert.equal(machineLocalActionConnector({ x: 300, y: 110 }, [{ x: 344, y: 96 }]), "M 300 110 H 316 V 96 L 344 96", "countdown output uses its own measured anchor");
+assert.equal(machineLocalActionConnector({ x: 0, y: 0 }, []), "", "an empty action list creates no dangling line");
 html = renderCard(MachineSharedHandler({ data: { ...handlerData, route: { ...shared, event_ref: "tick", target_state: "b" } } }));
 assert.match(html, /Named event/); assert.match(html, /lucide-network/); assert.match(html, /data-handleid="timer-out"/);
 html = renderCard(MachineSharedHandler({ data: { ...handlerData, route: { ...shared, actions: undefined,
@@ -247,20 +268,14 @@ const paths = machineTransitionPaths(sharedScene);
 assert.equal(paths.find(path => path.route.route_id === "morning")!.actions, shared.actions, "action order and authored records pass through unchanged");
 assert.equal(paths.find(path => path.route.route_id === "morning")!.targetState, undefined);
 const pathEdges = machineMapEdges(sharedScene, { kind: "scene" }, handlerData.onSelect, false);
-const actionPath = pathEdges.find(edge => edge.source === "handler:morning")!;
-assert.equal(actionPath.type, "stateTransition");
-assert(actionPath.target.startsWith("return:"));
-assert.equal(actionPath.data?.hideArrow, true, "shared action trunk flows into return lines, not a terminal arrow");
-const sharedReturns = pathEdges.filter(edge => edge.source === actionPath.target);
-assert.deepEqual(sharedReturns.map(edge => edge.target), ["state:a", "state:b"], "return only to applicable States, not every State in the machine");
-assert(sharedReturns.every(edge => edge.data?.pathLabel?.toString().includes("is active")), "shared return lines are alternatives, not broadcast transitions");
-assert(sharedReturns.every(edge => (edge.data?.actions as unknown[]).length === 0 && (edge.data?.guards as unknown[]).length === 0), "shared actions and checks are drawn once");
+assert(!pathEdges.some(edge => edge.source === "handler:morning"), "machine scope is not represented by State transition lines");
+const allStatesScene = { ...sharedScene, machine_logic: { ...sharedScene.machine_logic!, routes: [{ ...shared, from_states: ["a", "b", "d"] }] } };
+assert.equal(machineMapEdges(allStatesScene, { kind: "scene" }, () => {}, false).length, 0, "all-State machine logic creates no transition lines");
+const allStatesCard = renderCard(MachineSharedHandler({ data: { ...handlerData, scene: allStatesScene, route: allStatesScene.machine_logic.routes[0]! } }));
+assert.match(allStatesCard, /All 3 States/); assert.match(allStatesCard, /Call chart/);
+assert(!pathEdges.some(edge => edge.source.startsWith("return:") || edge.target.startsWith("return:")), "no synthetic return junctions");
 assert(!pathEdges.some(edge => edge.target.startsWith("end:")), "no dead ends in a Scene without authored Scene exits");
-const pathData = actionPath.data as StateTransitionEdgeData;
-assert.deepEqual(pathData.actions, shared.actions);
-assert.deepEqual(pathData.actionDescriptions, ["Call chart"]);
-pathData.onSelect!(); assert.deepEqual(selected, { kind: "machineRoute", id: "morning" });
-assert.equal(pathData.canEdit, false, "no unsupported machine route-layout writes");
+assert(isMachineLocalActionPath(paths.find(path => path.route.route_id === "morning")!));
 assert.deepEqual(machineMapEdges(sharedScene, { kind: "scene" }, () => {}, true).map(e => e.data?.actions), pathEdges.map(e => e.data?.actions), "zoom does not discard actions");
 assert(machineMapEdges(sharedScene, { kind: "scene" }, () => {}, false, "other").every(e => e.source === "handler:stay"), "focus excludes other machines' action paths");
 const checks = [{ variable_scope: "package" as const, variable_ref: "steps", operator: "ge", value: 500 }];
@@ -272,23 +287,20 @@ assert.deepEqual(tokens.filter(token => token.kind === "action").map(token => to
 const weightedScene = { ...sharedScene, machine_logic: { ...sharedScene.machine_logic!, routes: [{ ...shared, guards: checks, actions: undefined,
   outcomes: [{ weight: 40, target_state: "b", actions: orderedActions }, { weight: 60, actions: [{ kind: "send_event", event_ref: "tick", machine_ref: "other" }] }] }] } };
 const weightedEdges = machineMapEdges(weightedScene, { kind: "scene" }, () => {}, false);
-assert.equal(weightedEdges.length, 4, "two authored paths plus two alternative State return lines");
+assert.equal(weightedEdges.length, 1, "only the branch with an explicit destination draws a transition");
 assert.equal(weightedEdges[0]!.target, "state:b");
-assert(weightedEdges[1]!.target.startsWith("return:"));
-assert.deepEqual(weightedEdges.slice(0, 2).map(edge => edge.data?.pathLabel), ["40%", "60%"]);
+assert.equal(weightedEdges[0]!.data?.pathLabel, "40%");
 assert.deepEqual(weightedEdges[0]!.data?.actions, orderedActions);
-assert.equal((weightedEdges[1]!.data?.actions as unknown[]).length, 1, "branches never flatten or share actions");
+const weightedCard = MachineSharedHandler({ data: { ...handlerData, scene: weightedScene, route: weightedScene.machine_logic.routes[0]! } });
+html = renderCard(weightedCard);
+assert.match(html, /60%/); assert.match(html, /Send Tick/); assert.match(html, /Only if package: Steps/);
+assert.doesNotMatch(html, /Restart timer due/, "explicit branch actions stay on their transition, not duplicated on the card");
 assert.match(String(weightedEdges[0]!.data?.guardDescriptions), /package: Steps/);
 const exitScene = { ...sharedScene, machine_logic: { ...sharedScene.machine_logic!, routes: [{ ...shared, target_scene: "garden" }] } };
 assert.equal(machineTransitionPaths(exitScene)[0]!.targetScene, "garden");
-html = renderCard(createElement(MachineReturnJunction));
-assert.doesNotMatch(html, /End of response|lucide-x|<button|<small/);
-assert.match(html, /data-handleid="return-in"/); assert.match(html, /data-handleid="return-out"/);
 html = renderCard(createElement(MachineSceneDestination, { data: { routeId: "morning", targetScene: "garden", compact: false, onSelect() {} } }));
 assert.match(html, /Scene: garden/);
-const singleStateReturn = pathEdges.find(edge => edge.source === "handler:stay")!;
-assert.equal(singleStateReturn.target, "state:c");
-assert.equal(singleStateReturn.data?.continuation, true);
+assert(!pathEdges.some(edge => edge.source === "handler:stay"), "single-State machine-wide actions also need no implied transition");
 const localScene = { ...sharedScene, machine_logic: { ...sharedScene.machine_logic!, routes: [{ ...shared, from_states: ["a"] }] } };
 const localEdges = machineMapEdges(localScene, { kind: "scene" }, () => {}, false);
 assert.equal(localEdges.length, 1);
@@ -306,14 +318,11 @@ assert(machineMapEdges(exitScene, { kind: "scene" }, () => {}, false)[0]!.target
 for (const machine of sharedScene.machine_logic!.machines) {
   const bounds = machineMapGroupBounds(sharedScene, machine.machine_id, laneLayout);
   const representedEnds = new Set(bounds.ends.map(end => `end:${end.path.id}`));
-  const representedReturns = new Set(bounds.returns.map(point => `return:${point.path.id}`));
   for (const edge of pathEdges.filter(edge => paths.find(p => p.id === edge.id)?.route.machine_ref === machine.machine_id)) {
     if (edge.target.startsWith("end:")) assert(representedEnds.has(edge.target), "only Scene exits use destination nodes");
-    if (edge.target.startsWith("return:")) assert(representedReturns.has(edge.target), "shared returns have a connected bend node");
   }
   assert.equal(bounds.ends.length, 0);
   for (const end of bounds.ends) assert(end.position.x + 110 <= bounds.width && end.position.y + 55 <= bounds.height);
-  for (const point of bounds.returns) assert(point.position.x + 2 <= bounds.width && point.position.y + 2 <= bounds.height);
 }
 assert.deepEqual(sharedScene, sharedBefore, "shared handler projection never rewrites or merges authored routes");
 const crowdedScene = structuredClone(sharedScene);

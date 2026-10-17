@@ -42,8 +42,11 @@ import { parseSpriteSheetGrid } from "./spriteSheetImport";
 import { convertSpritePixels, spriteImportOutputScale, type SpriteImportAlphaMode, type SpriteImportConversion, type SpriteImportConversionMode } from "./spriteImportConversion";
 import { useEditorPreferences } from "./editorPreferences";
 import { useMachineMapPreferences } from "./machineMapPreferences";
-import { machineMapMoveCommands, machineMapArrangeCommands, machineCardPresentation, newMachineTriggerCommands, type CardPresentation } from "./machineMap";
+import { machineCardPresentation, newMachineTriggerCommands, type CardPresentation } from "./machineMap";
+import { initializeWorkingCopyLayout } from "./machineMapLayout";
 import { MachineStateInspector } from "./MachineStateInspector";
+import { MachineCreationPalette } from "./MachineCreationPalette";
+import { canAuthorMachines, canEnableMachineVariables, isMachineStarter, createMachineCommands, createMachineStateCommands, connectMachineInputCommands, connectedInputLayout } from "./machineAuthoring";
 import { SpriteAssetCard } from "./SpriteAssetCard";
 import { AnimationClipEditor } from "./AnimationClipEditor";
 import { canBuildProject } from "./exportReadiness";
@@ -1345,7 +1348,7 @@ export default function App() {
   useEffect(() => bridge?.onBackendDisconnected?.(invalidateBackend), [bridge, invalidateBackend]);
 
   const loadProject = useCallback(
-    async (path: string) => {
+    async (path: string, initializeCopyLayout = false) => {
       if (bridge === undefined || projectReplacementRef.current.pending) {
         return;
       }
@@ -1372,7 +1375,13 @@ export default function App() {
       setSelectedPlacementElement(null);
       setAssetSelection(null);
       try {
-        const result = await bridge.serviceRequest<ProjectLoadResult>("project.load", { path });
+        let result = await bridge.serviceRequest<ProjectLoadResult>("project.load", { path });
+        if (initializeCopyLayout) {
+          if (!bridge.setMachineMapLayout) throw new Error("Restart Studio to initialize the working-copy layout.");
+          result = await initializeWorkingCopyLayout(result, bridge.setMachineMapLayout,
+            revision => bridge.serviceRequest<ProjectSaveResult>("project.save", { project_revision: revision }),
+            current => { setProject(current); setDirty(current.dirty); setCanUndo(current.can_undo); setCanRedo(current.can_redo); });
+        }
         setProject(result);
         setDirty(result.dirty);
         setCanUndo(result.can_undo);
@@ -1417,7 +1426,7 @@ export default function App() {
     try {
       const copyPath = await bridge.openCanonicalPet();
       setTemporaryProject(true);
-      await loadProject(copyPath);
+      await loadProject(copyPath, true);
     } catch (error) {
       setMessage(errorText(error));
     }
@@ -1763,10 +1772,15 @@ export default function App() {
         : {
             ...current,
             project_revision: result.project_revision,
+            studio_layout: result.studio_layout,
+            studio_layout_revision: result.studio_layout_revision,
+            studio_layout_only: result.studio_layout_only,
+            studio_undo_kind: result.studio_undo_kind,
+            studio_redo_kind: result.studio_redo_kind,
             valid: result.valid,
             issues: result.issues,
             build_issues: result.build_issues,
-            document: result.document,
+            document: result.studio_layout_only ? current.document : result.document,
             placement_ownership: result.placement_ownership,
             scene_capabilities: result.scene_capabilities,
             summary: result.summary,
@@ -1775,7 +1789,7 @@ export default function App() {
     setDirty(result.dirty);
     setCanUndo(result.can_undo);
     setCanRedo(result.can_redo);
-    if (options.preserveDerivedViews) {
+    if (options.preserveDerivedViews || result.studio_layout_only) {
       return;
     }
     setPreview(null);
@@ -1826,13 +1840,14 @@ export default function App() {
       return;
     }
     setBusy(operation === "project.undo" ? "Undoing" : "Redoing");
-    setPlaying(false);
+    const layoutOnly = (operation === "project.undo" ? project.studio_undo_kind : project.studio_redo_kind) === "layout";
+    if (!layoutOnly) setPlaying(false);
     try {
       const result = await bridge.serviceRequest<ProjectHistoryResult>(operation, {
         project_revision: project.project_revision,
       });
       applyProjectResult(result);
-      setSceneSelection({ kind: "scene" });
+      if (!result.studio_layout_only) setSceneSelection({ kind: "scene" });
       setMessage(operation === "project.undo" ? "Undid last edit." : "Redid edit.");
     } catch (error) {
       setMessage(errorText(error));
@@ -4040,23 +4055,16 @@ export default function App() {
     const validIds = new Set(states.map((state) => state.state_id));
     return placementEditStateIds.filter((stateId) => validIds.has(stateId));
   };
-  const applyMachineMapLayout = async (commands: Record<string, unknown>[]) => {
-    if (!bridge || !project || !selectedSceneDocument || busy !== null || !commands.length
-      || commands.length > (service?.state_scene_graph.command_batch_maximum ?? 0)
-      || commands.some(command => command.scene_id !== selectedSceneDocument.scene_id
-        || !supportsObjectCommand(service, selectedSceneCapability, String(command.kind)))) return false;
-    setBusy("Saving machine map layout");
-    setPlaying(false);
-    stopAudioPlayback();
+  const applyMachineMapLayout = async (layout: import("../electron/studioLayout").SceneLayout) => {
+    if (!bridge?.setMachineMapLayout || !project || !selectedSceneDocument || busy !== null) return false;
+    setBusy("Updating diagram layout");
     try {
-      await layoutSaveChain.current;
-      if (projectRevisionRef.current !== project.project_revision) return false;
-      const result = await bridge.serviceRequest<ProjectCommandResult>("project.apply_commands", {
-        project_revision: project.project_revision, commands,
+      const result = await bridge.setMachineMapLayout({
+        project_revision: project.project_revision, layout_revision: project.studio_layout_revision ?? 0,
+        scene_id: selectedSceneDocument.scene_id, layout,
       });
       applyProjectResult(result, { preserveDerivedViews: true });
-      setPreview(null);
-      setMessage("Map layout updated. Save to write it to the project. The backend invalidated the preview; start the emulator again when ready.");
+      setMessage("Diagram layout updated. Save to keep it with the project. Preview is unchanged.");
       return true;
     } catch (error) { setMessage(errorText(error)); return false; }
     finally { setBusy(null); }
@@ -4108,6 +4116,34 @@ export default function App() {
       setMessage(errorText(error));
       return false;
     } finally { setBusy(null); }
+  };
+  const applyMachineAuthoring = async (commands: Record<string, unknown>[], selection: SceneSelection, connectionLayout?: unknown) => {
+    if (!bridge || !project?.document || !selectedSceneDocument || busy !== null
+      || commands.some(command => command.kind === "project.variables.enable"
+        ? !canEnableMachineVariables(service, project.document!)
+        : command.scene_id !== selectedSceneDocument.scene_id || !supportsObjectCommand(service, selectedSceneCapability, String(command.kind)))) return false;
+    setBusy("Authoring machine"); setPlaying(false); stopAudioPlayback();
+    try {
+      await layoutSaveChain.current;
+      const result = await bridge.serviceRequest<ProjectCommandResult>("project.apply_commands", {
+        project_revision: projectRevisionRef.current ?? project.project_revision, commands,
+        ...(connectionLayout ? { studio_layout_edit: { scene_id: selectedSceneDocument.scene_id, layout_revision: project.studio_layout_revision, layout: connectionLayout } } : {}),
+      });
+      applyProjectResult(result);
+      setSceneSelection(selection);
+      setMessage("Machine edit applied. Start the emulator to test from the entry States; save to keep the project.");
+      return result.valid;
+    } catch (error) { setMessage(errorText(error)); return false; }
+    finally { setBusy(null); }
+  };
+  const authorMachine = async (name: string, point: { x: number; y: number }) => {
+    if (!selectedSceneDocument || !project?.document || !canAuthorMachines(service, selectedSceneCapability)
+      || !canEnableMachineVariables(service, project.document)
+      || (selectedSceneDocument.machine_logic?.machines.length ?? 0) >= (selectedSceneCapability?.scene_machines?.maximum_machines ?? 0)) return false;
+    try {
+      const next = createMachineCommands(selectedSceneDocument, project.document, name, point);
+      return await applyMachineAuthoring(next.commands, { kind: "state", id: next.stateId });
+    } catch (error) { setMessage(errorText(error)); return false; }
   };
   const sceneObjectPropertyCommands = (elementId: string, properties: Record<string, number | boolean>) => {
     if (selectedSceneDocument === null) return [];
@@ -9596,6 +9632,26 @@ export default function App() {
               document={project?.document ?? undefined}
               cards={machineMapPreferences.cards[selectedSceneDocument.scene_id] ?? emptyMachineCards}
               inputs={service?.state_scene_presentation.logical_inputs ?? []}
+              eventKinds={service?.state_scene_presentation.logical_input_events ?? []}
+              canAuthor={busy === null && canAuthorMachines(service, selectedSceneCapability)}
+              canAddMachine={(selectedSceneDocument.machine_logic.machines.length < (selectedSceneCapability?.scene_machines?.maximum_machines ?? 0))}
+              canWire={busy === null && supportsObjectCommand(service, selectedSceneCapability, "scene.machines.set") && supportsObjectCommand(service, selectedSceneCapability, "input_action.add")}
+              onCreateMachine={authorMachine}
+              onCreateState={async (machine, name, point) => {
+                try {
+                  const next = createMachineStateCommands(selectedSceneDocument, machine, name, point);
+                  return await applyMachineAuthoring(next.commands, { kind: "state", id: next.stateId });
+                } catch (error) { setMessage(errorText(error)); return false; }
+              }}
+              onConnectInput={async (connection, kind, assign) => {
+                try {
+                  if (!service?.state_scene_presentation.logical_inputs.includes(connection.source)
+                    || !service.state_scene_presentation.logical_input_events?.includes(kind)) return false;
+                  const next = connectMachineInputCommands(selectedSceneDocument, connection, kind, assign);
+                  const layout = connectedInputLayout(project?.studio_layout?.scenes[selectedSceneDocument.scene_id] ?? { nodes: {}, paths: {} }, connection, next.routeId);
+                  return await applyMachineAuthoring(next.commands, { kind: "machineRoute", id: next.routeId }, layout);
+                } catch (error) { setMessage(errorText(error)); return false; }
+              }}
               viewport={machineMapPreferences.viewports[selectedSceneDocument.scene_id]}
               onViewport={viewport => machineMapPreferences.setViewport(selectedSceneDocument.scene_id, viewport)}
               focusRequest={machineMapFocus}
@@ -9603,19 +9659,9 @@ export default function App() {
                 setSceneSelection({ kind: "state", id: stateId });
                 setMachineTriggerRequest(current => ({ stateId, source, serial: (current?.serial ?? 0) + 1 }));
               }}
-              canMoveStates={busy === null && supportsObjectCommand(service, selectedSceneCapability, "editor.state_graph.set_node_position")}
-              canMoveMachines={busy === null && service?.scene_machines?.machine_layout === true
-                && selectedSceneCapability?.scene_machines?.machine_layout === true
-                && supportsObjectCommand(service, selectedSceneCapability, "scene.machines.set")
-                && supportsObjectCommand(service, selectedSceneCapability, "editor.state_graph.set_node_position")
-                && selectedSceneDocument.machine_logic.machines.every(machine => machine.states.length + 1 <= (service?.state_scene_graph.command_batch_maximum ?? 0))}
-              onMove={(positions, kind, id, point) => applyMachineMapLayout(machineMapMoveCommands(selectedSceneDocument, positions, kind, id, point))}
-              canArrange={busy === null && service?.scene_machines?.machine_layout === true
-                && selectedSceneCapability?.scene_machines?.machine_layout === true
-                && supportsObjectCommand(service, selectedSceneCapability, "scene.machines.set")
-                && supportsObjectCommand(service, selectedSceneCapability, "editor.state_graph.set_node_position")
-                && selectedSceneDocument.machine_logic.machines.reduce((count, machine) => count + machine.states.length, 1) <= (service?.state_scene_graph.command_batch_maximum ?? 0)}
-              onArrange={positions => applyMachineMapLayout(machineMapArrangeCommands(selectedSceneDocument, positions))}
+              layout={project?.studio_layout?.scenes[selectedSceneDocument.scene_id]}
+              canEditLayout={busy === null && bridge?.setMachineMapLayout !== undefined}
+              onApplyLayout={applyMachineMapLayout}
               canEditCharts={busy === null && canEditFlowcharts(service, selectedSceneCapability)}
               chartLimit={selectedSceneCapability?.flowcharts?.maximum_flowcharts ?? 0}
               onApplyCharts={charts => canEditFlowcharts(service, selectedSceneCapability)
@@ -9631,7 +9677,11 @@ export default function App() {
                 capability={selectorEditingCapability(service.scene_machines.presentation_selectors, selectedSceneCapability.presentation_selectors)} disabled={busy !== null}
                 onApply={selectors => applySceneObjectCommands([{ kind: selectors.length ? "scene.presentation_selectors.set" : "scene.presentation_selectors.clear",
                   scene_id: selectedSceneDocument.scene_id, ...(selectors.length ? { selectors } : {}) }])}
-              />}</SceneMachinesGraph> : <StateGraphView
+              />}</SceneMachinesGraph> : selectedSceneDocument && isMachineStarter(selectedSceneDocument) && project?.document && canAuthorMachines(service, selectedSceneCapability) ? <div className="machine-authoring-start">
+              <h3>Create your first machine</h3><p>A machine starts with one State. Add a second State, enable Inputs, then drag an input socket to a green entry corner.</p>
+              <MachineCreationPalette machines={[]} disabled={busy !== null} canAddMachine={canEnableMachineVariables(service, project.document)}
+                onMachine={name => authorMachine(name, { x: 40, y: 40 })} onState={async () => false} />
+            </div> : <StateGraphView
               scene={selectedSceneDocument}
               activeStateId={preview !== null && preview.scene.scene_id === selectedSceneDocument?.scene_id
                 ? preview.scene.state_id
@@ -9986,6 +10036,7 @@ export default function App() {
             && project?.document && sceneSelection.kind === "state" && <MachineStateInspector
               key={`${projectPath}:${selectedSceneDocument.scene_id}:${sceneSelection.id}`}
               scene={selectedSceneDocument} stateId={sceneSelection.id}
+              onRename={supportsObjectCommand(service, selectedSceneCapability, "state.rename") ? name => applyMachineAuthoring([{ kind: "state.rename", scene_id: selectedSceneDocument.scene_id, state_id: sceneSelection.id, display_name: name }], sceneSelection) : undefined}
               presentation={machineCardPresentation(selectedSceneDocument, sceneSelection.id, machineMapPreferences.cards[selectedSceneDocument.scene_id]?.[sceneSelection.id])}
               onPresentation={card => machineMapPreferences.setCard(selectedSceneDocument.scene_id, sceneSelection.id, card)}
               onSelect={setSceneSelection}

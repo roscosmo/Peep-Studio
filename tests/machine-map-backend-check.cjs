@@ -5,8 +5,12 @@ const { createHash } = require('node:crypto');
 const { AuthoringSidecar } = require('../dist-electron/authoringSidecar.js');
 const { firmwareRoot, copyProject } = require('./backend-paths.cjs');
 const { arrangeMachineMap, machineMapArrangeCommands, machineMapPositions, machineMapMoveCommands, newMachineTriggerCommands, activeMachineStates,
-  machineSharedRoutes, stateCardRoutes, machineHandlerPresentation, machineMapGroupBounds, machineRouteSources, machineTransitionTargets, machineTransitionPaths, machinePathReturnStates } = require('../dist-test/src/machineMap.js');
-const { machineMapEdges } = require('../dist-test/src/MachineMapView.js');
+  machineSharedRoutes, stateCardRoutes, machineHandlerPresentation, machineMapGroupBounds, machineRouteSources, machineTransitionTargets, machineTransitionPaths, machinePathReturnStates, isMachineLocalActionPath } = require('../dist-test/src/machineMap.js');
+const { machineMapEdges, MachineSharedHandler } = require('../dist-test/src/MachineMapView.js');
+const { machineDecisionModel, decisionNodeId } = require('../dist-test/src/machineDecisions.js');
+const { createElement } = require('react');
+const { renderToStaticMarkup } = require('react-dom/server');
+const { ReactFlowProvider } = require('@xyflow/react');
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 function hashes(root) {
   return fs.readdirSync(root, { withFileTypes: true }).flatMap(entry => {
@@ -38,23 +42,33 @@ async function buildHash() {
     assert.deepEqual(inputShared.map(route => machineHandlerPresentation(scene, route).kind), ['Named event', 'Schedule', 'Schedule']);
     const paths = machineTransitionPaths(scene);
     const mapEdges = machineMapEdges(scene, { kind: 'scene' }, () => {}, false);
-    assert.equal(mapEdges.length, paths.length + paths.reduce((sum, path) => sum + (machinePathReturnStates(path).length > 1 ? machinePathReturnStates(path).length : 0), 0));
+    const decisions = machineDecisionModel(scene);
+    assert.equal(decisions.calls.size, 6, 'canonical Hunger/Happiness calls expose decision outcomes');
+    assert.equal(decisions.foldedRoutes.size, 6, 'pure classify receivers no longer need separate cards');
+    assert.equal(mapEdges.length, paths.filter(path => !isMachineLocalActionPath(path)).length + paths.reduce((count, path) => count + (path.decision?.outcomes.length ?? 0), 0));
+    assert(!mapEdges.some(edge => edge.source.startsWith('return:') || edge.target.startsWith('return:')));
     assert(mapEdges.every(edge => edge.type === 'stateTransition'), 'State, timer and event paths all use the original transition-action renderer');
     for (const path of paths) {
       const edge = mapEdges.find(edge => edge.id === path.id);
-      assert.deepEqual(edge.data.actions, path.actions);
+      if (isMachineLocalActionPath(path)) {
+        assert.equal(edge, undefined, 'machine scope is not drawn as a State transition');
+        continue;
+      }
+      assert.deepEqual(edge.data.actions, path.decision ? path.actions.slice(0, -1) : path.actions);
       assert.deepEqual(edge.data.guards, path.route.guards);
       const returns = machinePathReturnStates(path);
-      assert.equal(edge.target, path.targetState ? `state:${path.targetState}` : path.targetScene ? `end:${path.id}` : returns.length === 1 ? `state:${returns[0]}` : `return:${path.id}`);
-      if (returns.length > 1) {
-        const continuations = mapEdges.filter(item => item.source === edge.target);
-        assert.deepEqual(continuations.map(item => item.target), returns.map(state => `state:${state}`));
-        assert(continuations.every(item => item.data.actions.length === 0 && item.data.guards.length === 0), 'return lines do not duplicate transition actions');
-      }
+      assert.equal(edge.target, path.decision ? decisionNodeId(path.id) : path.targetState ? `state:${path.targetState}` : path.targetScene ? `end:${path.id}` : `state:${returns[0]}`);
+      if (path.decision) assert.deepEqual(mapEdges.filter(edge => edge.source === decisionNodeId(path.id)).map(edge => edge.target), path.decision.outcomes.map(outcome => `state:${outcome.route.target_state}`));
     }
-    const needCheck = mapEdges.find(edge => edge.source === 'handler:need_check');
-    assert.deepEqual(needCheck.data.actions.map(action => action.kind), ['run_flowchart', 'send_event']);
-    assert(needCheck.target.startsWith('return:'), 'Need Check continues back to applicable States, with its actions drawn once');
+    const needCheck = paths.find(path => path.route.route_id === 'need_check');
+    assert.deepEqual(needCheck.actions.map(action => action.kind), ['run_flowchart', 'send_event']);
+    assert(!isMachineLocalActionPath(needCheck));
+    assert.equal(paths.filter(path => path.route.route_id === 'need_check').length, 3, 'one exit reference per Hunger State, still one timer');
+    const card = renderToStaticMarkup(createElement(ReactFlowProvider, null, createElement(MachineSharedHandler, {
+      data: { scene, route: needCheck.route, compact: false, selection: { kind: 'scene' }, onSelect() {} },
+    })));
+    assert.equal((card.match(/state-transition-action nodrag/g) || []).length, 0, 'State-local timer diamonds belong on their transition paths');
+    assert(!/return-junction|Continue if/.test(card));
     assert(!mapEdges.some(edge => edge.target.startsWith('end:')), 'the canonical Scene has no terminal response arms');
     for (const machine of scene.machine_logic.machines) {
       const shared = machineSharedRoutes(scene, machine.machine_id);
@@ -62,7 +76,7 @@ async function buildHash() {
         const outputs = stateCardRoutes(scene, state);
         assert(outputs.every(route => !shared.includes(route)), 'shared handlers are absent from every applicable State card');
         const authored = scene.machine_logic.routes.filter(route => route.machine_ref === machine.machine_id && route.from_states.includes(state));
-        assert.deepEqual(new Set([...outputs, ...shared.filter(route => route.from_states.includes(state))]), new Set(authored), 'every authored handler remains represented with its original scope');
+        assert.deepEqual(new Set([...outputs, ...shared.filter(route => route.from_states.includes(state)), ...authored.filter(route => decisions.foldedRoutes.has(route.route_id))]), new Set(authored), 'every authored route remains represented, including decision outcome destinations');
       }
       for (const route of shared) {
         assert.equal(machineRouteSources(scene, route).length, 1, 'one transition origin per shared route, not per State');
@@ -83,8 +97,6 @@ async function buildHash() {
       }
       const endIds = new Set(bounds.ends.map(end => `end:${end.path.id}`));
       for (const path of paths.filter(path => path.route.machine_ref === machine.machine_id && path.targetScene)) assert(endIds.has(`end:${path.id}`));
-      const returnIds = new Set(bounds.returns.map(point => `return:${point.path.id}`));
-      for (const path of paths.filter(path => path.route.machine_ref === machine.machine_id && machinePathReturnStates(path).length > 1)) assert(returnIds.has(`return:${path.id}`));
       assert.equal(bounds.ends.length, 0);
       for (const end of bounds.ends) assert(end.position.x + 110 <= bounds.width && end.position.y + 55 <= bounds.height);
     }

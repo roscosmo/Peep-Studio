@@ -1,5 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, nativeImage } from "electron";
 import { AuthoringSidecar } from "./authoringSidecar.js";
+import { StudioProjectSession } from "./studioProjectSession.js";
 import { cp, mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -55,8 +56,10 @@ const firmwareRoot = path.resolve(
   process.env.PEEPSHOW_FIRMWARE_ROOT || path.join(studioRoot, "..", "PeepOS"),
 );
 const sidecar = new AuthoringSidecar(firmwareRoot, reason => {
+  studioSession.reset();
   if (studioWindow && !studioWindow.isDestroyed()) studioWindow.webContents.send("peep:backend-disconnected", reason);
 });
+const studioSession = new StudioProjectSession((operation, params) => sidecar.requestResult(operation, params));
 const exampleProject = path.join(firmwareRoot, "examples", "authoring", "native_v2_menu.peepproj");
 
 async function createWritableExampleCopy(): Promise<string> {
@@ -492,9 +495,15 @@ ipcMain.handle(
     if (typeof operation !== "string" || params === null || typeof params !== "object") {
       throw new Error("Invalid service request from renderer");
     }
-    return sidecar.requestResult(operation, params as Record<string, unknown>);
+    if (operation.startsWith("studio.")) throw new Error("Use the Studio layout endpoint");
+    return studioSession.request(operation, params as Record<string, unknown>);
   },
 );
+
+ipcMain.handle("peep:set-machine-map-layout", (_event, params: unknown) => {
+  if (!params || typeof params !== "object") throw new Error("Invalid diagram layout request");
+  return studioSession.request("studio.layout.set", params as Record<string, unknown>);
+});
 
 ipcMain.handle("peep:emulator-popout-status", () => ({
   open: emulatorPopoutWindow !== null && !emulatorPopoutWindow.isDestroyed(),

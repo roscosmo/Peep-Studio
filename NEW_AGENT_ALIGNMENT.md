@@ -42,9 +42,11 @@ permission or implementation from an OS agent.
 
 This distinction does not authorize inventing runtime/package fields, bypassing
 validation, or silently writing arbitrary fields into a service-owned schema.
-The storage mechanism for additional diagram layout is not yet settled. Explain
-any necessary storage or history design choice before implementing it. Do not
-silently substitute installation-local preferences for portable project layout.
+Machine-map positions, bends and diamond placement now use Studio's versioned
+`.peep-studio-layout.json` inside the project directory. It travels with Save As
+and participates in normal Undo/Redo alongside backend edits. Existing service
+positions remain the fallback. Do not silently substitute installation-local
+preferences for portable project layout, or move this metadata into runtime fields.
 
 ## Runtime authority remains with PeepOS
 
@@ -63,8 +65,8 @@ Never alter behavior just to make a diagram easier to draw. In particular:
 - Moving an action diamond must not reorder the actions it represents.
 - A visual return to the active State must not introduce an explicit
   self-transition, State re-entry or timer restart.
-- Shared return lines indicate alternatives for the applicable active State,
-  not simultaneous transitions to every State.
+- Machine-wide logic uses the machine group to convey its scope. Do not add
+  implied return lines to every State or synthetic junctions for those lines.
 - Selection, focus and zoom must not force the emulator into another State.
 
 ## Agreed visual language
@@ -81,12 +83,52 @@ check or transition action rather than calling everything a "handler".
 - Green corner entries and red configured exits retain their established
   meanings. Transition actions belong on connection diamonds, with order made
   clear, just as in V2. Conditions remain distinguishable from actions.
-- Show shared timers, schedules and named events separately beside their
-  machine, rather than repeating their logic on every State. Give them distinct
-  appearances; they are not extra States. Make the path from trigger through
-  checks and actions to its destination or continuation readable.
+- Authoring paths start with a trigger: an input or timer expiry can be a State
+  exit. A timer exit references its existing timer definition, not a new timer
+  started by entering that State. Conditional checks run authored flowcharts and
+  belong on the path as visually distinct decision points with their possible
+  outcomes visible. Keep action diamonds in authored order. Clicking a check must
+  open its original flowchart for editing, not a separately maintained copy.
+  Pure classification events may be presented as outcome connections rather than
+  independent cards. Never infer threshold progression from pet names or evaluate
+  conditions in Studio. Complex/unsupported structures must remain accessible and
+  preserve their authored behavior. See README for the current projection limits.
+- Show shared logic once inside its machine group, rather than repeating it on
+  every State; State-attached timer exits are references to that shared definition.
+  Keep shared checks and ordered action diamonds visibly connected to
+  the card by the blue action path, not floating beside it. Removing implied
+  State-return lines must not remove the card-to-action connections.
+  Draw State/Scene connections only for explicit destinations; do not draw
+  transitions merely to express which States the shared logic applies to.
+  Preserve exact scope labels for logic restricted to a subset of States.
+  State-specific logic stays attached to its State. Backend terminology does not
+  automatically justify a new GUI concept; agree further visual abstractions
+  with the user before implementing them.
 - Do not add dead-end "End of response" arms to represent continued operation.
-  Use the agreed return-path presentation without changing runtime semantics.
+  State-local visual loops must not change runtime semantics. Machine-wide logic
+  needs neither a return fan-out nor an "End of response" node.
+
+## Development now starts with authoring
+
+The agreed next direction is to reconstruct the canonical behaviours from a new,
+disposable Studio project using the GUI, rather than continuing to rearrange the
+completed canonical example. The PeepOS canonical egg remains the unchanged
+reference, not a project for Studio to rewrite or a second maintained example.
+
+Develop one usable slice at a time: create Scene/machine/States and wire physical
+inputs first, then flowcharts/checks, timers and cross-machine connections.
+Reuse V2's palette, icons, popovers, sockets and drag-to-create interaction.
+The author creates pieces and connects exits to entries; Studio composes the
+underlying supported records. Named connectors are references to a chosen signal,
+not a rule that matching variable names execute logic. Different endpoint kinds
+must retain their distinct meanings; cross-machine wiring is not an arbitrary
+State jump. Do not expose backend send/receive bookkeeping as mandatory separate
+steps when one authoring gesture can create the connection safely.
+
+The agent implements and runs headless tests; the user builds and exercises the
+workflow in the app. A step requiring hand-edited project records is an unfinished
+authoring workflow, not an acceptable substitute. Current first-slice status and
+manual checks are in README.
 
 ## The map belongs to the author
 
@@ -97,6 +139,30 @@ unassigned. Do not load an arbitrary State into the emulator on double-click.
 The author chooses the layout. There is no single correct arrangement. Avoid
 forcing all machines into vertical columns. Automatic arrangement is an explicit
 user action, not something to repeat during preview, selection or reopening.
+Arrange places timer/schedule/event cards and their actions on the left and
+States on the right, following the cards' right-facing outputs. A fresh canonical
+working copy is initialized with that Studio-only layout; normal Open preserves
+existing saved arrangements. Never write this initialization into the PeepOS example.
+That order is only a sorting default, not designated or labelled sides. The author
+may place cards wherever makes visual sense. Machine frames use left-drag on their
+empty background/header to move the frame and its contents; edges/corners resize
+with the appropriate cursor. Resizing changes only the frame, not member positions
+or scale. Middle-button drag pans anywhere, including over cards and controls.
+Frame dimensions are Studio metadata with Save/reopen and Undo/Redo support.
+Incoming arrows can be dragged between the existing green corners of the same
+destination State. This changes only Studio layout and participates in Save/reopen
+and Undo/Redo. Do not allow an arrow drag to change the destination State yet;
+semantic retargeting and any confirmation interaction remain a future agreement.
+When either connected State moves, automatically choose the shortest route among
+the destination State's existing corner approaches. This may replace a manually
+chosen corner, but preserves manual bends and diamond ordering/placement. Show
+the choice during dragging and save it with the State move as one undoable layout
+edit. Whole-machine movement retains its internal corners; preview and selection
+alone must not cause automatic rerouting.
+Use the existing inspector for selection details, not duplicate selection/action
+panels below the map. Arrow dragging is a layout gesture, not an instruction to
+open an inspector. Keep measured sockets alive across selection/preview refreshes
+so connection components and their active pointer listeners stay mounted.
 Preserve the camera and user positions while backend-reported active States are
 highlighted. Do not imply event-trace playback that has not been implemented.
 
@@ -112,11 +178,13 @@ wiring and editing interactions rather than redesigning them. Save/reopen and
 undo/redo are part of the intended arrangement workflow, not optional polish.
 This is the target, not a claim that all these controls already work.
 
-At the current checkpoint, State and machine-group movement is implemented;
-several other map elements remain fixed. Existing backend layout edits also
-invalidate preview. Those are current implementation limits, not desired
-restrictions on diagram editing. Do not automatically reset or replay the
-emulator to hide that limitation.
+The repositioning pass now covers those map elements using the existing V2
+connection renderer. Studio-only layout edits and their Undo/Redo do not invalidate
+preview or exported bytes. Semantic edits still use the backend and invalidate
+preview. Graphical wiring/retargeting parity is a subsequent pass, not implemented
+by the movement work. Headless tests establish persistence and semantic isolation;
+the user verifies the actual GUI. Do not automatically rearrange the map or reset
+or replay the emulator during layout editing.
 
 ## Repositories and reference project
 

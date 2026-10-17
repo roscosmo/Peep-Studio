@@ -17,6 +17,13 @@ async function serviceRequest(operation: string, params: Record<string, unknown>
 }
 
 contextBridge.exposeInMainWorld("peepStudio", {
+  setMachineMapLayout: async (params: Record<string, unknown>) => {
+    const epoch = backendEpoch;
+    const response = await ipcRenderer.invoke("peep:set-machine-map-layout", params);
+    if (epoch !== backendEpoch) throw new Error("Backend session changed; reload the saved project");
+    if (!response.ok) throw new Error(response.error.message);
+    return response.result;
+  },
   openCanonicalPet: () => ipcRenderer.invoke("peep:open-canonical-pet"),
   restartBackend: async () => {
     backendEpoch += 1;
