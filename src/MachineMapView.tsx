@@ -8,6 +8,8 @@ import { machineInputConnection, type MachineInputConnection } from "./machineAu
 import { checkOutcomeConnection, type CheckConnection } from "./machineCheckAuthoring";
 import { canInsertCheck, type CheckDraft } from "./machineCheckAuthoring";
 import { MachineCheckCreator } from "./MachineCheckCreator";
+import { MachineActionCreator } from "./MachineActionCreator";
+import { variableActionSlots, type VariableActionDraft } from "./machineActionAuthoring";
 import { availablePhysicalEventKinds } from "./SceneInspection";
 import { newFlowchart } from "./flowchartModel";
 import { activeMachineStates, CARD_WIDTH, machineEventName, machineCardPresentation,
@@ -278,6 +280,7 @@ const EMPTY_INPUTS: string[] = [];
 const EMPTY_EVENT_KINDS: Array<NonNullable<InputAction["event_kind"]>> = [];
 
 export type MachineMapProps = {
+  onInsertAction?: (routeId: string, draft: VariableActionDraft) => Promise<boolean>;
   onInsertCheck?: (routeId: string, draft: CheckDraft, point: EditorNodePosition) => Promise<boolean>;
   checkMaxDepth?: number;
   onConnectCheck?: (connection: CheckConnection) => Promise<boolean>;
@@ -306,6 +309,8 @@ export function MachineMap(props: MachineMapProps) {
   const [pendingInput, setPendingInput] = useState<(MachineInputConnection & { kinds: typeof eventKinds; kind: NonNullable<InputAction["event_kind"]>; assign: boolean }) | null>(null);
   const [pendingCheck, setPendingCheck] = useState<CheckConnection | null>(null);
   const [newCheck, setNewCheck] = useState<{ routeId: string; actionIndex: number; point: EditorNodePosition } | null>(null);
+  const [newAction, setNewAction] = useState<{ routeId: string; index: number } | null>(null);
+  useEffect(() => setNewAction(null), [scene]);
   useEffect(() => setNewCheck(null), [scene]);
   useEffect(() => setPendingCheck(null), [scene]);
   useEffect(() => setPendingInput(null), [scene]);
@@ -411,9 +416,14 @@ export function MachineMap(props: MachineMapProps) {
   useEffect(() => { if (!dragging.current && !saving) setNodes(current => refreshMapNodes(current, builtNodes)); }, [builtNodes, saving]);
   const baseEdges = useMemo(() => machineMapEdges(scene, selection, onSelect, false, focus, cards).map(edge => {
     const route = logic.routes.find(item => item.route_id === edge.data?.routeId);
-    return !saving && props.onInsertCheck && route && canInsertCheck(scene, route) ? { ...edge, data: { ...edge.data,
-      onInsertCheckDrop: (actionIndex: number, point: EditorNodePosition) => setNewCheck({ routeId: route.route_id, actionIndex, point }) } } : edge;
-  }), [scene, selection, onSelect, focus, cards, saving, props.onInsertCheck, logic]);
+    if (!route || saving) return edge;
+    return { ...edge, data: { ...edge.data,
+      ...(!props.onInsertCheck || !canInsertCheck(scene, route) ? {} : {
+        onInsertCheckDrop: (actionIndex: number, point: EditorNodePosition) => { setNewAction(null); setNewCheck({ routeId: route.route_id, actionIndex, point }); } }),
+      ...(!props.onInsertAction || variableActionSlots(scene, route) === null ? {} : {
+        onInsertActionDrop: (index: number) => { setNewCheck(null); setNewAction({ routeId: route.route_id, index }); } }),
+    } };
+  }), [scene, selection, onSelect, focus, cards, saving, props.onInsertCheck, props.onInsertAction, logic]);
   const persistLayout = useCallback(async (next: SceneLayout) => {
     if (!canEditLayout || saving || !onApplyLayout) return;
     setSaving(true); setLayoutError("");
@@ -591,10 +601,16 @@ export function MachineMap(props: MachineMapProps) {
         <Background gap={24} /><Controls showInteractive={false} showFitView={false} />
         <Panel position="top-left"><MachineCreationPalette machines={logic.machines}
           canAddCheck={!!props.onInsertCheck}
+          canAddAction={!!props.onInsertAction}
           selectedMachine={selection.kind === "machine" ? selection.id : selection.kind === "state" ? logic.machines.find(machine => machine.states.includes(selection.id))?.machine_id : focus ?? undefined}
           disabled={!canAuthor || saving} canAddMachine={canAddMachine && !focus}
           onMachine={name => props.onCreateMachine?.(name, insertionPoint()) ?? Promise.resolve(false)}
           onState={(machine, name) => props.onCreateState?.(machine, name, insertionPoint(machine)) ?? Promise.resolve(false)} /></Panel>
+        {newAction && document && props.onInsertAction && <Panel position="top-right" className="state-graph-trigger-panel machine-check-drop-form">
+          <MachineActionCreator key={`${newAction.routeId}:${newAction.index}`} scene={scene} document={document}
+            route={logic.routes.find(route => route.route_id === newAction.routeId)!} index={newAction.index} disabled={saving || !canWire}
+            onCreate={draft => props.onInsertAction!(newAction.routeId, draft)} onCancel={() => setNewAction(null)} />
+        </Panel>}
         {newCheck && document && props.onInsertCheck && <Panel position="top-right" className="state-graph-trigger-panel machine-check-drop-form">
           <MachineCheckCreator key={`${newCheck.routeId}:${newCheck.actionIndex}:${newCheck.point.x}:${newCheck.point.y}`} initiallyOpen
             scene={scene} document={document} route={logic.routes.find(route => route.route_id === newCheck.routeId)!} disabled={saving || !canWire}

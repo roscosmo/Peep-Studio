@@ -3,7 +3,8 @@ import { Boxes } from "lucide-react";
 import { SceneToolIcon } from "./SceneInspection";
 import type { SceneMachineDeclaration } from "./types";
 
-export function MachineCreationPalette({ machines, selectedMachine, disabled, canAddMachine, onMachine, onState, canAddCheck = false }: {
+export function MachineCreationPalette({ machines, selectedMachine, disabled, canAddMachine, onMachine, onState, canAddCheck = false, canAddAction = false }: {
+  canAddAction?: boolean;
   canAddCheck?: boolean;
   machines: SceneMachineDeclaration[]; selectedMachine?: string; disabled: boolean; canAddMachine: boolean;
   onMachine: (name: string) => Promise<boolean>; onState: (machine: string, name: string) => Promise<boolean>;
@@ -15,6 +16,10 @@ export function MachineCreationPalette({ machines, selectedMachine, disabled, ca
   const choose = (value: "machine" | "state") => { setTool(value); setName(""); setOwner(selectedMachine ?? machines[0]?.machine_id ?? ""); };
   return <div className="machine-creation-palette">
     <div className="scene-flow-tool-palette" role="toolbar" aria-label="Machine authoring tools">
+      <button type="button" title="Drag a variable action onto a transition. Temporary artwork." aria-label="Variable action palette tool" disabled={disabled || !canAddAction}
+        draggable={!disabled && canAddAction} onDragStart={event => { event.dataTransfer.setData("application/x-peep-action", "variable"); event.dataTransfer.effectAllowed = "copy"; }}>
+        <svg width="26" height="24" viewBox="0 0 26 24" aria-hidden="true"><polygon points="13,1 25,12 13,23 1,12" fill="#e7eeea" stroke="#759ac5" strokeWidth="2" /></svg>
+      </button>
       <button type="button" title="New machine" aria-label="New machine" disabled={disabled || !canAddMachine} onClick={() => choose("machine")}><Boxes size={24} /></button>
       <button type="button" title="Add state" aria-label="Add state" disabled={disabled || !machines.length} onClick={() => choose("state")}><SceneToolIcon name="newState" className="graph-panel-button-icon" /></button>
       <button type="button" title="Drag a conditional check onto a transition. Temporary artwork." aria-label="Conditional check palette tool" disabled={disabled || !canAddCheck}

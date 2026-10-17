@@ -48,6 +48,7 @@ import { MachineStateInspector } from "./MachineStateInspector";
 import { MachineCreationPalette } from "./MachineCreationPalette";
 import { canAuthorMachines, canEnableMachineVariables, isMachineStarter, createMachineCommands, createMachineStateCommands, connectMachineInputCommands, connectedInputLayout } from "./machineAuthoring";
 import { canAuthorChecks, insertMachineCheck, retargetCheckOutcome, connectedCheckLayout } from "./machineCheckAuthoring";
+import { canAuthorVariableActions, insertVariableAction, variableActionLayout } from "./machineActionAuthoring";
 import { SpriteAssetCard } from "./SpriteAssetCard";
 import { AnimationClipEditor } from "./AnimationClipEditor";
 import { canBuildProject } from "./exportReadiness";
@@ -9638,6 +9639,13 @@ export default function App() {
               canAddMachine={(selectedSceneDocument.machine_logic.machines.length < (selectedSceneCapability?.scene_machines?.maximum_machines ?? 0))}
               canWire={busy === null && supportsObjectCommand(service, selectedSceneCapability, "scene.machines.set") && supportsObjectCommand(service, selectedSceneCapability, "input_action.add")}
               onCreateMachine={authorMachine}
+              onInsertAction={busy === null && project?.document && canAuthorVariableActions(service, selectedSceneCapability) ? async (routeId, draft) => {
+                try {
+                  const commands = insertVariableAction(selectedSceneDocument, project.document!, routeId, draft);
+                  const layout = variableActionLayout(project.studio_layout?.scenes[selectedSceneDocument.scene_id] ?? { nodes: {}, paths: {} }, selectedSceneDocument, routeId, draft);
+                  return await applyMachineAuthoring(commands, { kind: "machineRoute", id: routeId }, layout);
+                } catch (error) { setMessage(errorText(error)); return false; }
+              } : undefined}
               checkMaxDepth={Math.min(service?.scene_machines?.flowcharts?.maximum_predicate_depth ?? 1, selectedSceneCapability?.flowcharts?.maximum_predicate_depth ?? 1)}
               onInsertCheck={busy === null && canAuthorChecks(service, selectedSceneCapability, selectedSceneDocument) ? async (routeId, draft, point) => {
                 try {

@@ -74,6 +74,43 @@ second machine, atomic undo/redo, rejected-edit rollback, save/reopen and the
 empty-object export rejection. It does not copy the canonical project, operate
 the desktop app or provide hardware evidence.
 
+### From-scratch authoring: variable actions
+
+Drag the palette's **Variable action** diamond onto a transition line. The drop
+position determines its order among the numbered action diamonds; confirm or
+change that position in the form. Choose a Scene/project variable, **Set** or
+**Add**, and its value. Boolean variables support Set only. The backend owns
+range/clamping behavior and validates the complete edit.
+
+If the variable has no writer, explicitly confirm allowing this machine to write
+it. Creation and ownership assignment are one undoable command batch. Variables
+owned by another machine or flowchart cannot be taken over through this tool.
+Create variables in the existing Variables workspace first.
+
+Drops work on ordinary machine transition paths, the incoming path before a
+recognized check, and its outgoing outcome paths. On the incoming path, the new
+action runs before the check, even if it rejects. On an outcome path, it runs only
+when that outcome is selected. Shared paths affect every caller. Weighted routes,
+Scene exits and complex action sequences are not rewritten by this first tool.
+Existing inspectors still edit the resulting actions. Matching saved bends,
+destination corners and existing diamond order are preserved. Semantic edits stop
+preview; restart explicitly. Layout/history and save/reopen use the normal project
+workflow. The diamond artwork remains a placeholder.
+
+Manual exercise: create Scene number `count` with initial 0 and range 0–100.
+On an A transition, create a check `count` At least 2 with Otherwise = No transition.
+Drop a variable action on the incoming line before the check, choose Add 1, and
+confirm the machine's write ownership. Restart the emulator: the first A leaves
+the State active with count 1; the second reaches count 2 and takes the accepted
+path. Add an action on that outgoing path to verify it only runs on acceptance.
+Check cancellation, undo/redo, and save/reopen manually as well.
+
+Headless authoring tests use these same action helpers, rather than hand-writing
+the actions/ownership. They verify prefix and outcome execution, rejection without
+re-entry, atomic action/ownership undo, and persistence. Unit tests cover type,
+scope and conflicting-writer rejection, capability discovery, form callbacks and
+layout preservation. GUI drag interaction remains user verification.
+
 ### From-scratch authoring: conditional checks
 
 Create a variable in the existing **Variables** workspace, then return to Logic

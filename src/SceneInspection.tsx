@@ -1055,6 +1055,7 @@ const STATE_NODE_TYPES = {
 };
 
 export type StateTransitionEdgeData = {
+  onInsertActionDrop?: (actionIndex: number) => void;
   onInsertCheckDrop?: (actionIndex: number, point: EditorNodePosition) => void;
   hideArrow?: boolean;
   loopClearance?: number;
@@ -1798,15 +1799,19 @@ export function StateTransitionEdge({
         className="state-transition-hit-path"
         d={route.path + arrow.leadPath}
         onDragOver={event => {
-          if (edgeData?.onInsertCheckDrop && event.dataTransfer.types.includes("application/x-peep-check")) { event.preventDefault(); event.dataTransfer.dropEffect = "copy"; }
+          if ((edgeData?.onInsertCheckDrop && event.dataTransfer.types.includes("application/x-peep-check"))
+            || (edgeData?.onInsertActionDrop && event.dataTransfer.types.includes("application/x-peep-action"))) { event.preventDefault(); event.dataTransfer.dropEffect = "copy"; }
         }}
         onDrop={event => {
-          if (!edgeData?.onInsertCheckDrop || event.dataTransfer.getData("application/x-peep-check") !== "check") return;
+          const check = edgeData?.onInsertCheckDrop && event.dataTransfer.getData("application/x-peep-check") === "check";
+          const action = edgeData?.onInsertActionDrop && event.dataTransfer.getData("application/x-peep-action") === "variable";
+          if (!check && !action) return;
           event.preventDefault(); event.stopPropagation();
           const point = screenToFlowPosition({ x: event.clientX, y: event.clientY });
           const fraction = closestRouteFraction(route.points, point);
           const index = tokens.filter((token, i) => token.kind === "action" && (draftTokenFractions[i] ?? initialTokenFractions[i] ?? 0.5) < fraction).length;
-          edgeData.onInsertCheckDrop(index, point);
+          if (check) edgeData!.onInsertCheckDrop!(index, point);
+          else edgeData!.onInsertActionDrop!(index);
         }}
         onDoubleClick={(event) => {
           event.stopPropagation();
