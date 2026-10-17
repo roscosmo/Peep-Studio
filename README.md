@@ -9,6 +9,70 @@ New agents: read [NEW_AGENT_ALIGNMENT.md](NEW_AGENT_ALIGNMENT.md) before plannin
 changes. It captures the agreed editor/runtime boundary and GUI design intent;
 the sections below describe current implementation status.
 
+## States and Flowcharts workspace increment
+
+The Logic tab is now **States**. Single-click a check to select it; drag its body
+to move it; double-click (or Enter) to open and focus its definition in the new
+**Flowcharts** tab. Selecting a check no longer replaces the States map.
+
+Flowcharts shows all definitions in the selected Scene together. Drag a chart's
+header to arrange it, or drag its internal nodes; middle-drag pans and Fit all
+frames the workspace. Positions use Studio layout storage with undo/redo and
+save/reopen, without changing runtime logic or resetting preview.
+
+Checks can now be dropped onto empty States canvas without a setup dialog.
+They begin as Studio-only drafts with one input and one output. Connect a State's
+physical input socket to the draft and its output to a State entry, in either
+order. Double-click opens the draft in Flowcharts. Select Condition or Actions
+from the palette: Conditions go on the canvas; Actions go on a transition line.
+Dragging the tool onto the corresponding target also
+works. Clicking outside the box extends the selected chart. New nodes are
+unconnected: Entry and all existing connections remain untouched. Configure the
+node and its branches in the inspector and Save flowchart edits. Decisions have
+green input and red output sockets; actions have no sockets. Drag output to input with a live wire, or click output
+then input. The Entry connector can be wired the same way. Escape cancels wiring
+or placement; dropping a wire on empty space makes no edit. Node-body dragging
+only moves the node. The inspector retains exact branch/next-node choices.
+
+Creation tools now occupy the top-left canvas palette. A new decision includes
+one blank variable condition and unconnected True/False sockets. Its inspector
+opens directly on the condition; chart-level settings are under Chart properties.
+Variable comparisons appear on the node (for example `level = 2`). Extra branches
+remain available. Action sequences use the State transition diamonds, icons and
+number badges along their connection, with no full action-card background.
+Action order and existing graph connections are unchanged by this presentation.
+In both States and Flowcharts, the Action tool inserts a generic `?` diamond on
+the chosen line. Configure it in the inspector, save the edits, then explicitly
+apply the draft to runtime. Unconfigured actions persist as Studio-only drafts
+and block build/export. Selection and movement need no Move tool.
+Backend redraw requests stay hidden and are preserved unchanged. Disabled action
+choices state which target, asset, ownership or editing support is missing.
+Activating a wired check assigns an unclaimed physical input to its source
+machine automatically; an existing assignment to another machine remains a conflict.
+
+Drafts have Pass and Reject leaves. Pass follows the State connection; Reject
+does not leave or re-enter the State. Use Activate wired check after configuration
+to submit the composed input route, chart and destination through the service.
+Input assignment requires the explicit checkbox when unassigned. Activation is
+disabled while inspector edits are unapplied. Invalid service edits preserve the
+draft. Drafts save in Studio metadata and survive reopen/Save As and undo/redo,
+including disconnected nodes and unconnected Entry. Editing an existing runtime
+flowchart also creates a saved draft overlay; Apply draft to runtime submits it
+for backend validation. Preview explicitly remains the last applied logic.
+Studio build/export reports unapplied drafts instead of silently omitting them
+or exporting a stale build. No PeepOS source changes.
+
+Current executable slice: physical-input press, one source and one Pass destination
+within the same machine. Activation converts this draft to ordinary backend-owned
+records. Shared reusable definitions with independent per-reference destinations,
+additional State outcomes and timer-source wiring are not implemented yet.
+Complex activated graphs retain the existing conservative map presentation.
+
+Manual verification: select/drag/double-click a check, return to States, arrange
+two flowcharts and their nodes at different zoom levels, then undo/redo and
+save/reopen. Check that preview continues during layout-only changes. Automated
+tests are headless; these interactions require user verification.
+
 ## Current shell
 
 - creates a valid writable `.peepproj` with one starter STATE scene, or opens a
@@ -241,7 +305,7 @@ Weighted outcomes keep separate branches, weights and ordered actions.
 
 Conditional checks with explicit State outcomes have a separate blue hexagonal
 decision point, labelled branches in authored order and an Otherwise exit.
-Click the check or a branch label to open the original flowchart; click an outcome
+Double-click the check to open the original flowchart; click an outcome
 connection to edit its destination route. Prefix actions stay before the check.
 Decision positions, branch bends and destination corners use Studio layout storage.
 The canonical Hunger/Happiness classification checks use this presentation, replacing
@@ -362,7 +426,7 @@ Manual checks (user verification, not automated GUI evidence):
    Happiness event send. Its complex call is still shown in the existing form.
    Check Hunger/Happiness classification decision points: conditions and Otherwise
    connect to their authored State outcomes, with no separate Classify cards.
-   Click a check to open its original flowchart. Move a check, branch bend and
+   Double-click a check to open its original flowchart. Move a check, branch bend and
    destination corner; save/reopen should preserve them. No timer should restart
    merely because its action path ends. Shared cards must still connect to their
    actions, without machine-scope fan-out or a black return junction.

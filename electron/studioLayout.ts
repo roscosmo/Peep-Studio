@@ -11,7 +11,9 @@ export type LayoutPath = {
   targetSide?: "left" | "right" | "top" | "bottom";
 };
 export type LayoutSize = { width: number; height: number };
-export type SceneLayout = { nodes: Record<string, LayoutPoint>; paths: Record<string, LayoutPath>; frames?: Record<string, LayoutSize> };
+// Opaque authoring draft, not a runtime schema. The service validates on activation.
+export type CheckSketch = { routeId?: string; definitionOnly?: boolean; chart: { flowchart_id: string; display_name: string; root: string; nodes: any[]; variable_writes: any[]; object_writes: any[]; [key: string]: any }; source?: { state: string; input: string }; target?: { state: string; handle: string } };
+export type SceneLayout = { nodes: Record<string, LayoutPoint>; paths: Record<string, LayoutPath>; frames?: Record<string, LayoutSize>; checks?: Record<string, CheckSketch> };
 export type StudioLayout = { version: 1; scenes: Record<string, SceneLayout> };
 export const STUDIO_LAYOUT_FILE = ".peep-studio-layout.json";
 export const emptyStudioLayout = (): StudioLayout => ({ version: 1, scenes: {} });
@@ -41,7 +43,26 @@ export function parseStudioLayout(value: unknown): StudioLayout {
   const root = object(value); keys(root, ["version", "scenes"]);
   if (root.version !== 1) throw new Error("Unsupported Studio layout version; the file has not been changed");
   const scenes = Object.fromEntries(entries(root.scenes).map(([id, raw]) => {
-    const scene = object(raw); keys(scene, ["nodes", "paths", "frames"]);
+    const scene = object(raw); keys(scene, ["nodes", "paths", "frames", "checks"]);
+    const checks = scene.checks === undefined ? undefined : Object.fromEntries(entries(scene.checks).map(([key, rawCheck]) => {
+      const check = object(rawCheck); keys(check, ["chart", "source", "target", "definitionOnly", "routeId"]);
+      if (check.routeId !== undefined && (typeof check.routeId !== "string" || check.routeId.length > 512)) throw new Error("Invalid action draft route");
+      if (check.definitionOnly !== undefined && typeof check.definitionOnly !== "boolean") throw new Error("Invalid flowchart draft kind");
+      const chart = object(check.chart);
+      if (chart.flowchart_id !== key || typeof chart.display_name !== "string" || typeof chart.root !== "string"
+        || !Array.isArray(chart.nodes) || chart.nodes.length > 1024 || !Array.isArray(chart.variable_writes) || !Array.isArray(chart.object_writes)
+        || chart.nodes.some((node: any) => !node || typeof node.node_id !== "string" || !["decision", "actions", "return"].includes(node.kind)
+          || (node.kind === "actions" && (!Array.isArray(node.actions) || typeof node.next !== "string"))
+          || (node.kind === "decision" && (!Array.isArray(node.branches) || typeof node.default !== "string"
+            || node.branches.some((branch: any) => !branch || typeof branch.next !== "string" || !branch.when || typeof branch.when !== "object"))))
+        || JSON.stringify(chart).length > 262144) throw new Error("Invalid check draft");
+      for (const field of ["source", "target"] as const) if (check[field] !== undefined) {
+        const endpoint = object(check[field]); keys(endpoint, field === "source" ? ["state", "input"] : ["state", "handle"]);
+        if (Object.values(endpoint).some(value => typeof value !== "string" || value.length > 512)
+          || typeof endpoint.state !== "string" || typeof endpoint[field === "source" ? "input" : "handle"] !== "string") throw new Error("Invalid check connection");
+      }
+      return [key, structuredClone(check) as CheckSketch];
+    }));
     const frames = scene.frames === undefined ? undefined : Object.fromEntries(entries(scene.frames).map(([key, value]) => {
       if (!key.startsWith("machine:")) throw new Error("Invalid machine frame identifier");
       const size = object(value); keys(size, ["width", "height"]);
@@ -76,7 +97,7 @@ export function parseStudioLayout(value: unknown): StudioLayout {
       return [key, { signature: p.signature, rails, ...(tokens ? { tokenPositions: tokens } : {}),
         ...(p.targetHandle ? { targetHandle: p.targetHandle } : {}), ...(p.targetSide ? { targetSide: p.targetSide } : {}) } as LayoutPath];
     }));
-    return [id, { nodes, paths, ...(frames ? { frames } : {}) }];
+    return [id, { nodes, paths, ...(frames ? { frames } : {}), ...(checks ? { checks } : {}) }];
   }));
   return { version: 1, scenes };
 }

@@ -2,16 +2,15 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { Network, ExternalLink, GripVertical, Filter, GitBranch } from "lucide-react";
 import { ReactFlow, Background, Controls, Handle, Position, Panel, applyNodeChanges, useUpdateNodeInternals,
   type Node, type NodeProps, type Edge, type ReactFlowInstance } from "@xyflow/react";
-import { FlowchartCanvas } from "./Flowcharts";
 import { MachineCreationPalette } from "./MachineCreationPalette";
+import { addRouteActionDraft } from "./routeActionDraft";
+import { addCheckSketch, sketchConnection } from "./checkSketch";
 import { machineInputConnection, type MachineInputConnection } from "./machineAuthoring";
 import { checkOutcomeConnection, type CheckConnection } from "./machineCheckAuthoring";
 import { canInsertCheck, type CheckDraft } from "./machineCheckAuthoring";
-import { MachineCheckCreator } from "./MachineCheckCreator";
 import { MachineActionCreator } from "./MachineActionCreator";
 import { variableActionSlots, type VariableActionDraft } from "./machineActionAuthoring";
 import { availablePhysicalEventKinds } from "./SceneInspection";
-import { newFlowchart } from "./flowchartModel";
 import { activeMachineStates, CARD_WIDTH, machineEventName, machineCardPresentation,
   machineMapPositions, machineMapGroupBounds, machineHandlerPresentation, machineSharedCardSize, machineTransitionPaths, machineRoutePaths, isMachineLocalActionPath, machinePathReturnStates, machineActionDescription, formatTimerDuration, stateCardRoutes,
   type CardPresentation, type MachineMapPositions } from "./machineMap";
@@ -38,8 +37,15 @@ type HandlerData = Record<string, unknown> & { scene: SceneDocument; route: Scen
   selection: SceneSelection; onSelect: (selection: SceneSelection) => void };
 type HandlerNode = Node<HandlerData, "sharedHandler">;
 type EndNode = Node<Record<string, unknown> & { routeId: string; targetScene: string; compact: boolean; onSelect: (selection: SceneSelection) => void }, "sceneDestination">;
-type DecisionNode = Node<Record<string, unknown> & { decision: MachineDecision; canWire?: boolean; onSelect: (selection: SceneSelection) => void }, "decisionPoint">;
-type MapNode = StateNode | GroupNode | HandlerNode | EndNode | DecisionNode;
+type DecisionNode = Node<Record<string, unknown> & { decision: MachineDecision; canWire?: boolean; selected?: boolean; onOpen?: (id: string) => void; onSelect: (selection: SceneSelection) => void }, "decisionPoint">;
+type SketchNode = Node<{ name: string; open: () => void; select: () => void }, "checkSketch">;
+function CheckSketchNode({ data }: NodeProps<SketchNode>) {
+  return <div className="machine-map-decision" style={{ width: 160, height: 100 }} onClick={data.select} onDoubleClick={data.open}>
+    <svg className="machine-map-decision-shape" viewBox="0 0 160 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="22,2 138,2 158,50 138,98 22,98 2,50" vectorEffect="non-scaling-stroke" /></svg>
+    <Handle id="in" type="target" position={Position.Left} /><div style={{ position: "relative" }}><strong>{data.name}</strong><small style={{ display: "block" }}>Draft · double-click to edit</small></div><Handle id="out" type="source" position={Position.Right} />
+  </div>;
+}
+type MapNode = StateNode | GroupNode | HandlerNode | EndNode | DecisionNode | SketchNode;
 
 export function machineStateCardData(data: StateData): StateCardNodeData {
   const state = data.scene.states?.find(item => item.state_id === data.stateId);
@@ -210,21 +216,25 @@ export function MachineGroupNode({ id, data }: Pick<NodeProps<GroupNode>, "id" |
 }
 export function MachineDecisionPoint({ data }: { data: DecisionNode["data"] }) {
   const { decision, onSelect } = data;
-  return <div className="machine-map-decision" style={decisionNodeSize(decision)}>
+  return <div className={`machine-map-decision${data.selected ? " selected" : ""}`} style={decisionNodeSize(decision)}
+    role="button" tabIndex={0} aria-label={`Check: ${decision.chart.display_name}`} title="Drag to move; click to select; double-click to open flowchart"
+    onClick={event => { if (!(event.target as Element).closest?.(".react-flow__handle")) onSelect({ kind: "flowchart", id: decision.chart.flowchart_id }); }}
+    onDoubleClick={event => { if ((event.target as Element).closest?.(".react-flow__handle")) return; event.stopPropagation(); data.onOpen?.(decision.chart.flowchart_id); }}
+    onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); data.onOpen?.(decision.chart.flowchart_id); }
+      else if (event.key === " ") { event.preventDefault(); onSelect({ kind: "flowchart", id: decision.chart.flowchart_id }); } }}>
     <svg className="machine-map-decision-shape" viewBox="0 0 160 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="22,2 138,2 158,50 138,98 22,98 2,50" vectorEffect="non-scaling-stroke" /></svg>
     <span className="machine-map-card-grip" title="Drag decision point"><GripVertical size={18} /></span>
     <Handle id="check-in" type="target" position={Position.Left} isConnectable={false} />
-    <button className="machine-map-decision-heading nodrag nopan" onClick={() => onSelect({ kind: "flowchart", id: decision.chart.flowchart_id })}>
+    <div className="machine-map-decision-heading">
       <span><strong title={decision.chart.display_name}>{decision.chart.display_name}</strong></span>
-    </button>
+    </div>
     {decision.outcomes.map((outcome, index) => <div key={index} className="machine-map-decision-outcome" style={{ top: 32 + index * 24 }}>
-      <button className="nodrag nopan" title={`${outcome.label}. Queues the authored event; does not change State synchronously.`}
-        onClick={() => onSelect({ kind: "flowchart", id: decision.chart.flowchart_id, nodeId: decision.chart.root })}>{outcome.label}</button>
+      <span className="machine-map-outcome-label" title={outcome.label}>{outcome.label}</span>
       <Handle id={`outcome:${index}`} type="source" position={Position.Right} isConnectable={data.canWire ?? false} />
     </div>)}
-    {decision.rejected?.map((label, index) => <button key={`rejected:${index}`} className="machine-map-rejected nodrag nopan"
+    {decision.rejected?.map((label, index) => <span key={`rejected:${index}`} className="machine-map-rejected"
       style={{ top: 32 + (decision.outcomes.length + index) * 24 }} title={`${label}: no transition; current State remains active`}
-      onClick={() => onSelect({ kind: "flowchart", id: decision.chart.flowchart_id, nodeId: decision.chart.root })}>{label}: no transition</button>)}
+      >{label}: no transition</span>)}
   </div>;
 }
 function DecisionPointNode({ id, data }: NodeProps<DecisionNode>) {
@@ -232,7 +242,7 @@ function DecisionPointNode({ id, data }: NodeProps<DecisionNode>) {
   useEffect(() => updateNodeInternals(id), [id, data.decision, updateNodeInternals]);
   return <MachineDecisionPoint data={data} />;
 }
-const nodeTypes = { stateCard: StateCardNode, machineGroup: MachineGroupNode, sharedHandler: SharedHandlerNode, sceneDestination: SceneDestinationNode, decisionPoint: DecisionPointNode };
+const nodeTypes = { stateCard: StateCardNode, machineGroup: MachineGroupNode, sharedHandler: SharedHandlerNode, sceneDestination: SceneDestinationNode, decisionPoint: DecisionPointNode, checkSketch: CheckSketchNode };
 export const MACHINE_MAP_EDGE_TYPES = { stateTransition: StateTransitionEdge };
 
 export function machineMapEdges(scene: SceneDocument, selection: SceneSelection, onSelect: (selection: SceneSelection) => void,
@@ -280,6 +290,7 @@ const EMPTY_INPUTS: string[] = [];
 const EMPTY_EVENT_KINDS: Array<NonNullable<InputAction["event_kind"]>> = [];
 
 export type MachineMapProps = {
+  onOpenChart?: (id: string) => void;
   onInsertAction?: (routeId: string, draft: VariableActionDraft) => Promise<boolean>;
   onInsertCheck?: (routeId: string, draft: CheckDraft, point: EditorNodePosition) => Promise<boolean>;
   checkMaxDepth?: number;
@@ -302,16 +313,13 @@ export type MachineMapProps = {
 };
 
 export function MachineMap(props: MachineMapProps) {
-  const { scene, document, preview, selection, onSelect, children, canEditCharts = false, chartLimit = 0, onApplyCharts,
+  const { scene, document, preview, selection, onSelect, children,
     cards = EMPTY_CARDS, inputs = EMPTY_INPUTS, viewport, onViewport, focusRequest, onAddTrigger,
     layout = EMPTY_MAP_LAYOUT, canEditLayout = false, onApplyLayout } = props;
   const { canAuthor = false, canAddMachine = false, canWire = false, eventKinds = EMPTY_EVENT_KINDS } = props;
   const [pendingInput, setPendingInput] = useState<(MachineInputConnection & { kinds: typeof eventKinds; kind: NonNullable<InputAction["event_kind"]>; assign: boolean }) | null>(null);
   const [pendingCheck, setPendingCheck] = useState<CheckConnection | null>(null);
-  const [newCheck, setNewCheck] = useState<{ routeId: string; actionIndex: number; point: EditorNodePosition } | null>(null);
-  const [newAction, setNewAction] = useState<{ routeId: string; index: number } | null>(null);
-  useEffect(() => setNewAction(null), [scene]);
-  useEffect(() => setNewCheck(null), [scene]);
+  const [actionTool, setActionTool] = useState(false);
   useEffect(() => setPendingCheck(null), [scene]);
   useEffect(() => setPendingInput(null), [scene]);
   const logic = scene.machine_logic!;
@@ -353,7 +361,6 @@ export function MachineMap(props: MachineMapProps) {
   }, [scene, document?.project?.editor, cards, layout]);
   const active = useMemo(() => activeMachineStates(scene, preview), [scene, preview]);
   const onAdd = useCallback((stateId: string, source?: string) => onAddTrigger?.(stateId, source), [onAddTrigger]);
-  const chart = selection.kind === "flowchart" ? logic.flowcharts?.find(item => item.flowchart_id === selection.id) : undefined;
   const groupBounds = useMemo(() => new Map(logic.machines.map(machine => {
     const bounds = machineMapGroupBounds(scene, machine.machine_id, positions, cards);
     const origin = positions.machines[machine.machine_id]!;
@@ -401,12 +408,16 @@ export function MachineMap(props: MachineMapProps) {
         const id = decisionNodeId(item.path.id);
         builtNodes.push({ id, type: "decisionPoint", parentId: `machine:${machine.machine_id}`,
           position: relativeMapPoint(id, item.position, origin, layout), hidden, selectable: false,
-          draggable: canEditLayout && !saving, dragHandle: ".machine-map-card-grip", style: decisionNodeSize(item.path.decision!),
-          data: { decision: item.path.decision!, onSelect, canWire: canWire && !saving && !!props.onConnectCheck } });
+          draggable: canEditLayout && !saving, style: decisionNodeSize(item.path.decision!),
+          data: { decision: item.path.decision!, onSelect, onOpen: props.onOpenChart,
+            selected: selection.kind === "flowchart" && selection.id === item.path.decision!.chart.flowchart_id,
+            canWire: canWire && !saving && !!props.onConnectCheck } });
       }
     }
+    for (const [id, check] of Object.entries(layout.checks ?? {}).filter(([, check]) => !check.definitionOnly && !check.routeId)) builtNodes.push({ id: `sketch:${id}`, type: "checkSketch", position: layout.nodes[`sketch:${id}`] ?? { x: 40, y: 40 }, draggable: canEditLayout && !saving,
+      data: { name: check.chart.display_name, open: () => props.onOpenChart?.(id), select: () => onSelect({ kind: "flowchart", id }) } });
     return builtNodes;
-  }, [scene, positions, groupBounds, focus, canEditLayout, saving, active, cards, selection, inputs, onSelect, onAdd, layout, frontMachine, canWire, eventKinds, props.onConnectCheck]);
+  }, [scene, positions, groupBounds, focus, canEditLayout, saving, active, cards, selection, inputs, onSelect, onAdd, layout, frontMachine, canWire, eventKinds, props.onConnectCheck, props.onOpenChart]);
   const [nodes, setNodes] = useState<MapNode[]>(builtNodes);
   const nodesRef = useRef(nodes); nodesRef.current = nodes;
   const dragging = useRef(false);
@@ -417,22 +428,28 @@ export function MachineMap(props: MachineMapProps) {
   const baseEdges = useMemo(() => machineMapEdges(scene, selection, onSelect, false, focus, cards).map(edge => {
     const route = logic.routes.find(item => item.route_id === edge.data?.routeId);
     if (!route || saving) return edge;
-    return { ...edge, data: { ...edge.data,
-      ...(!props.onInsertCheck || !canInsertCheck(scene, route) ? {} : {
-        onInsertCheckDrop: (actionIndex: number, point: EditorNodePosition) => { setNewAction(null); setNewCheck({ routeId: route.route_id, actionIndex, point }); } }),
-      ...(!props.onInsertAction || variableActionSlots(scene, route) === null ? {} : {
-        onInsertActionDrop: (index: number) => { setNewCheck(null); setNewAction({ routeId: route.route_id, index }); } }),
+    const id = `route-actions:${route.route_id}`, draft = layout.checks?.[id];
+    const actions = draft?.chart.nodes[0].actions;
+    return { ...edge, data: { ...edge.data, routeId: route.route_id,
+      ...(draft ? { actions: actions.at(-1)?.kind === "run_flowchart" && (edge.data?.actions as unknown[])?.length === (route.actions?.length ?? 0)-1 ? actions.slice(0,-1) : actions,
+        onSelect: () => onSelect({ kind: "flowchart", id }) } : {}),
+      ...(!canEditLayout || route.outcomes ? {} : {
+        actionPlacement: actionTool,
+        onInsertActionDrop: (index: number) => { const next = addRouteActionDraft(scene, layout, route.route_id, index); void persistLayout(next.layout).then(ok => { if (ok) onSelect({ kind: "flowchart", id: next.id }); }); setActionTool(false); } }),
     } };
-  }), [scene, selection, onSelect, focus, cards, saving, props.onInsertCheck, props.onInsertAction, logic]);
+  }), [scene, selection, onSelect, focus, cards, saving, props.onInsertCheck, props.onInsertAction, logic, layout, actionTool, canEditLayout]);
   const persistLayout = useCallback(async (next: SceneLayout) => {
-    if (!canEditLayout || saving || !onApplyLayout) return;
+    if (!canEditLayout || saving || !onApplyLayout) return false;
     setSaving(true); setLayoutError("");
     try {
       if (!await onApplyLayout(next)) {
         setNodes(current => refreshMapNodes(current, builtRef.current)); setLayoutError("Layout was not updated. Previous positions have been restored.");
+        return false;
       }
+      return true;
     } catch (error) {
       setNodes(current => refreshMapNodes(current, builtRef.current)); setLayoutError(error instanceof Error ? error.message : "Layout update failed");
+      return false;
     }
     finally { setSaving(false); setLayoutAttempt(value => value + 1); }
   }, [canEditLayout, saving, onApplyLayout]);
@@ -502,7 +519,7 @@ export function MachineMap(props: MachineMapProps) {
     const arrangedEdge = applyMapPathLayout(edge, movingStateLayout ?? layout);
     return { ...arrangedEdge, data: { ...arrangedEdge.data, layoutRevision: layoutAttempt,
       canEdit: canEditLayout && !saving, showSectionHandles: edge.selected && selectedPath === edge.id,
-      onSelect: () => { setSelectedPath(edge.id); onSelect({ kind: "machineRoute", id: String(edge.data?.routeId) }); },
+      onSelect: () => { setSelectedPath(edge.id); const id = `route-actions:${edge.data?.routeId}`; onSelect(layout.checks?.[id] ? { kind: "flowchart", id } : { kind: "machineRoute", id: String(edge.data?.routeId) }); },
       onSetRouteLayout: (_route: string, _state: string, rails: NonNullable<StateTransitionEdgeData["rails"]>,
         targetHandle: StateTransitionEdgeData["targetHandle"] | null, targetSide: StateTransitionEdgeData["targetSide"] | null,
         tokenPositions: NonNullable<StateTransitionEdgeData["tokenPositions"]>) => {
@@ -547,8 +564,9 @@ export function MachineMap(props: MachineMapProps) {
     finally { setMovingStateLayout(null); }
   };
   const arrange = async () => {
-    if (!canEditLayout || saving || focus || chart) return;
-    await persistLayout(arrangedMachineMapLayout(scene, cards));
+    if (!canEditLayout || saving || focus) return;
+    const arranged = arrangedMachineMapLayout(scene, cards);
+    await persistLayout({ ...arranged, checks: layout.checks, nodes: { ...Object.fromEntries(Object.entries(layout.nodes).filter(([id]) => id.startsWith("flowchart:") || id.startsWith("flowchart-node:") || id.startsWith("sketch:"))), ...arranged.nodes } });
   };
   const insertionPoint = (machineId?: string) => {
     const relevant = nodes.filter(node => machineId ? node.parentId === `machine:${machineId}` : node.type === "machineGroup");
@@ -558,29 +576,34 @@ export function MachineMap(props: MachineMapProps) {
   const pendingOwner = pendingInput && logic.machines.find(machine => machine.states.includes(pendingInput.sourceState));
   const existingInput = pendingInput && scene.input_actions?.find(input => input.logical_source === pendingInput.source && (input.event_kind ?? "press") === pendingInput.kind);
   const otherOwner = !!existingInput && logic.input_receivers[existingInput.action_id] !== pendingOwner?.machine_id;
-  return <div className="machine-map-shell">
+  return <div className="machine-map-shell" onKeyDownCapture={event => { if (event.key === "Escape") setActionTool(false); }}>
     <div className="machine-map-toolbar">
       <strong>{focus ? logic.machines.find(machine => machine.machine_id === focus)?.display_name : "All machines"}</strong>
       {focus && <button onClick={returnToMap}>Return to map</button>}
       <button onClick={() => void flow?.fitView({ padding: 0.15, maxZoom: 1 })}>Fit visible</button>
-      <button disabled={!canEditLayout || saving || !!focus || !!chart} onClick={() => void arrange()}
+      <button disabled={!canEditLayout || saving || !!focus} onClick={() => void arrange()}
         title={focus ? "Return to the map to arrange all machines" : "Reset this Scene's arrangement and manual connection bends. One undo restores the previous layout. Preview keeps running."}>Arrange map</button>
       <span>Blue paths: checks → transition actions → State / return · green: active State</span>
-      <select aria-label="Open flowchart" value={chart?.flowchart_id ?? ""} onChange={event => onSelect(event.target.value ? { kind: "flowchart", id: event.target.value } : { kind: "scene" })}>
+      {!!Object.keys(layout.checks ?? {}).length && <strong>Unapplied drafts: preview shows last applied logic; build/export blocked.</strong>}
+      <select aria-label="Open flowchart" value="" onChange={event => { if (event.target.value) props.onOpenChart?.(event.target.value); }}>
         <option value="">Flowcharts…</option>{logic.flowcharts?.map(item => <option key={item.flowchart_id} value={item.flowchart_id}>{item.display_name}</option>)}
       </select>
-      <button disabled={!canEditCharts || (logic.flowcharts?.length ?? 0) >= chartLimit} onClick={() => {
-        const next = newFlowchart(); void onApplyCharts?.([...(logic.flowcharts ?? []), next]).then(ok => { if (ok) onSelect({ kind: "flowchart", id: next.flowchart_id }); });
-      }}>＋ Flowchart</button>
     </div>
-    <div ref={viewportElement} className="machine-map-viewport" style={{ ...machineMapZoomStyle(zoom.current), display: chart ? "none" : undefined }}
+    <div ref={viewportElement} className="machine-map-viewport" style={{ ...machineMapZoomStyle(zoom.current), position: "relative" }}
+      onDragOver={event => { if (canEditLayout && event.dataTransfer.types.includes("application/x-peep-check")) { event.preventDefault(); event.dataTransfer.dropEffect = "copy"; } }}
+      onDrop={event => { if (!canEditLayout || saving || !flow || event.dataTransfer.getData("application/x-peep-check") !== "check") return;
+        event.preventDefault(); event.stopPropagation(); const next = addCheckSketch(layout, flow.screenToFlowPosition({ x: event.clientX, y: event.clientY })); void persistLayout(next.layout); }}
       onPointerDownCapture={panAnywhere} onAuxClickCapture={event => { if (isMapPanButton(event.button)) { event.preventDefault(); event.stopPropagation(); } }}>
-      <ReactFlow<MapNode, Edge> nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={MACHINE_MAP_EDGE_TYPES} onInit={setFlow}
+      <ReactFlow<MapNode, Edge> nodes={nodes} edges={[...edges, ...Object.entries(layout.checks ?? {}).flatMap(([id, check]) => [
+        ...(check.source ? [{ id: `sketch-in:${id}`, source: `state:${check.source.state}`, sourceHandle: `new-physical-trigger:${check.source.input}`, target: `sketch:${id}`, targetHandle: "in", style: { stroke: "#4dabf7", strokeDasharray: "6 4" } }] : []),
+        ...(check.target ? [{ id: `sketch-out:${id}`, source: `sketch:${id}`, sourceHandle: "out", target: `state:${check.target.state}`, targetHandle: check.target.handle, style: { stroke: "#4dabf7", strokeDasharray: "6 4" } }] : [])
+      ])]} nodeTypes={nodeTypes} edgeTypes={MACHINE_MAP_EDGE_TYPES} onInit={setFlow}
         defaultViewport={viewport ?? { x: 45, y: 50, zoom: 0.7 }} minZoom={0.1} maxZoom={2}
         zoomOnDoubleClick={false} panOnDrag={false} nodesConnectable={canWire && !saving} elementsSelectable={false} deleteKeyCode={null}
-        isValidConnection={connection => canWire && !saving && (machineInputConnection(scene, connection) !== null || (!!props.onConnectCheck && checkOutcomeConnection(scene, connection) !== null))}
+        isValidConnection={connection => canWire && !saving && (sketchConnection(scene, layout, connection) !== null || machineInputConnection(scene, connection) !== null || (!!props.onConnectCheck && checkOutcomeConnection(scene, connection) !== null))}
         onConnect={connection => {
           if (!canWire || saving) return;
+          const sketch = sketchConnection(scene, layout, connection); if (sketch) { void persistLayout(sketch); return; }
           const check = props.onConnectCheck && checkOutcomeConnection(scene, connection);
           if (check) { setPendingInput(null); setPendingCheck(check); return; }
           setPendingCheck(null);
@@ -592,7 +615,7 @@ export function MachineMap(props: MachineMapProps) {
         }}
         onNodesChange={changes => setNodes(current => applyNodeChanges(changes, current))}
         onNodeClick={(_event, node) => { setFrontMachine(node.parentId ?? node.id); if (node.type === "stateCard") onSelect({ kind: "state", id: node.data.stateId }); }}
-        onEdgeClick={(_event, edge) => { setSelectedPath(edge.id); onSelect({ kind: "machineRoute", id: String(edge.data?.routeId) }); }}
+        onEdgeClick={(_event, edge) => { setSelectedPath(edge.id); const id = `route-actions:${edge.data?.routeId}`; onSelect(layout.checks?.[id] ? { kind: "flowchart", id } : { kind: "machineRoute", id: String(edge.data?.routeId) }); }}
         onPaneClick={() => onSelect({ kind: "scene" })}
         onNodeDragStart={(_event, node) => { dragging.current = true; dragStartNodes.current = nodes; setMovingStateLayout(null); setFrontMachine(node.parentId ?? node.id); }}
         onNodeDrag={(_event, node) => { if (flow && node.type === "stateCard") setMovingStateLayout(routeMovedState(baseEdges, layout, node, id => flow.getInternalNode(id))); }}
@@ -600,23 +623,12 @@ export function MachineMap(props: MachineMapProps) {
         onMove={(_event, view) => paintZoom(view.zoom)} onMoveEnd={(_event, view) => { paintZoom(view.zoom); if (!focusRef.current) onViewport?.(view); }}>
         <Background gap={24} /><Controls showInteractive={false} showFitView={false} />
         <Panel position="top-left"><MachineCreationPalette machines={logic.machines}
-          canAddCheck={!!props.onInsertCheck}
-          canAddAction={!!props.onInsertAction}
+          canAddCheck={canEditLayout}
+          canAddAction={canEditLayout} actionSelected={actionTool} onAction={() => setActionTool(value => !value)}
           selectedMachine={selection.kind === "machine" ? selection.id : selection.kind === "state" ? logic.machines.find(machine => machine.states.includes(selection.id))?.machine_id : focus ?? undefined}
           disabled={!canAuthor || saving} canAddMachine={canAddMachine && !focus}
           onMachine={name => props.onCreateMachine?.(name, insertionPoint()) ?? Promise.resolve(false)}
           onState={(machine, name) => props.onCreateState?.(machine, name, insertionPoint(machine)) ?? Promise.resolve(false)} /></Panel>
-        {newAction && document && props.onInsertAction && <Panel position="top-right" className="state-graph-trigger-panel machine-check-drop-form">
-          <MachineActionCreator key={`${newAction.routeId}:${newAction.index}`} scene={scene} document={document}
-            route={logic.routes.find(route => route.route_id === newAction.routeId)!} index={newAction.index} disabled={saving || !canWire}
-            onCreate={draft => props.onInsertAction!(newAction.routeId, draft)} onCancel={() => setNewAction(null)} />
-        </Panel>}
-        {newCheck && document && props.onInsertCheck && <Panel position="top-right" className="state-graph-trigger-panel machine-check-drop-form">
-          <MachineCheckCreator key={`${newCheck.routeId}:${newCheck.actionIndex}:${newCheck.point.x}:${newCheck.point.y}`} initiallyOpen
-            scene={scene} document={document} route={logic.routes.find(route => route.route_id === newCheck.routeId)!} disabled={saving || !canWire}
-            maxDepth={props.checkMaxDepth ?? 1} actionIndex={newCheck.actionIndex} onCancel={() => setNewCheck(null)}
-            onCreate={(id, draft) => props.onInsertCheck!(id, draft, newCheck.point)} />
-        </Panel>}
         {pendingCheck && <Panel position="top-center" className="state-graph-trigger-panel">
           <strong>Connect this check outcome to {scene.states?.find(state => state.state_id === pendingCheck.targetState)?.display_name}?</strong>
           <p>This changes its destination, including every use of this flowchart. Other outcomes are unchanged.</p>
@@ -639,9 +651,6 @@ export function MachineMap(props: MachineMapProps) {
         </Panel>}
       </ReactFlow>
     </div>
-    {chart && <div className="machine-map-chart"><button onClick={() => onSelect({ kind: "scene" })}>← Back to machine map</button>
-      <FlowchartCanvas chart={chart} scene={scene} document={document} selection={selection} preview={preview} onSelect={onSelect} disabled={!canEditCharts}
-        onMove={next => { void onApplyCharts?.(logic.flowcharts!.map(item => item.flowchart_id === next.flowchart_id ? next : item)); }} /></div>}
     {layoutError && <div role="alert">{layoutError}</div>}
     <details className="machine-map-resources"><summary>Scene schedules, activation and presentation selectors</summary>
       <div>{logic.routes.filter(route => route.machine_ref === null).map(route => <button key={route.route_id} onClick={() => onSelect({ kind: "machineRoute", id: route.route_id })}>{machineEventName(scene, route.event_ref)}</button>)}

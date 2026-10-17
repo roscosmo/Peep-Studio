@@ -3,6 +3,10 @@
 Read [NEW_AGENT_ALIGNMENT.md](NEW_AGENT_ALIGNMENT.md) before planning or changing
 Studio. It records agreed editor ownership, visual semantics and working rules.
 
+Incomplete/non-executable work is normal authoring state: preserve and save it.
+Never invent wiring, Entry selections or execution order to satisfy validation.
+Report unfinished work at build/export; never silently omit it or export stale logic.
+
 Peep Studio is a client of the PeepOS firmware repository.
 
 - PeepOS is authoritative for egg format, package schema, target capabilities,

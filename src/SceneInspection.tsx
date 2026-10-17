@@ -1056,6 +1056,7 @@ const STATE_NODE_TYPES = {
 
 export type StateTransitionEdgeData = {
   onInsertActionDrop?: (actionIndex: number) => void;
+  actionPlacement?: boolean;
   onInsertCheckDrop?: (actionIndex: number, point: EditorNodePosition) => void;
   hideArrow?: boolean;
   loopClearance?: number;
@@ -1278,6 +1279,7 @@ function closestRouteSegment(points: EditorNodePosition[], point: EditorNodePosi
 }
 
 export function TransitionActionIcon({ action }: { action: StateAction }) {
+  if (action.kind === "studio.unconfigured") return <span aria-label="Unconfigured action">?</span>;
   if (action.kind === "run_flowchart") return <GitBranch size={15} aria-hidden="true" />;
   if (action.kind === "send_event") return <Network size={15} aria-hidden="true" />;
   if (action.kind === "start_timer") return <Hourglass size={15} aria-hidden="true" />;
@@ -1798,6 +1800,12 @@ export function StateTransitionEdge({
       <path
         className="state-transition-hit-path"
         d={route.path + arrow.leadPath}
+        onClick={event => {
+          if (!edgeData?.actionPlacement || !edgeData.onInsertActionDrop) return;
+          event.stopPropagation(); const point = screenToFlowPosition({ x: event.clientX, y: event.clientY });
+          const fraction = closestRouteFraction(route.points, point);
+          edgeData.onInsertActionDrop(tokens.filter((token, i) => token.kind === "action" && (draftTokenFractions[i] ?? initialTokenFractions[i] ?? 0.5) < fraction).length);
+        }}
         onDragOver={event => {
           if ((edgeData?.onInsertCheckDrop && event.dataTransfer.types.includes("application/x-peep-check"))
             || (edgeData?.onInsertActionDrop && event.dataTransfer.types.includes("application/x-peep-action"))) { event.preventDefault(); event.dataTransfer.dropEffect = "copy"; }

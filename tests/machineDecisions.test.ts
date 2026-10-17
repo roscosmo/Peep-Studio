@@ -73,22 +73,21 @@ const restored = applyMapPathLayout(outcomeEdge, layout);
 assert.equal(restored.targetHandle, "entry-bottom-right:bottom");
 assert.deepEqual(restored.data!.rails, [{ axis: "x", value: 800 }]);
 assert.equal(restored.target, outcomeEdge.target, "moving a decision branch's entry corner never retargets the State");
-let selected: unknown;
-const view = MachineDecisionPoint({ data: { decision, onSelect: value => { selected = value; } } });
+let selected: unknown, opened: string | undefined;
+const view = MachineDecisionPoint({ data: { decision, onSelect: value => { selected = value; }, onOpen: id => { opened = id; } } });
 const html = renderToStaticMarkup(createElement(ReactFlowProvider, null, view));
 assert.match(html, /machine-map-decision/); assert.match(html, /Otherwise/); assert.match(html, /outcome:1/);
-function clickButtons(node: ReactNode): void {
-  if (Array.isArray(node)) { node.forEach(clickButtons); return; }
-  if (!isValidElement<{ children?: ReactNode; onClick?: () => void }>(node)) return;
-  if (node.type === "button" && node.props.onClick) {
-    node.props.onClick();
-    assert.equal((selected as { id: string }).id, "check_level");
-    assert.equal((selected as { kind: string }).kind, "flowchart");
-  }
-  clickButtons(node.props.children);
-}
-clickButtons(view);
-assert.deepEqual(selected, { kind: "flowchart", id: "check_level", nodeId: "choose" });
+const pointer = { target: { closest: () => null }, stopPropagation: () => {} };
+view.props.onClick(pointer);
+assert.deepEqual(selected, { kind: "flowchart", id: "check_level" });
+assert.equal(opened, undefined, "single click only selects, it never navigates");
+view.props.onDoubleClick(pointer);
+assert.equal(opened, "check_level", "double-click explicitly opens the definition");
+opened = undefined;
+view.props.onClick(pointer);
+assert.equal(opened, undefined, "repeated selection remains selection");
+view.props.onDoubleClick({ ...pointer, target: { closest: () => ({}) } });
+assert.equal(opened, undefined, "wiring handles do not open the flowchart");
 
 function staysRaw(change: (copy: SceneDocument) => void, reason: string) {
   const copy = structuredClone(scene); change(copy);

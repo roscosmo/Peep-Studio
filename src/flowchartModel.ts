@@ -13,12 +13,19 @@ export function newFlowchart(): CallableFlowchart {
     variable_writes: [], object_writes: [], nodes: [{ node_id: root, kind: "return" }] };
 }
 export function nodeLabel(chart: CallableFlowchart, node: FlowchartNode): string {
+  if (node.kind === "decision" && node.branches.length === 1) {
+    const condition = node.branches[0].when;
+    if ("variable_ref" in condition) return condition.variable_ref ? `${condition.variable_ref} ${{ eq: "=", ne: "≠", lt: "<", le: "≤", gt: ">", ge: "≥" }[condition.operator] ?? condition.operator} ${condition.value}` : "Set condition…";
+  }
+  if (node.kind === "return" && node.node_id === "pass") return "Pass (output)";
+  if (node.kind === "return" && node.node_id === "reject") return "Reject (no transition)";
   return `${node.kind === "decision" ? "Decision" : node.kind === "actions" ? "Actions" : "Return"} ${chart.nodes.indexOf(node) + 1}`;
 }
 export function nodeEdges(node: FlowchartNode): Array<{ label: string; target: string }> {
   return node.kind === "return" ? [] : node.kind === "actions" ? [{ label: "Next", target: node.next }]
-    : [...node.branches.map((branch, index) => ({ label: `When ${index + 1}`, target: branch.next })), { label: "Otherwise", target: node.default }];
+    : [...node.branches.map((branch, index) => ({ label: node.branches.length === 1 ? "True" : `When ${index + 1}`, target: branch.next })), { label: node.branches.length === 1 ? "False" : "Otherwise", target: node.default }];
 }
+export const flowNodeHeight = (node: FlowchartNode) => node.kind === "actions" ? Math.max(1, node.actions.length) * 36 : 74;
 export function nodePosition(chart: CallableFlowchart, node: FlowchartNode) {
   const stored = chart.layout?.[node.node_id];
   if (stored) return stored;

@@ -39,11 +39,17 @@ async function call(operation, params = {}) {
     const baselineHash = digest(Buffer.from((await call('project.build_package')).package.blob_base64, 'base64'));
     let preview = await call('project.preview_reset', { scene_id: scene.scene_id });
     const layout = { nodes: {
+      [`flowchart:${scene.machine_logic.flowcharts[0].flowchart_id}`]: { x: 1400, y: 200 },
+      [`flowchart-node:${scene.machine_logic.flowcharts[0].flowchart_id}:${scene.machine_logic.flowcharts[0].root}`]: { x: 200, y: 100 },
       'handler:need_check': { x: -250, y: 400 }, 'handler:morning': { x: 150, y: 650 },
       'handler:check_time': { x: 450, y: 380 }, 'end:example': { x: 1000, y: 100 },
     }, paths: { example: { signature: 'presentation only', rails: [{ axis: 'x', value: 700 }], tokenPositions: { actions: [0.3, 0.7] },
       targetHandle: 'entry-bottom-right', targetSide: 'bottom' } },
-      frames: { 'machine:hunger': { width: 1800, height: 1200 } } };
+      frames: { 'machine:hunger': { width: 1800, height: 1200 } },
+      checks: { draft_check: { chart: { flowchart_id: 'draft_check', display_name: 'Unconnected check', root: '', variable_writes: [], object_writes: [], nodes: [{ node_id: 'unwired', kind: 'actions', actions: [], next: '' }, { node_id: 'pass', kind: 'return' }, { node_id: 'reject', kind: 'return' }] } } } };
+    layout.checks.route_draft = { routeId: scene.machine_logic.routes[0].route_id,
+      chart: { flowchart_id: 'route_draft', display_name: 'Transition actions', root: 'actions', variable_writes: [], object_writes: [],
+        nodes: [{ node_id: 'actions', kind: 'actions', actions: [{ kind: 'studio.unconfigured' }], next: '' }] } };
     const updated = await call('studio.layout.set', { layout_revision: layoutRevision, scene_id: scene.scene_id, layout });
     assert.equal(revision, semanticRevision, 'layout never changes backend project revision');
     assert(updated.studio_layout_only && updated.dirty && updated.can_undo);

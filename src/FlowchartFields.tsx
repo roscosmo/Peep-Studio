@@ -94,9 +94,10 @@ export function FlowchartCondition({ value, scene, document, disabled, onChange,
       </select>
     </> : "variable_ref" in value ? <>
       <select aria-label="Condition variable" disabled={disabled} value={`${value.variable_scope ?? "scene"}:${value.variable_ref}`} onChange={event => {
-        const next = variables.find(item => `${item.variable_scope}:${item.variable_id}` === event.target.value)!;
+        const next = variables.find(item => `${item.variable_scope}:${item.variable_id}` === event.target.value);
+        if (!next) { onChange({ ...value, variable_scope: "scene", variable_ref: "" }); return; }
         onChange({ variable_scope: next.variable_scope, variable_ref: next.variable_id, operator: "eq", value: next.initial });
-      }}>{variables.map(item => <option key={`${item.variable_scope}:${item.variable_id}`} value={`${item.variable_scope}:${item.variable_id}`}>{item.variable_scope === "package" ? "Project" : "Scene"}: {item.display_name}</option>)}</select>
+      }}><option value="scene:">Choose variable…</option>{variables.map(item => <option key={`${item.variable_scope}:${item.variable_id}`} value={`${item.variable_scope}:${item.variable_id}`}>{item.variable_scope === "package" ? "Project" : "Scene"}: {item.display_name}</option>)}</select>
       <select aria-label="Comparison" disabled={disabled} value={value.operator} onChange={event => onChange({ ...value, operator: event.target.value })}>
         {(typeof variable?.initial === "boolean" ? ["eq", "ne"] : ["eq", "ne", "lt", "le", "gt", "ge"]).map((operator) => <option key={operator} value={operator}>{({ eq: "Equals", ne: "Does not equal", lt: "Less than", le: "At most", gt: "Greater than", ge: "At least" })[operator]}</option>)}
       </select>
@@ -133,6 +134,7 @@ export function FlowchartActions({ actions, scene, document, kinds, disabled, li
     return (document.animations ?? []).filter(clip => clip.loop_policy === "loop" && clip.frame_refs.length > 0 && clip.frame_refs.every(id => ids.has(id)));
   };
   const defaultAction = (kind: string): StateAction | undefined => {
+    if (kind === "request_render") return undefined;
     if (kind in canonicalActionNames) return newCanonicalAction(kind, scene, document, ownerId ?? effectOwner, controls);
     if (!(kind in actionNames) && kind !== "object.play_effect") return undefined;
     if (kind === "object.play_effect") return effects && effectTargets[0] && effects.kinds[0] ? effectAction(effectTargets[0].object_id, effects.kinds[0]) : undefined;
@@ -155,7 +157,32 @@ export function FlowchartActions({ actions, scene, document, kinds, disabled, li
     }
     return kind === "request_render" ? { kind } : undefined;
   };
+  const unavailableReason = (kind: string): string | undefined => {
+    if (defaultAction(kind)) return undefined;
+    if (kind in canonicalActionNames) {
+      if (!canonicalActionSupported(kind, controls)) return "not available in this editing context";
+      if (kind === "scene.set_inversion") return "requires Scene inversion write ownership";
+      if (kind === "object.set_inversion") return "requires a compatible object and Inversion write ownership";
+      return kind === "object.cancel_clip" ? "requires a sprite and Appearance write ownership" : "requires a compatible clip, sprite and Appearance write ownership";
+    }
+    if (kind === "object.play_effect") return !effects ? "not available in this editing context" : "requires a sprite with effect write ownership";
+    if (kind === "run_flowchart") return "create a flowchart first";
+    if (kind === "send_event") return !logic.machines.length ? "create a receiving machine first" : "create an event first";
+    if (kind === "set_variable") return "create a variable first";
+    if (kind === "play_sfx") return "add a sound cue first";
+    if (kind.endsWith("_timer")) return "create a controllable Scene timer first";
+    if (kind === "object.select_visual" || kind === "object.set_frame") return "requires a sprite and compatible artwork";
+    if (kind.startsWith("object.")) return "create a compatible object first";
+    return "editor not available yet";
+  };
   return <div className="flow-actions">{actions.map((action, index) => {
+    if (action.kind === "request_render") return null; // Keep backend plumbing unchanged in the record.
+    if (action.kind === "studio.unconfigured") return <fieldset key={index}><legend>{index + 1}. ? Choose action</legend>
+      <select aria-label="Action type" disabled={disabled} value="" onChange={event => {
+        const next = defaultAction(event.target.value); if (next) onChange(actions.map((item, i) => i === index ? next : item));
+      }}><option value="">Choose action…</option>{kinds.filter(kind => kind !== "request_render").map(kind => { const reason = unavailableReason(kind); return <option key={kind} value={kind} disabled={!!reason}>{canonicalActionNames[kind] ?? actionNames[kind] ?? kind}{reason ? ` — ${reason}` : ""}</option>; })}</select>
+      <button disabled={disabled} onClick={() => onChange(actions.filter((_, i) => i !== index))}>Delete action</button>
+    </fieldset>;
     const canonical = action.kind in canonicalActionNames;
     if ((canonical && (!kinds.includes(action.kind) || !canonicalActionSupported(action.kind, controls))) || (!canonical && !(action.kind in actionNames) && action.kind !== "object.play_effect")) {
       return <fieldset key={index}><legend>{index + 1}. {action.kind}</legend>

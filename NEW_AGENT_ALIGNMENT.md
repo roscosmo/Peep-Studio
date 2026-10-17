@@ -6,6 +6,52 @@ discussions or mistake implementation limitations for product requirements.
 Use the README for current implementation status and verify the relevant code.
 Update this document when the user agrees to a change in direction.
 
+## Fundamental: incomplete projects are normal
+
+Studio is an authoring tool. Incomplete, disconnected and non-executable work is
+normal and must remain editable, saveable and recoverable through undo/reopen.
+Placing a node creates only that node. Never invent connections, choose an Entry,
+assign destinations or reorder execution to make validation pass. Deletion must
+not silently bridge the gap either. Only explicit author gestures change wiring.
+
+Preserve what the author made and show diagnostics. Build/export must report
+unfinished or invalid work rather than silently omit it or build an older valid
+snapshot as if it were current. Preview of a last-valid snapshot must be labelled
+as such. Backend runtime validation still owns executable correctness; keep drafts
+in Studio-owned storage when the backend cannot accept incomplete records.
+Do not confuse a valid runtime package with a valid editing state.
+
+## Agreed States / Flowcharts direction
+
+States and Flowcharts are separate header workspaces. Flowcharts displays all
+definitions in the selected Scene together, not individual pages. Single-click
+selects a check; dragging moves it; double-click opens/focuses its definition.
+
+The intended authoring workflow is to drop an unconfigured check reference on
+empty States canvas, initially with one entry and exit, then wire it into a
+transition. No forced setup dialog. A reusable definition is agnostic of source
+and destination; each reference owns its destination connections. Multiple
+outcomes remain visible. Rejection means the State never changed, not a return
+transition. Do not claim this whole workflow is implemented: consult README
+for the current increment and preserve existing backend semantics while building it.
+
+A newly placed decision starts with one unconfigured condition and unconnected
+True/False exits. It must not require an extra "add condition" step or choose a
+variable, State or destination on the author's behalf. Selecting it opens the
+condition fields directly; chart name, Entry and ownership belong to chart
+properties. Additional branches remain optional. Flowchart actions use the same
+numbered diamonds and action icons as State transition actions, not full cards.
+Creation tools belong in the canvas palette, matching the States workspace.
+Actions are placed on a transition line, not independent socket-bearing cards.
+Dropping an Action tool (or selecting it then clicking a line) creates a generic
+`?` diamond at that position. The inspector configures its type afterward. This
+applies to States and Flowcharts alike. No default action is chosen. Selecting
+and moving are normal interactions, not a separate Move palette tool.
+Backend-only `request_render` records remain preserved but hidden. Wiring a
+physical input into a check implies assigning an unclaimed input to its source
+machine when the draft is activated. Do not require a bookkeeping checkbox;
+never take an input already assigned to a different machine.
+
 ## Studio owns the editor experience
 
 Peep Studio is authoring software, not just a viewer for the canonical pet.
@@ -85,8 +131,9 @@ check or transition action rather than calling everything a "handler".
   clear, just as in V2. Conditions remain distinguishable from actions.
 - Hexagons for checks and diamonds for actions are temporary placeholders. The
   user will supply custom nodes matching the established icon/card artwork.
-  A check is created from the palette and dropped onto its transition at the
-  intended action position, not created through the transition inspector.
+  A check can be dropped from the palette onto empty canvas before configuration
+  or wiring. Do not require an existing transition or a creation popup. Its
+  connections determine its place in the transition path.
   A check may choose several paths. Rejection is no transition: the current
   State remains active, without a return arrow or re-entry. An explicitly wired
   path back to the source State is a different, deliberate outcome. Never
@@ -95,8 +142,8 @@ check or transition action rather than calling everything a "handler".
   exit. A timer exit references its existing timer definition, not a new timer
   started by entering that State. Conditional checks run authored flowcharts and
   belong on the path as visually distinct decision points with their possible
-  outcomes visible. Keep action diamonds in authored order. Clicking a check must
-  open its original flowchart for editing, not a separately maintained copy.
+  outcomes visible. Keep action diamonds in authored order. Double-clicking a check
+  opens its flowchart for editing; single-click selects it.
   Pure classification events may be presented as outcome connections rather than
   independent cards. Never infer threshold progression from pet names or evaluate
   conditions in Studio. Complex/unsupported structures must remain accessible and

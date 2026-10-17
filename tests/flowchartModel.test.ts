@@ -17,7 +17,7 @@ assert.notEqual(chart.flowchart_id,newFlowchart().flowchart_id);
 assert.equal(chart.nodes[0]!.kind,"return");
 assert.equal(chart.root,chart.nodes[0]!.node_id);
 assert.deepEqual(nodeEdges(chart.nodes[0]!),[]);
-assert.deepEqual(nodeEdges({node_id:"a",kind:"decision",branches:[{when:{machine_ref:"m",state_ref:"s"},next:"x"}],default:"y"}),[{label:"When 1",target:"x"},{label:"Otherwise",target:"y"}]);
+assert.deepEqual(nodeEdges({node_id:"a",kind:"decision",branches:[{when:{machine_ref:"m",state_ref:"s"},next:"x"}],default:"y"}),[{label:"True",target:"x"},{label:"False",target:"y"}]);
 assert.deepEqual(nodePosition({...chart,layout:{[chart.root]:{x:70,y:90}}},chart.nodes[0]!),{x:70,y:90});
 console.log("Flowchart capability and graph model checks passed");
 const lifetime = {host_editing:true,host_preview:true,runtime:true,export:true};

@@ -29,4 +29,21 @@ const html = renderToStaticMarkup(createElement(FlowchartActions, {
 assert.equal(html.split("Preserved unchanged").length - 1, 2);
 assert(!html.includes('value="object.play_clip"'), "Do not offer incomplete actions in Add action");
 assert.deepEqual(actions, before);
+const plumbing: StateAction[] = [{ kind: "request_render" }, { kind: "studio.unconfigured" }];
+const plumbingBefore = structuredClone(plumbing);
+const picker = renderToStaticMarkup(createElement(FlowchartActions, {
+  actions: plumbing, scene, document, kinds: ["request_render", "set_variable", "play_sfx", "start_timer", "object.set_visibility", "send_event"], disabled: false, limit: 8,
+  onChange: () => assert.fail("Rendering must not edit hidden backend records"),
+}));
+assert(!picker.includes("Request render"));
+assert(!picker.includes('value="request_render"'));
+assert.match(picker, /add a sound cue first/);
+assert.match(picker, /create a controllable Scene timer first/);
+assert.match(picker, /create a compatible object first/);
+assert.deepEqual(plumbing, plumbingBefore);
+let edited: StateAction[] = [];
+const fields = FlowchartActions({ actions: plumbing, scene, document, kinds: ["request_render"], disabled: false, limit: 8, onChange: value => { edited = value; } });
+const children = (fields.props as any).children[0];
+children[1].props.children[2].props.onClick(); // Delete only the visible unconfigured action.
+assert.deepEqual(edited, [{ kind: "request_render" }], "editing visible actions preserves hidden redraw records");
 console.log("Unsupported condition/action preservation tests passed (server rendering only)");

@@ -51,5 +51,5 @@ assert.equal(field(form, "Create variable action")!.props.disabled, true);
 (field(form, "Assign variable writer")!.props.onChange as (e: unknown) => void)({ target: { checked: true } });
 assert.deepEqual(updated, { ...draft, assignWriter: true });
 assert.match(renderToStaticMarkup(createElement(MachineCreationPalette, { machines: scene.machine_logic!.machines, disabled: false, canAddMachine: true, canAddAction: true,
-  onMachine: async () => true, onState: async () => true })), /Variable action palette tool/);
+  onMachine: async () => true, onState: async () => true })), /Action palette tool/);
 console.log("Variable-action authoring: explicit ownership, conflict/type guards, ordered insertion, preserved metadata and palette/form checks passed");

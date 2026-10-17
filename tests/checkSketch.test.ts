@@ -1,0 +1,33 @@
+import assert from "node:assert/strict";
+import { addCheckSketch, sketchConnection, sketchScene, applyCheckSketch } from "../src/checkSketch";
+import { parseStudioLayout } from "../electron/studioLayout";
+import type { SceneDocument } from "../src/types";
+const scene = { scene_id: "main", states: ["a", "b"].map(state_id => ({ state_id, display_name: state_id })), input_actions: [],
+  machine_logic: { model: "scene_machines_v1", seed: 1, events: [], input_receivers: {}, timer_receivers: {}, routes: [],
+    machines: [{ machine_id: "m", display_name: "Machine", states: ["a", "b"], entry_state: "a", variable_writes: [], object_writes: [] }] } } as unknown as SceneDocument;
+const original = structuredClone(scene);
+const draft = addCheckSketch({ nodes: {}, paths: {} }, { x: 123, y: 456 });
+assert.equal(draft.layout.checks[draft.id].chart.root, "");
+assert.equal(sketchScene(scene, draft.layout).machine_logic!.flowcharts!.length, 1);
+assert.deepEqual(scene, original, "dropping a check changes no executable records");
+let layout = sketchConnection(scene, draft.layout, { source: `sketch:${draft.id}`, sourceHandle: "out", target: "state:b", targetHandle: "entry-top-left:left" })!;
+assert(layout, "output can be wired before input");
+layout = sketchConnection(scene, layout, { source: "state:a", sourceHandle: "new-physical-trigger:BUTTON_A", target: `sketch:${draft.id}`, targetHandle: "in" })!;
+assert.equal(layout.checks![draft.id].source!.input, "BUTTON_A");
+assert.deepEqual(parseStudioLayout({ version: 1, scenes: { main: layout } }).scenes.main, layout);
+assert.throws(() => applyCheckSketch(scene, layout.checks![draft.id], true), /condition/);
+const check = layout.checks![draft.id];
+check.chart = { ...check.chart, root: "test", nodes: [{ node_id: "test", kind: "decision", branches: [{ when: { machine_ref: "m", state_ref: "a" }, next: "pass" }], default: "reject" }, ...check.chart.nodes] };
+assert.throws(() => applyCheckSketch(scene, check, false), /assign|receiver|input/i, "input ownership must be explicit");
+const applied = applyCheckSketch(scene, check);
+const logic = applied.commands.find(command => command.kind === "scene.machines.set")!.machine_logic as NonNullable<SceneDocument["machine_logic"]>;
+assert.equal(logic.routes.find(route => route.route_id === applied.routeId)!.target_state, undefined);
+assert.equal(logic.flowcharts![0].nodes.find(node => node.node_id === "reject")!.kind, "return");
+assert.equal(logic.routes.filter(route => route.target_state === "b").length, 1);
+assert.equal(Object.values(logic.input_receivers)[0], "m", "explicit wiring assigns an unclaimed input without an extra checkbox");
+const existingInput = { ...scene, input_actions: [{ action_id: "input_a", logical_source: "BUTTON_A", event_kind: "press" as const }] };
+const assigned = applyCheckSketch(existingInput, check);
+assert(!assigned.commands.some(command => command.kind === "input_action.add"), "reuse an existing unassigned input");
+assert.throws(() => applyCheckSketch({ ...existingInput, machine_logic: { ...scene.machine_logic!, input_receivers: { input_a: "other" } } }, check), /another machine/, "never take another machine's input");
+assert.deepEqual(scene, original);
+console.log("Check drafts: empty placement, either-order wiring, persistence, explicit ownership and no rejection transition passed");

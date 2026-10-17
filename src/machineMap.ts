@@ -366,7 +366,11 @@ export function newMachineTriggerCommands(scene: SceneDocument, stateId: string,
   if ("source" in trigger) {
     const existing = scene.input_actions?.find(action => action.logical_source === trigger.source && (action.event_kind ?? "press") === trigger.eventKind);
     eventId = existing?.action_id ?? unusedId("input", [...(scene.input_actions ?? []).map(a => a.action_id), ...logic.events.map(e => e.event_id), ...(scene.event_bindings ?? []).map(b => b.binding_id)]);
-    if (existing && inputs[eventId] !== machine.machine_id) throw new Error("This input belongs to another machine. Change its receiver explicitly in the Scene inspector first.");
+    if (existing && inputs[eventId] && inputs[eventId] !== machine.machine_id) throw new Error("This input belongs to another machine. Change its receiver explicitly in the Scene inspector first.");
+    if (existing && !inputs[eventId]) {
+      if (!assignReceiver) throw new Error("Confirm input ownership before adding this input.");
+      inputs = { ...inputs, [eventId]: machine.machine_id };
+    }
     if (!existing) {
       if (!assignReceiver) throw new Error("Confirm input ownership before adding this input.");
       commands.push({ kind: "input_action.add", scene_id: scene.scene_id,

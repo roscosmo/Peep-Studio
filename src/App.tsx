@@ -45,6 +45,9 @@ import { useMachineMapPreferences } from "./machineMapPreferences";
 import { machineCardPresentation, newMachineTriggerCommands, type CardPresentation } from "./machineMap";
 import { initializeWorkingCopyLayout } from "./machineMapLayout";
 import { MachineStateInspector } from "./MachineStateInspector";
+import { RouteActionDraftInspector } from "./RouteActionDraftInspector";
+import { applyRouteActionDraft } from "./routeActionDraft";
+import { UNCONFIGURED_ACTION } from "./flowchartActionPaths";
 import { MachineCreationPalette } from "./MachineCreationPalette";
 import { canAuthorMachines, canEnableMachineVariables, isMachineStarter, createMachineCommands, createMachineStateCommands, connectMachineInputCommands, connectedInputLayout } from "./machineAuthoring";
 import { canAuthorChecks, insertMachineCheck, retargetCheckOutcome, connectedCheckLayout } from "./machineCheckAuthoring";
@@ -89,6 +92,9 @@ import { VariablesWorkspace } from "./VariablesWorkspace";
 import { SceneMachinesGraph, SceneMachinesInspector } from "./SceneMachines";
 import { MachineSceneHierarchy } from "./MachineSceneHierarchy";
 import { FlowchartInspector } from "./Flowcharts";
+import { FlowchartsWorkspace } from "./FlowchartsWorkspace";
+import { sketchScene, applyCheckSketch } from "./checkSketch";
+import type { CallableFlowchart } from "./types";
 import { canEditFlowcharts } from "./flowchartModel";
 import { machineLifetimeControls } from "./machineLifetime";
 import { machineFeatureControls, timerControlCommandConflicts } from "./machineFeatures";
@@ -135,7 +141,7 @@ type PlacementPrimitiveDraft = {
   bounds: PlacementBounds;
   lineDirection?: PlacementLineDirection;
 };
-type WorkspaceMode = "scene-flow" | "logic" | "variables" | "placement" | "assets";
+type WorkspaceMode = "scene-flow" | "logic" | "flowcharts" | "variables" | "placement" | "assets";
 const TOPBAR_ICONS = {
   assets: "/topbar-icons/assets.png",
   build: "/topbar-icons/build.png",
@@ -159,7 +165,8 @@ const TOPBAR_ICONS = {
 } as const;
 const WORKSPACE_MODES: Array<{ mode: WorkspaceMode; label: string; icon?: string }> = [
   { mode: "scene-flow", label: "Scene flow", icon: TOPBAR_ICONS.sceneFlow },
-  { mode: "logic", label: "Logic", icon: TOPBAR_ICONS.logic },
+  { mode: "logic", label: "States", icon: TOPBAR_ICONS.logic },
+  { mode: "flowcharts", label: "Flowcharts" },
   { mode: "variables", label: "Variables", icon: TOPBAR_ICONS.variables },
   { mode: "assets", label: "Assets", icon: TOPBAR_ICONS.assets },
   { mode: "placement", label: "Placement", icon: TOPBAR_ICONS.placement },
@@ -882,6 +889,12 @@ export default function App() {
   const [busy, setBusy] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>("scene-flow");
+  const [flowchartFocus, setFlowchartFocus] = useState<{ id: string; serial: number } | null>(null);
+  const [flowchartViews, setFlowchartViews] = useState<Record<string, { x: number; y: number; zoom: number }>>({});
+  const openFlowchartWorkspace = (id: string) => {
+    setSceneSelection({ kind: "flowchart", id }); setWorkspaceMode("flowcharts");
+    setFlowchartFocus(current => ({ id, serial: (current?.serial ?? 0) + 1 }));
+  };
   const [emulatorDockVisible, setEmulatorDockVisible] = useState(false);
   const [emulatorPoppedOut, setEmulatorPoppedOut] = useState(false);
   const [nativeWindowInteracting, setNativeWindowInteracting] = useState(false);
@@ -1692,6 +1705,10 @@ export default function App() {
   };
 
   const buildPackage = async () => {
+    if (flowchartDirty) { setMessage("Build blocked: save the pending flowchart inspector edits first."); return; }
+    if (project?.studio_layout && Object.values(project.studio_layout.scenes).some(scene => Object.keys(scene.checks ?? {}).length)) {
+      setMessage("Build blocked: unapplied flowchart/check drafts exist. Finish their connections and apply them, or explicitly delete the drafts. Your work is saved; no connections were invented."); return;
+    }
     if (bridge === undefined || project === null || busy !== null || !canBuildProject(service, project)) {
       return;
     }
@@ -4411,6 +4428,10 @@ export default function App() {
   };
 
   const exportPackage = async () => {
+    if (flowchartDirty) { setMessage("Export blocked: pending flowchart inspector edits are not in the previous build."); return; }
+    if (project?.studio_layout && Object.values(project.studio_layout.scenes).some(scene => Object.keys(scene.checks ?? {}).length)) {
+      setMessage("Export blocked: unapplied flowchart/check drafts exist. The previous build does not include this work."); return;
+    }
     if (bridge === undefined || build === null || busy !== null || !canBuildProject(service, project)
       || build.project_revision !== project?.project_revision || projectReplacementRef.current.pending) {
       return;
@@ -4912,6 +4933,47 @@ export default function App() {
   );
 
   const selectedSceneCapability = selectedScene === null ? undefined : project?.scene_capabilities?.[selectedScene];
+  const [flowchartDirty, setFlowchartDirty] = useState(false);
+  const checkLayout = selectedSceneDocument ? project?.studio_layout?.scenes[selectedSceneDocument.scene_id] ?? { nodes: {}, paths: {} } : { nodes: {}, paths: {} };
+  const flowchartScene = useMemo(() => selectedSceneDocument?.machine_logic ? sketchScene(selectedSceneDocument, checkLayout) : selectedSceneDocument, [selectedSceneDocument, checkLayout.checks]);
+  const saveWorkspaceCharts = async (charts: CallableFlowchart[]) => {
+    if (!selectedSceneDocument || !canEditFlowcharts(service, selectedSceneCapability)) return false;
+    const original = selectedSceneDocument.machine_logic?.flowcharts ?? [];
+    const checks = { ...Object.fromEntries(Object.entries(checkLayout.checks ?? {}).filter(([, draft]) => draft.routeId)), ...Object.fromEntries(charts.flatMap(chart => {
+      const previous = checkLayout.checks?.[chart.flowchart_id];
+      if (previous) return [[chart.flowchart_id, { ...previous, chart }]];
+      if (JSON.stringify(chart) === JSON.stringify(original.find(item => item.flowchart_id === chart.flowchart_id))) return [];
+      return [[chart.flowchart_id, { chart, definitionOnly: true }]];
+    })) };
+    const executable = original.filter(chart => charts.some(item => item.flowchart_id === chart.flowchart_id));
+    const layout = { ...checkLayout, checks };
+    if (JSON.stringify(executable) === JSON.stringify(selectedSceneDocument.machine_logic?.flowcharts ?? [])) return applyMachineMapLayout(layout);
+    return applyMachineAuthoring([{ kind: executable.length ? "scene.flowcharts.set" : "scene.flowcharts.clear", scene_id: selectedSceneDocument.scene_id, ...(executable.length ? { flowcharts: executable } : {}) }], sceneSelection, layout);
+  };
+  const publishCheck = async (id: string) => {
+    try {
+      if (!selectedSceneDocument || !checkLayout.checks?.[id]) return false;
+      if (checkLayout.checks[id].chart.nodes.some(node => node.kind === "actions" && node.actions?.some((action: { kind: string }) => action.kind === UNCONFIGURED_ACTION))) throw new Error("Choose a type for every ? action before applying to runtime.");
+      if (checkLayout.checks[id].routeId) {
+        if (!canAuthorMachines(service, selectedSceneCapability)) throw new Error("The backend does not advertise machine editing for this Scene.");
+        const commands = applyRouteActionDraft(selectedSceneDocument, checkLayout, id);
+        const checks = { ...checkLayout.checks }; delete checks[id];
+        return await applyMachineAuthoring(commands, { kind: "machineRoute", id: checkLayout.checks[id].routeId! }, { ...checkLayout, checks });
+      }
+      if (checkLayout.checks[id].definitionOnly) {
+        if (!canEditFlowcharts(service, selectedSceneCapability)) return false;
+        const checks = { ...checkLayout.checks }; delete checks[id];
+        const charts = [...(selectedSceneDocument.machine_logic?.flowcharts ?? []).filter(chart => chart.flowchart_id !== id), checkLayout.checks[id].chart];
+        return await applyMachineAuthoring([{ kind: "scene.flowcharts.set", scene_id: selectedSceneDocument.scene_id, flowcharts: charts }], { kind: "flowchart", id }, { ...checkLayout, checks });
+      }
+      if (!canAuthorChecks(service, selectedSceneCapability, selectedSceneDocument)) return false;
+      const next = applyCheckSketch(selectedSceneDocument, checkLayout.checks[id]);
+      const checks = { ...checkLayout.checks }; delete checks[id];
+      const nodes = { ...checkLayout.nodes }; const point = nodes[`sketch:${id}`]; delete nodes[`sketch:${id}`];
+      if (point) nodes[`decision:${next.routeId}:state:${checkLayout.checks[id].source!.state}:0`] = point;
+      return await applyMachineAuthoring(next.commands, { kind: "flowchart", id }, { ...checkLayout, checks, nodes });
+    } catch (error) { setMessage(errorText(error)); return false; }
+  };
   const movableTimerSourceTypes = useMemo(() => (service?.timer_source_layout?.event_types ?? [])
     .filter(type => supportsTimerSourceLayout(service, selectedSceneCapability, type)), [service, selectedSceneCapability]);
   const objectSceneSelected = usesSceneObjects(selectedSceneDocument, selectedSceneCapability);
@@ -6129,11 +6191,11 @@ export default function App() {
           key={mode.mode}
           className={`topbar-button ${workspaceMode === mode.mode ? "active" : ""}`}
           type="button"
-          onClick={() => setWorkspaceMode(mode.mode)}
+          onClick={() => { setWorkspaceMode(mode.mode); if (mode.mode === "flowcharts") setFlowchartFocus(null); }}
           title={mode.label}
         >
           {mode.icon ? <img className="topbar-icon" src={mode.icon} alt="" aria-hidden="true" />
-            : <Variable className="topbar-icon" aria-hidden="true" />}
+            : mode.mode === "flowcharts" ? <GitBranch className="topbar-icon" aria-hidden="true" /> : <Variable className="topbar-icon" aria-hidden="true" />}
           <span className="sr-only">{mode.label}</span>
         </button>
       ))}
@@ -9319,7 +9381,8 @@ export default function App() {
       ? "Placement / no scene selected"
       : `Placement / ${selectedSceneDocument.display_name} / ${placementState?.display_name ?? "Scene default"}`
     : workspaceMode === "logic"
-      ? `Logic / ${selectedSceneDocument?.display_name ?? "No scene selected"}`
+      ? `States / ${selectedSceneDocument?.display_name ?? "No scene selected"}`
+      : workspaceMode === "flowcharts" ? `Flowcharts / ${selectedSceneDocument?.display_name ?? "No scene selected"}`
       : workspaceMode === "variables"
         ? `Variables / ${project?.summary.project_name ?? "No project open"}`
       : workspaceMode === "assets"
@@ -9639,6 +9702,7 @@ export default function App() {
               canAddMachine={(selectedSceneDocument.machine_logic.machines.length < (selectedSceneCapability?.scene_machines?.maximum_machines ?? 0))}
               canWire={busy === null && supportsObjectCommand(service, selectedSceneCapability, "scene.machines.set") && supportsObjectCommand(service, selectedSceneCapability, "input_action.add")}
               onCreateMachine={authorMachine}
+              onOpenChart={openFlowchartWorkspace}
               onInsertAction={busy === null && project?.document && canAuthorVariableActions(service, selectedSceneCapability) ? async (routeId, draft) => {
                 try {
                   const commands = insertVariableAction(selectedSceneDocument, project.document!, routeId, draft);
@@ -9778,6 +9842,19 @@ export default function App() {
         </section>
         )}
 
+        {workspaceMode === "flowcharts" && <section className="state-graph-pane">
+          {selectedSceneDocument?.machine_logic && project?.document ? <FlowchartsWorkspace
+            key={`${projectPath}:${selectedSceneDocument.scene_id}`} scene={flowchartScene!} document={project.document}
+            onPublish={flowchartDirty ? undefined : publishCheck}
+            pendingEdits={flowchartDirty}
+            preview={preview} selection={sceneSelection} onSelect={setSceneSelection} focusRequest={flowchartFocus}
+            viewport={flowchartViews[`${projectPath}:${selectedSceneDocument.scene_id}`]}
+            onViewport={view => setFlowchartViews(current => ({ ...current, [`${projectPath}:${selectedSceneDocument.scene_id}`]: view }))}
+            layout={project.studio_layout?.scenes[selectedSceneDocument.scene_id]} onApplyLayout={applyMachineMapLayout}
+            canMove={busy === null && !flowchartDirty && bridge?.setMachineMapLayout !== undefined}
+            canEdit={busy === null && canEditFlowcharts(service, selectedSceneCapability)} limit={selectedSceneCapability?.flowcharts?.maximum_flowcharts ?? 0}
+            onApply={saveWorkspaceCharts} /> : <p>Select a machine Scene to view its flowcharts.</p>}
+        </section>}
         {workspaceMode === "assets" && renderAssetsWorkspace()}
 
         {workspaceMode === "variables" && <VariablesWorkspace
@@ -10109,14 +10186,24 @@ export default function App() {
             />
           )}
 
-          {!projectRootSelected && workspaceMode === "logic" && selectedSceneDocument?.machine_logic && project?.document
-            && selectedSceneCapability?.flowcharts && <FlowchartInspector scene={selectedSceneDocument} document={project.document}
+          {!projectRootSelected && workspaceMode === "logic" && selectedSceneDocument?.machine_logic && project?.document && sceneSelection.kind === "flowchart" && checkLayout.checks?.[sceneSelection.id]?.routeId && <RouteActionDraftInspector
+            key={sceneSelection.id} actions={checkLayout.checks[sceneSelection.id].chart.nodes[0].actions}
+            scene={selectedSceneDocument} document={project.document}
+            ownerId={selectedSceneDocument.machine_logic.routes.find(route => route.route_id === checkLayout.checks![sceneSelection.id].routeId)?.machine_ref ?? ""}
+            kinds={(selectedSceneCapability?.scene_machines?.action_kinds ?? []).filter(kind => service?.scene_machines?.action_kinds.includes(kind))}
+            effects={machineFeatureControls(service?.scene_machines, selectedSceneCapability).effects}
+            controls={canonicalControls(service?.scene_machines, selectedSceneCapability)} disabled={busy !== null}
+            onDirty={setFlowchartDirty} onApply={() => publishCheck(sceneSelection.id)}
+            onSave={actions => { const draft = checkLayout.checks![sceneSelection.id]; return applyMachineMapLayout({ ...checkLayout, checks: { ...checkLayout.checks, [sceneSelection.id]: { ...draft, chart: { ...draft.chart, nodes: [{ ...draft.chart.nodes[0], actions }] } } } }); }}
+            onDiscard={async () => { const checks = { ...checkLayout.checks }; delete checks[sceneSelection.id]; const ok = await applyMachineMapLayout({ ...checkLayout, checks }); if (ok) setSceneSelection({ kind: "scene" }); return ok; }} />}
+
+          {!projectRootSelected && (workspaceMode === "logic" || workspaceMode === "flowcharts") && selectedSceneDocument?.machine_logic && project?.document
+            && !(sceneSelection.kind === "flowchart" && checkLayout.checks?.[sceneSelection.id]?.routeId)
+            && selectedSceneCapability?.flowcharts && <FlowchartInspector scene={flowchartScene!} document={project.document} onDirty={setFlowchartDirty}
               capability={selectedSceneCapability.flowcharts} selection={sceneSelection} onSelect={setSceneSelection}
               controls={canonicalControls(service?.scene_machines, selectedSceneCapability)}
               disabled={busy !== null || !canEditFlowcharts(service, selectedSceneCapability)}
-              onApply={charts => canEditFlowcharts(service, selectedSceneCapability)
-                ? applySceneObjectCommands([{ kind: charts.length ? "scene.flowcharts.set" : "scene.flowcharts.clear", scene_id: selectedSceneDocument.scene_id, ...(charts.length ? { flowcharts: charts } : {}) }])
-                : Promise.resolve(false)} />}
+              onApply={saveWorkspaceCharts} />}
 
           {!projectRootSelected && workspaceMode === "logic" && objectSceneSelected && selectedSceneDocument && (
             project?.document?.project?.variable_model === service?.entry_graph?.requires_variable_model

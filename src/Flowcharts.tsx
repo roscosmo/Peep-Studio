@@ -1,4 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { connectFlowchart, flowInputPoint, flowOutputPoint, type FlowchartWire } from "./flowchartInteraction";
+import { addDisconnectedFlowNode } from "./flowchartInteraction";
+import { TransitionActionIcon } from "./SceneInspection";
+import { flowNodeHeight } from "./flowchartModel";
+import { flowchartActionPaths, insertFlowchartAction } from "./flowchartActionPaths";
 import { ArrowDown, ArrowUp, CornerDownLeft, GitBranch, ListOrdered, Plus, Save, Trash2 } from "lucide-react";
 import type { SceneSelection } from "./SceneInspection";
 import type { CallableFlowchart, FlowchartCapability, FlowchartNode, PreviewSnapshot, ProjectDocument, SceneDocument } from "./types";
@@ -6,57 +11,133 @@ import { FlowchartActions, FlowchartCondition, WriteOwnership, initialPredicate 
 import { flowchartId, nodeEdges, nodeLabel, nodePosition } from "./flowchartModel";
 import type { CanonicalControls } from "./canonicalEditing";
 
-export function FlowchartCanvas({ chart, scene, document, selection, preview, onSelect, disabled, onMove }: {
+export function FlowchartCanvas({ chart, scene, document, selection, preview, onSelect, disabled, onMove, onEdit, onPlace, actionTool = false, onActionPlaced, zoom = 1 }: {
+  actionTool?: boolean; onActionPlaced?: () => void;
+  onPlace?: (point: { x: number; y: number }) => void;
+  onEdit?: (chart: CallableFlowchart) => void;
+  zoom?: number;
   document?: ProjectDocument;
   chart: CallableFlowchart; scene: SceneDocument; selection: SceneSelection; preview: PreviewSnapshot | null;
   onSelect: (selection: SceneSelection) => void; disabled: boolean;
   onMove: (chart: CallableFlowchart) => void;
 }) {
   const [drag, setDrag] = useState<{ id: string; startX: number; startY: number; x: number; y: number; originX: number; originY: number } | null>(null);
+  const canvas = useRef<HTMLElement>(null);
+  const [wire, setWire] = useState<(FlowchartWire & { x: number; y: number; start: { x: number; y: number } }) | null>(null);
+  const wireRef = useRef(wire); wireRef.current = wire;
+  useEffect(() => { if (disabled) setWire(null); }, [disabled]);
+  const connect = (target: string) => {
+    if (disabled || !onEdit || !wireRef.current) return;
+    const path = flowchartActionPaths(chart).find(item => item.source === wireRef.current!.source && item.index === wireRef.current!.index);
+    const tail = path?.actions.at(-1);
+    const next = connectFlowchart(chart, tail ? { source: tail.node_id, index: 0 } : wireRef.current, target); setWire(null);
+    if (next) onEdit(next);
+  };
+  const startWire = (event: ReactPointerEvent<HTMLButtonElement>, source: string | null, index: number, start: { x: number; y: number }) => {
+    if (event.button !== 0 || disabled || !onEdit) return;
+    event.stopPropagation(); event.preventDefault(); event.currentTarget.focus(); event.currentTarget.setPointerCapture(event.pointerId);
+    const next = { source, index, start, ...start }; wireRef.current = next; setWire(next);
+  };
+  const moveWire = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (!wireRef.current || !canvas.current) return; event.stopPropagation();
+    const rect = canvas.current.getBoundingClientRect();
+    setWire({ ...wireRef.current, x: (event.clientX - rect.left) / zoom, y: (event.clientY - rect.top) / zoom });
+  };
+  const endWire = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (!wireRef.current) return; event.stopPropagation();
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+    const hit = event.currentTarget.ownerDocument.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-flow-input]");
+    if (hit?.dataset.flowChart === chart.flowchart_id) connect(hit.dataset.flowInput!);
+    else if (Math.hypot(wireRef.current.x - wireRef.current.start.x, wireRef.current.y - wireRef.current.start.y) > 8) setWire(null);
+  };
   const position = (node: FlowchartNode) => drag?.id === node.node_id ? drag : nodePosition(chart, node);
   const width = Math.max(770, ...chart.nodes.map(node => position(node).x + 240));
-  const height = Math.max(220, ...chart.nodes.map(node => position(node).y + 120));
+  const height = Math.max(220, ...chart.nodes.map(node => position(node).y + flowNodeHeight(node) + 46));
   const execution = preview?.scene.scene_id === scene.scene_id ? preview.flowchart_execution : undefined;
-  return <section className="flowchart-canvas" style={{ width, height }} aria-label={chart.display_name} onClick={event => event.stopPropagation()}>
+  const paths = flowchartActionPaths(chart).map(path => {
+    const source = chart.nodes.find(node => node.node_id === path.source), target = chart.nodes.find(node => node.node_id === path.target && node.kind !== "actions");
+    const start = source ? flowOutputPoint(position(source), path.index, nodeEdges(source).length) : { x: 100, y: 40 };
+    const end = target ? flowInputPoint(position(target)) : { x: start.x + 150, y: start.y + 110 };
+    const bend = Math.max(start.y + 24, (start.y + end.y) / 2);
+    const point = (t: number) => ({ x: (1-t)**3*start.x + 3*(1-t)**2*t*start.x + 3*(1-t)*t*t*end.x + t**3*end.x,
+      y: (1-t)**3*start.y + 3*(1-t)**2*t*bend + 3*(1-t)*t*t*bend + t**3*end.y });
+    const tokens = path.actions.flatMap(node => (node.actions.length ? node.actions : [{ kind: "studio.unconfigured" }]).map((action, index) => ({ node, action, index })).filter(token => token.action.kind !== "request_render"));
+    return { ...path, targetNode: target, point, tokens, d: `M ${start.x} ${start.y} C ${start.x} ${bend}, ${end.x} ${bend}, ${end.x} ${end.y}` };
+  });
+  const insertOnPath = (path: typeof paths[number], clientX: number, clientY: number) => {
+    if (disabled || !onEdit || !canvas.current) return;
+    const rect = canvas.current.getBoundingClientRect(), p = { x: (clientX-rect.left)/zoom, y: (clientY-rect.top)/zoom };
+    let fraction = 0, distance = Infinity;
+    for (let i=0;i<=100;i++) { const candidate = path.point(i/100), d = Math.hypot(candidate.x-p.x,candidate.y-p.y); if (d < distance) { distance=d;fraction=i/100; } }
+    const previous = path.tokens.filter((_, i) => (i+1)/(path.tokens.length+1) < fraction).at(-1);
+    const next = previous ? insertFlowchartAction(chart, previous.node.node_id, 0, Math.min(previous.index+1, previous.node.actions.length)) : insertFlowchartAction(chart, path.source, path.index);
+    onEdit(next.chart); onSelect({ kind: "flowchart", id: chart.flowchart_id, nodeId: next.id }); onActionPlaced?.();
+  };
+  return <section ref={canvas} className={`flowchart-canvas${onPlace ? " placing-node" : ""}${wire ? " wiring-node" : ""}`} style={{ width, height }} aria-label={chart.display_name}
+    onKeyDownCapture={event => { if (event.key === "Escape") { setWire(null); event.stopPropagation(); } }}
+    onClick={event => { event.stopPropagation(); if ((event.target as Element).closest("button")) return; setWire(null);
+      if (onPlace && !disabled) { const rect = event.currentTarget.getBoundingClientRect(); onPlace({ x: (event.clientX - rect.left) / zoom, y: (event.clientY - rect.top) / zoom }); } }}>
     <button className="flowchart-heading" onClick={() => onSelect({ kind: "flowchart", id: chart.flowchart_id })}><GitBranch size={20} /> {chart.display_name}</button>
     <svg className="flowchart-wires" width={width} height={height} aria-hidden="true">
       <defs><marker id={`arrow-${chart.flowchart_id}`} markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="currentColor" /></marker></defs>
-      {chart.nodes.flatMap(node => nodeEdges(node).map((edge, index) => {
-        const target = chart.nodes.find(item => item.node_id === edge.target); if (!target) return null;
-        const from = position(node); const to = position(target);
-        const sx = from.x + 100; const sy = from.y + 74; const tx = to.x + 100; const ty = to.y;
-        const bend = Math.max(sy + 24 + index * 17, (sy + ty) / 2);
-        return <g key={`${node.node_id}-${index}`}><path d={`M ${sx} ${sy} C ${sx} ${bend}, ${tx} ${bend}, ${tx} ${ty}`} markerEnd={`url(#arrow-${chart.flowchart_id})`} /><text x={sx + 7} y={sy + 18 + index * 17}>{edge.label}</text></g>;
-      }))}
+      {paths.filter(path => path.targetNode || path.actions.length).map(path => <g key={`${path.source}:${path.index}`}>
+        <path d={path.d} markerEnd={path.targetNode ? `url(#arrow-${chart.flowchart_id})` : undefined} />
+        <path d={path.d} style={{ stroke: "transparent", strokeWidth: 24, pointerEvents: "stroke", cursor: actionTool ? "copy" : "default" }}
+          onClick={event => { event.stopPropagation(); if (actionTool) insertOnPath(path, event.clientX, event.clientY); }}
+          onDragOver={event => { if (!disabled && event.dataTransfer.types.includes("application/x-peep-flow-node")) event.preventDefault(); }}
+          onDrop={event => { if (event.dataTransfer.getData("application/x-peep-flow-node") !== "actions") return; event.preventDefault(); event.stopPropagation(); insertOnPath(path,event.clientX,event.clientY); }} />
+      </g>)}
+      {wire && <path className="flowchart-live-wire" d={`M ${wire.start.x} ${wire.start.y} L ${wire.x} ${wire.y}`} />}
     </svg>
-    {chart.nodes.map(node => {
+    {paths.flatMap(path => path.tokens.map((token, index) => { const p = path.point((index+1)/(path.tokens.length+1)); return <button
+      key={`${path.source}:${path.index}:${token.node.node_id}:${index}`} className={`state-transition-token nodrag${selection.kind === "flowchart" && selection.nodeId === token.node.node_id ? " selected" : ""}`}
+      style={{ position: "absolute", left: p.x-16, top: p.y-16, zIndex: 5 }} title="Select transition action" aria-label={`Transition action ${index+1}`}
+      onClick={event => { event.stopPropagation(); onSelect({ kind: "flowchart", id: chart.flowchart_id, nodeId: token.node.node_id }); }}>
+      <span className="state-transition-token-symbol"><TransitionActionIcon action={token.action} /></span><span className="state-transition-token-count">{index+1}</span>
+    </button>; }))}
+    {chart.nodes.filter(node => node.kind === "actions" && (!node.actions.length || node.actions.some(action => action.kind !== "request_render")) && !paths.some(path => path.actions.includes(node))).map(node => <button key={`orphan:${node.node_id}`} className="state-transition-token nodrag"
+      style={{ position: "absolute", ...{ left: position(node).x+84, top: position(node).y }, zIndex: 5 }} title="Unconnected action sequence — preserved"
+      onClick={() => onSelect({ kind: "flowchart", id: chart.flowchart_id, nodeId: node.node_id })}>?</button>)}
+    {chart.nodes.filter(node => node.kind !== "actions").map(node => {
       const point = position(node);
-      const appearance = node.kind === "actions" && node.actions.find(action => action.kind === "object.select_visual");
-      const clip = appearance ? document?.animations?.find(item => item.animation_id === appearance.animation_ref) : undefined;
-      const summary = clip?.display_name ?? (node.kind === "actions" ? `${node.actions.length} ${node.actions.length === 1 ? "action" : "actions"}` : node.kind === "decision" ? `${node.branches.length} conditions` : "Return to caller");
+      const summary = node.kind === "decision" ? `${node.branches.length} conditions` : "Return to caller";
       const visited = execution?.trace.some(step => step.flowchart_id === chart.flowchart_id && step.node_id === node.node_id);
       return <button key={node.node_id} type="button" className={`flowchart-node ${node.kind} ${selection.kind === "flowchart" && selection.id === chart.flowchart_id && selection.nodeId === node.node_id ? "selected" : ""} ${visited ? execution?.rejection ? "rejected" : "evaluated" : ""}`}
-        style={{ left: point.x, top: point.y }} title={nodeLabel(chart, node)}
+        style={{ left: point.x, top: point.y, height: flowNodeHeight(node) }} title={`${nodeLabel(chart, node)} · drag body to move; use sockets to connect`}
         onClick={() => onSelect({ kind: "flowchart", id: chart.flowchart_id, nodeId: node.node_id })}
         onPointerDown={event => {
           if (disabled || event.button !== 0) return;
           event.currentTarget.setPointerCapture(event.pointerId);
           setDrag({ id: node.node_id, startX: event.clientX, startY: event.clientY, originX: point.x, originY: point.y, ...point });
-        }} onPointerMove={event => { if (drag?.id === node.node_id) setDrag({ ...drag, x: Math.max(0, drag.originX + event.clientX - drag.startX), y: Math.max(48, drag.originY + event.clientY - drag.startY) }); }}
+        }} onPointerMove={event => { if (drag?.id === node.node_id) setDrag({ ...drag, x: Math.max(0, drag.originX + (event.clientX - drag.startX) / zoom), y: Math.max(48, drag.originY + (event.clientY - drag.startY) / zoom) }); }}
         onPointerCancel={() => setDrag(null)} onPointerUp={event => {
           if (!drag || drag.id !== node.node_id) return;
           event.currentTarget.releasePointerCapture(event.pointerId);
           if (drag.x !== drag.originX || drag.y !== drag.originY) onMove({ ...chart, layout: { ...chart.layout, [node.node_id]: { x: Math.round(drag.x), y: Math.round(drag.y) } } });
           setDrag(null);
         }}>
-        {node.kind === "decision" ? <GitBranch size={21} /> : node.kind === "actions" ? <ListOrdered size={21} /> : <CornerDownLeft size={21} />}
-        <span><strong>{nodeLabel(chart, node)}</strong><small>{chart.root === node.node_id ? "Entry" : summary}</small></span>
+        {node.kind === "decision" ? <GitBranch size={21} /> : <CornerDownLeft size={21} />}
+        <span><strong>{nodeLabel(chart, node)}</strong>{node.kind !== "decision" && <small>{chart.root === node.node_id ? "Entry" : summary}</small>}</span>
       </button>;
     })}
+    {onEdit && <button className="flowchart-entry-socket nodrag" style={{ left: 100, top: 40 }} disabled={disabled} aria-label="Flowchart entry output"
+      onPointerDown={event => startWire(event, null, 0, { x: 100, y: 40 })} onPointerMove={moveWire} onPointerUp={endWire} onPointerCancel={() => setWire(null)}>Entry ●</button>}
+    {onEdit && chart.nodes.filter(node => node.kind !== "actions").map(node => { const point = flowInputPoint(position(node)); return <button key={`input:${node.node_id}`}
+      className="flowchart-socket input nodrag" style={{ left: point.x, top: point.y }} data-flow-input={node.node_id} data-flow-chart={chart.flowchart_id}
+      aria-label={`Connect to ${nodeLabel(chart, node)}`} title="Input: drag an output here, or click output then input" disabled={disabled}
+      onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); connect(node.node_id); }} />; })}
+    {onEdit && chart.nodes.filter(node => node.kind !== "actions").flatMap(node => nodeEdges(node).map((edge, index) => {
+      const point = position(node);
+      const start = flowOutputPoint({ ...point, y: point.y + flowNodeHeight(node) - 74 }, index, nodeEdges(node).length);
+      return <button key={`port:${node.node_id}:${index}`} className="flowchart-socket output nodrag" style={{ left: start.x, top: start.y }}
+        disabled={disabled} aria-label={`${nodeLabel(chart, node)}: ${edge.label} output`} title="Drag to a green input socket, or click output then input"
+        onPointerDown={event => startWire(event, node.node_id, index, start)} onPointerMove={moveWire} onPointerUp={endWire} onPointerCancel={() => setWire(null)}><span>{edge.label}</span></button>;
+    }))}
   </section>;
 }
 
-export function FlowchartInspector({ scene, document, capability, selection, disabled, onSelect, onApply, controls }: {
+export function FlowchartInspector({ scene, document, capability, selection, disabled, onSelect, onApply, controls, onDirty }: {
+  onDirty?: (dirty: boolean) => void;
   controls?: CanonicalControls;
   scene: SceneDocument; document: ProjectDocument; capability: FlowchartCapability; selection: SceneSelection;
   disabled: boolean; onSelect: (selection: SceneSelection) => void;
@@ -65,6 +146,7 @@ export function FlowchartInspector({ scene, document, capability, selection, dis
   const source = scene.machine_logic?.flowcharts;
   const [charts, setCharts] = useState(source ?? []);
   const [dirty, setDirty] = useState(false);
+  useEffect(() => { onDirty?.(dirty); return () => onDirty?.(false); }, [dirty, onDirty]);
   useEffect(() => { setCharts(source ?? []); setDirty(false); }, [source, scene.scene_id]);
   if (selection.kind !== "flowchart") return null;
   const chart = charts.find(item => item.flowchart_id === selection.id);
@@ -72,33 +154,31 @@ export function FlowchartInspector({ scene, document, capability, selection, dis
   const node = chart.nodes.find(item => item.node_id === selection.nodeId);
   const edit = (next: CallableFlowchart) => { setCharts(charts.map(item => item.flowchart_id === chart.flowchart_id ? next : item)); setDirty(true); };
   const editNode = (next: FlowchartNode) => edit({ ...chart, nodes: chart.nodes.map(item => item.node_id === next.node_id ? next : item) });
-  const targets = (value: string, change: (value: string) => void) => <select aria-label="Next node" disabled={disabled} value={value} onChange={event => change(event.target.value)}>{chart.nodes.filter(item => item.node_id !== node?.node_id).map(item => <option key={item.node_id} value={item.node_id}>{nodeLabel(chart, item)}</option>)}</select>;
+  const targets = (value: string, change: (value: string) => void) => <select aria-label="Next node" disabled={disabled} value={value} onChange={event => change(event.target.value)}><option value="">Unconnected</option>{chart.nodes.filter(item => item.node_id !== node?.node_id).map(item => <option key={item.node_id} value={item.node_id}>{nodeLabel(chart, item)}</option>)}</select>;
   return <section className="inspector-section flowchart-inspector">
-    <h3><GitBranch size={16} /> Flowchart</h3>
+    <h3><GitBranch size={16} /> {node?.kind === "decision" ? "If" : node?.kind === "actions" ? "Transition actions" : "Flowchart"}</h3>
+    {!node && <>
     <label className="text-field">Name<input aria-label="Flowchart name" disabled={disabled} maxLength={128} value={chart.display_name} onChange={event => edit({ ...chart, display_name: event.target.value })} /></label>
-    <label className="select-field">Entry<select disabled={disabled} value={chart.root} onChange={event => edit({ ...chart, root: event.target.value })}>{chart.nodes.map(item => <option key={item.node_id} value={item.node_id}>{nodeLabel(chart, item)}</option>)}</select></label>
-    <label className="select-field">Node<select value={node?.node_id ?? ""} onChange={event => onSelect({ kind: "flowchart", id: chart.flowchart_id, nodeId: event.target.value || undefined })}><option value="">Chart properties</option>{chart.nodes.map(item => <option key={item.node_id} value={item.node_id}>{nodeLabel(chart, item)}</option>)}</select></label>
-    {node?.kind === "actions" && <><FlowchartActions controls={controls} ownerId={chart.flowchart_id} actions={node.actions} scene={{ ...scene, machine_logic: { ...scene.machine_logic!, flowcharts: charts } }} document={document} kinds={capability.action_kinds} disabled={disabled} limit={capability.maximum_actions_per_node} onChange={actions => editNode({ ...node, actions })} /><label>Next{targets(node.next, next => editNode({ ...node, next }))}</label></>}
-    {node?.kind === "decision" && <>{node.branches.map((branch, index) => <fieldset key={index}><legend>When {index + 1}</legend>
+    <label className="select-field">Entry<select disabled={disabled} value={chart.root} onChange={event => edit({ ...chart, root: event.target.value })}><option value="">Unconnected</option>{chart.nodes.map(item => <option key={item.node_id} value={item.node_id}>{nodeLabel(chart, item)}</option>)}</select></label>
+    <label className="select-field">Node<select value="" onChange={event => onSelect({ kind: "flowchart", id: chart.flowchart_id, nodeId: event.target.value || undefined })}><option value="">Chart properties</option>{chart.nodes.map(item => <option key={item.node_id} value={item.node_id}>{nodeLabel(chart, item)}</option>)}</select></label>
+    </>}
+    {node?.kind === "actions" && <FlowchartActions controls={controls} ownerId={chart.flowchart_id} actions={node.actions} scene={{ ...scene, machine_logic: { ...scene.machine_logic!, flowcharts: charts } }} document={document} kinds={capability.action_kinds} disabled={disabled} limit={capability.maximum_actions_per_node} onChange={actions => editNode({ ...node, actions })} />}
+    {node?.kind === "decision" && <>{node.branches.map((branch, index) => <fieldset key={index}><legend>{node.branches.length === 1 ? "Condition" : `When ${index + 1}`}</legend>
       <FlowchartCondition controls={controls} value={branch.when} scene={scene} document={document} disabled={disabled} maxDepth={capability.maximum_predicate_depth} onChange={when => editNode({ ...node, branches: node.branches.map((item, i) => i === index ? { ...item, when } : item) })} />
-      {targets(branch.next, next => editNode({ ...node, branches: node.branches.map((item, i) => i === index ? { ...item, next } : item) }))}
-      <div className="flow-inline-tools">{[-1, 1].map(offset => <button key={offset} className="icon-button" title={offset < 0 ? "Move branch up" : "Move branch down"} disabled={disabled || index + offset < 0 || index + offset >= node.branches.length} onClick={() => { const branches = [...node.branches]; [branches[index], branches[index + offset]] = [branches[index + offset]!, branches[index]!]; editNode({ ...node, branches }); }}>{offset < 0 ? <ArrowUp size={14} /> : <ArrowDown size={14} />}</button>)}<button className="icon-button danger" title="Delete branch" disabled={disabled || node.branches.length <= 1} onClick={() => editNode({ ...node, branches: node.branches.filter((_, i) => i !== index) })}><Trash2 size={14} /></button></div>
-    </fieldset>)}<button className="button secondary" disabled={disabled || node.branches.length >= capability.maximum_branches_per_node} onClick={() => editNode({ ...node, branches: [...node.branches, { when: initialPredicate(scene), next: node.default }] })}><Plus size={14} /> Condition</button>
-      <label>Otherwise{targets(node.default, next => editNode({ ...node, default: next }))}</label></>}
-    <div className="flow-inline-tools"><select aria-label="Add node" disabled={disabled || charts.reduce((sum, item) => sum + item.nodes.length, 0) >= capability.maximum_total_nodes} value="" onChange={event => {
-      const id = flowchartId("node");
-      const next: FlowchartNode = event.target.value === "actions" ? { node_id: id, kind: "actions", actions: [], next: chart.root } : { node_id: id, kind: "decision", branches: [{ when: initialPredicate(scene), next: chart.root }], default: chart.root };
-      edit({ ...chart, root: id, nodes: [next, ...chart.nodes] }); onSelect({ kind: "flowchart", id: chart.flowchart_id, nodeId: id });
-    }}><option value="">Add entry node...</option><option value="actions">Actions</option><option value="decision">Decision</option></select>
+      <details><summary>{node.branches.length === 1 ? "True connection" : "Connection / branch order"}</summary>{targets(branch.next, next => editNode({ ...node, branches: node.branches.map((item, i) => i === index ? { ...item, next } : item) }))}
+      {node.branches.length > 1 && <div className="flow-inline-tools">{[-1, 1].map(offset => <button key={offset} className="icon-button" title={offset < 0 ? "Move branch up" : "Move branch down"} disabled={disabled || index + offset < 0 || index + offset >= node.branches.length} onClick={() => { const branches = [...node.branches]; [branches[index], branches[index + offset]] = [branches[index + offset]!, branches[index]!]; editNode({ ...node, branches }); }}>{offset < 0 ? <ArrowUp size={14} /> : <ArrowDown size={14} />}</button>)}<button className="icon-button danger" title="Delete branch" disabled={disabled} onClick={() => editNode({ ...node, branches: node.branches.filter((_, i) => i !== index) })}><Trash2 size={14} /></button></div>}</details>
+    </fieldset>)}<button className="button secondary" disabled={disabled || node.branches.length >= capability.maximum_branches_per_node} onClick={() => editNode({ ...node, branches: [...node.branches, { when: initialPredicate(scene), next: "" }] })}><Plus size={14} /> Condition</button>
+      <details><summary>{node.branches.length === 1 ? "False connection" : "Otherwise connection"}</summary>{targets(node.default, next => editNode({ ...node, default: next }))}</details></>}
+    <div className="flow-inline-tools">
     {node && <button className="icon-button danger" title="Delete node" disabled={disabled || node.kind === "return"} onClick={() => {
       if (node.kind === "return") return;
-      const successor = node.kind === "actions" ? node.next : node.default;
+      const successor = "";
       const nodes = chart.nodes.filter(item => item.node_id !== node.node_id).map(item => item.kind === "actions" ? { ...item, next: item.next === node.node_id ? successor : item.next } : item.kind === "decision" ? { ...item, default: item.default === node.node_id ? successor : item.default, branches: item.branches.map(branch => ({ ...branch, next: branch.next === node.node_id ? successor : branch.next })) } : item);
       const layout = { ...chart.layout }; delete layout[node.node_id];
       edit({ ...chart, root: chart.root === node.node_id ? successor : chart.root, nodes, layout }); onSelect({ kind: "flowchart", id: chart.flowchart_id });
     }}><Trash2 size={14} /></button>}</div>
-    <WriteOwnership controls={controls} scene={{ ...scene, machine_logic: { ...scene.machine_logic!, flowcharts: charts } }} document={document} ownerId={chart.flowchart_id} value={chart} disabled={disabled} onChange={writes => edit({ ...chart, ...writes })} />
-    <div className="flow-inline-tools"><button className="button secondary" disabled={disabled} onClick={() => { setCharts(charts.filter(item => item.flowchart_id !== chart.flowchart_id)); setDirty(true); void onApply(charts.filter(item => item.flowchart_id !== chart.flowchart_id)).then(ok => { if (ok) onSelect({ kind: "scene" }); else setCharts(charts); }); }}><Trash2 size={14} /> Delete chart</button>
-      <button className="button primary" disabled={disabled || !dirty} onClick={() => void onApply(charts).then(ok => { if (ok) setDirty(false); })}><Save size={14} /> Apply flowcharts</button></div>
+    {!node && <WriteOwnership controls={controls} scene={{ ...scene, machine_logic: { ...scene.machine_logic!, flowcharts: charts } }} document={document} ownerId={chart.flowchart_id} value={chart} disabled={disabled} onChange={writes => edit({ ...chart, ...writes })} />}
+    <div className="flow-inline-tools">{node ? <button className="button secondary" onClick={() => onSelect({ kind: "flowchart", id: chart.flowchart_id })}>Chart properties</button> : <button className="button secondary" disabled={disabled} onClick={() => { setCharts(charts.filter(item => item.flowchart_id !== chart.flowchart_id)); setDirty(true); void onApply(charts.filter(item => item.flowchart_id !== chart.flowchart_id)).then(ok => { if (ok) onSelect({ kind: "scene" }); else setCharts(charts); }); }}><Trash2 size={14} /> Delete chart</button>}
+      <button className="button primary" disabled={disabled || !dirty} onClick={() => void onApply(charts).then(ok => { if (ok) setDirty(false); })}><Save size={14} /> Save flowchart edits</button></div>
   </section>;
 }

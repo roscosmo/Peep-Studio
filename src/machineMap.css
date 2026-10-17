@@ -8,8 +8,32 @@
 .machine-creation-palette .scene-flow-tool-popover { display:flex; flex-direction:column; gap:8px; min-width:220px; padding:10px; }
 .machine-creation-palette label { display:flex; flex-direction:column; gap:4px; }
 .machine-map-decision { position:relative; box-sizing:border-box; padding:8px 20px; color:#203e63; }
+.machine-map-decision { cursor:grab; user-select:none; }
+.machine-map-decision:active { cursor:grabbing; }
+.machine-map-decision.selected .machine-map-decision-shape { stroke:#228be6; stroke-width:3px; }
+.machine-map-outcome-label { display:block; width:calc(100% - 20px); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:11px; }
+.flowchart-workspace-group { border:1px solid #759ac5; border-radius:8px; background:var(--panel-bg, #e7eeea); }
+.flowchart-group-grip { padding:8px 12px; cursor:grab; font-weight:bold; user-select:none; }
+.flowchart-canvas-palette button[aria-pressed="true"] { outline:2px solid #228be6; background:#dbeaff; }
+.flowchart-canvas .flowchart-node.actions { border:0; background:transparent; box-shadow:none; padding:0; display:flex; flex-direction:column; justify-content:center; gap:4px; }
+.flowchart-canvas .flowchart-node.actions::before { content:""; position:absolute; top:-8px; bottom:-14px; left:100px; width:2px; background:#a44569; }
+.flowchart-canvas .flowchart-node.actions .state-transition-token { display:inline-flex; flex-shrink:0; }
+.flowchart-canvas .flowchart-node.actions .state-transition-token-symbol { display:inline-flex; }
+.flowchart-canvas .flowchart-node.actions .state-transition-token-count { display:inline-flex; }
+.flowchart-canvas .flowchart-node.actions.selected { outline:none; }
+.flowchart-canvas .flowchart-node.actions.selected .state-transition-token::before { border-color:#228be6; box-shadow:0 0 0 2px #228be6; }
+.flowchart-palette { display:flex; gap:4px; padding:4px; border:1px solid #759ac5; border-radius:6px; }
+.flowchart-palette button[aria-pressed="true"] { background:#dbeaff; outline:2px solid #228be6; }
+.flowchart-canvas.placing-node { cursor:crosshair; }
+.flowchart-canvas .flowchart-socket { position:absolute; transform:translate(-50%,-50%); width:18px; height:18px; padding:0; border:2px solid #38443f; border-radius:50%; z-index:4; cursor:crosshair; touch-action:none; }
+.flowchart-canvas .flowchart-socket.input { background:#a8efb8; }
+.flowchart-canvas .flowchart-socket.output { background:#fa5252; }
+.flowchart-socket span { position:absolute; top:20px; left:50%; transform:translateX(-50%); white-space:nowrap; font-size:10px; color:#203e63; pointer-events:none; }
+.flowchart-socket:hover, .flowchart-socket:focus-visible { outline:3px solid #228be6; }
+.flowchart-entry-socket { position:absolute; transform:translate(-100%,-50%); z-index:4; cursor:crosshair; touch-action:none; }
+.flowchart-wires .flowchart-live-wire { stroke:#228be6; stroke-width:3; stroke-dasharray:6 4; }
 .machine-map-decision-shape { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; fill:#dbeaff; stroke:#759ac5; stroke-width:2px; }
-.machine-map-decision-heading { position:relative; display:flex; align-items:center; gap:8px; border:0; background:transparent; color:inherit; cursor:pointer; width:100%; text-align:left; }
+.machine-map-decision-heading { position:relative; display:flex; align-items:center; gap:8px; border:0; background:transparent; color:inherit; cursor:inherit; width:100%; text-align:left; }
 .machine-map-decision-heading span { display:flex; flex-direction:column; min-width:0; }
 .machine-map-decision-heading small { font-size:10px; }
 .machine-map-decision-heading strong { font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:block; }
@@ -31,7 +55,7 @@
   .state-trigger-stem-layer, .machine-map-handler-scope, .machine-map-time-mode,
   .machine-map-time-display, .machine-map-time-detail, .machine-map-time-edit,
   .state-timer-node-icon, .state-timer-node-summary, .state-timer-node > small,
-  .machine-map-event-card small, .machine-map-group-handle small, .machine-map-decision-outcome button, .machine-map-decision-heading small) {
+  .machine-map-event-card small, .machine-map-group-handle small, .machine-map-outcome-label, .machine-map-decision-heading small) {
   opacity:var(--map-detail-opacity, 1);
   visibility:var(--map-detail-visibility, visible);
 }
