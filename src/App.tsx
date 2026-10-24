@@ -57,7 +57,10 @@ import { MachineCreationPalette } from "./MachineCreationPalette";
 import { TriggerSketchInspector } from "./TriggerSketchInspector";
 import { currentTrigger } from "./triggerSketch";
 import { MapsWorkspace } from "./MapsWorkspace";
-import { DungeonExplorer } from "./DungeonExplorer";
+import { SharedBehaviorInspector } from "./SharedBehaviorInspector";
+import { EventConnectionsInspector } from "./EventConnectionsInspector";
+import { sharedDefinitions, sharedScene, replaceSharedDefinition } from "./sharedBehavior";
+import { previewFrameDelay, schedulePreviewFrame } from "./previewTiming";
 import { WorldPositionInspector } from "./WorldPositionInspector";
 import { canBindWorldPosition, mapCommandSupported, worldReadiness } from "./worldAuthoring";
 import { canAuthorMachines, canEnableMachineVariables, isMachineStarter, createMachineCommands, createMachineStateCommands, connectMachineInputCommands, connectedInputLayout } from "./machineAuthoring";
@@ -886,6 +889,8 @@ export default function App() {
   const [sceneSelection, setSceneSelection] = useState<SceneSelection>({ kind: "project" });
   const machineMapPreferences = useMachineMapPreferences(projectPath);
   const [machineMapFocus, setMachineMapFocus] = useState<{ scene: string; machine: string | null; serial: number } | null>(null);
+  const [sharedScope, setSharedScope] = useState<{ project: string | null; scene: string; behavior: string; instance?: string } | null>(null);
+  const [sharedSelection, setSharedSelection] = useState<SceneSelection>({ kind: "scene" });
   const [machineTriggerRequest, setMachineTriggerRequest] = useState<{ stateId: string; source?: string; serial: number } | null>(null);
   const emptyMachineCards = useMemo<Record<string, CardPresentation>>(() => ({}), []);
   useEffect(() => { setMachineMapFocus(null); setMachineTriggerRequest(null); }, [projectPath]);
@@ -1545,7 +1550,7 @@ export default function App() {
     async (elapsedMs = 250) => {
       const current = previewRef.current;
       if (bridge === undefined || current === null || operationLock.current) {
-        return;
+        return false;
       }
       operationLock.current = true;
       try {
@@ -1559,9 +1564,11 @@ export default function App() {
           setSelectedScene(result.scene.scene_id);
           setSceneSelection((current) => current.kind === "project" ? current : { kind: "scene" });
         }
+        return true;
       } catch (error) {
         setPlaying(false);
         setMessage(errorText(error));
+        return true; // Stop scheduling after failure; playback is now stopped.
       } finally {
         operationLock.current = false;
       }
@@ -1592,12 +1599,12 @@ export default function App() {
   }, [bridge, service?.operations]);
 
   useEffect(() => {
-    if (!playing || nativeWindowInteracting) {
+    if (!playing || nativeWindowInteracting || !preview) {
       return undefined;
     }
-    const interval = window.setInterval(() => void advancePreview(250), 250);
-    return () => window.clearInterval(interval);
-  }, [advancePreview, nativeWindowInteracting, playing]);
+    return schedulePreviewFrame(previewFrameDelay(preview), advancePreview,
+      (callback, ms) => window.setTimeout(callback, ms), id => window.clearTimeout(id));
+  }, [advancePreview, nativeWindowInteracting, playing, preview]);
 
   const playPreviewAudioEvents = useCallback(
     async (snapshot: PreviewSnapshot) => {
@@ -5023,6 +5030,8 @@ export default function App() {
     .filter(type => supportsTimerSourceLayout(service, selectedSceneCapability, type)), [service, selectedSceneCapability]);
   const objectSceneSelected = usesSceneObjects(selectedSceneDocument, selectedSceneCapability);
   const machineSceneSelected = selectedSceneDocument?.machine_logic !== undefined;
+  const activeShared = workspaceMode === "logic" && selectedSceneDocument && sharedScope?.project === projectPath && sharedScope.scene === selectedSceneDocument.scene_id
+    ? sharedDefinitions(selectedSceneDocument).find(d => d.behavior_id === sharedScope.behavior) : undefined;
   const scopedPlacementAddSupported = objectSceneSelected
     ? supportsObjectCommand(service, selectedSceneCapability, "object.add")
     : service?.state_scene_presentation.element_commands.includes("placement_object.add") === true;
@@ -8280,6 +8289,7 @@ export default function App() {
     ));
   };
   const selectHierarchyScene = (sceneId: string) => {
+    setSharedScope(null);
     setSelectedScene(sceneId);
     setSceneSelection({ kind: "scene" });
   };
@@ -8511,10 +8521,15 @@ export default function App() {
                 selection={sceneSelected && workspaceMode === "logic" ? sceneSelection : null} preview={preview}
                 collapsedIds={collapsedHierarchyIds} onToggle={toggleHierarchyGroup} emulatorIcon={TOPBAR_ICONS.emulator}
                 onLogic={selection => {
+                  setSharedScope(null);
                   setSelectedScene(scene.scene_id); setWorkspaceMode("logic"); setSelectedPlacementElement(null); setSceneSelection(selection);
                   if (selection.kind === "machine" || selection.kind === "scene") setMachineMapFocus(current => ({
                     scene: scene.scene_id, machine: selection.kind === "machine" ? selection.id : null, serial: (current?.serial ?? 0) + 1,
                   }));
+                }}
+                onShared={(behavior, instance) => {
+                  setSelectedScene(scene.scene_id); setWorkspaceMode("logic"); setSceneSelection({ kind: "scene" });
+                  setSharedSelection({ kind: "scene" }); setSharedScope({ project: projectPath, scene: scene.scene_id, behavior, instance });
                 }}
                 onVariables={() => { setSelectedScene(scene.scene_id); setSceneSelection({ kind: "scene" }); setWorkspaceMode("variables"); }}
                 onObjects={() => void openHierarchyPlacementTarget(scene, null)}
@@ -9762,9 +9777,9 @@ export default function App() {
 
         {workspaceMode === "logic" && (
         <section className="state-graph-pane">
-          {selectedSceneDocument?.machine_logic?.instance_behaviors && <DungeonExplorer key={selectedSceneDocument.scene_id} scene={selectedSceneDocument} />}
           <div className="graph-surface">
-            {selectedSceneDocument?.machine_logic ? <SceneMachinesGraph
+            {activeShared && selectedSceneDocument ? <SceneMachinesGraph key={`${projectPath}:${selectedSceneDocument.scene_id}:${activeShared.behavior_id}`}
+              scene={sharedScene(selectedSceneDocument, activeShared)} preview={null} selection={sharedSelection} onSelect={setSharedSelection} /> : selectedSceneDocument?.machine_logic ? <SceneMachinesGraph
               triggerKinds={[
                 "event",
                 ...(machineFeatureControls(service?.scene_machines, selectedSceneCapability).relative ? ["time.scene_elapsed", "time.state_entry_elapsed"] as const : []),
@@ -10212,6 +10227,27 @@ export default function App() {
             />
           )}
 
+          {selectedSceneDocument?.machine_logic && (workspaceMode === "logic" || workspaceMode === "flowcharts") && <EventConnectionsInspector
+            scene={selectedSceneDocument} scope={activeShared?.behavior_id ?? null} selection={activeShared ? sharedSelection : sceneSelection}
+            onNavigate={target => {
+              if (target.scope) {
+                setSharedScope({ project: projectPath, scene: selectedSceneDocument.scene_id, behavior: target.scope });
+                setSharedSelection({ kind: target.kind, id: target.id }); setWorkspaceMode("logic");
+              } else {
+                setSharedScope(null);
+                if (target.kind === "flowchart") openFlowchartWorkspace(target.id);
+                else { setWorkspaceMode("logic"); setSceneSelection({ kind: "machineRoute", id: target.id });
+                  const route = selectedSceneDocument.machine_logic!.routes.find(r => r.route_id === target.id);
+                  setMachineMapFocus(current => ({ scene: selectedSceneDocument.scene_id, machine: route?.machine_ref ?? null, serial: (current?.serial ?? 0) + 1 }));
+                }
+              }
+            }} />}
+          {activeShared && selectedSceneDocument && workspaceMode === "logic" && <SharedBehaviorInspector
+            key={`${selectedSceneDocument.scene_id}:${activeShared.behavior_id}:${sharedScope?.instance ?? "definition"}`} scene={selectedSceneDocument} definition={activeShared}
+            instanceId={sharedScope?.instance} selection={sharedSelection} onSelect={setSharedSelection}
+            disabled={busy !== null || service?.scene_machines?.instance_behaviors?.host_editing !== true || !supportsObjectCommand(service, selectedSceneCapability, "scene.machines.set")}
+            onApply={next => applyMachineAuthoring([replaceSharedDefinition(selectedSceneDocument, next)], { kind: "scene" })} />}
+          {!activeShared && <>
           {!projectRootSelected && workspaceMode === "logic" && machineSceneSelected && selectedSceneDocument?.machine_logic
             && project?.document && sceneSelection.kind === "state" && <MachineStateInspector
               key={`${projectPath}:${selectedSceneDocument.scene_id}:${sceneSelection.id}`}
@@ -10291,6 +10327,7 @@ export default function App() {
               disabled={(busy !== null && busy !== "Storing authoring edits") || !canEditFlowcharts(service, selectedSceneCapability)}
               saveContext={{ revision: authoringRevision(project), ready: busy === null }} onApply={saveWorkspaceCharts} />}
 
+          </>}
           {!projectRootSelected && workspaceMode === "logic" && objectSceneSelected && selectedSceneDocument && (
             project?.document?.project?.variable_model === service?.entry_graph?.requires_variable_model
             && selectedSceneCapability?.entry_graph?.host_editing === true

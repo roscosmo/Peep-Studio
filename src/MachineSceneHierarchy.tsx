@@ -4,7 +4,8 @@ import type { SceneSelection } from "./SceneInspection";
 import type { EventBinding, PreviewSnapshot, SceneDocument } from "./types";
 
 export function MachineSceneHierarchy({ scene, selection, preview, collapsedIds, onToggle, onLogic,
-  onVariables, onObjects, renderTimer, objects, emulatorIcon }: {
+  onVariables, onObjects, renderTimer, objects, emulatorIcon, onShared }: {
+  onShared?: (behavior: string, instance?: string) => void;
   scene: SceneDocument; selection: SceneSelection | null; preview: PreviewSnapshot | null;
   collapsedIds: string[]; onToggle: (id: string) => void;
   onLogic: (selection: SceneSelection) => void; onVariables: () => void; onObjects: () => void;
@@ -77,6 +78,11 @@ export function MachineSceneHierarchy({ scene, selection, preview, collapsedIds,
             type="button" onClick={() => onLogic({ kind: "flowchart", id: chart.flowchart_id })}>
             <GitBranch size={24} /><span><strong>{chart.display_name}</strong></span><code>{chart.nodes.length}</code>
           </button>
+        </div>))}
+      {onShared && branch("shared", "Shared definitions", logic.instance_behaviors?.behaviors.length ?? 0, <Boxes size={24} />, openLogic,
+        logic.instance_behaviors?.behaviors.map(def => <div key={String(def.behavior_id)}>
+          <button className="hierarchy-branch-select" onClick={() => onShared(String(def.behavior_id))}>{stateIcon}<strong>{(def.machine_logic as SceneDocument["machine_logic"])?.machines[0]?.display_name ?? String(def.behavior_id)}</strong></button>
+          {logic.instance_behaviors?.instances.filter(i => i.behavior_ref === def.behavior_id).map(i => <button className="scene-reference-row" key={String(i.instance_id)} onClick={() => onShared(String(def.behavior_id), String(i.instance_id))}>Instance: {String(i.instance_id)}</button>)}
         </div>))}
     </>)}
     {branch("timers", "Timers", timers.length, <Clock size={24} />, openLogic, timers.map(renderTimer))}

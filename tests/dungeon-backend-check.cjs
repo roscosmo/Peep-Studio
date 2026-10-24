@@ -6,6 +6,8 @@ const { behaviorScene } = require('../dist-test/src/DungeonExplorer.js');
 const { machineTransitionPaths, arrangeMachineMap } = require('../dist-test/src/machineMap.js');
 const { worldReadiness } = require('../dist-test/src/worldAuthoring.js');
 const { canBuildProject } = require('../dist-test/src/exportReadiness.js');
+const { sharedDefinitions, addSharedState, addSharedEvent, addSharedRoute, replaceSharedDefinition } = require('../dist-test/src/sharedBehavior.js');
+const { eventConnections } = require('../dist-test/src/eventConnections.js');
 const source = path.join(firmwareRoot, 'examples/authoring/dungeon.peepproj');
 function digest(root) {
   return fs.readdirSync(root, { withFileTypes: true }).sort((a,b) => a.name.localeCompare(b.name)).map(e =>
@@ -28,6 +30,19 @@ async function call(operation, params = {}) {
   await call('project.load', { path: projectPath });
   assert.equal(snapshot.valid, true);
   const original = structuredClone(snapshot.document);
+  const first = snapshot.document.scenes[0];
+  assert(first.machine_logic.machines.length >= 7);
+  assert(eventConnections(first).some(link => link.target.scope !== null));
+  let definition = sharedDefinitions(first)[0];
+  for (const change of [d => addSharedState(d, d.machine_logic.machines[0].machine_id), addSharedEvent,
+    d => addSharedRoute(d, d.states.at(-1).state_id, d.machine_logic.events.at(-1).event_id)]) {
+    definition = change(definition);
+    await call('project.apply_commands', { commands: [replaceSharedDefinition(snapshot.document.scenes[0], definition)] });
+    const accepted = structuredClone(snapshot.document);
+    await call('project.undo'); await call('project.redo'); assert.deepEqual(snapshot.document, accepted);
+    await call('project.save'); await call('project.load', { path: projectPath }); assert.deepEqual(snapshot.document, accepted);
+  }
+  await call('project.apply_commands', { commands: [{ kind: 'scene.machines.set', scene_id: first.scene_id, machine_logic: original.scenes[0].machine_logic }] });
   for (const code of ['TILEMAP_RUNTIME_UNAVAILABLE','INSTANCE_RUNTIME_UNAVAILABLE','MAP_SCENE_RUNTIME_UNAVAILABLE']) assert(snapshot.build_issues.some(i => i.code === code));
   for (const scene of original.scenes) for (const behavior of scene.machine_logic.instance_behaviors.behaviors) {
     const projection = behaviorScene(scene, behavior);
@@ -56,13 +71,13 @@ async function call(operation, params = {}) {
   const outward = [...Array(4).fill('DOWN'), ...Array(4).fill('RIGHT'), 'DOWN','RIGHT','UP', ...Array(3).fill('RIGHT'), 'UP','RIGHT','UP', ...Array(3).fill('RIGHT'), ...Array(4).fill('DOWN'), 'RIGHT'];
   for (const key of outward) await press(key);
   await press('BUTTON_A');
-  assert.equal(preview.instances.find(i => i.instance_id === 'left').properties.Opened, true);
+  assert.equal(preview.instances.find(i => i.instance_id === 'chest').properties.Opened, true);
   assert.notDeepEqual(preview.framebuffer, initialFrame);
   const returning = [...Array(3).fill('UP'),'LEFT','UP',...Array(7).fill('LEFT'),'DOWN','LEFT','LEFT','DOWN','LEFT','LEFT','DOWN'];
   for (const key of returning) await press(key);
   await press('BUTTON_A'); assert.equal(preview.scene.scene_id, 'room_2');
   assert.deepEqual(preview.world.camera, { x: 0, y: 64 });
-  assert.equal(preview.instances.find(i => i.instance_id === 'left').properties.Opened, false);
+  assert.equal(preview.instances.find(i => i.instance_id === 'chest').properties.Opened, false);
   await press('BUTTON_B'); assert.equal(preview.scene.scene_id, 'room_2');
   await assert.rejects(() => call('project.build_package'));
   assert.deepEqual(digest(source), beforeSource);

@@ -815,6 +815,8 @@ export type ProjectSceneThumbnailsResult = {
 };
 
 export type PreviewSnapshot = {
+  object_effects?: Array<{ object_ref: string; next_ms: number; paused: boolean; awake: boolean; sample?: number[] }>;
+  object_clips?: Array<{ object_ref: string; next_ms: number; paused: boolean; awake: boolean }>;
   world?: { camera: { x: number; y: number }; [key: string]: unknown };
   instances?: Array<{ instance_id: string; behavior_id: string; state_id: string; properties: Record<string, number | boolean> }>;
   flowchart_execution?: { trace: Array<{ flowchart_id: string; node_id: string }>; work: number; rejection: string | null };
@@ -822,6 +824,7 @@ export type PreviewSnapshot = {
     object_id: string;
     underlying: { x: number; y: number };
     effective: { x: number; y: number };
+    playback?: { remaining_ms: number } | null;
   }>;
   project_revision: number;
   preview_revision: number;

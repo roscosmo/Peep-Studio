@@ -9,7 +9,39 @@ New agents: read [NEW_AGENT_ALIGNMENT.md](NEW_AGENT_ALIGNMENT.md) before plannin
 changes. It captures the agreed editor/runtime boundary and GUI design intent;
 the sections below describe current implementation status.
 
+## Ordinary States integration (API92)
+
+The stacked dungeon explorer is no longer mounted. In the normal hierarchy,
+choose a Scene machine or a **Shared definitions** entry; either uses the full
+States canvas with the established cards/connections. Instance entries select the
+same reusable definition and filter its binding details rather than flattening it
+into a copy. Shared definitions currently have no aggregate live-State highlight.
+
+The inspector's **Event and flow connections** follows authored event sends,
+flowchart calls and Scene-to-instance bridges. Select a route or machine to narrow
+the list; use its source/destination buttons to navigate. Facing-query recipients
+are labelled candidates, not broadcasts. These links are source references, not
+an execution simulation. Route/action order and original fields are preserved.
+
+Shared definitions support adding States, declaring/renaming events and adding
+empty transitions without invented actions or self-destinations. These use public
+complete-graph transactions and preserve other definitions, bindings, map fields
+and Scene logic. Advanced local checks/actions and instance bindings are inspectable
+but still await dedicated editing controls; this is not complete prefab authoring.
+Shared-map layout editing is also still pending. Scene tools remain unchanged.
+
+Use a fresh Dungeon working copy to inspect the restructured source. Existing
+working copies are not overwritten when PeepOS updates its reference. Renderer
+changes hot-reload; restart/reconnect the backend to discover API92.
+
 ## Dungeon preview (API90)
+
+Automatic playback schedules the next frame using backend effect/clip `next_ms`
+and object animation `remaining_ms`, with a 250 ms maximum step. It does not
+interpret invert/shake phases in the GUI. Completed/paused effects no longer
+request faster frames. Requests are serialized; slow backend responses can slow
+host playback rather than skipping the requested animation boundary. Manual
+250 ms stepping is unchanged. This renderer-only change needs no backend restart.
 
 Restart the backend (or fully restart Studio) to rediscover API90 capabilities.
 The dungeon working copy now runs through the ordinary public preview operations;

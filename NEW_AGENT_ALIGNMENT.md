@@ -8,6 +8,14 @@ Update this document when the user agrees to a change in direction.
 
 ## Dungeon integration boundary
 
+API92 authoring direction: shared definitions belong in the ordinary States
+workspace and hierarchy, with independent instance bindings. Do not restore a
+stacked dungeon-specific viewer that squeezes the Scene map. Expose the primitives
+before prefab workflows. Prefabs must eventually distinguish shared instancing
+from independent copies; no prefab importer is currently advertised. First-pass
+event links navigate explicit source references and label query candidates rather
+than implying broadcasts or simulating execution.
+
 API90 supersedes the earlier preview restriction: the complete canonical dungeon
 supports public host preview when discovery advertises it. All Scenes must have
 map bindings for the current profile. Device export is still unavailable. Never
