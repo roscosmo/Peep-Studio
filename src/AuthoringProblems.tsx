@@ -1,0 +1,24 @@
+import type { ProjectDocument } from "./types";
+import type { StudioLayout } from "../electron/studioLayout";
+
+export function authoringProblems(document: ProjectDocument | null | undefined, layout: StudioLayout | undefined) {
+  return Object.entries(layout?.scenes ?? {}).flatMap(([sceneId, sceneLayout]) => {
+    const scene = document?.scenes?.find(item => item.scene_id === sceneId);
+    return [...Object.entries(sceneLayout.triggers ?? {}).filter(([, draft]) => draft.pending).map(([id, draft]) => ({ sceneId, id,
+      label: `${scene?.display_name ?? sceneId}: ${draft.name || "New trigger"}`, problem: draft.problem ?? "Configure this trigger." })), ...Object.entries(sceneLayout.checks ?? {}).map(([id, draft]) => {
+      const route = scene?.machine_logic?.routes.find(item => item.route_id === draft.routeId);
+      const input = scene?.input_actions?.find(item => item.action_id === route?.event_ref);
+      const states = route?.from_states.map(id => scene?.states?.find(state => state.state_id === id)?.display_name ?? id).join(", ");
+      const label = route ? `${states} → ${input?.logical_source ?? route.event_ref} → Transition actions` : draft.chart.display_name;
+      return { sceneId, id, label: `${scene?.display_name ?? sceneId}: ${label}`, problem: draft.problem ?? "Pending validation. Save the project to check this edit." };
+    })];
+  });
+}
+
+export function AuthoringProblems({ document, layout, onLocate }: { document: ProjectDocument | null | undefined; layout: StudioLayout | undefined; onLocate: (sceneId: string, id: string) => void }) {
+  const problems = authoringProblems(document, layout);
+  if (!problems.length) return null;
+  return <details className="inspector-section"><summary>Run / build blocked · {problems.length} item{problems.length === 1 ? "" : "s"}</summary>
+    {problems.map(item => <div key={`${item.sceneId}:${item.id}`}><button type="button" className="button secondary" onClick={() => onLocate(item.sceneId, item.id)}>{item.label}</button><p>{item.problem}</p></div>)}
+  </details>;
+}

@@ -1,4 +1,3 @@
-import { Plus } from "lucide-react";
 import type { EventBinding, SceneMachineLogic } from "./types";
 import type { MachineFeatureControls } from "./machineFeatures";
 
@@ -9,14 +8,6 @@ export function MachineSchedules({ bindings, logic, features, disabled, onChange
   onChange: (bindings: EventBinding[], logic: SceneMachineLogic) => void;
 }) {
   const update = (index: number, binding: EventBinding) => onChange(bindings.map((item, i) => i === index ? binding : item), logic);
-  const add = (eventType: string) => {
-    const id = `schedule_${crypto.randomUUID().replaceAll("-", "")}`;
-    const calendar = eventType === "time.local_schedule";
-    onChange([...bindings, { binding_id: id, event_type: eventType, configuration: calendar
-      ? { mode: features.calendar!.modes[0], time_of_day_seconds: 46800 }
-      : { delay_ms: 1000, ...(features.relative!.modes.includes("one_shot") ? { mode: "one_shot" } : {}) } }],
-      { ...logic, timer_receivers: { ...logic.timer_receivers, [id]: logic.machines[0]!.machine_id } });
-  };
   return <div className="machine-schedules">{bindings.map((binding, index) => {
     const config = binding.configuration;
     const calendar = binding.event_type === "time.local_schedule";
@@ -60,6 +51,6 @@ export function MachineSchedules({ bindings, logic, features, disabled, onChange
       </>}
     </fieldset>;
   })}
-    {[["time.scene_elapsed", "Scene timer", features.relative], ["time.state_entry_elapsed", "State-entry timer", features.relative], ["time.local_schedule", "Calendar", features.calendar]].map(([type, label, capability]) => capability && typeof capability !== "string" && <button key={String(type)} className="button secondary" disabled={disabled || !logic.machines.length || bindings.length >= capability.maximum_combined_timers} onClick={() => add(String(type))}><Plus size={14} />{String(label)}</button>)}
+    <small>Create timers and calendars from the States palette.</small>
   </div>;
 }

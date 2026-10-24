@@ -54,7 +54,7 @@ async function call(operation, params = {}) {
     assert.equal(revision, semanticRevision, 'layout never changes backend project revision');
     assert(updated.studio_layout_only && updated.dirty && updated.can_undo);
     assert.deepEqual(updated.document, original.document, 'no executable or service-owned field changed');
-    preview = await call('project.preview_advance', { preview_revision: preview.preview_revision, elapsed_ms: 10 });
+    await assert.rejects(() => call('project.preview_advance', { preview_revision: preview.preview_revision, elapsed_ms: 10 }), /Preview blocked/);
     const saved = await call('project.save'); assert(!saved.dirty);
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(fixture, STUDIO_LAYOUT_FILE), 'utf8')).scenes[scene.scene_id], layout);
     assert.equal(digest(Buffer.from((await call('project.build_package')).package.blob_base64, 'base64')), baselineHash);
@@ -77,13 +77,13 @@ async function call(operation, params = {}) {
     await call('project.apply_commands', { commands: [{ kind: 'state.rename', scene_id: scene.scene_id, state_id: state.state_id, display_name: 'Layout history test' }] });
     const semanticUndo = await call('project.undo'); assert(!semanticUndo.studio_layout_only);
     assert.deepEqual(semanticUndo.document, original.document);
-    preview = await call('project.preview_reset', { scene_id: scene.scene_id });
+    await assert.rejects(() => call('project.preview_reset', { scene_id: scene.scene_id }), /Preview blocked/);
     const layoutUndo = await call('project.undo'); assert(layoutUndo.studio_layout_only && layoutUndo.dirty);
     assert.equal(layoutUndo.studio_layout.scenes[scene.scene_id], undefined);
-    preview = await call('project.preview_advance', { preview_revision: preview.preview_revision, elapsed_ms: 10 });
+    preview = await call('project.preview_reset', { scene_id: scene.scene_id });
     const layoutRedo = await call('project.redo'); assert(layoutRedo.studio_layout_only && !layoutRedo.dirty);
     assert.deepEqual(layoutRedo.studio_layout.scenes[scene.scene_id], layout);
-    preview = await call('project.preview_advance', { preview_revision: preview.preview_revision, elapsed_ms: 10 });
+    await assert.rejects(() => call('project.preview_advance', { preview_revision: preview.preview_revision, elapsed_ms: 10 }), /Preview blocked/);
     await call('project.save');
     const reopened = await call('project.load', { path: fixture });
     assert.deepEqual(reopened.studio_layout.scenes[scene.scene_id], layout);

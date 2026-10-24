@@ -56,6 +56,8 @@ export type ObjectInversionCapability = {
 export type ObjectClippingCapability = { status: string; coordinate_min: number; coordinate_max: number };
 
 export type SceneCapabilities = CanonicalCapabilities & {
+  world_properties?: import("./worldAuthoring").WorldCapability | null;
+  instance_behaviors?: import("./worldAuthoring").AuthoringCapability | null;
   object_effects?: ObjectEffectsCapability;
   calendar_schedules?: MachineCalendarCapability;
   relative_timers?: MachineRelativeTimersCapability;
@@ -240,6 +242,9 @@ export type MachineRelativeTimersCapability = {
   periodic?: { runtime: boolean; export: boolean };
 };
 export type SceneMachinesCapability = CanonicalCapabilities & {
+  map_scene?: import("./worldAuthoring").AuthoringCapability;
+  world_properties?: import("./worldAuthoring").WorldCapability;
+  instance_behaviors?: import("./worldAuthoring").AuthoringCapability;
   object_effects?: ObjectEffectsCapability;
   calendar_schedules?: MachineCalendarCapability;
   relative_timers?: MachineRelativeTimersCapability;
@@ -307,7 +312,7 @@ export type FlowchartPredicate =
   | { not: FlowchartPredicate };
 export type FlowchartNode =
   | { node_id: string; kind: "actions"; actions: StateAction[]; next: string }
-  | { node_id: string; kind: "decision"; branches: Array<{ when: FlowchartPredicate; next: string }>; default: string }
+  | { node_id: string; kind: "decision"; branches: Array<{ when: FlowchartPredicate; next: string; world_guards?: Array<Record<string, unknown>> }>; default: string }
   | { node_id: string; kind: "return" };
 export type CallableFlowchart = {
   flowchart_id: string; display_name: string; root: string; nodes: FlowchartNode[];
@@ -324,6 +329,10 @@ export type FlowchartCapability = {
 };
 
 export type SceneMachineLogic = {
+  map_scene?: Record<string, unknown>;
+  world_references?: Array<Record<string, unknown>>;
+  world_positions?: import("./worldAuthoring").WorldPositionBinding[];
+  instance_behaviors?: { version: number; behaviors: Array<Record<string, unknown>>; instances: Array<Record<string, unknown>>; bridges: Array<Record<string, unknown>> };
   time_reconcile?: { machine_ref: string; event_ref: string };
   scene_activated?: { machine_ref: string; event_ref: string };
   flowcharts?: CallableFlowchart[];
@@ -691,6 +700,7 @@ export type ProjectSettings = {
 };
 
 export type ProjectDocument = {
+  map_assets?: import("./worldAuthoring").MapAsset[];
   animations?: AuthoredClip[];
   project?: {
     editor?: ProjectEditorData;
@@ -714,6 +724,7 @@ export type AuthoredClip = {
 };
 
 export type StudioLayoutResult = {
+  world_authoring?: import("./worldAuthoring").WorldInventory | null;
   studio_layout?: import("../electron/studioLayout").StudioLayout;
   studio_layout_revision?: number;
   studio_layout_only?: boolean;
@@ -804,6 +815,8 @@ export type ProjectSceneThumbnailsResult = {
 };
 
 export type PreviewSnapshot = {
+  world?: { camera: { x: number; y: number }; [key: string]: unknown };
+  instances?: Array<{ instance_id: string; behavior_id: string; state_id: string; properties: Record<string, number | boolean> }>;
   flowchart_execution?: { trace: Array<{ flowchart_id: string; node_id: string }>; work: number; rejection: string | null };
   objects?: Array<{
     object_id: string;
@@ -938,6 +951,7 @@ export type TimerHandlerLayoutCapability = {
 };
 
 export type ServiceHello = {
+  tiled_import?: import("./worldAuthoring").TiledCapability;
   timer_source_layout?: TimerSourceLayoutCapability;
   entry_graph?: EntryGraphCapability;
   scene_machines?: SceneMachinesCapability;

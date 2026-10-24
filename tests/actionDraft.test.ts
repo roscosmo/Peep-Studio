@@ -1,0 +1,38 @@
+import assert from "node:assert/strict";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { newActionDraft, actionDraftIssue } from "../src/actionDraft";
+import { FlowchartActions } from "../src/FlowchartFields";
+import { parseStudioLayout } from "../electron/studioLayout";
+import { addRouteActionDraft, applyRouteActionDraft } from "../src/routeActionDraft";
+import type { SceneDocument, ProjectDocument, StateAction } from "../src/types";
+const scene = { scene_id: "main", objects: [], variables: [], machine_logic: { machines: [], events: [], flowcharts: [], routes: [{ route_id: "route", actions: [] }] } } as unknown as SceneDocument;
+const document = {} as ProjectDocument;
+const kinds = ["set_variable", "play_sfx", "send_event", "run_flowchart", "start_timer", "restart_timer", "cancel_timer", "object.set_visibility", "object.set_position", "object.move_by", "object.select_visual", "object.set_frame", "object.clear_frame"];
+const render = (actions: StateAction[], choices = kinds) => renderToStaticMarkup(createElement(FlowchartActions, { actions, scene, document, kinds: choices, draftMode: true, disabled: false, limit: 8, onChange: () => {} }));
+const picker = render([{ kind: "studio.unconfigured" }]);
+for (const kind of kinds) {
+  assert(picker.includes(`value="${kind}"`));
+  assert(!picker.includes(`value="${kind}" disabled`), `${kind} does not require an existing target`);
+  const draft = newActionDraft(kind)!;
+  assert(actionDraftIssue(draft));
+  const html = render([draft]);
+  assert(html.includes("Choose"), `${kind} presents an explicit empty choice`);
+  const route = addRouteActionDraft(scene, { nodes: {}, paths: {} }, "route", 0);
+  route.layout.checks[route.id].chart.nodes[0].actions = [draft];
+  const stored = { version: 1 as const, scenes: { main: route.layout } };
+  assert.deepEqual(parseStudioLayout(JSON.parse(JSON.stringify(stored))), stored);
+  assert.throws(() => applyRouteActionDraft(scene, route.layout, route.id), /Choose/);
+}
+assert.equal(newActionDraft("request_render"), undefined);
+assert.equal(newActionDraft("invented_action"), undefined);
+assert.equal(actionDraftIssue({ kind: "play_sfx", cue_ref: "chosen" }), undefined);
+assert.equal(actionDraftIssue({ kind: "object.select_visual", object_ref: "sprite", animation_ref: "clip" }), undefined);
+const unsupported = render([{ kind: "studio.unconfigured" }], ["object.play_clip", "request_render"]);
+assert.match(unsupported, /value="object.play_clip" disabled/);
+assert(!unsupported.includes('value="request_render"'));
+let changed: StateAction[] = [];
+const view = FlowchartActions({ actions: [{ kind: "studio.unconfigured" }], scene, document, kinds, draftMode: true, disabled: false, limit: 8, onChange: value => { changed = value; } });
+(view.props as any).children[0][0].props.children[1].props.onChange({ target: { value: "play_sfx" } });
+assert.deepEqual(changed, [{ kind: "play_sfx", cue_ref: "" }], "choosing a type does not choose a target");
+console.log("Action drafts: target-free selection, explicit placeholders, capability gates, persistence and apply diagnostics passed");

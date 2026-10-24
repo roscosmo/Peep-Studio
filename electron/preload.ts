@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld("peepStudio", {
     return response.result;
   },
   openCanonicalPet: () => ipcRenderer.invoke("peep:open-canonical-pet"),
+  openCanonicalDungeon: () => ipcRenderer.invoke("peep:open-canonical-dungeon"),
   restartBackend: async () => {
     backendEpoch += 1;
     await ipcRenderer.invoke("peep:restart-backend");
@@ -41,6 +42,7 @@ contextBridge.exposeInMainWorld("peepStudio", {
   chooseNewProjectPath: () => ipcRenderer.invoke("peep:choose-new-project-path"),
   openProject: () => ipcRenderer.invoke("peep:open-project"),
   openExampleProject: () => ipcRenderer.invoke("peep:open-example"),
+  chooseMapSource: (projectPath: string) => ipcRenderer.invoke("peep:choose-map-source", projectPath),
   importSpritePng: (projectPath: string) => ipcRenderer.invoke("peep:import-sprite-png", projectPath),
   readFontAssets: (projectPath: string) => ipcRenderer.invoke("peep:read-font-assets", projectPath),
   importFontAsset: (projectPath: string) => ipcRenderer.invoke("peep:import-font-asset", projectPath),

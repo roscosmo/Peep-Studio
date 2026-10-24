@@ -29,16 +29,14 @@ export function MachineStateInspector({ scene, stateId, presentation, onPresenta
   const [eventId, setEventId] = useState("");
   const [source, setSource] = useState(inputs[0] ?? "");
   const [eventKind, setEventKind] = useState<NonNullable<InputAction["event_kind"]>>(eventKinds[0] ?? "press");
-  const [assignReceiver, setAssignReceiver] = useState(false);
   useEffect(() => {
     setMode(triggerRequest?.source ? "input" : "event");
-    setSource(triggerRequest?.source ?? inputs[0] ?? ""); setEventId(""); setAssignReceiver(false);
+    setSource(triggerRequest?.source ?? inputs[0] ?? ""); setEventId("");
   }, [stateId, triggerRequest]);
-  useEffect(() => setAssignReceiver(false), [source, eventKind]);
   if (!machine) return null;
   const routes = stateMachineRoutes(scene, stateId);
   const existing = scene.input_actions?.find(action => action.logical_source === source && (action.event_kind ?? "press") === eventKind);
-  const otherOwner = existing && logic.input_receivers[existing.action_id] !== machine.machine_id;
+  const otherOwner = existing && logic.input_receivers[existing.action_id] && logic.input_receivers[existing.action_id] !== machine.machine_id;
   const timerIds = (scene.event_bindings ?? []).filter(binding => logic.timer_receivers[binding.binding_id] === machine.machine_id).map(binding => binding.binding_id);
   const eventOptions = (mode === "timer" ? timerIds : [
     ...logic.events.map(event => event.event_id),
@@ -70,14 +68,12 @@ export function MachineStateInspector({ scene, stateId, presentation, onPresenta
           {eventKinds.map(kind => <option key={kind}>{kind}</option>)}
         </select></label>
         {otherOwner && <p role="alert">This input is assigned to another machine. Change its receiver in the Scene inspector first.</p>}
-        {!existing && <label><input aria-label="Assign input receiver" type="checkbox" checked={assignReceiver} disabled={!canAddInput}
-          onChange={event => setAssignReceiver(event.target.checked)} />Create this input and assign it to {machine.display_name}</label>}
         {duplicate && <p>This trigger already exists. Select it above to edit its actions and destination.</p>}
       </>}
       {mode === "timer" && <><small>Uses an existing timer assigned to this machine. Adding an exit does not start or duplicate the timer.</small>
         <button className="button secondary" type="button" onClick={() => onSelect({ kind: "scene" })}>Configure Scene timers</button></>}
-      <button className="button primary" disabled={mode !== "input" ? !eventOptions.includes(eventId) : !inputs.includes(source) || !eventKinds.includes(eventKind) || !!otherOwner || !!duplicate || (!existing && (!canAddInput || !assignReceiver))}
-        onClick={() => void onCreate(mode !== "input" ? { eventId } : { source, eventKind }, assignReceiver)}>Add trigger</button>
+      <button className="button primary" disabled={mode !== "input" ? !eventOptions.includes(eventId) : !inputs.includes(source) || !eventKinds.includes(eventKind) || !!otherOwner || !!duplicate || (!existing && !canAddInput)}
+        onClick={() => void onCreate(mode !== "input" ? { eventId } : { source, eventKind }, true)}>Add trigger</button>
       <small>Adds this trigger with no State change. Configure its checks, transition actions and destination in the existing route inspector.</small>
     </fieldset>
   </section>;

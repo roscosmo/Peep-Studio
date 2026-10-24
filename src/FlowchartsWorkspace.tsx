@@ -32,9 +32,8 @@ function ChartGroup({ data }: NodeProps<ChartNode>) {
 const nodeTypes = { flowchartGroup: ChartGroup };
 const emptyLayout: SceneLayout = { nodes: {}, paths: {} };
 export function FlowchartsWorkspace({ scene, document, preview, selection, onSelect, layout = emptyLayout, onApplyLayout,
-  canMove, canEdit, limit, onApply, focusRequest, viewport, onViewport, onPublish, pendingEdits = false }: {
+  canMove, canEdit, limit, onApply, focusRequest, viewport, onViewport, pendingEdits = false }: {
   pendingEdits?: boolean;
-  onPublish?: (id: string) => Promise<boolean>;
   viewport?: { x: number; y: number; zoom: number }; onViewport?: (view: { x: number; y: number; zoom: number }) => void;
   scene: SceneDocument; document: ProjectDocument; preview: PreviewSnapshot | null; selection: SceneSelection; onSelect: (selection: SceneSelection) => void;
   layout?: SceneLayout; onApplyLayout: (layout: SceneLayout) => Promise<boolean>; canMove: boolean; canEdit: boolean; limit: number;
@@ -67,7 +66,7 @@ export function FlowchartsWorkspace({ scene, document, preview, selection, onSel
         data: { chart: displayed, scene, document, selection, preview, onSelect, disabled: !canMove || !canEdit || saving || pendingEdits,
           tool, onPlaced: () => setTool(null),
           onMove: (next: CallableFlowchart) => { void save(movedFlowchartLayout(layout, next)); },
-          onEdit: (next: CallableFlowchart) => { if (pendingEdits) { setError("Apply inspector edits before changing the canvas graph."); return; } if (canEdit) void onApply(charts.map(item => item.flowchart_id === next.flowchart_id ? next : item)); } } };
+          onEdit: (next: CallableFlowchart) => { if (pendingEdits) { setError("An edit is still being stored. Try again when it finishes."); return; } if (canEdit) void onApply(charts.map(item => item.flowchart_id === next.flowchart_id ? next : item)); } } };
     });
   }, [scene, document, selection, preview, layout, canMove, saving, onSelect, onApplyLayout, canEdit, onApply, pendingEdits, tool]);
   const [nodes, setNodes] = useState<ChartNode[]>(built);
@@ -88,12 +87,11 @@ export function FlowchartsWorkspace({ scene, document, preview, selection, onSel
       <span>{tool === "actions" ? "Click a transition line to insert an unconfigured action. Escape cancels." : tool ? "Click to place an unconnected condition. Escape cancels." : "Drag red output → green input to connect · drag node body to move · middle-drag to pan"}</span>
     </div>
     {selection.kind === "flowchart" && layout.checks?.[selection.id] && <div className="machine-map-toolbar">
-      <span>Draft edits saved separately. Preview runs the last applied logic. Build/export blocked until applied.</span>
-      <button disabled={!canEdit || saving || !onPublish} onClick={() => void onPublish?.(selection.id)}>{layout.checks[selection.id].definitionOnly ? "Apply draft to runtime" : "Activate wired check"}</button>
+      <span>Edits are kept automatically. Finish incomplete wiring or fields before running or building.</span>
       {!layout.checks[selection.id].definitionOnly && (["source", "target"] as const).map(field => <button key={field} disabled={!canMove || saving || pendingEdits} onClick={() => {
         const check = { ...layout.checks![selection.id] }; delete check[field]; void save({ ...layout, checks: { ...layout.checks, [selection.id]: check } });
       }}>Disconnect {field === "source" ? "input" : "output"}</button>)}
-      <button disabled={!canMove || saving || pendingEdits} onClick={() => { const checks = { ...layout.checks }; delete checks[selection.id]; void save({ ...layout, checks }); }}>Delete draft</button>
+      {!layout.checks[selection.id].definitionOnly && !layout.checks[selection.id].routeId && <button disabled={!canMove || saving || pendingEdits} onClick={() => { const checks = { ...layout.checks }; delete checks[selection.id]; void save({ ...layout, checks }); }}>Delete check</button>}
     </div>}
     {!charts.length && <p>No flowcharts in this Scene. Create one to begin.</p>}
     <div className="machine-map-viewport"><ReactFlow<ChartNode> nodes={nodes} nodeTypes={nodeTypes} onInit={setFlow}

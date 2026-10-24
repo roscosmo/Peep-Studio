@@ -120,11 +120,9 @@ export type MachineTransitionPath = {
   decision?: MachineDecision;
 };
 
-// Display-only continuation targets. Do not add these to authored target_state:
-// staying active does not re-enter the State or re-arm its timers.
-export function machinePathReturnStates(path: MachineTransitionPath): string[] {
-  if (path.targetState || path.targetScene || path.decision) return [];
-  return path.source.state ? [path.source.state] : [];
+// No destination means no State transition. Only authored targets draw arrows.
+export function machinePathReturnStates(_path: MachineTransitionPath): string[] {
+  return [];
 }
 
 // Preserve branch order and action order. An absent destination is an action-only

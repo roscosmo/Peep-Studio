@@ -4,6 +4,8 @@ import { addDisconnectedFlowNode } from "./flowchartInteraction";
 import { TransitionActionIcon } from "./SceneInspection";
 import { flowNodeHeight } from "./flowchartModel";
 import { flowchartActionPaths, insertFlowchartAction } from "./flowchartActionPaths";
+import { useAutomaticEditor } from "./useAutomaticEditor";
+import type { AutomaticEditorContext, AutomaticSaveResult } from "./automaticEditorQueue";
 import { ArrowDown, ArrowUp, CornerDownLeft, GitBranch, ListOrdered, Plus, Save, Trash2 } from "lucide-react";
 import type { SceneSelection } from "./SceneInspection";
 import type { CallableFlowchart, FlowchartCapability, FlowchartNode, PreviewSnapshot, ProjectDocument, SceneDocument } from "./types";
@@ -136,23 +138,21 @@ export function FlowchartCanvas({ chart, scene, document, selection, preview, on
   </section>;
 }
 
-export function FlowchartInspector({ scene, document, capability, selection, disabled, onSelect, onApply, controls, onDirty }: {
+export function FlowchartInspector({ scene, document, capability, selection, disabled, saveContext, onSelect, onApply, controls, onDirty }: {
   onDirty?: (dirty: boolean) => void;
   controls?: CanonicalControls;
   scene: SceneDocument; document: ProjectDocument; capability: FlowchartCapability; selection: SceneSelection;
   disabled: boolean; onSelect: (selection: SceneSelection) => void;
-  onApply: (charts: CallableFlowchart[]) => Promise<boolean>;
+  saveContext: AutomaticEditorContext;
+  onApply: (charts: CallableFlowchart[]) => Promise<AutomaticSaveResult>;
 }) {
   const source = scene.machine_logic?.flowcharts;
-  const [charts, setCharts] = useState(source ?? []);
-  const [dirty, setDirty] = useState(false);
-  useEffect(() => { onDirty?.(dirty); return () => onDirty?.(false); }, [dirty, onDirty]);
-  useEffect(() => { setCharts(source ?? []); setDirty(false); }, [source, scene.scene_id]);
+  const { value: charts, edit: setCharts, error, retry } = useAutomaticEditor(source ?? [], onApply, saveContext, onDirty);
   if (selection.kind !== "flowchart") return null;
   const chart = charts.find(item => item.flowchart_id === selection.id);
   if (!chart) return null;
   const node = chart.nodes.find(item => item.node_id === selection.nodeId);
-  const edit = (next: CallableFlowchart) => { setCharts(charts.map(item => item.flowchart_id === chart.flowchart_id ? next : item)); setDirty(true); };
+  const edit = (next: CallableFlowchart) => { setCharts(charts.map(item => item.flowchart_id === chart.flowchart_id ? next : item)); };
   const editNode = (next: FlowchartNode) => edit({ ...chart, nodes: chart.nodes.map(item => item.node_id === next.node_id ? next : item) });
   const targets = (value: string, change: (value: string) => void) => <select aria-label="Next node" disabled={disabled} value={value} onChange={event => change(event.target.value)}><option value="">Unconnected</option>{chart.nodes.filter(item => item.node_id !== node?.node_id).map(item => <option key={item.node_id} value={item.node_id}>{nodeLabel(chart, item)}</option>)}</select>;
   return <section className="inspector-section flowchart-inspector">
@@ -162,9 +162,10 @@ export function FlowchartInspector({ scene, document, capability, selection, dis
     <label className="select-field">Entry<select disabled={disabled} value={chart.root} onChange={event => edit({ ...chart, root: event.target.value })}><option value="">Unconnected</option>{chart.nodes.map(item => <option key={item.node_id} value={item.node_id}>{nodeLabel(chart, item)}</option>)}</select></label>
     <label className="select-field">Node<select value="" onChange={event => onSelect({ kind: "flowchart", id: chart.flowchart_id, nodeId: event.target.value || undefined })}><option value="">Chart properties</option>{chart.nodes.map(item => <option key={item.node_id} value={item.node_id}>{nodeLabel(chart, item)}</option>)}</select></label>
     </>}
-    {node?.kind === "actions" && <FlowchartActions controls={controls} ownerId={chart.flowchart_id} actions={node.actions} scene={{ ...scene, machine_logic: { ...scene.machine_logic!, flowcharts: charts } }} document={document} kinds={capability.action_kinds} disabled={disabled} limit={capability.maximum_actions_per_node} onChange={actions => editNode({ ...node, actions })} />}
+    {node?.kind === "actions" && <FlowchartActions draftMode controls={controls} ownerId={chart.flowchart_id} actions={node.actions} scene={{ ...scene, machine_logic: { ...scene.machine_logic!, flowcharts: charts } }} document={document} kinds={capability.action_kinds} disabled={disabled} limit={capability.maximum_actions_per_node} onChange={actions => editNode({ ...node, actions })} />}
     {node?.kind === "decision" && <>{node.branches.map((branch, index) => <fieldset key={index}><legend>{node.branches.length === 1 ? "Condition" : `When ${index + 1}`}</legend>
       <FlowchartCondition controls={controls} value={branch.when} scene={scene} document={document} disabled={disabled} maxDepth={capability.maximum_predicate_depth} onChange={when => editNode({ ...node, branches: node.branches.map((item, i) => i === index ? { ...item, when } : item) })} />
+      {!!branch.world_guards?.length && <details><summary>{branch.world_guards.length} additional world checks (preserved, read-only)</summary><pre>{JSON.stringify(branch.world_guards, null, 2)}</pre></details>}
       <details><summary>{node.branches.length === 1 ? "True connection" : "Connection / branch order"}</summary>{targets(branch.next, next => editNode({ ...node, branches: node.branches.map((item, i) => i === index ? { ...item, next } : item) }))}
       {node.branches.length > 1 && <div className="flow-inline-tools">{[-1, 1].map(offset => <button key={offset} className="icon-button" title={offset < 0 ? "Move branch up" : "Move branch down"} disabled={disabled || index + offset < 0 || index + offset >= node.branches.length} onClick={() => { const branches = [...node.branches]; [branches[index], branches[index + offset]] = [branches[index + offset]!, branches[index]!]; editNode({ ...node, branches }); }}>{offset < 0 ? <ArrowUp size={14} /> : <ArrowDown size={14} />}</button>)}<button className="icon-button danger" title="Delete branch" disabled={disabled} onClick={() => editNode({ ...node, branches: node.branches.filter((_, i) => i !== index) })}><Trash2 size={14} /></button></div>}</details>
     </fieldset>)}<button className="button secondary" disabled={disabled || node.branches.length >= capability.maximum_branches_per_node} onClick={() => editNode({ ...node, branches: [...node.branches, { when: initialPredicate(scene), next: "" }] })}><Plus size={14} /> Condition</button>
@@ -178,7 +179,7 @@ export function FlowchartInspector({ scene, document, capability, selection, dis
       edit({ ...chart, root: chart.root === node.node_id ? successor : chart.root, nodes, layout }); onSelect({ kind: "flowchart", id: chart.flowchart_id });
     }}><Trash2 size={14} /></button>}</div>
     {!node && <WriteOwnership controls={controls} scene={{ ...scene, machine_logic: { ...scene.machine_logic!, flowcharts: charts } }} document={document} ownerId={chart.flowchart_id} value={chart} disabled={disabled} onChange={writes => edit({ ...chart, ...writes })} />}
-    <div className="flow-inline-tools">{node ? <button className="button secondary" onClick={() => onSelect({ kind: "flowchart", id: chart.flowchart_id })}>Chart properties</button> : <button className="button secondary" disabled={disabled} onClick={() => { setCharts(charts.filter(item => item.flowchart_id !== chart.flowchart_id)); setDirty(true); void onApply(charts.filter(item => item.flowchart_id !== chart.flowchart_id)).then(ok => { if (ok) onSelect({ kind: "scene" }); else setCharts(charts); }); }}><Trash2 size={14} /> Delete chart</button>}
-      <button className="button primary" disabled={disabled || !dirty} onClick={() => void onApply(charts).then(ok => { if (ok) setDirty(false); })}><Save size={14} /> Save flowchart edits</button></div>
+    <div className="flow-inline-tools">{node ? <button className="button secondary" onClick={() => onSelect({ kind: "flowchart", id: chart.flowchart_id })}>Chart properties</button> : <button className="button secondary" disabled={disabled} onClick={() => setCharts(charts.filter(item => item.flowchart_id !== chart.flowchart_id))}><Trash2 size={14} /> Delete chart</button>}</div>
+    {error && <p role="alert">Edit not stored: {error} Your current fields are retained here. <button onClick={retry}>Retry saving edit</button></p>}
   </section>;
 }

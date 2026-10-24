@@ -6,6 +6,7 @@ export type EmulatorPopoutState = {
   preview: PreviewSnapshot | null;
   sceneName: string;
   playing: boolean;
+  blockers?: string[];
 };
 
 const emptyPopoutState: EmulatorPopoutState = {
@@ -23,6 +24,7 @@ function readPopoutState(value: unknown): EmulatorPopoutState {
     preview: record.preview ?? null,
     sceneName: typeof record.sceneName === "string" ? record.sceneName : emptyPopoutState.sceneName,
     playing: record.playing === true,
+    blockers: Array.isArray(record.blockers) ? record.blockers.filter((item): item is string => typeof item === "string") : [],
   };
 }
 
@@ -55,6 +57,7 @@ export function EmulatorPopoutApp() {
         onInput={(source) => sendCommand({ kind: "input", source })}
         onCollapsedChange={(collapsed) => void bridge?.setEmulatorPopoutCollapsed?.(collapsed)}
       />
+      {!!state.blockers?.length && <details><summary>Run blocked · inspect these edits in Studio</summary>{state.blockers.map((problem, index) => <p key={index}>{problem}</p>)}</details>}
     </main>
   );
 }

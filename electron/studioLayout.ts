@@ -12,8 +12,9 @@ export type LayoutPath = {
 };
 export type LayoutSize = { width: number; height: number };
 // Opaque authoring draft, not a runtime schema. The service validates on activation.
-export type CheckSketch = { routeId?: string; definitionOnly?: boolean; chart: { flowchart_id: string; display_name: string; root: string; nodes: any[]; variable_writes: any[]; object_writes: any[]; [key: string]: any }; source?: { state: string; input: string }; target?: { state: string; handle: string } };
-export type SceneLayout = { nodes: Record<string, LayoutPoint>; paths: Record<string, LayoutPath>; frames?: Record<string, LayoutSize>; checks?: Record<string, CheckSketch> };
+export type CheckSketch = { problem?: string; routeId?: string; definitionOnly?: boolean; chart: { flowchart_id: string; display_name: string; root: string; nodes: any[]; variable_writes: any[]; object_writes: any[]; [key: string]: any }; source?: { state: string; input: string }; target?: { state: string; handle: string } };
+export type TriggerSketch = { kind: "event" | "time.scene_elapsed" | "time.state_entry_elapsed" | "time.local_schedule"; name: string; machine?: string; configuration: Record<string, unknown>; pending: boolean; problem?: string };
+export type SceneLayout = { nodes: Record<string, LayoutPoint>; paths: Record<string, LayoutPath>; frames?: Record<string, LayoutSize>; checks?: Record<string, CheckSketch>; triggers?: Record<string, TriggerSketch> };
 export type StudioLayout = { version: 1; scenes: Record<string, SceneLayout> };
 export const STUDIO_LAYOUT_FILE = ".peep-studio-layout.json";
 export const emptyStudioLayout = (): StudioLayout => ({ version: 1, scenes: {} });
@@ -43,9 +44,20 @@ export function parseStudioLayout(value: unknown): StudioLayout {
   const root = object(value); keys(root, ["version", "scenes"]);
   if (root.version !== 1) throw new Error("Unsupported Studio layout version; the file has not been changed");
   const scenes = Object.fromEntries(entries(root.scenes).map(([id, raw]) => {
-    const scene = object(raw); keys(scene, ["nodes", "paths", "frames", "checks"]);
+    const scene = object(raw); keys(scene, ["nodes", "paths", "frames", "checks", "triggers"]);
+    const triggers = scene.triggers === undefined ? undefined : Object.fromEntries(entries(scene.triggers).map(([id, rawTrigger]) => {
+      const draft = object(rawTrigger); keys(draft, ["kind", "name", "machine", "configuration", "pending", "problem"]);
+      if (!["event", "time.scene_elapsed", "time.state_entry_elapsed", "time.local_schedule"].includes(draft.kind)
+        || typeof draft.name !== "string" || draft.name.length > 512 || typeof draft.pending !== "boolean"
+        || (draft.machine !== undefined && (typeof draft.machine !== "string" || draft.machine.length > 512))
+        || (draft.problem !== undefined && (typeof draft.problem !== "string" || draft.problem.length > 16384))) throw new Error("Invalid trigger draft");
+      object(draft.configuration);
+      if (JSON.stringify(draft.configuration).length > 16384) throw new Error("Trigger configuration is too large");
+      return [id, structuredClone(draft) as TriggerSketch];
+    }));
     const checks = scene.checks === undefined ? undefined : Object.fromEntries(entries(scene.checks).map(([key, rawCheck]) => {
-      const check = object(rawCheck); keys(check, ["chart", "source", "target", "definitionOnly", "routeId"]);
+      const check = object(rawCheck); keys(check, ["chart", "source", "target", "definitionOnly", "routeId", "problem"]);
+      if (check.problem !== undefined && (typeof check.problem !== "string" || check.problem.length > 16384)) throw new Error("Invalid draft diagnostic");
       if (check.routeId !== undefined && (typeof check.routeId !== "string" || check.routeId.length > 512)) throw new Error("Invalid action draft route");
       if (check.definitionOnly !== undefined && typeof check.definitionOnly !== "boolean") throw new Error("Invalid flowchart draft kind");
       const chart = object(check.chart);
@@ -97,7 +109,7 @@ export function parseStudioLayout(value: unknown): StudioLayout {
       return [key, { signature: p.signature, rails, ...(tokens ? { tokenPositions: tokens } : {}),
         ...(p.targetHandle ? { targetHandle: p.targetHandle } : {}), ...(p.targetSide ? { targetSide: p.targetSide } : {}) } as LayoutPath];
     }));
-    return [id, { nodes, paths, ...(frames ? { frames } : {}), ...(checks ? { checks } : {}) }];
+    return [id, { nodes, paths, ...(frames ? { frames } : {}), ...(checks ? { checks } : {}), ...(triggers ? { triggers } : {}) }];
   }));
   return { version: 1, scenes };
 }

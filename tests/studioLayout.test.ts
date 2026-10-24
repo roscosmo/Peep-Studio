@@ -115,6 +115,22 @@ async function main() {
     studio_layout_edit: { scene_id: "scene", layout_revision: result.studio_layout_revision, layout: { nodes: {}, paths: {} } } });
   assert(!rejectedCombined.ok);
   await request("project.undo"); assert.deepEqual(result.studio_layout, beforeCombined, "failed command did not write layout or add history");
+  const incomplete = { nodes: {}, paths: {}, checks: { draft: { definitionOnly: true, chart: { flowchart_id: "draft", display_name: "Draft", root: "", nodes: [], variable_writes: [], object_writes: [] } } } };
+  const beforeAutomatic = structuredClone(result.studio_layout), beforeAutomaticSemantic = semantic;
+  await request("project.apply_commands", { fail: true, studio_draft_edit: incomplete,
+    studio_layout_edit: { scene_id: "scene", layout_revision: result.studio_layout_revision, layout: { nodes: {}, paths: {} } } });
+  assert.equal(semantic, beforeAutomaticSemantic, "backend rejection does not change executable logic");
+  assert.equal(result.studio_sync_error, "Rejected");
+  assert.deepEqual(result.studio_layout.scenes.scene, incomplete, "automatic edit retains rejected work");
+  const blockedPreview = await session.request("project.preview_reset", { project_revision: revision });
+  assert(!blockedPreview.ok, "never preview stale executable logic while drafts exist");
+  await request("project.undo"); assert.deepEqual(result.studio_layout, beforeAutomatic);
+  await request("project.redo"); assert.deepEqual(result.studio_layout.scenes.scene, incomplete);
+  await request("project.apply_commands", { studio_draft_edit: incomplete,
+    studio_layout_edit: { scene_id: "scene", layout_revision: result.studio_layout_revision, layout: { nodes: {}, paths: {} } } });
+  assert(!result.studio_layout.scenes.scene.checks);
+  await request("project.undo"); assert.equal(semantic, beforeAutomaticSemantic); assert.deepEqual(result.studio_layout.scenes.scene, incomplete, "one undo restores both draft and prior runtime");
+  await request("project.redo"); assert(!result.studio_layout.scenes.scene.checks);
   for (let i = 0; i < 40; i++) await edit(100 + i);
   for (let i = 0; i < 32; i++) await request("project.undo");
   assert(!result.can_undo, "mixed history stays bounded to 32 edits");

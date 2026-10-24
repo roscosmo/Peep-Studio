@@ -3,6 +3,7 @@ import type { SceneDocument, CallableFlowchart } from "./types";
 import { newFlowchart } from "./flowchartModel";
 import { connectMachineInputCommands, nextAuthoringId } from "./machineAuthoring";
 import { STATE_GRAPH_ENTRY_PORTS } from "./stateGraph";
+import { automaticVariableOwnership } from "./automaticVariableOwnership";
 
 export function addCheckSketch(layout: SceneLayout, point: { x: number; y: number }) {
   const chart: CallableFlowchart = { ...newFlowchart(), display_name: "New check", root: "",
@@ -41,7 +42,10 @@ export function applyCheckSketch(scene: SceneDocument, check: CheckSketch, assig
   const route = logic.routes.find(item => item.route_id === connected.routeId)!;
   const eventId = nextAuthoringId("check_outcome", [...logic.events.map(item => item.event_id), ...(scene.input_actions ?? []).map(item => item.action_id)]);
   const outcomeId = nextAuthoringId("check_route", logic.routes.map(item => item.route_id));
-  const chart = { ...check.chart, nodes: check.chart.nodes.map(node => node.node_id === "pass" && node.kind === "return"
+  const ownedChart = automaticVariableOwnership(scene, check.chart.flowchart_id,
+    check.chart.nodes.flatMap(node => node.kind === "actions" ? node.actions : []), check.chart as CallableFlowchart)
+    .machine_logic!.flowcharts!.find(item => item.flowchart_id === check.chart.flowchart_id)!;
+  const chart = { ...ownedChart, nodes: ownedChart.nodes.map(node => node.node_id === "pass" && node.kind === "return"
     ? { node_id: "pass", kind: "actions" as const, actions: [{ kind: "send_event", machine_ref: route.machine_ref, event_ref: eventId }], next: "reject" } : node) };
   const { target_state: _target, ...source } = route;
   command.machine_logic = { ...logic, flowcharts: [...(logic.flowcharts ?? []), chart], events: [...logic.events, { event_id: eventId, display_name: `${chart.display_name}: Pass` }],

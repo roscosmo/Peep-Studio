@@ -304,13 +304,14 @@ assert(!pathEdges.some(edge => edge.source === "handler:stay"), "single-State ma
 const localScene = { ...sharedScene, machine_logic: { ...sharedScene.machine_logic!, routes: [{ ...shared, from_states: ["a"] }] } };
 const localEdges = machineMapEdges(localScene, { kind: "scene" }, () => {}, false);
 assert.equal(localEdges.length, 1);
-assert.equal(localEdges[0]!.source, "state:a"); assert.equal(localEdges[0]!.target, "state:a");
-assert.equal(localEdges[0]!.data?.pathLabel, "Continue");
+assert.equal(localEdges[0]!.source, "state:a"); assert(localEdges[0]!.target.startsWith("actions:"));
+assert.equal(localEdges[0]!.data?.hideArrow, true);
+assert.equal(localEdges[0]!.data?.pathLabel, undefined);
 assert.equal(machineTransitionPaths(localScene)[0]!.targetState, undefined, "visual loop never writes an authored self-transition");
 const explicitSelf = { ...localScene, machine_logic: { ...localScene.machine_logic!, routes: [{ ...localScene.machine_logic!.routes[0]!, target_state: "a" }] } };
 assert.equal(machineMapEdges(explicitSelf, { kind: "scene" }, () => {}, false)[0]!.data?.continuation, false, "real State re-entry remains distinct");
 assert.deepEqual(machinePathReturnStates(machineTransitionPaths(explicitSelf)[0]!), []);
-const inputLoop = { ...localScene, machine_logic: { ...localScene.machine_logic!, routes: [{ ...localScene.machine_logic!.routes[0]!, event_ref: "left" }] },
+const inputLoop = { ...explicitSelf, machine_logic: { ...explicitSelf.machine_logic!, routes: [{ ...explicitSelf.machine_logic!.routes[0]!, event_ref: "left" }] },
   input_actions: [{ action_id: "left", logical_source: "JOY_LEFT" }] };
 assert.equal(machineMapEdges(inputLoop, { kind: "scene" }, () => {}, false)[0]!.targetHandle, "entry-top-left:left", "left input loops around the left side, not through its State card");
 assert.equal(machineMapEdges(inputLoop, { kind: "scene" }, () => {}, false, null, { a: "basic" })[0]!.targetHandle, "entry-top-right:right", "row view uses the actual right-side exit");

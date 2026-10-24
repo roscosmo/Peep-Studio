@@ -60,7 +60,7 @@ const inspectorScene = { scene_id: "main", variables: [], machine_logic: { machi
 const inspector = renderToStaticMarkup(createElement(FlowchartInspector, { scene: inspectorScene,
   document: { project: {}, variables: [] } as unknown as ProjectDocument,
   capability: { maximum_predicate_depth: 8, maximum_branches_per_node: 8 } as FlowchartCapability,
-  selection: { kind: "flowchart", id: blank.chart.flowchart_id, nodeId: blank.id }, disabled: false, onSelect: () => {}, onApply: async () => true }));
+  selection: { kind: "flowchart", id: blank.chart.flowchart_id, nodeId: blank.id }, disabled: false, saveContext: { revision: "1:1", ready: true }, onSelect: () => {}, onApply: async () => ({ ok: true as const, revision: "1:1" }) }));
 assert.match(inspector, /Condition variable/);
 assert.match(inspector, /Choose variable/);
 assert.match(inspector, /Comparison/);

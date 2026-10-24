@@ -2,6 +2,7 @@ import { app, BrowserWindow, dialog, ipcMain, nativeImage } from "electron";
 import { AuthoringSidecar } from "./authoringSidecar.js";
 import { StudioProjectSession } from "./studioProjectSession.js";
 import { cp, mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
+import { projectMapSource } from "./mapSource";
 import os from "node:os";
 import path from "node:path";
 import {
@@ -605,7 +606,20 @@ ipcMain.handle("peep:choose-new-project-path", async () => {
 });
 
 ipcMain.handle("peep:open-example", () => createWritableExampleCopy());
+ipcMain.handle("peep:choose-map-source", async (_event, projectPath: unknown) => {
+  if (typeof projectPath !== "string" || !projectPath.endsWith(".peepproj")) throw new Error("Select a project first.");
+  const result = await dialog.showOpenDialog({ title: "Choose project-local Tiled map", defaultPath: projectPath,
+    properties: ["openFile"], filters: [{ name: "Tiled JSON map", extensions: ["json", "tmj"] }] });
+  if (result.canceled || !result.filePaths[0]) return null;
+  return projectMapSource(projectPath, result.filePaths[0]);
+});
 ipcMain.handle("peep:open-canonical-pet", () => createCanonicalPetCopy());
+ipcMain.handle("peep:open-canonical-dungeon", async () => {
+  const parent = await mkdtemp(path.join(os.tmpdir(), "peep-studio-dungeon-"));
+  const destination = path.join(parent, "dungeon.peepproj");
+  await cp(path.join(firmwareRoot, "examples", "authoring", "dungeon.peepproj"), destination, { recursive: true });
+  return destination;
+});
 ipcMain.handle("peep:restart-backend", () => {
   sidecar.stop();
 });

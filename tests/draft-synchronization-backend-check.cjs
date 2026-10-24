@@ -1,0 +1,98 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+const { AuthoringSidecar } = require('../dist-electron/authoringSidecar.js');
+const { StudioProjectSession } = require('../dist-electron/studioProjectSession.js');
+const { firmwareRoot } = require('./backend-paths.cjs');
+const { createMachineCommands, createMachineStateCommands, connectMachineInputCommands } = require('../dist-test/src/machineAuthoring.js');
+const { addRouteActionDraft } = require('../dist-test/src/routeActionDraft.js');
+const { addCheckSketch } = require('../dist-test/src/checkSketch.js');
+const { addTriggerSketch } = require('../dist-test/src/triggerSketch.js');
+const { synchronizeDrafts } = require('../dist-test/src/synchronizeDrafts.js');
+const { supportsObjectCommand } = require('../dist-test/src/sceneCapabilities.js');
+const backend = new AuthoringSidecar(firmwareRoot, () => {});
+const session = new StudioProjectSession((operation, params) => backend.requestResult(operation, params));
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-independent-drafts-'));
+const projectPath = path.join(root, 'test.peepproj');
+let snapshot;
+async function call(operation, params = {}) {
+  const response = await session.request(operation, { ...(snapshot && !['service.hello', 'project.create', 'project.load'].includes(operation) ? { project_revision: snapshot.project_revision } : {}), ...params });
+  if (!response.ok) throw new Error(response.error.message);
+  if (response.result.document) snapshot = response.result;
+  return response.result;
+}
+(async () => {
+  try {
+    const hello = await call('service.hello');
+    await call('project.create', { path: projectPath, scene_schema_version: 2 });
+    let scene = snapshot.document.scenes[0];
+    const first = createMachineCommands(scene, snapshot.document, 'Test', { x: 0, y: 0 });
+    await call('project.apply_commands', { commands: first.commands });
+    scene = snapshot.document.scenes[0];
+    const second = createMachineStateCommands(scene, first.machineId, 'Next', { x: 500, y: 0 });
+    await call('project.apply_commands', { commands: second.commands });
+    scene = snapshot.document.scenes[0];
+    await call('project.apply_commands', { commands: [{ kind: 'variable.add', scene_id: scene.scene_id, variable: { variable_id: 'level', value_type: 'int32', initial: 0, minimum: 0, maximum: 2 } }] });
+    scene = snapshot.document.scenes[0];
+    const input = connectMachineInputCommands(scene, { sourceState: first.stateId, targetState: first.stateId, source: 'BUTTON_A' }, 'press', true);
+    await call('project.apply_commands', { commands: input.commands });
+    scene = snapshot.document.scenes[0];
+    const action = addRouteActionDraft(scene, { nodes: {}, paths: {} }, input.routeId, 0);
+    action.layout.checks[action.id].chart.nodes[0].actions = [{ kind: 'set_variable', variable_scope: 'scene', variable_ref: 'missing', operation: 'assign', value: 2 }];
+    const check = addCheckSketch(action.layout, { x: 100, y: 100 });
+    const draft = check.layout.checks[check.id];
+    draft.source = { state: first.stateId, input: 'BUTTON_B' };
+    draft.target = { state: second.stateId, handle: 'entry-top-left:left' };
+    draft.chart.root = 'test';
+    draft.chart.nodes.unshift({ node_id: 'test', kind: 'decision', branches: [{ when: { variable_scope: 'scene', variable_ref: 'level', operator: 'eq', value: 2 }, next: 'pass' }], default: 'reject' });
+    const io = { apply: params => call('project.apply_commands', params), layout: params => call('studio.layout.set', params), supports: (state, kind) => supportsObjectCommand(hello, state.scene_capabilities[scene.scene_id], kind) };
+    snapshot = await synchronizeDrafts(snapshot, scene.scene_id, check.layout, io);
+    let layout = snapshot.studio_layout.scenes[scene.scene_id];
+    assert(!layout.checks[check.id], 'valid condition applies despite backend-rejected action');
+    assert(layout.checks[action.id].problem, 'backend rejection persists on the specific action');
+    assert.deepEqual(snapshot.document.scenes[0].machine_logic.machines[0].variable_writes, [], 'rejected action does not claim ownership');
+    await assert.rejects(() => call('project.preview_reset', { scene_id: scene.scene_id }), /Preview blocked/);
+    await call('project.save');
+    await call('project.load', { path: projectPath });
+    layout = structuredClone(snapshot.studio_layout.scenes[scene.scene_id]);
+    assert(layout.checks[action.id].problem, 'diagnostic survives save/reopen');
+    layout.checks[action.id].chart.nodes[0].actions[0].variable_ref = 'level';
+    const before = snapshot.document;
+    snapshot = await synchronizeDrafts(snapshot, scene.scene_id, layout, io);
+    assert.equal(Object.keys(snapshot.studio_layout.scenes[scene.scene_id].checks).length, 0);
+    assert.deepEqual(snapshot.document.scenes[0].machine_logic.machines[0].variable_writes, [{ scope: 'scene', variable_ref: 'level' }]);
+    const accepted = snapshot.document;
+    await call('project.undo'); assert.deepEqual(snapshot.document, before);
+    await call('project.redo'); assert.deepEqual(snapshot.document, accepted);
+    let preview = await call('project.preview_reset', { scene_id: scene.scene_id });
+    preview = await call('project.preview_input', { preview_revision: preview.preview_revision, logical_source: 'BUTTON_B' });
+    assert.equal(preview.machines[0].state_id, first.stateId);
+    preview = await call('project.preview_input', { preview_revision: preview.preview_revision, logical_source: 'BUTTON_A' });
+    assert.equal(preview.scoped_variables.find(v => v.variable_id === 'level').value, 2);
+    preview = await call('project.preview_input', { preview_revision: preview.preview_revision, logical_source: 'BUTTON_B' });
+    assert.equal(preview.machines[0].state_id, second.stateId);
+    await call('project.save'); await call('project.load', { path: projectPath });
+    assert.deepEqual(snapshot.document, accepted);
+    for (const kind of ['event', 'time.scene_elapsed', 'time.state_entry_elapsed', 'time.local_schedule']) {
+      const placed = addTriggerSketch(snapshot.studio_layout.scenes[scene.scene_id], kind, { x: 150, y: 400 });
+      const beforePlacement = snapshot.document;
+      snapshot = await synchronizeDrafts(snapshot, scene.scene_id, placed.layout, io);
+      assert.deepEqual(snapshot.document, beforePlacement, 'placement changes only editor metadata');
+      await assert.rejects(() => call('project.preview_reset', { scene_id: scene.scene_id }), /Preview blocked/);
+      await call('project.save'); await call('project.load', { path: projectPath });
+      const next = structuredClone(snapshot.studio_layout.scenes[scene.scene_id]);
+      assert(next.triggers[placed.id].pending, 'incomplete palette object survives reopen');
+      next.triggers[placed.id] = { ...next.triggers[placed.id], name: 'Authored trigger', machine: first.machineId,
+        configuration: kind === 'time.local_schedule' ? { mode: 'daily', time_of_day_seconds: 36000 } : { mode: 'one_shot', delay_ms: 500, ...(kind === 'time.scene_elapsed' ? { start_policy: 'scene_entry' } : {}) } };
+      const routesBefore = snapshot.document.scenes[0].machine_logic.routes;
+      snapshot = await synchronizeDrafts(snapshot, scene.scene_id, next, io);
+      assert.equal(snapshot.studio_layout.scenes[scene.scene_id].triggers[placed.id].pending, false, snapshot.studio_layout.scenes[scene.scene_id].triggers[placed.id].problem);
+      assert.deepEqual(snapshot.document.scenes[0].machine_logic.routes, routesBefore, 'definition never wires routes');
+      const applied = snapshot.document;
+      await call('project.undo'); assert.deepEqual(snapshot.document, beforePlacement);
+      await call('project.redo'); assert.deepEqual(snapshot.document, applied);
+      await call('project.save'); await call('project.load', { path: projectPath });
+      assert.equal(snapshot.studio_layout.scenes[scene.scene_id].triggers[placed.id].pending, false);
+    }
+    console.log('Independent drafts, palette events/timers/calendar, incomplete save/reopen, no implicit wiring, atomic undo/redo and preview checks passed. Disposable project only.');
+  } finally { backend.stop(); }
+})().catch(error => { console.error(error); process.exitCode = 1; });

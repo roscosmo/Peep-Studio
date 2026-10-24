@@ -11,6 +11,7 @@ const { machineDecisionModel } = require('../dist-test/src/machineDecisions.js')
 const { addCheckSketch, applyCheckSketch } = require('../dist-test/src/checkSketch.js');
 const { canAuthorVariableActions, insertVariableAction } = require('../dist-test/src/machineActionAuthoring.js');
 const { addRouteActionDraft, applyRouteActionDraft } = require('../dist-test/src/routeActionDraft.js');
+const { automaticAuthoring } = require('../dist-test/src/automaticAuthoring.js');
 let session;
 const backend = new AuthoringSidecar(firmwareRoot, () => session?.reset());
 session = new StudioProjectSession((operation, params) => backend.requestResult(operation, params));
@@ -211,6 +212,30 @@ const projectPath = path.join(root, 'authoring.peepproj');
     preview = await call('project.preview_input', { preview_revision: preview.preview_revision, logical_source: 'BUTTON_A' });
     assert.equal(preview.scoped_variables.find(v => v.variable_id === 'count').value, 14, 'generic action executes at explicit insertion position before existing check');
     assert.deepEqual((await call('project.undo')).document, actionReopen.document, 'generic action application undoes without changing prior logic');
+    genericDraft.layout.checks[genericDraft.id].chart.nodes[0].actions[0].variable_ref = 'missing_variable';
+    const rejected = automaticAuthoring(scene, genericDraft.layout);
+    const retained = await call('project.apply_commands', { commands: rejected.commands, studio_draft_edit: genericDraft.layout,
+      studio_layout_edit: { scene_id: scene.scene_id, layout_revision: layoutRevision, layout: rejected.synced } });
+    assert(retained.studio_sync_error, 'backend validation is reported without discarding authoring work');
+    assert.deepEqual(retained.document, actionReopen.document);
+    assert.deepEqual(retained.studio_layout.scenes[scene.scene_id], genericDraft.layout);
+    await call('project.save');
+    const retainedReopen = await call('project.load', { path: path.join(root, 'ordered.peepproj') });
+    assert.deepEqual(retainedReopen.studio_layout.scenes[scene.scene_id], genericDraft.layout, 'invalid edits survive normal Save and reopen');
+    await assert.rejects(() => call('project.preview_reset', { scene_id: scene.scene_id }), /Preview blocked/);
+    genericDraft.layout.checks[genericDraft.id].chart.nodes[0].actions[0].variable_ref = 'count';
+    const ready = automaticAuthoring(scene, genericDraft.layout);
+    const synchronized = await call('project.apply_commands', { commands: ready.commands, studio_draft_edit: genericDraft.layout,
+      studio_layout_edit: { scene_id: scene.scene_id, layout_revision: layoutRevision, layout: ready.synced } });
+    assert(synchronized.valid);
+    assert.equal(Object.keys(synchronized.studio_layout.scenes[scene.scene_id].checks ?? {}).length, 0);
+    preview = await call('project.preview_reset', { scene_id: scene.scene_id });
+    preview = await call('project.preview_input', { preview_revision: preview.preview_revision, logical_source: 'BUTTON_A' });
+    assert.equal(preview.scoped_variables.find(v => v.variable_id === 'count').value, 14);
+    const automaticUndo = await call('project.undo');
+    assert.deepEqual(automaticUndo.document, actionReopen.document, 'one undo restores prior runtime');
+    assert.equal(automaticUndo.studio_layout.scenes[scene.scene_id].checks[genericDraft.id].chart.nodes[0].actions[0].variable_ref, 'missing_variable', 'same undo restores prior incomplete authoring');
+    await call('project.redo');
     console.log('Ordered palette-check composition: rejection retains activation, skips later actions, and accepted path executes them.');
     console.log('From-scratch authoring: creation, input transitions, second machine, variable check (both outcomes), outcome rewiring, atomic history, failed-edit rollback and save/reopen passed');
     console.log('Empty visual-object table: host preview works; device export remains blocked by the backend.');

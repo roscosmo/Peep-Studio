@@ -133,7 +133,7 @@ export function SceneObjectInspector({ scene, object, label, stateIds, ownership
       <div><dt>Scene</dt><dd>{scene.display_name}</dd></div>
       <div><dt>Size</dt><dd>{object.width} x {object.height}</dd></div>
     </dl>
-    {(["x", "y"] as const).map(axis => <div className="scene-object-property" key={axis}>
+    {scene.machine_logic?.world_positions?.some(binding => binding.object_ref === object.object_id) ? <p>World-position binding controls X/Y. Edit its entity and offsets below; screen-position defaults are preserved.</p> : (["x", "y"] as const).map(axis => <div className="scene-object-property" key={axis}>
       <label><span>{axis === "x" ? "X (from left)" : "Y (from top)"}</span>
         <Coordinate axis={axis} value={shared(axis)} minimum={axis === "x" ? bounds?.minX ?? 0 : bounds?.minY ?? 0} maximum={(axis === "x" ? bounds?.maxX : bounds?.maxY) ?? (axis === "x" ? 168 - object.width : 144 - object.height)}
           disabled={!editable} onCommit={value => set(axis, value)} /></label>

@@ -6,6 +6,30 @@ discussions or mistake implementation limitations for product requirements.
 Use the README for current implementation status and verify the relevant code.
 Update this document when the user agrees to a change in direction.
 
+## Dungeon integration boundary
+
+API90 supersedes the earlier preview restriction: the complete canonical dungeon
+supports public host preview when discovery advertises it. All Scenes must have
+map bindings for the current profile. Device export is still unavailable. Never
+use build/export issues alone to block supported preview, and never implement a
+GUI-side dungeon engine. Preserve returned camera/instance observations.
+
+Extend the existing Assets, object, States and Flowcharts editors for dungeon
+authoring. The tested private dungeon fixture is evidence of firmware behavior,
+not a public compiler or a GUI template to copy. Read the current PeepOS dungeon
+handoff and live discovery before connecting capabilities. Map import, world
+properties/position bindings and shared-instance authoring do not imply public
+preview, map export, collision roles or resource admission. Keep those distinctions
+visible without blocking ordinary editing or inventing connections. Preserve
+newer fields that existing inspectors cannot yet represent.
+
+API89 supplies `examples/authoring/dungeon.peepproj` as the complete PeepOS-owned
+editable dungeon reference. Use working copies, just as for the pet. Map roles,
+collision/occupancy and spatial shared behaviors are now public authored source,
+but not public execution/export. Do not describe those source connections as
+missing. The first Studio exploration view is read-only and reuses State-map
+geometry; it is not completion of the corresponding authoring tools.
+
 ## Fundamental: incomplete projects are normal
 
 Studio is an authoring tool. Incomplete, disconnected and non-executable work is
@@ -20,6 +44,19 @@ snapshot as if it were current. Preview of a last-valid snapshot must be labelle
 as such. Backend runtime validation still owns executable correctness; keep drafts
 in Studio-owned storage when the backend cannot accept incomplete records.
 Do not confuse a valid runtime package with a valid editing state.
+Do not expose internal draft synchronization as Save edits / Apply to runtime /
+Discard buttons. Edits belong to the project automatically; normal Save and Undo
+handle them. Synchronize valid edits with the shared service and retain rejected
+or incomplete edits. Never silently run an older executable snapshot. Routine
+creation includes assignment of unclaimed inputs; ask only about genuine conflicts
+or changes with a wider/destructive effect. Current implementation scope is in README.
+
+Configuring a variable-writing action implicitly declares its machine/flowchart
+as writer when the variable is unclaimed. Preserve existing declarations and never
+transfer another writer's ownership automatically. Independent valid edits must
+not remain drafts merely because a different edit is incomplete or rejected.
+Show persistent, locatable Run/build blockers; do not silently run or export the
+older logic while unresolved drafts remain. Saving incomplete work remains valid.
 
 ## Agreed States / Flowcharts direction
 
@@ -51,6 +88,11 @@ Backend-only `request_render` records remain preserved but hidden. Wiring a
 physical input into a check implies assigning an unclaimed input to its source
 machine when the draft is activated. Do not require a bookkeeping checkbox;
 never take an input already assigned to a different machine.
+In draft action inspectors, supported action types must be selectable before
+their targets exist. Start references blank; never select the first available
+target implicitly. Missing choices remain saveable and are reported before
+applying to runtime. Capability restrictions and unsupported editors are distinct
+from missing project content. Existing authoring tools create the targets.
 
 ## Studio owns the editor experience
 
@@ -165,6 +207,13 @@ check or transition action rather than calling everything a "handler".
 
 ## Development now starts with authoring
 
+Events, Scene timers, State-entry timers and calendar schedules start in the
+States palette as unconfigured, movable objects. Do not invent a time, receiving
+machine or connection. Configure in the inspector; normal Save/Undo preserves
+unfinished work. A trigger with no destination is not an implicit self-transition.
+Only explicitly authored self-transitions draw return arrows. Preserve ordered
+actions without depicting State re-entry.
+
 The agreed next direction is to reconstruct the canonical behaviours from a new,
 disposable Studio project using the GUI, rather than continuing to rearrange the
 completed canonical example. The PeepOS canonical egg remains the unchanged
@@ -265,6 +314,9 @@ For backend integration, read the relevant contracts in the configured PeepOS
 checkout. Preserve working UI and unrelated edits.
 
 The agent programs and runs headless tests. The user verifies the desktop app.
+Explicitly tell the user when a change requires restarting the GUI. Electron
+main/preload changes do not hot-reload with the renderer; distinguish a full
+Studio restart from renderer-only updates when handing off changes.
 Do not use computer or browser automation to operate the app unless the user
 explicitly changes that arrangement. Distinguish implemented code, passing
 tests, user-observed GUI behavior and hardware evidence.

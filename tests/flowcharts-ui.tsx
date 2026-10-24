@@ -26,17 +26,20 @@ function Test() {
   const retained = new URLSearchParams(location.search).has("retained");
   const features = new URLSearchParams(location.search).has("features");
   const [scene,setScene] = useState((retained ? retainedSource : source) as SceneDocument);
+  const [editRevision, setEditRevision] = useState(0);
   const chart = scene.machine_logic!.flowcharts![0]!;
   const [selection,onSelect] = useState<SceneSelection>(features ? {kind:"machine",id:"input"} : retained ? {kind:"machine",id:"mood"} : {kind:"flowchart",id:chart.flowchart_id,nodeId:chart.root});
   const document = {...catalog,project,scenes:retained ? [scene,localSource] : [scene]} as unknown as ProjectDocument;
   const apply = async (charts: CallableFlowchart[]) => {
     (window as any).applied=charts;
+    setEditRevision(editRevision + 1);
     setScene({...scene,machine_logic:{...scene.machine_logic!,flowcharts:charts}}); return true;
   };
   return <div className="studio-shell" data-theme="light" style={{height:"100vh",display:"grid",gridTemplateColumns:"minmax(0,1fr) 350px",gridTemplateRows:"1fr",overflow:"hidden"}}>
     <SceneMachinesGraph scene={scene} document={document} preview={null} selection={selection} onSelect={onSelect} canEditCharts chartLimit={8} onApplyCharts={apply} />
     <aside style={{overflow:"auto",padding:12}}>
-      {selection.kind === "flowchart" ? <FlowchartInspector scene={scene} document={document} capability={capability} selection={selection} onSelect={onSelect} disabled={false} onApply={apply} />
+      {selection.kind === "flowchart" ? <FlowchartInspector scene={scene} document={document} capability={capability} selection={selection} onSelect={onSelect} disabled={false}
+        saveContext={{ revision: String(editRevision), ready: true }} onApply={async charts => { await apply(charts); return { ok: true, revision: String(editRevision + 1) }; }} />
         : <SceneMachinesInspector scene={scene} document={document} capability={machineCapability} canCallCharts selection={selection} onSelect={onSelect}
             lifetime={retained ? {retainState:true,sceneActivated:true,sceneExits:true,exitActionKinds:["play_sfx"],exitActionLimit:7} : undefined}
             features={features ? machineFeatureControls(machineCapability,machineCapability as unknown as SceneCapabilities) : undefined}

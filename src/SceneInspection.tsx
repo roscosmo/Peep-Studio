@@ -139,6 +139,7 @@ export type SceneSelection =
   | { kind: "route"; id: string; sourceState?: string }
   | { kind: "machine"; id: string }
   | { kind: "machineRoute"; id: string }
+  | { kind: "triggerDefinition"; id: string }
   | { kind: "flowchart"; id: string; nodeId?: string }
   | { kind: "render"; id: string }
   | { kind: "waiting"; id: string };

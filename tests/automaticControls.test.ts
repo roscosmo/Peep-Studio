@@ -1,0 +1,17 @@
+import assert from "node:assert/strict";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { RouteActionDraftInspector } from "../src/RouteActionDraftInspector";
+import { FlowchartInspector } from "../src/Flowcharts";
+import { canonicalControls } from "../src/canonicalEditing";
+import type { SceneDocument, ProjectDocument, FlowchartCapability } from "../src/types";
+const chart = { flowchart_id: "chart", display_name: "Chart", root: "end", variable_writes: [], object_writes: [], nodes: [{ node_id: "end", kind: "return" as const }] };
+const scene = { scene_id: "main", objects: [], variables: [], machine_logic: { machines: [], events: [], flowcharts: [chart] } } as unknown as SceneDocument;
+const document = {} as ProjectDocument;
+const saveContext = { revision: "1:1", ready: true };
+const action = renderToStaticMarkup(createElement(RouteActionDraftInspector, { saveContext, actions: [{ kind: "play_sfx", cue_ref: "" }], scene, document, ownerId: "m", kinds: ["play_sfx"], controls: canonicalControls(), disabled: false, onDirty: () => {}, onSave: async () => { assert.fail("Rendering must not trigger authoring"); } }));
+for (const label of ["Save action edits", "Apply to runtime", "Discard draft"]) assert(!action.includes(label));
+assert(action.includes("Choose sound cue"));
+const flow = renderToStaticMarkup(createElement(FlowchartInspector, { saveContext, scene, document, capability: { maximum_actions_per_node: 8 } as FlowchartCapability, selection: { kind: "flowchart", id: "chart", nodeId: "end" }, disabled: false, onSelect: () => {}, onApply: async () => { assert.fail("Rendering must not trigger authoring"); } }));
+assert(!flow.includes("Save flowchart edits"));
+console.log("Automatic editor controls: no separate Save/Apply/Discard buttons; incomplete diagnostics remain visible");

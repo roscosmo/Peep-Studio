@@ -2,9 +2,11 @@ import type { ProjectLoadResult, ServiceHello } from "./types";
 import { machineFeaturesExportable } from "./machineFeatures";
 import { canonicalFeaturesExportable } from "./canonicalEditing";
 import { presentationBindingsExportable } from "./presentationBindings";
+import { worldReadiness } from "./worldAuthoring";
 
 export function canBuildProject(service: ServiceHello | null, project: ProjectLoadResult | null): boolean {
   if (!project?.valid || !service?.operations.includes("project.build_package")) return false;
+  if (worldReadiness(project.document, service, "export").length) return false;
   const scenes = project.document?.scenes ?? [];
   if (scenes.some(scene => scene.machine_logic !== undefined)) {
     const machines = service.scene_machines;

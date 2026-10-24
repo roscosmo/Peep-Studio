@@ -182,10 +182,7 @@ export function SceneMachinesInspector({ scene, document, capability, selection,
             setDraft({ ...draft, events: draft.events.filter(item => item.event_id !== event.event_id) }); setDirty(true);
           }}><Trash2 size={13} /></button>
       </div>)}
-      <button className="button secondary" type="button" disabled={disabled || draft.events.length >= capability.maximum_events} onClick={() => {
-        const id = generatedId("event", draft.events.map(event => event.event_id));
-        setDraft({ ...draft, events: [...draft.events, { event_id: id, display_name: "New event" }] }); setDirty(true);
-      }}><Plus size={13} /> Event</button>
+      <small>Create events from the States palette.</small>
       <h4>Input receivers</h4>
       {(scene.input_actions ?? []).map(action => <label className="select-field" key={action.action_id}>{action.logical_source.replace("BUTTON_", "")}
         <select value={draft.input_receivers[action.action_id] ?? ""} disabled={disabled} onChange={event => {

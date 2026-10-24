@@ -9,7 +9,86 @@ New agents: read [NEW_AGENT_ALIGNMENT.md](NEW_AGENT_ALIGNMENT.md) before plannin
 changes. It captures the agreed editor/runtime boundary and GUI design intent;
 the sections below describe current implementation status.
 
+## Dungeon preview (API90)
+
+Restart the backend (or fully restart Studio) to rediscover API90 capabilities.
+The dungeon working copy now runs through the ordinary public preview operations;
+Studio adds no game engine. Map preview requires every Scene to have explicit map
+bindings, as advertised by discovery. Unbound or mixed projects remain refused.
+Device export is still blocked independently; build issues do not disable supported
+host preview. Camera and instance snapshots are retained as backend observations.
+
+`npm run test:dungeon` now checks a public input-only playthrough through chest
+interaction, room transition and restart after edit/save/reload, plus export
+refusal and unchanged canonical hashes. The user still verifies GUI input,
+framebuffer presentation and audible cues; headless tests are not hardware proof.
+
+The API88/89 descriptions below record the earlier authoring increments; API90
+supersedes their preview-unavailable statements, not their device-export limits.
+
+## Dungeon exploration (API89)
+
+Restart Studio, then use **Open → Dungeon (working copy)**. This copies the
+PeepOS-owned reference to a temporary directory; Save As keeps your own copy.
+Select either room and open **States → Explore world and shared behavior logic**.
+Choose a shared behavior to see its State cards and connections using the existing
+map renderer. Select an ordered event route to inspect all checks, actions and
+destinations. Expand its instances/incoming Scene events, local properties and
+collision queries to trace the bindings. Map occupancy, world references,
+presentation bindings and complete Scene logic are also inspectable.
+
+This is a read-only exploration increment, not complete shared-behavior editing.
+The structured details retain exact source fields rather than inventing new visual
+semantics. The ordinary Scene editors remain below; the exploration projection is
+never submitted as a Scene. Shared-behavior graph editing and dedicated collision
+painting remain future work. Public dungeon preview/export are still unavailable.
+
+`npm run test:dungeon` verifies the canonical graph projections, a complete-graph
+edit, undo/redo, save/reload, execution refusal and unchanged source-file hashes
+using a disposable copy. These checks are not GUI or hardware acceptance.
+
+## Dungeon authoring integration (API88)
+
+Assets now includes **Maps**: import a finite orthogonal Tiled JSON map, inspect
+map/layer/entity identities and typed properties, edit or reset property overrides,
+and explicitly reimport the source. The JSON and its image dependencies must
+already be inside the project folder; the picker does not copy or rewrite them.
+Import creates no actors, routes, collision roles or behavior connections.
+
+A sprite's existing object inspector offers **world positioning** against an
+imported entity, with signed offsets. The backend owns validation of competing
+position writers and State overrides; Studio does not remove them automatically.
+Unknown world references, shared behaviors and world guards are preserved.
+Shared-behavior and world-condition authoring are not implemented in this pass.
+
+These are public **authoring-only** capabilities, not a playable dungeon export.
+Imported maps currently block public preview/export. Validation shows the backend
+world-authoring report; resource analysis is not inferred from map dimensions.
+No private dungeon fixture assembly is used. Availability follows discovery,
+not API numbers, and device export retains the machine-profile checks.
+
+**Restart the full Studio app** for the new map-file picker. Verify with
+`npm run typecheck`, `npm test` and `npm run test:world`. The latter uses disposable
+canonical copies to test import, typed edits, conflict rollback, reimport,
+position binding, undo/redo, save/reopen and preview/export refusal. These are
+headless checks, not GUI or hardware evidence.
+
 ## States and Flowcharts workspace increment
+
+The States palette includes Event, Scene timer, State-entry timer and Calendar
+tools (timer availability follows discovered host capabilities). Click to place,
+or drag onto the canvas. Select the object to configure it in the inspector.
+Name, receiving machine and timing start unset; no routes or destinations are
+created. Incomplete objects persist through Save/reopen and Undo/Redo and appear
+in Run/build diagnostics. Completed definitions become available in the existing
+trigger/action selectors. Direct graphical event connections are not part of
+this increment. Legacy definition fields remain available for existing projects;
+their creation buttons have moved to the palette.
+
+Destination-less State triggers no longer draw synthetic loopbacks. Explicit
+self-transitions still do; action-only paths retain their ordered diamonds
+without a State-entry arrow. This increment changes Electron layout storage:
+restart the full Studio app before testing it.
 
 The Logic tab is now **States**. Single-click a check to select it; drag its body
 to move it; double-click (or Enter) to open and focus its definition in the new
@@ -28,7 +107,7 @@ from the palette: Conditions go on the canvas; Actions go on a transition line.
 Dragging the tool onto the corresponding target also
 works. Clicking outside the box extends the selected chart. New nodes are
 unconnected: Entry and all existing connections remain untouched. Configure the
-node and its branches in the inspector and Save flowchart edits. Decisions have
+node and its branches in the inspector; edits are stored automatically. Decisions have
 green input and red output sockets; actions have no sockets. Drag output to input with a live wire, or click output
 then input. The Entry connector can be wired the same way. Escape cancels wiring
 or placement; dropping a wire on empty space makes no edit. Node-body dragging
@@ -42,25 +121,53 @@ remain available. Action sequences use the State transition diamonds, icons and
 number badges along their connection, with no full action-card background.
 Action order and existing graph connections are unchanged by this presentation.
 In both States and Flowcharts, the Action tool inserts a generic `?` diamond on
-the chosen line. Configure it in the inspector, save the edits, then explicitly
-apply the draft to runtime. Unconfigured actions persist as Studio-only drafts
+the chosen line. Configure it in the inspector; valid edits synchronize with the
+backend automatically. Unconfigured actions persist as Studio-only drafts
 and block build/export. Selection and movement need no Move tool.
 Backend redraw requests stay hidden and are preserved unchanged. Disabled action
-choices state which target, asset, ownership or editing support is missing.
-Activating a wired check assigns an unclaimed physical input to its source
+choices distinguish unavailable editing support from missing content. In State
+transition drafts and Flowcharts, supported actions can be selected before any
+targets exist. Target fields start blank and show what to choose; create targets
+with the existing authoring tools and select them afterward. Save preserves the
+incomplete draft; inline/status messages report missing choices and backend errors.
+Other semantic checks, including write ownership, remain backend-owned.
+Completing a wired check assigns an unclaimed physical input to its source
 machine automatically; an existing assignment to another machine remains a conflict.
 
 Drafts have Pass and Reject leaves. Pass follows the State connection; Reject
-does not leave or re-enter the State. Use Activate wired check after configuration
-to submit the composed input route, chart and destination through the service.
-Input assignment requires the explicit checkbox when unassigned. Activation is
-disabled while inspector edits are unapplied. Invalid service edits preserve the
-draft. Drafts save in Studio metadata and survive reopen/Save As and undo/redo,
-including disconnected nodes and unconnected Entry. Editing an existing runtime
-flowchart also creates a saved draft overlay; Apply draft to runtime submits it
-for backend validation. Preview explicitly remains the last applied logic.
-Studio build/export reports unapplied drafts instead of silently omitting them
-or exporting a stale build. No PeepOS source changes.
+does not leave or re-enter the State. Configuration/wiring automatically submits
+the composed input route, chart and destination through the service. Add trigger
+and input wiring also assign unclaimed inputs without a second checkbox. A
+connection with multiple possible input event kinds still asks which event to use.
+Conflicting owners are never silently replaced.
+
+An edit either updates backend logic and Studio metadata together, or retains
+the incomplete/invalid draft with diagnostics. Both paths are undoable. Normal
+project Save and Save As preserve drafts, including disconnected nodes and
+unconnected Entry. There are no separate Save edits / Apply / Discard controls
+for flowcharts or transition-action diamonds. Rapid field edits are serialized:
+the next queued edit waits for the saved project/layout revision to reach the
+editor, not a timer delay. Older responses cannot replace newer local fields.
+Storage failures show the actual error and retain the current fields for Retry;
+they are not treated as connection failures or retried in the background.
+Preview is stopped for semantic edits and blocked while drafts remain; it never
+silently runs the previous executable version. Build/export also blocks unfinished
+work. Layout-only changes without logic edits leave preview alone. No PeepOS
+source changes.
+
+This automatic-edit increment covers flowcharts, transition-action diamonds and
+input assignment. The older machine-properties, text, appearance-selector and
+schedule inspectors still have their own Apply controls; simplifying those is
+the next pass, not implemented here. Ownership-conflict and shared-destination
+warnings remain deliberate.
+Synchronization makes one bounded pass per authoring edit or normal Save. Each
+draft gets its own backend validation attempt; an unrelated rejection does not
+hold a valid edit in Draft. Variable actions automatically declare an unclaimed
+machine/flowchart writer; existing owners are never reassigned. Saved draft
+diagnostics identify remaining blockers in the map, project validation and beside
+the docked emulator. Preview/build remain blocked until all drafts are resolved.
+No background retry loop is installed. Normal Save rechecks retained drafts after
+prerequisites are edited elsewhere. This metadata change requires a full GUI restart.
 
 Current executable slice: physical-input press, one source and one Pass destination
 within the same machine. Activation converts this draft to ordinary backend-owned
@@ -466,7 +573,8 @@ Ownership remains explicit. A clip requires the sprite's Appearance write;
 object inversion requires its Inversion write; Scene inversion belongs to one
 machine. Set these in Write ownership / Scene inversion ownership before adding
 actions. State inversion overrides also require their machine to own that
-property. No writer is silently assigned. A timed invert effect is separate
+property. Variable-action writers are assigned automatically when unclaimed;
+object and Scene-inversion ownership remains explicit. A timed invert effect is separate
 from persistent inversion. Host editing does not grant device export: both
 advertised machine export profiles must admit the features in the project.
 

@@ -48,7 +48,18 @@ import { MachineStateInspector } from "./MachineStateInspector";
 import { RouteActionDraftInspector } from "./RouteActionDraftInspector";
 import { applyRouteActionDraft } from "./routeActionDraft";
 import { UNCONFIGURED_ACTION } from "./flowchartActionPaths";
+import { actionDraftIssue } from "./actionDraft";
+import { automaticAuthoring } from "./automaticAuthoring";
+import { authoringRevision, type AutomaticSaveResult } from "./automaticEditorQueue";
+import { synchronizeDrafts, type AuthoringSnapshot } from "./synchronizeDrafts";
+import { AuthoringProblems, authoringProblems } from "./AuthoringProblems";
 import { MachineCreationPalette } from "./MachineCreationPalette";
+import { TriggerSketchInspector } from "./TriggerSketchInspector";
+import { currentTrigger } from "./triggerSketch";
+import { MapsWorkspace } from "./MapsWorkspace";
+import { DungeonExplorer } from "./DungeonExplorer";
+import { WorldPositionInspector } from "./WorldPositionInspector";
+import { canBindWorldPosition, mapCommandSupported, worldReadiness } from "./worldAuthoring";
 import { canAuthorMachines, canEnableMachineVariables, isMachineStarter, createMachineCommands, createMachineStateCommands, connectMachineInputCommands, connectedInputLayout } from "./machineAuthoring";
 import { canAuthorChecks, insertMachineCheck, retargetCheckOutcome, connectedCheckLayout } from "./machineCheckAuthoring";
 import { canAuthorVariableActions, insertVariableAction, variableActionLayout } from "./machineActionAuthoring";
@@ -199,7 +210,7 @@ function readableTextForColor(hex: string): string {
   const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
   return luminance > 0.62 ? "#111613" : "#f5fbff";
 }
-type AssetTab = "sprite" | "audio" | "font";
+type AssetTab = "sprite" | "audio" | "font" | "map";
 type SpriteAssetFilter = "all" | "static" | "animation" | "text";
 type AssetSelection =
   | { kind: "animation"; clipId: string }
@@ -1281,6 +1292,8 @@ export default function App() {
       if (bridge === undefined || revision === undefined) {
         return false;
       }
+      const unavailable = worldReadiness(project?.document, service, "preview");
+      if (unavailable.length) { setMessage(unavailable.join(" ")); setPreview(null); return false; }
       setBusy("Starting preview");
       setPlaying(false);
       stopAudioPlayback();
@@ -1313,7 +1326,7 @@ export default function App() {
         setBusy(null);
       }
     },
-    [bridge, project?.project_revision, stopAudioPlayback],
+    [bridge, project?.project_revision, project?.document, service, stopAudioPlayback],
   );
 
   const resetProjectPreview = useCallback(() => {
@@ -1445,6 +1458,15 @@ export default function App() {
     } catch (error) {
       setMessage(errorText(error));
     }
+  };
+
+  const openCanonicalDungeon = async () => {
+    if (!bridge?.openCanonicalDungeon || busy !== null) return;
+    try {
+      const copyPath = await bridge.openCanonicalDungeon();
+      setTemporaryProject(true);
+      await loadProject(copyPath, true);
+    } catch (error) { setMessage(errorText(error)); }
   };
 
   const openProject = async () => {
@@ -1705,9 +1727,9 @@ export default function App() {
   };
 
   const buildPackage = async () => {
-    if (flowchartDirty) { setMessage("Build blocked: save the pending flowchart inspector edits first."); return; }
-    if (project?.studio_layout && Object.values(project.studio_layout.scenes).some(scene => Object.keys(scene.checks ?? {}).length)) {
-      setMessage("Build blocked: unapplied flowchart/check drafts exist. Finish their connections and apply them, or explicitly delete the drafts. Your work is saved; no connections were invented."); return;
+    if (flowchartDirty) { setMessage("Build blocked: an editor update is still pending or could not be stored."); return; }
+    if (authoringProblems(project?.document, project?.studio_layout).length) {
+      setMessage("Build blocked: some authoring edits are incomplete or invalid. Complete their fields and connections; valid edits synchronize automatically. Your work is retained."); return;
     }
     if (bridge === undefined || project === null || busy !== null || !canBuildProject(service, project)) {
       return;
@@ -1739,13 +1761,22 @@ export default function App() {
   };
 
   const saveProject = async () => {
+    if (flowchartDirty) { setMessage("An editor update is still pending or failed. Wait for it to finish or retry the failed edit before saving."); return; }
     if (bridge === undefined || project === null || busy !== null) {
       return;
     }
     setBusy("Saving project");
     try {
+      let snapshot: AuthoringSnapshot = project;
+      for (const [sceneId, layout] of Object.entries(project.studio_layout?.scenes ?? {})) {
+        if (Object.keys(layout.checks ?? {}).length || Object.values(layout.triggers ?? {}).some(draft => draft.pending)) {
+          setPlaying(false); stopAudioPlayback(); setPreview(null);
+          snapshot = await syncSceneLayout(snapshot, sceneId, layout);
+          applyProjectResult(snapshot);
+        }
+      }
       const result = await bridge.serviceRequest<ProjectSaveResult>("project.save", {
-        project_revision: project.project_revision,
+        project_revision: snapshot.project_revision,
       });
       applyProjectResult(result, { preserveDerivedViews: true });
       setMessage(`Saved ${result.saved_sources.length} source file${result.saved_sources.length === 1 ? "" : "s"}.`);
@@ -1799,6 +1830,7 @@ export default function App() {
             valid: result.valid,
             issues: result.issues,
             build_issues: result.build_issues,
+            world_authoring: result.world_authoring,
             document: result.studio_layout_only ? current.document : result.document,
             placement_ownership: result.placement_ownership,
             scene_capabilities: result.scene_capabilities,
@@ -2832,6 +2864,7 @@ export default function App() {
   };
 
   const saveProjectAs = async () => {
+    if (flowchartDirty) { setMessage("An editor update is still pending or failed. Wait for it to finish or retry the failed edit before Save As."); return; }
     if (bridge === undefined || project === null || projectPath === null || busy !== null) {
       return;
     }
@@ -4074,21 +4107,50 @@ export default function App() {
     const validIds = new Set(states.map((state) => state.state_id));
     return placementEditStateIds.filter((stateId) => validIds.has(stateId));
   };
-  const applyMachineMapLayout = async (layout: import("../electron/studioLayout").SceneLayout) => {
-    if (!bridge?.setMachineMapLayout || !project || !selectedSceneDocument || busy !== null) return false;
-    setBusy("Updating diagram layout");
+  const syncSceneLayout = (snapshot: AuthoringSnapshot, sceneId: string, layout: import("../electron/studioLayout").SceneLayout, removedCharts: string[] = []) =>
+    synchronizeDrafts(snapshot, sceneId, layout, {
+      apply: async params => {
+        const result = await bridge!.serviceRequest<ProjectCommandResult & { studio_sync_error?: string }>("project.apply_commands", params);
+        applyProjectResult(result); return result;
+      },
+      layout: params => bridge!.setMachineMapLayout!(params),
+      supports: (current, kind) => supportsObjectCommand(service, current.scene_capabilities?.[sceneId], kind),
+    }, removedCharts);
+  const storeMachineMapLayout = async (layout: import("../electron/studioLayout").SceneLayout, removedCharts: string[] = []): Promise<AutomaticSaveResult> => {
+    if (!bridge?.setMachineMapLayout) return { ok: false, error: "The Studio project bridge is unavailable." };
+    if (!project || !selectedSceneDocument) return { ok: false, error: "There is no selected project Scene to store this edit." };
+    if (busy !== null) return { ok: false, error: `Studio is busy: ${busy}.` };
+    const changedLogic = removedCharts.length > 0 || JSON.stringify(layout.checks ?? {}) !== JSON.stringify(project.studio_layout?.scenes[selectedSceneDocument.scene_id]?.checks ?? {})
+      || JSON.stringify(layout.triggers ?? {}) !== JSON.stringify(project.studio_layout?.scenes[selectedSceneDocument.scene_id]?.triggers ?? {});
+    setBusy(changedLogic ? "Storing authoring edits" : "Updating diagram layout");
     try {
-      const result = await bridge.setMachineMapLayout({
+      if (changedLogic) { setPlaying(false); stopAudioPlayback(); setPreview(null); }
+      const result = changedLogic ? await syncSceneLayout(project, selectedSceneDocument.scene_id, layout, removedCharts) : await bridge.setMachineMapLayout({
         project_revision: project.project_revision, layout_revision: project.studio_layout_revision ?? 0,
         scene_id: selectedSceneDocument.scene_id, layout,
       });
-      applyProjectResult(result, { preserveDerivedViews: true });
-      setMessage("Diagram layout updated. Save to keep it with the project. Preview is unchanged.");
-      return true;
-    } catch (error) { setMessage(errorText(error)); return false; }
+      applyProjectResult(result, { preserveDerivedViews: !changedLogic });
+      const issue = authoringProblems(result.document, result.studio_layout).map(item => `${item.label}: ${item.problem}`).join(" ");
+      setMessage(changedLogic ? issue ? `Edits retained. Not ready to run: ${issue}` : "Edits updated automatically. Save keeps them with the project." : "Diagram layout updated. Save to keep it with the project. Preview is unchanged.");
+      return { ok: true, revision: authoringRevision(result) };
+    } catch (error) { const message = errorText(error); setMessage(message); return { ok: false, error: message }; }
     finally { setBusy(null); }
   };
 
+  const applyMachineMapLayout = async (layout: import("../electron/studioLayout").SceneLayout, removedCharts: string[] = []) =>
+    (await storeMachineMapLayout(layout, removedCharts)).ok;
+
+  const applyWorldCommands = async (commands: Record<string, unknown>[]) => {
+    if (!bridge || !project || busy !== null) throw new Error("The project is busy or unavailable.");
+    if (!commands.length || commands.some(command => String(command.kind).startsWith("map.")
+      ? !mapCommandSupported(service, String(command.kind))
+      : command.kind !== "scene.machines.set" || command.scene_id !== selectedSceneDocument?.scene_id || !canBindWorldPosition(service, selectedSceneCapability))) throw new Error("This edit is not advertised by the backend.");
+    setBusy("Updating map authoring"); setPlaying(false); stopAudioPlayback();
+    try {
+      const result = await bridge.serviceRequest<ProjectCommandResult>("project.apply_commands", { project_revision: project.project_revision, commands });
+      applyProjectResult(result); setMessage("Authoring updated. Save keeps the changes; map execution is not available yet.");
+    } finally { setBusy(null); }
+  };
   const applySceneObjectCommands = async (commands: Record<string, unknown>[]) => {
     const supportedAnimationCommands = service?.state_scene_presentation.general_frame_animation.commands ?? [];
     const machineCommand = commands.every(command => ["scene.machines.set", "scene.machines.clear"].includes(String(command.kind)));
@@ -4429,8 +4491,8 @@ export default function App() {
 
   const exportPackage = async () => {
     if (flowchartDirty) { setMessage("Export blocked: pending flowchart inspector edits are not in the previous build."); return; }
-    if (project?.studio_layout && Object.values(project.studio_layout.scenes).some(scene => Object.keys(scene.checks ?? {}).length)) {
-      setMessage("Export blocked: unapplied flowchart/check drafts exist. The previous build does not include this work."); return;
+    if (authoringProblems(project?.document, project?.studio_layout).length) {
+      setMessage("Export blocked: some authoring edits are incomplete or invalid. The previous build does not include this work."); return;
     }
     if (bridge === undefined || build === null || busy !== null || !canBuildProject(service, project)
       || build.project_revision !== project?.project_revision || projectReplacementRef.current.pending) {
@@ -4934,10 +4996,17 @@ export default function App() {
 
   const selectedSceneCapability = selectedScene === null ? undefined : project?.scene_capabilities?.[selectedScene];
   const [flowchartDirty, setFlowchartDirty] = useState(false);
+  const draftProblems = authoringProblems(project?.document, project?.studio_layout);
+  const locateDraftProblem = (sceneId: string, id: string) => {
+    setSettingsOpen(false); setSelectedScene(sceneId); setWorkspaceMode("logic"); setSceneSelection({ kind: project?.studio_layout?.scenes[sceneId]?.triggers?.[id] ? "triggerDefinition" : "flowchart", id });
+  };
   const checkLayout = selectedSceneDocument ? project?.studio_layout?.scenes[selectedSceneDocument.scene_id] ?? { nodes: {}, paths: {} } : { nodes: {}, paths: {} };
   const flowchartScene = useMemo(() => selectedSceneDocument?.machine_logic ? sketchScene(selectedSceneDocument, checkLayout) : selectedSceneDocument, [selectedSceneDocument, checkLayout.checks]);
-  const saveWorkspaceCharts = async (charts: CallableFlowchart[]) => {
-    if (!selectedSceneDocument || !canEditFlowcharts(service, selectedSceneCapability)) return false;
+  const selectedActionRouteId = sceneSelection.kind === "flowchart" && sceneSelection.id.startsWith("route-actions:") ? sceneSelection.id.slice("route-actions:".length) : null;
+  const selectedActionRoute = selectedSceneDocument?.machine_logic?.routes.find(route => route.route_id === selectedActionRouteId);
+  const selectedActionDraft = sceneSelection.kind === "flowchart" && selectedActionRoute ? checkLayout.checks?.[sceneSelection.id] ?? { routeId: selectedActionRoute.route_id, chart: { flowchart_id: sceneSelection.id, display_name: "Transition actions", root: "actions", variable_writes: [], object_writes: [], nodes: [{ node_id: "actions", kind: "actions", actions: selectedActionRoute.actions ?? [], next: "" }] } } : undefined;
+  const saveWorkspaceCharts = async (charts: CallableFlowchart[]): Promise<AutomaticSaveResult> => {
+    if (!selectedSceneDocument || !canEditFlowcharts(service, selectedSceneCapability)) return { ok: false, error: "Flowchart editing is unavailable for this Scene." };
     const original = selectedSceneDocument.machine_logic?.flowcharts ?? [];
     const checks = { ...Object.fromEntries(Object.entries(checkLayout.checks ?? {}).filter(([, draft]) => draft.routeId)), ...Object.fromEntries(charts.flatMap(chart => {
       const previous = checkLayout.checks?.[chart.flowchart_id];
@@ -4947,32 +5016,8 @@ export default function App() {
     })) };
     const executable = original.filter(chart => charts.some(item => item.flowchart_id === chart.flowchart_id));
     const layout = { ...checkLayout, checks };
-    if (JSON.stringify(executable) === JSON.stringify(selectedSceneDocument.machine_logic?.flowcharts ?? [])) return applyMachineMapLayout(layout);
-    return applyMachineAuthoring([{ kind: executable.length ? "scene.flowcharts.set" : "scene.flowcharts.clear", scene_id: selectedSceneDocument.scene_id, ...(executable.length ? { flowcharts: executable } : {}) }], sceneSelection, layout);
-  };
-  const publishCheck = async (id: string) => {
-    try {
-      if (!selectedSceneDocument || !checkLayout.checks?.[id]) return false;
-      if (checkLayout.checks[id].chart.nodes.some(node => node.kind === "actions" && node.actions?.some((action: { kind: string }) => action.kind === UNCONFIGURED_ACTION))) throw new Error("Choose a type for every ? action before applying to runtime.");
-      if (checkLayout.checks[id].routeId) {
-        if (!canAuthorMachines(service, selectedSceneCapability)) throw new Error("The backend does not advertise machine editing for this Scene.");
-        const commands = applyRouteActionDraft(selectedSceneDocument, checkLayout, id);
-        const checks = { ...checkLayout.checks }; delete checks[id];
-        return await applyMachineAuthoring(commands, { kind: "machineRoute", id: checkLayout.checks[id].routeId! }, { ...checkLayout, checks });
-      }
-      if (checkLayout.checks[id].definitionOnly) {
-        if (!canEditFlowcharts(service, selectedSceneCapability)) return false;
-        const checks = { ...checkLayout.checks }; delete checks[id];
-        const charts = [...(selectedSceneDocument.machine_logic?.flowcharts ?? []).filter(chart => chart.flowchart_id !== id), checkLayout.checks[id].chart];
-        return await applyMachineAuthoring([{ kind: "scene.flowcharts.set", scene_id: selectedSceneDocument.scene_id, flowcharts: charts }], { kind: "flowchart", id }, { ...checkLayout, checks });
-      }
-      if (!canAuthorChecks(service, selectedSceneCapability, selectedSceneDocument)) return false;
-      const next = applyCheckSketch(selectedSceneDocument, checkLayout.checks[id]);
-      const checks = { ...checkLayout.checks }; delete checks[id];
-      const nodes = { ...checkLayout.nodes }; const point = nodes[`sketch:${id}`]; delete nodes[`sketch:${id}`];
-      if (point) nodes[`decision:${next.routeId}:state:${checkLayout.checks[id].source!.state}:0`] = point;
-      return await applyMachineAuthoring(next.commands, { kind: "flowchart", id }, { ...checkLayout, checks, nodes });
-    } catch (error) { setMessage(errorText(error)); return false; }
+    if (JSON.stringify(executable) === JSON.stringify(selectedSceneDocument.machine_logic?.flowcharts ?? [])) return storeMachineMapLayout(layout);
+    return storeMachineMapLayout(layout, original.filter(chart => !charts.some(item => item.flowchart_id === chart.flowchart_id)).map(chart => chart.flowchart_id));
   };
   const movableTimerSourceTypes = useMemo(() => (service?.timer_source_layout?.event_types ?? [])
     .filter(type => supportsTimerSourceLayout(service, selectedSceneCapability, type)), [service, selectedSceneCapability]);
@@ -5023,7 +5068,8 @@ export default function App() {
     preview,
     sceneName: scenes.find((scene) => scene.scene_id === preview?.scene.scene_id)?.display_name ?? "No active scene",
     playing,
-  }), [playing, preview, scenes]);
+    blockers: [...draftProblems.map(item => `${item.label}: ${item.problem}`), ...worldReadiness(project?.document, service, "preview")],
+  }), [playing, preview, scenes, project?.studio_layout, project?.document, service]);
 
   useEffect(() => {
     if (!emulatorPoppedOut || nativeWindowInteracting || bridge?.syncEmulatorPopout === undefined) {
@@ -5060,7 +5106,8 @@ export default function App() {
       return undefined;
     }
 
-    const restoreKey = `${projectRevision}:${selectedSceneDocument.scene_id}`;
+    if (draftProblems.length || flowchartDirty || worldReadiness(project?.document, service, "preview").length) return undefined;
+    const restoreKey = `${projectRevision}:${project?.studio_layout_revision}:${selectedSceneDocument.scene_id}`;
     if (previewRestoreAttemptRef.current === restoreKey) {
       return undefined;
     }
@@ -5082,7 +5129,7 @@ export default function App() {
       });
     }, 80);
     return () => window.clearTimeout(timeout);
-  }, [bridge, busy, preview, projectRevision, projectValid, selectedSceneDocument, startPreview]);
+  }, [bridge, busy, preview, projectRevision, project?.studio_layout_revision, projectValid, selectedSceneDocument, startPreview, draftProblems.length, flowchartDirty]);
 
   const placementState = useMemo<StateRecord | null>(() => {
     if (selectedSceneDocument === null) {
@@ -5127,7 +5174,7 @@ export default function App() {
     const sceneId = selectedSceneDocument?.scene_id ?? null;
     const stateId = placementState?.state_id ?? null;
     const previewSupported = (stateId === null ? placementBasePreviewSupported : placementPreviewSupported)
-      && (!objectSceneSelected || canPreviewSceneObjects(service, selectedSceneCapability));
+      && (!objectSceneSelected || canPreviewSceneObjects(service, selectedSceneCapability)) && !worldReadiness(project?.document, service, "preview").length;
     const readyForPlacementPreview =
       !projectReplacing && !projectReplacementRef.current.pending &&
       bridge !== undefined &&
@@ -6007,7 +6054,7 @@ export default function App() {
           </button>
         </div>
       </section>
-    ) : renderPreviewPanel("project")
+    ) : <>{renderPreviewPanel("project")}<AuthoringProblems document={project?.document} layout={project?.studio_layout} onLocate={locateDraftProblem} /></>
   );
   const renderPreviewPanel = (variant: "project" | "placement") => {
     const placementPreviewMatches = placementPreview !== null && (
@@ -6717,6 +6764,11 @@ export default function App() {
     </section>;
   };
   const renderAssetsWorkspace = () => {
+    if (assetTab === "map") return <section className="asset-workspace-pane"><div className="asset-workspace">
+      <div className="asset-library-tabs" role="tablist" aria-label="Asset types">{(["sprite", "audio", "font", "map"] as AssetTab[]).map(tab => <button role="tab" aria-selected={tab === assetTab} key={tab} onClick={() => selectAssetTab(tab)}>{({ sprite: "Sprites", audio: "Audio", font: "Fonts", map: "Maps" })[tab]}</button>)}</div>
+      {project?.document && <MapsWorkspace document={project.document} service={service} busy={busy !== null} onApply={applyWorldCommands}
+        onChoose={async () => { if (!bridge?.chooseMapSource || !projectPath) throw new Error("Restart Studio to enable the map file picker."); return bridge.chooseMapSource(projectPath); }} />}
+    </div></section>;
     const canEditAssets = bridge !== undefined && project !== null && busy === null && service?.operations.includes("project.apply_commands") === true;
     const audioSupported = service?.state_scene_audio.host_package_support === true;
     const auditionSupported = service?.operations.includes("project.audio_audition") === true;
@@ -6726,7 +6778,7 @@ export default function App() {
         ? audioCues.length > 0
         : fontAssets.length > 0;
     const spriteImportActive = assetTab === "sprite" && pendingSpriteImport !== null;
-    const assetTabs: AssetTab[] = ["sprite", "audio", "font"];
+    const assetTabs: AssetTab[] = ["sprite", "audio", "font", "map"];
     const fontPreviewText = preferences.fontPreviewText.trim() || DEFAULT_FONT_PREVIEW_TEXT;
     const normalizedAssetSearch = assetSearchQuery.trim().toLocaleLowerCase();
     const availableAssetTags = [...new Set((assetTab === "sprite" ? assets : assetTab === "audio" ? audioAssets : [])
@@ -6822,7 +6874,7 @@ export default function App() {
                     document.getElementById(`asset-tab-${next}`)?.focus();
                   }}>
                   {tab === "sprite" ? <StudioIcon name="sprite" /> : tab === "audio" ? <StudioIcon name="sfx" /> : <StudioIcon name="text" />}
-                  {tab === "sprite" ? "Sprites" : tab === "audio" ? "Audio" : "Fonts"}
+                  {tab === "sprite" ? "Sprites" : tab === "audio" ? "Audio" : tab === "map" ? "Maps" : "Fonts"}
                 </button>
               ))}
             </div>
@@ -8840,7 +8892,9 @@ export default function App() {
         boundText={boundTextEditingCapability(service, selectedSceneCapability)} document={project?.document ?? undefined}
         supports={kind => supportsObjectCommand(service, selectedSceneCapability, kind)}
         onApply={applySceneObjectCommands}
-      /></>;
+      />{object?.kind === "sprite" && selectedSceneDocument.machine_logic && project?.document && ((project.document.map_assets?.length ?? 0) > 0 || selectedSceneDocument.machine_logic.world_positions?.some(binding => binding.object_ref === object.object_id)) && <WorldPositionInspector
+        key={`world:${selectedSceneDocument.scene_id}:${object.object_id}`} document={project.document} scene={selectedSceneDocument} objectId={object.object_id}
+        disabled={busy !== null || !canBindWorldPosition(service, selectedSceneCapability)} onApply={applyWorldCommands} />}</>;
     }
     const selectedElementIsShape = selectedElement !== null && selectedElement.kind !== "sprite";
     const selectedSpriteFrame = selectedElement?.kind === "sprite" && selectedElement.visual_ref !== undefined
@@ -9330,6 +9384,21 @@ export default function App() {
       )}
       <section className="inspector-section">
         <h3>Validation</h3>
+        <AuthoringProblems document={project?.document} layout={project?.studio_layout} onLocate={locateDraftProblem} />
+        {worldReadiness(project?.document, service, "preview").map((problem, index) => (
+          <p className="muted" key={`world-preview-${index}`}>{problem}</p>
+        ))}
+        {project?.world_authoring && (
+          <details>
+            <summary>Backend world-authoring report</summary>
+            <p>Status: {project.world_authoring.status}. Resource analysis: {project.world_authoring.resource_analysis}.</p>
+            {project.world_authoring.scenes.map(scene => (
+              <p key={scene.scene_id}><strong>{scene.scene_id}</strong>: {scene.message}
+                {scene.blocking_code && <small> {scene.blocking_code}</small>}
+              </p>
+            ))}
+          </details>
+        )}
         {project === null ? (
           <p className="muted">No validation result.</p>
         ) : project.issues.length === 0 && (project.build_issues ?? []).length === 0 ? (
@@ -9386,7 +9455,7 @@ export default function App() {
       : workspaceMode === "variables"
         ? `Variables / ${project?.summary.project_name ?? "No project open"}`
       : workspaceMode === "assets"
-        ? `Assets / ${assetTab === "sprite" ? "Sprites" : assetTab === "audio" ? "Audio" : "Fonts"}`
+        ? `Assets / ${assetTab === "sprite" ? "Sprites" : assetTab === "audio" ? "Audio" : assetTab === "map" ? "Maps" : "Fonts"}`
         : `Scene flow / ${project?.summary.project_name ?? "No project open"}`;
   const openMenuDisabled = bridge === undefined || busy !== null;
 
@@ -9465,6 +9534,10 @@ export default function App() {
                 (event.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open");
                 void openCanonicalPet();
               }}><FileCode2 size={14} aria-hidden="true" />Canonical pet (working copy)</button>}
+              {bridge?.openCanonicalDungeon && <button type="button" onClick={event => {
+                (event.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open");
+                void openCanonicalDungeon();
+              }}><FileCode2 size={14} aria-hidden="true" />Dungeon (working copy)</button>}
               <button type="button" onClick={(event) => { (event.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open"); void openExample(); }}>
                 <FileCode2 size={14} aria-hidden="true" />
                 Example
@@ -9475,7 +9548,7 @@ export default function App() {
               </button>
             </div>
           </details>
-          <button className="topbar-button" onClick={saveProject} disabled={!dirty || project === null || busy !== null || service?.operations.includes("project.save") !== true} title="Save" aria-label="Save">
+          <button className="topbar-button" onClick={saveProject} disabled={(!dirty && !draftProblems.length) || project === null || busy !== null || service?.operations.includes("project.save") !== true} title="Save" aria-label="Save">
             <img className="topbar-icon" src={TOPBAR_ICONS.save} alt="" aria-hidden="true" />
             <span className="sr-only">Save</span>
           </button>
@@ -9487,6 +9560,11 @@ export default function App() {
             <img className="topbar-icon" src={TOPBAR_ICONS.build} alt="" aria-hidden="true" />
             <span className="sr-only">Build</span>
           </button>
+          {(hostOnlyProject || draftProblems.length > 0) && <button type="button" className="icon-button" aria-label="Project validation: device export blocked"
+            title={`${draftProblems.length ? "Run/build blocked by authoring edits" : "Device export blocked; supported host preview remains available"} — open project validation.\n${draftProblems.map(item => `${item.label}: ${item.problem}`).join("\n")}\n${(project?.build_issues ?? []).map(issue => `${issue.code}: ${issue.message}`).join("\n")}`}
+            onClick={() => { setSettingsOpen(false); selectProjectRoot(); }}>
+            <AlertTriangle size={18} aria-hidden="true" />
+          </button>}
           <button className="topbar-button" onClick={exportPackage} disabled={build === null || busy !== null || !buildReady || build.project_revision !== project?.project_revision} title="Export .egg" aria-label="Export .egg">
             <img className="topbar-icon" src={TOPBAR_ICONS.egg} alt="" aria-hidden="true" />
             <span className="sr-only">Export .egg</span>
@@ -9536,12 +9614,6 @@ export default function App() {
           )}
         </div>
       </header>
-
-      {hostOnlyProject && <div className="host-preview-notice" role="status">
-        <span>V2 export is blocked for this project. Draft editing and supported preview remain available.</span>
-        {(project?.build_issues ?? []).map((issue, index) => <div key={`${issue.code}-${index}`}><strong>{issue.code}</strong>: {issue.message}</div>)}
-        <button type="button" className="button secondary" onClick={() => { setSettingsOpen(false); selectProjectRoot(); }}>Project validation</button>
-      </div>}
 
       <section
         className={`workspace-grid ${workspaceMode === "placement" ? "placement-mode" : workspaceMode === "scene-flow" ? "scene-flow-mode" : workspaceMode === "assets" ? "assets-mode" : workspaceMode === "variables" ? "variables-mode" : "logic-mode"}`}
@@ -9690,8 +9762,14 @@ export default function App() {
 
         {workspaceMode === "logic" && (
         <section className="state-graph-pane">
+          {selectedSceneDocument?.machine_logic?.instance_behaviors && <DungeonExplorer key={selectedSceneDocument.scene_id} scene={selectedSceneDocument} />}
           <div className="graph-surface">
             {selectedSceneDocument?.machine_logic ? <SceneMachinesGraph
+              triggerKinds={[
+                "event",
+                ...(machineFeatureControls(service?.scene_machines, selectedSceneCapability).relative ? ["time.scene_elapsed", "time.state_entry_elapsed"] as const : []),
+                ...(machineFeatureControls(service?.scene_machines, selectedSceneCapability).calendar ? ["time.local_schedule"] as const : []),
+              ]}
               key={`${projectPath}:${selectedSceneDocument.scene_id}`}
               scene={selectedSceneDocument}
               document={project?.document ?? undefined}
@@ -9845,7 +9923,6 @@ export default function App() {
         {workspaceMode === "flowcharts" && <section className="state-graph-pane">
           {selectedSceneDocument?.machine_logic && project?.document ? <FlowchartsWorkspace
             key={`${projectPath}:${selectedSceneDocument.scene_id}`} scene={flowchartScene!} document={project.document}
-            onPublish={flowchartDirty ? undefined : publishCheck}
             pendingEdits={flowchartDirty}
             preview={preview} selection={sceneSelection} onSelect={setSceneSelection} focusRequest={flowchartFocus}
             viewport={flowchartViews[`${projectPath}:${selectedSceneDocument.scene_id}`]}
@@ -9853,7 +9930,7 @@ export default function App() {
             layout={project.studio_layout?.scenes[selectedSceneDocument.scene_id]} onApplyLayout={applyMachineMapLayout}
             canMove={busy === null && !flowchartDirty && bridge?.setMachineMapLayout !== undefined}
             canEdit={busy === null && canEditFlowcharts(service, selectedSceneCapability)} limit={selectedSceneCapability?.flowcharts?.maximum_flowcharts ?? 0}
-            onApply={saveWorkspaceCharts} /> : <p>Select a machine Scene to view its flowcharts.</p>}
+            onApply={async charts => (await saveWorkspaceCharts(charts)).ok} /> : <p>Select a machine Scene to view its flowcharts.</p>}
         </section>}
         {workspaceMode === "assets" && renderAssetsWorkspace()}
 
@@ -10041,7 +10118,7 @@ export default function App() {
           </> : <>
           {projectRootSelected && renderProjectInspector()}
           {!projectRootSelected && workspaceMode === "placement" && renderPlacementInspector()}
-          {!projectRootSelected && workspaceMode === "assets" && renderAssetInspector()}
+          {!projectRootSelected && workspaceMode === "assets" && assetTab !== "map" && renderAssetInspector()}
 
           {!projectRootSelected && workspaceMode === "logic" && (
             <section className="inspector-section">
@@ -10162,7 +10239,7 @@ export default function App() {
             />}
 
           {!projectRootSelected && workspaceMode === "logic" && machineSceneSelected && selectedSceneDocument?.machine_logic
-            && project?.document && sceneSelection.kind !== "flowchart" && sceneSelection.kind !== "state" && selectedSceneCapability?.scene_machines?.host_editing === true && (
+            && project?.document && sceneSelection.kind !== "flowchart" && sceneSelection.kind !== "state" && sceneSelection.kind !== "triggerDefinition" && selectedSceneCapability?.scene_machines?.host_editing === true && (
             <SceneMachinesInspector
               scene={selectedSceneDocument}
               document={project.document}
@@ -10186,24 +10263,33 @@ export default function App() {
             />
           )}
 
-          {!projectRootSelected && workspaceMode === "logic" && selectedSceneDocument?.machine_logic && project?.document && sceneSelection.kind === "flowchart" && checkLayout.checks?.[sceneSelection.id]?.routeId && <RouteActionDraftInspector
-            key={sceneSelection.id} actions={checkLayout.checks[sceneSelection.id].chart.nodes[0].actions}
+          {!projectRootSelected && workspaceMode === "logic" && selectedSceneDocument?.machine_logic && project && sceneSelection.kind === "triggerDefinition" && checkLayout.triggers?.[sceneSelection.id] && <TriggerSketchInspector
+            key={sceneSelection.id} draft={currentTrigger(selectedSceneDocument, sceneSelection.id, checkLayout.triggers[sceneSelection.id])} scene={selectedSceneDocument}
+            features={machineFeatureControls(service?.scene_machines, selectedSceneCapability)} context={{ revision: authoringRevision(project), ready: busy === null }} onDirty={setFlowchartDirty}
+            onRemove={!selectedSceneDocument.machine_logic.events.some(event => event.event_id === sceneSelection.id) && !selectedSceneDocument.event_bindings?.some(binding => binding.binding_id === sceneSelection.id) ? () => {
+              const triggers = { ...checkLayout.triggers }, nodes = { ...checkLayout.nodes }; delete triggers[sceneSelection.id]; delete nodes[`trigger:${sceneSelection.id}`];
+              void storeMachineMapLayout({ ...checkLayout, triggers, nodes }).then(result => { if (result.ok) setSceneSelection({ kind: "scene" }); });
+            } : undefined}
+            onSave={draft => storeMachineMapLayout({ ...checkLayout, triggers: { ...checkLayout.triggers, [sceneSelection.id]: draft } })} />}
+          {!projectRootSelected && workspaceMode === "logic" && selectedSceneDocument?.machine_logic && project?.document && sceneSelection.kind === "flowchart" && selectedActionDraft && <RouteActionDraftInspector
+            key={sceneSelection.id} actions={selectedActionDraft.chart.nodes[0].actions}
             scene={selectedSceneDocument} document={project.document}
-            ownerId={selectedSceneDocument.machine_logic.routes.find(route => route.route_id === checkLayout.checks![sceneSelection.id].routeId)?.machine_ref ?? ""}
+            ownerId={selectedActionRoute?.machine_ref ?? ""}
             kinds={(selectedSceneCapability?.scene_machines?.action_kinds ?? []).filter(kind => service?.scene_machines?.action_kinds.includes(kind))}
             effects={machineFeatureControls(service?.scene_machines, selectedSceneCapability).effects}
-            controls={canonicalControls(service?.scene_machines, selectedSceneCapability)} disabled={busy !== null}
-            onDirty={setFlowchartDirty} onApply={() => publishCheck(sceneSelection.id)}
-            onSave={actions => { const draft = checkLayout.checks![sceneSelection.id]; return applyMachineMapLayout({ ...checkLayout, checks: { ...checkLayout.checks, [sceneSelection.id]: { ...draft, chart: { ...draft.chart, nodes: [{ ...draft.chart.nodes[0], actions }] } } } }); }}
-            onDiscard={async () => { const checks = { ...checkLayout.checks }; delete checks[sceneSelection.id]; const ok = await applyMachineMapLayout({ ...checkLayout, checks }); if (ok) setSceneSelection({ kind: "scene" }); return ok; }} />}
+            controls={canonicalControls(service?.scene_machines, selectedSceneCapability)} disabled={busy !== null && busy !== "Storing authoring edits"}
+            onDirty={setFlowchartDirty}
+            saveContext={{ revision: authoringRevision(project), ready: busy === null }}
+            onSave={actions => { const draft = selectedActionDraft; return storeMachineMapLayout({ ...checkLayout, checks: { ...checkLayout.checks, [sceneSelection.id]: { ...draft, chart: { ...draft.chart, nodes: [{ ...draft.chart.nodes[0], actions }] } } } }); }}
+            />}
 
           {!projectRootSelected && (workspaceMode === "logic" || workspaceMode === "flowcharts") && selectedSceneDocument?.machine_logic && project?.document
-            && !(sceneSelection.kind === "flowchart" && checkLayout.checks?.[sceneSelection.id]?.routeId)
-            && selectedSceneCapability?.flowcharts && <FlowchartInspector scene={flowchartScene!} document={project.document} onDirty={setFlowchartDirty}
+            && !selectedActionDraft
+            && selectedSceneCapability?.flowcharts && <FlowchartInspector key={`${projectPath}:${selectedSceneDocument.scene_id}`} scene={flowchartScene!} document={project.document} onDirty={setFlowchartDirty}
               capability={selectedSceneCapability.flowcharts} selection={sceneSelection} onSelect={setSceneSelection}
               controls={canonicalControls(service?.scene_machines, selectedSceneCapability)}
-              disabled={busy !== null || !canEditFlowcharts(service, selectedSceneCapability)}
-              onApply={saveWorkspaceCharts} />}
+              disabled={(busy !== null && busy !== "Storing authoring edits") || !canEditFlowcharts(service, selectedSceneCapability)}
+              saveContext={{ revision: authoringRevision(project), ready: busy === null }} onApply={saveWorkspaceCharts} />}
 
           {!projectRootSelected && workspaceMode === "logic" && objectSceneSelected && selectedSceneDocument && (
             project?.document?.project?.variable_model === service?.entry_graph?.requires_variable_model

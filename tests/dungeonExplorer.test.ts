@@ -1,0 +1,15 @@
+import assert from "node:assert/strict";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { AuthoredRecord, behaviorScene } from "../src/DungeonExplorer";
+import type { SceneDocument } from "../src/types";
+const scene = { scene_id: "room", display_name: "Room", objects: [{ object_id: "sprite" }] } as SceneDocument;
+const behavior = { behavior_id: "player", states: [{ state_id: "ready" }], machine_logic: { model: "scene_machines_v1", routes: [{ guards: [{ kind: "collision.compare", query_ref: "left", value: false }] }] } };
+const before = structuredClone({ scene, behavior });
+const projected = behaviorScene(scene, behavior);
+assert.deepEqual(projected.machine_logic, behavior.machine_logic);
+assert.deepEqual(projected.objects, []);
+assert.deepEqual({ scene, behavior }, before);
+const rendered = renderToStaticMarkup(createElement(AuthoredRecord, { value: behavior }));
+assert(rendered.includes("collision.compare")); assert(rendered.includes("false")); assert(rendered.includes("left"));
+console.log("Dungeon explorer: display-only projection and complete structured condition inspection passed.");

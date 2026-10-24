@@ -1,9 +1,12 @@
 import { useState } from "react";
-import { Boxes } from "lucide-react";
+import { Boxes, CalendarClock, Network } from "lucide-react";
+import type { TriggerSketch } from "../electron/studioLayout";
+import { triggerNames } from "./triggerSketch";
 import { SceneToolIcon } from "./SceneInspection";
 import type { SceneMachineDeclaration } from "./types";
 
-export function MachineCreationPalette({ machines, selectedMachine, disabled, canAddMachine, onMachine, onState, canAddCheck = false, canAddAction = false, onAction, actionSelected = false }: {
+export function MachineCreationPalette({ machines, selectedMachine, disabled, canAddMachine, onMachine, onState, canAddCheck = false, canAddAction = false, onAction, actionSelected = false, triggerKinds = [], onTrigger }: {
+  triggerKinds?: TriggerSketch["kind"][]; onTrigger?: (kind: TriggerSketch["kind"]) => void;
   onAction?: () => void; actionSelected?: boolean;
   canAddAction?: boolean;
   canAddCheck?: boolean;
@@ -17,6 +20,10 @@ export function MachineCreationPalette({ machines, selectedMachine, disabled, ca
   const choose = (value: "machine" | "state") => { setTool(value); setName(""); setOwner(selectedMachine ?? machines[0]?.machine_id ?? ""); };
   return <div className="machine-creation-palette">
     <div className="scene-flow-tool-palette" role="toolbar" aria-label="Machine authoring tools">
+      {triggerKinds.map(kind => <button key={kind} type="button" title={`Place ${triggerNames[kind]}`} aria-label={`Place ${triggerNames[kind]}`} disabled={disabled} draggable={!disabled}
+        onClick={() => onTrigger?.(kind)} onDragStart={event => { event.dataTransfer.setData("application/x-peep-trigger", kind); event.dataTransfer.effectAllowed = "copy"; }}>
+        {kind === "event" ? <Network size={24} /> : kind === "time.local_schedule" ? <CalendarClock size={24} /> : <SceneToolIcon name={kind === "time.scene_elapsed" ? "sceneTimer" : "stateTimer"} className="graph-panel-button-icon" />}
+      </button>)}
       <button type="button" title="Action: drag onto a transition, or select then click the line." aria-label="Action palette tool" aria-pressed={actionSelected} onClick={onAction} disabled={disabled || !canAddAction}
         draggable={!disabled && canAddAction} onDragStart={event => { event.dataTransfer.setData("application/x-peep-action", "variable"); event.dataTransfer.effectAllowed = "copy"; }}>
         <svg width="26" height="24" viewBox="0 0 26 24" aria-hidden="true"><polygon points="13,1 25,12 13,23 1,12" fill="#e7eeea" stroke="#759ac5" strokeWidth="2" /></svg>
