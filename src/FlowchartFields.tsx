@@ -5,6 +5,7 @@ import { effectAction, controllableTimerBindings } from "./machineFeatures";
 import { canonicalActionNames, canonicalActionSupported, newCanonicalAction, type CanonicalControls } from "./canonicalEditing";
 import { CanonicalActionFields } from "./CanonicalActionFields";
 import { newActionDraft, actionDraftIssue, ActionDraftSelect } from "./actionDraft";
+import { machineActionDescription } from "./machineMap";
 
 export function WriteOwnership({ scene, document, ownerId, value, disabled, onChange, controls }: {
   controls?: CanonicalControls;
@@ -182,6 +183,16 @@ export function FlowchartActions({ actions, scene, document, kinds, disabled, li
     return "editor not available yet";
   };
   return <div className="flow-actions">{actions.map((action, index) => {
+    if (action.kind === "menu.open" || action.kind === "menu.close") return <fieldset key={index} disabled={disabled}>
+      <legend>{index + 1}. {action.kind === "menu.open" ? "Open menu" : "Close menu"}</legend>
+      {action.kind === "menu.open" ? <label><input type="checkbox" checked={action.hide_world !== false}
+        onChange={event => onChange(actions.map((item, i) => i === index ? { ...item, hide_world: event.target.checked } : item))} />Hide gameplay objects</label>
+        : <label>Result<select value={action.disposition ?? ""} onChange={event => onChange(actions.map((item, i) => i === index ? { ...item, disposition: event.target.value as "confirm" | "cancel" } : item))}>
+          <option value="">Choose result…</option><option value="confirm">Confirm selection</option><option value="cancel">Cancel selection</option>
+        </select></label>}
+      <small>Must be the only action on an ordinary, deterministic State transition.</small>
+      <button type="button" onClick={() => onChange(actions.filter((_, i) => i !== index))}>Delete action</button>
+    </fieldset>;
     if (action.kind === "request_render") return null; // Keep backend plumbing unchanged in the record.
     if (action.kind === "studio.unconfigured") return <fieldset key={index}><legend>{index + 1}. ? Choose action</legend>
       <ActionDraftSelect aria-label="Action type" disabled={disabled} value="" onChange={event => {
@@ -192,6 +203,8 @@ export function FlowchartActions({ actions, scene, document, kinds, disabled, li
     const canonical = action.kind in canonicalActionNames;
     if ((canonical && (!kinds.includes(action.kind) || !canonicalActionSupported(action.kind, controls))) || (!canonical && !(action.kind in actionNames) && action.kind !== "object.play_effect")) {
       return <fieldset key={index}><legend>{index + 1}. {action.kind}</legend>
+        <p>{machineActionDescription(scene, action)}</p>
+        <details><summary>Authored fields</summary><dl>{Object.entries(action).filter(([key]) => key !== "kind").map(([key, value]) => <div key={key}><dt>{key.replaceAll("_", " ")}</dt><dd>{typeof value === "object" ? JSON.stringify(value) : String(value)}</dd></div>)}</dl></details>
         <p className="field-help">Preserved unchanged. Its editor is not available yet.</p></fieldset>;
     }
     const change = (next: StateAction) => onChange(actions.map((item, i) => i === index ? next : item));

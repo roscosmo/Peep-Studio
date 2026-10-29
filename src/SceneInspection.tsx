@@ -138,9 +138,9 @@ export type SceneSelection =
   | { kind: "timerDraft"; eventType: string; stateId?: string }
   | { kind: "route"; id: string; sourceState?: string }
   | { kind: "machine"; id: string }
-  | { kind: "machineRoute"; id: string }
+  | { kind: "machineRoute"; id: string; actionIndex?: number }
   | { kind: "triggerDefinition"; id: string }
-  | { kind: "flowchart"; id: string; nodeId?: string }
+  | { kind: "flowchart"; id: string; nodeId?: string; actionIndex?: number }
   | { kind: "render"; id: string }
   | { kind: "waiting"; id: string };
 
@@ -839,6 +839,7 @@ export function StateCardNode({ data, selected }: { data: StateCardNodeData; sel
           {dynamicOutputs.map((output) => (
             <span
               className={`state-output-row trigger-${output.triggerKind} exit-${output.exitSide} ${output.presentationKind === "timer" ? "state-timer-exit" : ""} ${selectedRouteId === output.routeId ? "selected" : ""}`}
+              data-event-handler={output.routeId}
               title={output.triggerTitle}
               key={output.id}
               role="button"
@@ -1090,6 +1091,7 @@ export type StateTransitionEdgeData = {
   showSectionHandles?: boolean;
   onSetEntryTarget?: (stateId: string, handle: StateGraphEntryHandle, side: StateGraphEntrySide) => void;
   onSelect?: () => void;
+  onSelectAction?: (index: number) => void;
   onSelectRoute?: (routeId: string, sourceState: string) => void;
   onSetRouteLayout?: (
     routeId: string,
@@ -1884,13 +1886,14 @@ export function StateTransitionEdge({
                 className={`state-transition-token state-transition-${token.kind} nodrag nopan ${selected ? "selected" : ""} ${canEdit ? "editable" : ""}`}
                 type="button"
                 aria-label={token.description}
+                data-event-send={token.kind === "action" && ["send_event", "menu.open", "menu.close"].includes(token.action.kind) ? JSON.stringify(["machineRoute", routeId, "", Number(token.key.replace("action-", ""))]) : undefined}
                 onClick={(event) => {
                   event.stopPropagation();
-                  selectEdge();
+                  if (token.kind === "action" && edgeData?.onSelectAction) edgeData.onSelectAction(Number(token.key.replace("action-", ""))); else selectEdge();
                 }}
                 onPointerDown={(event) => {
                   event.stopPropagation();
-                  selectEdge();
+                  if (token.kind === "action" && edgeData?.onSelectAction) edgeData.onSelectAction(Number(token.key.replace("action-", ""))); else selectEdge();
                   if (!canEdit) {
                     return;
                   }
@@ -1970,6 +1973,7 @@ export function StateTransitionEdge({
                   <span className="state-transition-token-count">{token.count}</span>
                 )}
                 {token.kind === "action" && edgeData?.numberedActions && <span className="state-transition-token-count">{token.number}</span>}
+                {token.kind === "action" && token.action.kind === "send_event" && edgeData?.actionDescriptions && <span className="state-event-send-label">{token.description}</span>}
                 <span className="state-transition-token-tooltip" role="tooltip">{token.description}</span>
               </button>
             </div>

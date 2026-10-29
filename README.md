@@ -9,7 +9,142 @@ New agents: read [NEW_AGENT_ALIGNMENT.md](NEW_AGENT_ALIGNMENT.md) before plannin
 changes. It captures the agreed editor/runtime boundary and GUI design intent;
 the sections below describe current implementation status.
 
+## Scoped menu preview (API93, adapter v1)
+
+The complete canonical dungeon uses the ordinary States workspace. The machine
+inspector exposes gameplay/menu membership, menu input mappings, opening and
+Confirm receivers. Select an Open-menu or Confirm action to trace its declared
+receiver; Cancel does not invent a gameplay delivery. Menu lifecycle actions
+belong alone on a deterministic ordinary-machine transition.
+
+Run negotiates the discovered public scope adapter. The serialized consumer
+retains input generations, tracks held controls, takes audio commands once and
+stops browser voices before acknowledging the backend's stop token. Docked and
+popout controls send press/release; SHELL / RESUME GAME exercises interruption.
+Edits, undo/redo, project replacement and normal window close settle preview audio.
+Committed frames publish before audio preparation. Decoded cue data is cached
+within a project revision and invalidated on edits or project replacement;
+playback commands are still consumed once. A first uncached cue can hold the
+serialized request queue while it is prepared, but does not delay publication
+of the committed selection. Menu handoffs publish only after required stop
+acknowledgements and the backend's finish operation.
+Device export remains independently gated; hardware qualification is not Export.
+
+`node tests/scope-preview-backend-check.cjs` (after `npm test`) exercises a temporary
+copy through the same consumer, with simulated audio receipts. It covers menu,
+equipment, chest/room transitions, restart, shell interruption and source history.
+This is not a substitute for the user's interactive GUI and audible-output check.
+Restart Studio after updating to refresh discovery and load the consumer together.
+
 ## Ordinary States integration (API92)
+
+Flowcharts now show ordered yellow checks inside rounded decision cards, green
+match arrows to right-hand exits and red failure arrows down to the next check
+or bottom Otherwise exit. Select a chart and use **Arrange selected flowchart**
+to switch an existing layout to left-to-right; this writes only Studio layout
+metadata and participates in layout undo/save. It does not change execution order
+or destinations. Inspector Connections are collapsed and selection-filtered.
+
+Flowchart frames now share the machine-map styling and support edge/corner
+resizing. Resizing preserves the contents' world positions; dimensions and content
+offsets use Studio layout storage with save/reopen and undo. Return movement is
+independent of Entry and its action chain. Arrange reserves the complete action
+chain before its destination and refits the selected frame. This layout-storage
+update requires a full Studio restart, not just a renderer refresh.
+
+Event routing is now selection-inspectable: send captions resolve Scene bridges
+to instances/events; a temporary teal trace overlay and inspector show relevant
+senders/receivers, navigation, raw routing identity and existing binding fields.
+Incoming flowchart branch checks are shown as authored requirements, not runtime
+results. Blank-canvas selection clears the overlay. Bridge query details remain
+inspectable; this increment does not add a query-construction editor. Shared
+flowchart navigation is read-only in this increment. No permanent cross-machine
+web or runtime transitions are added. These event-tracing changes are renderer-only.
+
+The selection reveal now displays the actual receiving handler's State diagram
+alongside the main canvas, or the sender's flowchart when a received trigger is
+selected. Temporary teal connectors anchor to the send diamond and receiving
+trigger, with the revealed card as a mounting/offscreen fallback. Local blue
+State responses remain separate. Only incoming deliveries are shown for trigger
+selection; selecting one send shows only that action's receivers. Reveals are
+read-only source projections and do not persist extra handlers or modify bindings.
+Resolved handlers are grouped into one delivery card/connector per receiving
+instance and event. The card renders the complete receiving machine once and labels
+its matching handlers as conditional alternatives. Authoring selects no response
+by default. Live preview supplies the actual instance State; instance dispatch
+currently omits the chosen route ID, so the UI reports that limitation instead of
+guessing a response. An explicitly reported applied route can be highlighted.
+Trace machine previews omit the authoring palette. The floating reveal sizes
+itself from machine bounds instead of reserving a full-height column; its canvas
+fits the complete machine after measurement and on panel resize, without saving
+positions or changing the main workspace viewport.
+
+API93 shared-source v3 increment: States now shows Self/Target entity bindings
+and existing outgoing event destinations per instance. Existing bindings can be
+reassigned within the same map; Target remains read-only to the behavior. Selecting
+an adjacency-bearing route exposes its query and required result. These edits use
+advertised v3 capabilities and complete `scene.machines.set` transactions, retaining
+other definitions, instances and event order. Connection navigation follows explicit
+outgoing bindings back to Scene routes and retains instance identity in both directions.
+Creation of new adjacency query declarations/outgoing bindings is not yet exposed.
+`node tests/shared-v3-backend-check.cjs` verifies public persistence on a disposable
+canonical copy after test compilation. General device export remains gated.
+
+The top-level Map workspace uses `assets/maps.png` and displays the selected
+Scene's bound map snapshot. Each layer has an independent view-only visibility
+toggle in the existing inspector. Mouse wheel zoom is pointer-anchored;
+middle-button dragging pans freely. Zoom is bounded to 12.5–800%, with Reset view
+available in the toolbar. Viewports are remembered per project/map while switching
+workspaces during the current Studio session; they are not yet saved across app
+restarts. First view centres and fits the map with a 24-pixel margin; Reset view
+uses that same fit. Remembered views are not automatically refitted on return or
+resize. These gestures change no authored coordinates.
+Tile artwork, labelled authored actor positions, collision overlay,
+and an inspector toggle for referenced actor artwork are available. Actor artwork
+uses explicit world-position bindings and authored object dimensions, without the
+asset-thumbnail size cap. Referenced animations loop as artwork auditions using
+their authored frame durations; positions stay fixed. Static objects retain their
+default frame. Transparency and binding offsets are preserved; missing or invalid
+animation data falls back to the default artwork. Timers stop on unmount and pause
+when the document is hidden. No presentation selectors or gameplay are evaluated.
+Grid and zoom are supported. This is a read-only map view, not a native map editor
+or live runtime simulation. PNG tileset images are read through a project-confined
+desktop bridge; missing images are reported rather than silently omitted.
+Restart Studio after this main/preload update. `node tests/map-image-check.cjs`
+checks canonical image loading and path confinement after test compilation.
+
+API93 collision increment: flowchart branch collision checks select an existing
+Scene query (actor, direction, include-actors) and require blocked or clear.
+Checks can be added unconfigured or removed without rewiring the branch. Editing
+uses live discovery and normal automatic draft persistence. Query declaration
+creation/editing and other world comparisons remain future editor work.
+Selecting a shared instance in the hierarchy now highlights its backend-reported
+State; selecting the definition alone deliberately has no aggregate highlight.
+`node tests/collision-backend-check.cjs` (after test compilation) checks collision
+edit/undo/redo/save/reload and both patrol preview projections on a disposable copy.
+
+Unnecessary "Continue" path labels are removed; weighted outcome labels remain.
+Scene destination markers use the established Go to Scene icon/name and their
+body can be dragged, not just the grip. Movement remains editor layout only.
+
+Flowchart actions now have always-visible descriptions beside their diamonds.
+Existing source action groups have readable ID headings and extra separation;
+no new execution groups are created. Return endpoints are compact and the repeated
+chart title is replaced by a Chart properties control. Saved node positions and
+authored ordering are preserved; insertion uses the displayed diamond positions.
+
+State responses now live inside every State listed by their authored scope,
+including named events and calendar/timer responses. Their action paths lead to
+the authored destination or loop back with "Continue" when the State is unchanged.
+That visual continuation does not create a runtime self-transition or re-entry.
+Existing positions are retained; Arrange remains an explicit user action. This
+supersedes the older floating shared-response and action-tail presentation notes.
+
+World copy/set/add/subtract/min/max and local property actions now have readable
+descriptions shared by States and Flowcharts. Flowchart diamonds expose them on
+hover/focus; preserved read-only inspector actions show the operation plus exact
+authored fields. World and collision checks are described without evaluating them.
+This does not enable previously unavailable editors or change authored behavior.
 
 The stacked dungeon explorer is no longer mounted. In the normal hierarchy,
 choose a Scene machine or a **Shared definitions** entry; either uses the full

@@ -2,7 +2,7 @@ import { app, BrowserWindow, dialog, ipcMain, nativeImage } from "electron";
 import { AuthoringSidecar } from "./authoringSidecar.js";
 import { StudioProjectSession } from "./studioProjectSession.js";
 import { cp, mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
-import { projectMapSource } from "./mapSource";
+import { projectMapSource, readMapImage } from "./mapSource";
 import os from "node:os";
 import path from "node:path";
 import {
@@ -606,6 +606,10 @@ ipcMain.handle("peep:choose-new-project-path", async () => {
 });
 
 ipcMain.handle("peep:open-example", () => createWritableExampleCopy());
+ipcMain.handle("peep:read-map-image", async (_event, projectPath: unknown, source: unknown, image: unknown) => {
+  if (typeof projectPath !== "string" || !projectPath.endsWith(".peepproj") || typeof source !== "string" || typeof image !== "string") throw new Error("Invalid map image request.");
+  return readMapImage(projectPath, source, image);
+});
 ipcMain.handle("peep:choose-map-source", async (_event, projectPath: unknown) => {
   if (typeof projectPath !== "string" || !projectPath.endsWith(".peepproj")) throw new Error("Select a project first.");
   const result = await dialog.showOpenDialog({ title: "Choose project-local Tiled map", defaultPath: projectPath,

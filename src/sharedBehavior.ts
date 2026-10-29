@@ -1,11 +1,22 @@
-import type { SceneDocument, SceneMachineLogic } from "./types";
+import type { PreviewSnapshot, SceneDocument, SceneMachineLogic } from "./types";
+import { bindEventContext } from "./eventRouting";
+/** Display projection only: never merge independent instance states. */
+export function sharedPreview(scene: SceneDocument, definition: SharedDefinition, preview: PreviewSnapshot | null, instanceId?: string): PreviewSnapshot | null {
+  if (!instanceId || preview?.scene.scene_id !== scene.scene_id) return null;
+  const binding = scene.machine_logic?.instance_behaviors?.instances.find(i => i.instance_id === instanceId && i.behavior_ref === definition.behavior_id);
+  const instance = preview.instances?.find(i => i.instance_id === instanceId && i.behavior_id === definition.behavior_id);
+  if (!binding || !instance) return null;
+  return { ...preview, scene: { ...preview.scene, scene_id: sharedScene(scene, definition).scene_id, state_id: instance.state_id },
+    machines: definition.machine_logic.machines.filter(m => m.states.includes(instance.state_id)).map(m => ({ machine_id: m.machine_id, display_name: m.display_name, state_id: instance.state_id, activation: 0, elapsed_ms: 0 })),
+    machine_execution: undefined, flowchart_execution: undefined };
+}
 export type SharedDefinition = { behavior_id: string; states: NonNullable<SceneDocument["states"]>; machine_logic: SceneMachineLogic; [key: string]: unknown };
 export function sharedDefinitions(scene: SceneDocument): SharedDefinition[] {
   return (scene.machine_logic?.instance_behaviors?.behaviors ?? []) as SharedDefinition[];
 }
-export function sharedScene(scene: SceneDocument, definition: SharedDefinition): SceneDocument {
-  return { ...scene, scene_id: `${scene.scene_id}:behavior:${definition.behavior_id}`, display_name: definition.behavior_id,
-    states: definition.states, machine_logic: definition.machine_logic, objects: [], input_actions: [], event_bindings: [] };
+export function sharedScene(scene: SceneDocument, definition: SharedDefinition, instanceId?: string): SceneDocument {
+  return bindEventContext({ ...scene, scene_id: `${scene.scene_id}:behavior:${definition.behavior_id}`, display_name: definition.behavior_id,
+    states: definition.states, machine_logic: definition.machine_logic, objects: [], input_actions: [], event_bindings: [] }, scene, definition.behavior_id, instanceId);
 }
 export function replaceSharedDefinition(scene: SceneDocument, definition: SharedDefinition) {
   const logic = scene.machine_logic!;

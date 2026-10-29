@@ -42,6 +42,10 @@ export function worldReadiness(document: ProjectDocument | null | undefined, ser
     issues.push("Imported maps are editable, but public map preview/export is not available.");
   for (const scene of document?.scenes ?? []) {
     const logic = scene.machine_logic;
+    if (logic?.execution_scopes && (operation === "preview"
+      ? service?.scene_machines?.execution_scopes?.preview_adapter?.host_preview !== true
+      : service?.scene_machines?.execution_scopes?.export !== true))
+      issues.push(`${scene.display_name}: gameplay/menu ${operation} is unavailable in this backend.`);
     if (logic?.map_scene && (operation === "preview" ? service?.scene_machines?.map_scene?.host_preview !== true : service?.scene_machines?.map_scene?.export !== true))
       issues.push(`${scene.display_name}: map Scene ${operation} is unavailable.`);
     if ((logic?.world_references?.length || logic?.world_positions?.length) && (operation === "preview" ? service?.scene_machines?.world_properties?.host_preview !== true : service?.scene_machines?.world_properties?.export !== true))

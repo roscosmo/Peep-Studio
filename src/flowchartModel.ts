@@ -19,13 +19,14 @@ export function nodeLabel(chart: CallableFlowchart, node: FlowchartNode): string
   }
   if (node.kind === "return" && node.node_id === "pass") return "Pass (output)";
   if (node.kind === "return" && node.node_id === "reject") return "Reject (no transition)";
+  if (node.kind === "return") return "Return";
   return `${node.kind === "decision" ? "Decision" : node.kind === "actions" ? "Actions" : "Return"} ${chart.nodes.indexOf(node) + 1}`;
 }
 export function nodeEdges(node: FlowchartNode): Array<{ label: string; target: string }> {
   return node.kind === "return" ? [] : node.kind === "actions" ? [{ label: "Next", target: node.next }]
     : [...node.branches.map((branch, index) => ({ label: node.branches.length === 1 ? "True" : `When ${index + 1}`, target: branch.next })), { label: node.branches.length === 1 ? "False" : "Otherwise", target: node.default }];
 }
-export const flowNodeHeight = (node: FlowchartNode) => node.kind === "actions" ? Math.max(1, node.actions.length) * 36 : 74;
+export const flowNodeHeight = (node: FlowchartNode) => node.kind === "actions" ? Math.max(1, node.actions.length) * 48 : node.kind === "return" ? 44 : 74;
 export function nodePosition(chart: CallableFlowchart, node: FlowchartNode) {
   const stored = chart.layout?.[node.node_id];
   if (stored) return stored;

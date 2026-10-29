@@ -76,7 +76,7 @@ export function parseStudioLayout(value: unknown): StudioLayout {
       return [key, structuredClone(check) as CheckSketch];
     }));
     const frames = scene.frames === undefined ? undefined : Object.fromEntries(entries(scene.frames).map(([key, value]) => {
-      if (!key.startsWith("machine:")) throw new Error("Invalid machine frame identifier");
+      if (!key.startsWith("machine:") && !key.startsWith("flowchart:")) throw new Error("Invalid diagram frame identifier");
       const size = object(value); keys(size, ["width", "height"]);
       const width = coordinate(size.width), height = coordinate(size.height);
       if (width <= 0 || height <= 0) throw new Error("Invalid machine frame size");

@@ -1,0 +1,17 @@
+import assert from "node:assert/strict";
+import { describeWorldAction, describeWorldCheck } from "../src/logicDescriptions";
+import { stateActionDescription, stateGuardDescription } from "../src/stateGraph";
+import type { StateGuard } from "../src/types";
+assert.equal(describeWorldAction({ kind: "world.copy", reference_ref: "camera_x", source_ref: "actor_x" }), "Copy actor x → camera x");
+assert.equal(describeWorldAction({ kind: "world.min", reference_ref: "camera_x", value: 344 }), "Keep camera x at most 344");
+assert.equal(describeWorldAction({ kind: "world.max", reference_ref: "camera_y", value: 0 }), "Keep camera y at least 0");
+assert.equal(describeWorldAction({ kind: "world.add", reference_ref: "camera_x", value: -64 }), "Subtract 64 from camera x");
+assert.equal(describeWorldAction({ kind: "world.subtract", reference_ref: "delta_x", source_ref: "patrol_x" }), "Subtract patrol x from delta x");
+assert.equal(describeWorldAction({ kind: "property.set", property_ref: "Opened", value: false }), "Set Opened to false");
+assert.equal(describeWorldCheck({ kind: "collision.compare", query_ref: "left", operator: "eq", value: false }), "Collision query left: clear");
+assert.equal(describeWorldCheck({ kind: "collision.compare", query_ref: "left", operator: "ne", value: false }), "Collision query left: blocked does not equal false");
+assert.equal(describeWorldCheck({ kind: "world.compare", reference_ref: "delta_x", operator: "eq", value: -32 }), "delta x equals -32");
+const action = { kind: "world.max", reference_ref: "camera_x", value: 0, future: { keep: true } };
+const before = structuredClone(action); assert.equal(stateActionDescription(action), "Keep camera x at least 0"); assert.deepEqual(action, before);
+assert.equal(stateGuardDescription({ kind: "property.compare", property_ref: "Opened", operator: "eq", value: true } as unknown as StateGuard), "Opened equals true");
+console.log("Logic descriptions: world arithmetic, clamp direction, collision/property checks and nonmutation passed.");

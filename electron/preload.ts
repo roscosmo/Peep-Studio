@@ -43,6 +43,7 @@ contextBridge.exposeInMainWorld("peepStudio", {
   openProject: () => ipcRenderer.invoke("peep:open-project"),
   openExampleProject: () => ipcRenderer.invoke("peep:open-example"),
   chooseMapSource: (projectPath: string) => ipcRenderer.invoke("peep:choose-map-source", projectPath),
+  readMapImage: (projectPath: string, source: string, image: string) => ipcRenderer.invoke("peep:read-map-image", projectPath, source, image),
   importSpritePng: (projectPath: string) => ipcRenderer.invoke("peep:import-sprite-png", projectPath),
   readFontAssets: (projectPath: string) => ipcRenderer.invoke("peep:read-font-assets", projectPath),
   importFontAsset: (projectPath: string) => ipcRenderer.invoke("peep:import-font-asset", projectPath),

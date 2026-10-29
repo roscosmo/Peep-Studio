@@ -348,6 +348,8 @@ function signedValue(value: number | undefined): string {
 }
 
 export function stateActionDescription(action: StateAction): string | null {
+  const world = describeWorldAction(action);
+  if (world) return world;
   if (action.kind === "request_render") {
     return null;
   }
@@ -419,6 +421,8 @@ const GUARD_DESCRIPTION_OPERATORS: Record<string, string> = {
 };
 
 export function stateGuardDescription(guard: StateGuard): string {
+  const world = describeWorldCheck(guard as unknown as Record<string, unknown>);
+  if (world) return world;
   const operator = GUARD_DESCRIPTION_OPERATORS[guard.operator] ?? guard.operator;
   return `${displayRefName(guard.variable_ref, "variable")} ${operator} ${guard.value}`;
 }
@@ -1934,3 +1938,4 @@ export function buildSceneFlowGraphModel(
 
   return { nodes, references, packageEntry, edges };
 }
+import { describeWorldAction, describeWorldCheck } from "./logicDescriptions";

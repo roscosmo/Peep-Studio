@@ -54,7 +54,8 @@ export function EmulatorPopoutApp() {
         onReset={() => sendCommand({ kind: "reset" })}
         onTogglePlaying={() => sendCommand({ kind: "togglePlaying" })}
         onAdvance={() => sendCommand({ kind: "advance", elapsedMs: 250 })}
-        onInput={(source) => sendCommand({ kind: "input", source })}
+        onShell={() => sendCommand({ kind: "shell" })}
+        onInput={(source, eventKind, generation) => sendCommand({ kind: "input", source, eventKind, generation })}
         onCollapsedChange={(collapsed) => void bridge?.setEmulatorPopoutCollapsed?.(collapsed)}
       />
       {!!state.blockers?.length && <details><summary>Run blocked · inspect these edits in Studio</summary>{state.blockers.map((problem, index) => <p key={index}>{problem}</p>)}</details>}

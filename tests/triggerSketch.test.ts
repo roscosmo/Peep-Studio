@@ -26,6 +26,8 @@ for (const kind of ["event", "time.scene_elapsed", "time.state_entry_elapsed", "
   }
 }
 const local = { ...scene, machine_logic: { ...scene.machine_logic!, routes: [{ route_id: "r", machine_ref: "m", event_ref: "e", from_states: ["start"], guards: [], actions: [] }] } };
-assert.deepEqual(machineMapEdges(local, { kind: "scene" }, () => {}, false), [], "an empty event trigger has no implicit loop or end arm");
+const response = machineMapEdges(local, { kind: "scene" }, () => {}, false)[0];
+assert.equal(response.target, "state:start");
+assert.equal(response.data?.continuation, true, "empty authored response remains in its State without re-entry");
 assert.equal(machineMapEdges({ ...local, machine_logic: { ...local.machine_logic, routes: [{ ...local.machine_logic.routes[0], target_state: "start" }] } }, { kind: "scene" }, () => {}, false)[0].target, "state:start");
 console.log("Trigger palette drafts, roundtrip, explicit configuration and destination-only arrows passed");

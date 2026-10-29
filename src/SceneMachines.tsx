@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { GitBranch, Plus, Save, Trash2 } from "lucide-react";
 import { FlowchartActions, WriteOwnership } from "./FlowchartFields";
 import { MachineSchedules } from "./MachineSchedules";
+import { ExecutionScopesEditor } from "./ExecutionScopesEditor";
 import { incompatibleTimerActions, machineFeatureControls, type MachineFeatureControls } from "./machineFeatures";
 import { addSceneActivation, canExitMachineRoute, machineLifetimeControls, type MachineLifetimeControls } from "./machineLifetime";
 import type { SceneSelection } from "./SceneInspection";
@@ -203,6 +204,10 @@ export function SceneMachinesInspector({ scene, document, capability, selection,
         }}><Plus size={13} /> Transition</button>
     </>}
 
+    {draft.execution_scopes && <ExecutionScopesEditor scene={{ ...scene, machine_logic: draft }} value={draft.execution_scopes}
+      disabled={disabled || !capability.execution_scopes?.host_editing}
+      onInspect={onSelect ? id => onSelect({ kind: "machine", id }) : undefined}
+      onChange={execution_scopes => { setDraft({ ...draft, execution_scopes }); setDirty(true); }} />}
     <div className="machine-inspector-actions">
       {timerConflicts.length > 0 && <div role="alert"><strong>Resolve timer references before applying</strong>{timerConflicts.map((issue, index) => <div key={index}><p>{issue.label}</p>{issue.routeId && onSelect && <button className="button secondary" onClick={() => onSelect({ kind: "machineRoute", id: issue.routeId! })}>Edit transition</button>}</div>)}</div>}
       <button className="button secondary" type="button" disabled={disabled} onClick={() => void onClear()}><Trash2 size={13} /> Remove machines</button>
@@ -265,6 +270,9 @@ function MachineRouteEditor({ scene, document, capability, lifetime, features, c
         {route.target_scene && !route.scene_exit_ref && <option value={`scene:${route.target_scene}`} disabled={!canExit}>Scene: {document.scenes?.find(item => item.scene_id === route.target_scene)?.display_name ?? route.target_scene}</option>}
       </select></label>}
     {!weighted && <><h4>Checks and actions</h4>
+      {machine && !exiting && !route.actions?.length && capability.execution_scopes?.host_editing && <label>Menu action<select value="" disabled={disabled} onChange={event => {
+        if (event.target.value) onChange({ actions: [event.target.value === "menu.open" ? { kind: "menu.open", hide_world: true } : { kind: "menu.close", disposition: event.target.value === "confirm" ? "confirm" : "cancel" }] });
+      }}><option value="">Choose action…</option><option value="menu.open">Open menu</option><option value="confirm">Confirm and close menu</option><option value="cancel">Cancel and close menu</option></select></label>}
       {(route.actions ?? []).filter(action => action.kind === "run_flowchart").map((action, index) => <button key={index} className="button secondary" type="button"
         disabled={!onSelect} title={!onSelect ? "Apply transition changes before opening its flowchart" : "Open the original flowchart"}
         onClick={() => action.flowchart_ref && onSelect?.({ kind: "flowchart", id: action.flowchart_ref })}>

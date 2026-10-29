@@ -9329,7 +9329,7 @@ button:focus-visible {
 .logic-connection-key i { width: 24px; border-top: 2px solid #2775a7; }
 .logic-connection-key .send-key { border-color: #008e91; border-top-style: dashed; }
 .logic-connection-key .call-key { border-color: #ae5377; border-top-style: dotted; }
-.flowchart-canvas { position: relative; border-top: 2px solid #ae5377; }
+.flowchart-canvas { position: relative; border: 0; }
 .flowchart-heading { display: flex; align-items: center; gap: 8px; padding: 8px 0; background: transparent; border: 0; color: inherit; font-size: 15px; font-weight: 700; }
 .flowchart-wires { position: absolute; inset: 0; overflow: visible; pointer-events: none; color: #a44569; }
 .flowchart-wires path:not(marker path) { stroke: currentColor; stroke-width: 2; fill: none; }
@@ -9393,3 +9393,70 @@ button:focus-visible {
 .dungeon-explorer dl { margin: 5px 0; }
 .dungeon-explorer dt { font-weight: bold; }
 .dungeon-explorer dd { margin-left: 16px; overflow-wrap: anywhere; }
+.flow-action-description { position: absolute; left: 40px; top: 4px; width: 240px; text-align: left; white-space: normal; font-size: 13px; line-height: 20px; color: var(--text-color, #163039); background: var(--panel-bg, #e7eeea); padding: 2px 5px; border-radius: 3px; }
+.flow-action-group-label { position: absolute; bottom: 100%; left: 5px; white-space: nowrap; font-weight: bold; text-transform: capitalize; opacity: .75; }
+.flowchart-node.return { padding: 5px 12px; border-radius: 22px; }
+.flowchart-node.return small { display: none; }
+.map-view-workspace { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.map-view-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 10px; border-bottom: 1px solid #809496; }
+.map-view-body { display: flex; flex: 1; min-height: 0; }
+.map-layers-inspector label { display: block; margin-bottom: 14px; }
+.map-layers-inspector small { display: block; margin-left: 20px; opacity: .7; }
+.map-layers-inspector p { font-size: 12px; opacity: .7; }
+.map-view-scroll { flex: 1; min-width: 0; overflow: hidden; position: relative; touch-action: none; user-select: none; }
+.map-view-scroll.panning { cursor: grabbing; }
+.map-view-scroll > svg { position: absolute; top: 0; left: 0; display: block; max-width: none; }
+.flow-branch-label { padding: 7px 10px; text-align: left; white-space: pre-line; font-size: 12px; line-height: 1.5; border: 0; border-left: 2px solid #a87991; border-radius: 3px; background: var(--panel-bg, #f5eff4); color: var(--text-color, #263038); z-index: 4; }
+.flow-branch-label strong, .flow-branch-label span { display: block; }
+.flow-branch-label strong { font-size: 11px; opacity: .7; margin-bottom: 5px; }
+.flow-common-condition { position: absolute; width: 320px; text-align: center; font-size: 12px; line-height: 17px; }
+.flow-common-condition small, .flow-common-condition span { display: block; }
+.flow-common-condition small { opacity: .65; }
+.flowchart-heading { right: 14px; left: auto; opacity: .65; font-size: 11px; }
+.studio-shell[data-theme="dark"] .flow-branch-label { background: #252328; color: #edf0ee; }
+.flowchart-canvas .flowchart-heading { position: absolute; top: 6px; right: 14px; z-index: 6; }
+.flowchart-canvas .flowchart-node.decision { display: block; padding: 0; border: 3px solid #272b2a; border-radius: 24px; background: #e9edef; color: #242728; box-sizing: border-box; }
+.flow-decision-arrows { position: absolute; left: -3px; top: -3px; pointer-events: none; overflow: visible; }
+.flow-decision-arrows > path, .flow-decision-arrows > g > path { fill: none; stroke-width: 2; }
+.flowchart-node.decision .flow-condition-row { position: absolute; display: flex; align-items: center; justify-content: center; box-sizing: border-box; padding: 10px 14px; border: 2px solid #272b2a; border-radius: 14px; background: #ffdb42; color: #242728; white-space: pre-line; overflow-wrap: anywhere; text-align: center; font-size: 14px; line-height: 20px; }
+.flowchart-node.decision .flow-otherwise-caption { position: absolute; bottom: 8px; left: calc(50% + 22px); font-size: 11px; }
+.flowchart-canvas .flowchart-socket.decision-entry { width: 22px; height: 38px; border-radius: 50%; background: #3dbd59; transform: translate(-50%, -50%) rotate(30deg); }
+.flowchart-canvas .flowchart-socket.output { background: #fa5050; border: 2px solid #343938; }
+.flowchart-canvas .flow-action-description { left: -86px; top: 40px; width: 204px; padding: 3px 4px; box-sizing: border-box; text-align: center; font-size: 12px; line-height: 17px; }
+.flowchart-frame-content { position: absolute; }
+.flowchart-workspace-group, .flowchart-workspace-group button { font-family: inherit; }
+.flowchart-workspace-group .flowchart-group-grip { height: 36px; box-sizing: border-box; font-size: 12px; }
+.flowchart-canvas .flowchart-wires { color: #349be0; }
+.flowchart-canvas .flowchart-wires path:not(marker path) { stroke-width: 4; stroke-dasharray: 10 8; stroke-linecap: round; }
+.flowchart-canvas .flowchart-node.return { border-color: #a5b9ac; background: #e7eeea; color: #263c30; }
+.flowchart-workspace-group .flowchart-frame-corner { width: 16px; height: 16px; background: transparent; border: 0; z-index: 20; }
+.flowchart-workspace-group .flowchart-frame-edge { border-color: transparent; border-width: 5px; z-index: 19; }
+.flowchart-workspace-group .flowchart-frame-corner:hover, .flowchart-workspace-group .flowchart-frame-edge:hover { background: rgb(77 171 247 / 35%); }
+.event-trace-route { margin: 12px 0; padding: 10px; border: 1px dashed #008e91; border-radius: 8px; }
+.event-delivery-arrow { color: #008e91; font-size: 24px; line-height: 28px; }
+.event-selection-trace pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px; }
+.event-selection-trace label { display: block; margin: 8px 0; }
+.event-selection-trace select { display: block; width: 100%; }
+.state-graph-pane { position: relative; }
+.event-route-overlay { position: absolute; right: 16px; top: 58px; z-index: 25; max-width: 440px; max-height: 220px; overflow: auto; padding: 12px 30px 12px 12px; border: 1px dashed #008e91; border-radius: 8px; background: var(--panel-bg, #e7eeea); box-shadow: 0 3px 12px #0002; font-size: 12px; }
+.event-route-overlay small { display: block; margin: 4px 0 10px; opacity: .75; }
+.event-route-overlay > div { margin-top: 8px; }
+.event-trace-link { color: #008e91; font-weight: bold; }
+.event-trace-close { position: absolute; right: 5px; top: 4px; }
+.state-event-send-label { position: absolute; left: 38px; top: 3px; width: 210px; text-align: left; white-space: normal; font-family: inherit; font-size: 12px; line-height: 17px; color: var(--text-color, #263c30); background: var(--panel-bg, #e7eeea); border-radius: 3px; padding: 2px 4px; pointer-events: none; }
+.event-behavior-trace { position: absolute; right: 12px; top: 12px; max-width: calc(100% - 32px); max-height: calc(100% - 24px); z-index: 20; overflow: auto; padding: 12px; box-sizing: border-box; background: var(--panel-bg, #e7eeea); border: 2px solid #008e91; border-radius: 10px; box-shadow: 0 4px 16px #0002; }
+.event-behavior-trace > header { display: flex; align-items: center; justify-content: space-between; }
+.event-behavior-trace > p { font-size: 12px; margin: 8px 0; }
+.event-revealed-behavior { border: 2px solid #008e91; border-radius: 10px; margin: 12px 0; overflow: hidden; }
+.event-revealed-behavior h4, .event-revealed-behavior > small, .trace-cause { margin: 8px 12px; display: block; }
+.trace-cause { padding: 8px; background: #ffdb42; color: #242728; border-radius: 6px; font-size: 12px; }
+.trace-machine-canvas { width: 100%; height: auto; min-height: 180px; max-height: 60vh; position: relative; }
+.trace-machine-canvas .state-output-row.selected { outline: 3px solid #008e91; background: #cbf4e9; }
+.trace-response-alternatives, .trace-preview-status { padding: 6px 12px; font-size: 12px; }
+.trace-receiving-event { border-left: 3px solid #008e91; padding-left: 8px; }
+.trace-machine-canvas .machine-map-toolbar { display: none; }
+.trace-chart-scroll { max-height: 540px; overflow: auto; position: relative; padding: 12px; }
+.trace-chart-scroll [data-event-send].selected { outline: 3px solid #008e91; }
+.event-delivery-overlay { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; z-index: 30; }
+.event-delivery-overlay > path { fill: none; stroke: #008e91; stroke-width: 3; stroke-dasharray: 3 5; stroke-linecap: round; }
+.state-graph-pane:has(.event-behavior-trace) > .graph-surface .state-transition-edge { opacity: .45; }

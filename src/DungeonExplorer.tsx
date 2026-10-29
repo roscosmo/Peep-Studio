@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { MachineMap } from "./MachineMapView";
 import type { SceneSelection } from "./SceneInspection";
 import type { SceneDocument, SceneMachineLogic } from "./types";
+import { describeWorldAction, describeWorldCheck } from "./logicDescriptions";
 
 // A display projection only: never submit this synthetic Scene to the service.
 export function behaviorScene(scene: SceneDocument, behavior: Record<string, unknown>): SceneDocument {
@@ -13,7 +14,9 @@ export function behaviorScene(scene: SceneDocument, behavior: Record<string, unk
 export function AuthoredRecord({ value }: { value: unknown }) {
   if (value === null || typeof value !== "object") return <span>{String(value)}</span>;
   if (Array.isArray(value)) return value.length ? <ol>{value.map((item, index) => <li key={index}><AuthoredRecord value={item} /></li>)}</ol> : <span>None</span>;
-  return <dl>{Object.entries(value).map(([key, item]) => <div key={key}><dt>{key.replaceAll("_", " ")}</dt><dd><AuthoredRecord value={item} /></dd></div>)}</dl>;
+  const record = value as Record<string, unknown>;
+  const description = typeof record.kind === "string" ? describeWorldAction(record as { kind: string }) ?? describeWorldCheck(record) : null;
+  return <>{description && <p>{description}</p>}<dl>{Object.entries(value).map(([key, item]) => <div key={key}><dt>{key.replaceAll("_", " ")}</dt><dd><AuthoredRecord value={item} /></dd></div>)}</dl></>;
 }
 
 export function DungeonExplorer({ scene }: { scene: SceneDocument }) {

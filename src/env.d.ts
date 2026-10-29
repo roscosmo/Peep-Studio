@@ -22,6 +22,7 @@ type StudioBakedTextSourceRecord = {
 
 interface PeepStudioBridge {
   chooseMapSource?(projectPath: string): Promise<string | null>;
+  readMapImage?(projectPath: string, source: string, image: string): Promise<string>;
   setMachineMapLayout?(params: { project_revision: number; layout_revision: number; scene_id: string; layout: import("../electron/studioLayout").SceneLayout }): Promise<import("./types").ProjectHistoryResult>;
   serviceRequestResult?(operation: string, params: Record<string, unknown>): Promise<import("./serviceClient").ServiceResult>;
   openCanonicalPet?(): Promise<string>;

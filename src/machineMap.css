@@ -12,7 +12,7 @@
 .machine-map-decision:active { cursor:grabbing; }
 .machine-map-decision.selected .machine-map-decision-shape { stroke:#228be6; stroke-width:3px; }
 .machine-map-outcome-label { display:block; width:calc(100% - 20px); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:11px; }
-.flowchart-workspace-group { border:1px solid #759ac5; border-radius:8px; background:var(--panel-bg, #e7eeea); }
+.flowchart-workspace-group { width:100%; height:100%; position:relative; }
 .flowchart-group-grip { padding:8px 12px; cursor:grab; font-weight:bold; user-select:none; }
 .flowchart-canvas-palette button[aria-pressed="true"] { outline:2px solid #228be6; background:#dbeaff; }
 .flowchart-canvas .flowchart-node.actions { border:0; background:transparent; box-shadow:none; padding:0; display:flex; flex-direction:column; justify-content:center; gap:4px; }

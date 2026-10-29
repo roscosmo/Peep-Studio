@@ -57,9 +57,11 @@ import { MachineCreationPalette } from "./MachineCreationPalette";
 import { TriggerSketchInspector } from "./TriggerSketchInspector";
 import { currentTrigger } from "./triggerSketch";
 import { MapsWorkspace } from "./MapsWorkspace";
+import { MapWorkspace } from "./MapWorkspace";
+import type { MapViewport } from "./mapViewModel";
 import { SharedBehaviorInspector } from "./SharedBehaviorInspector";
-import { EventConnectionsInspector } from "./EventConnectionsInspector";
-import { sharedDefinitions, sharedScene, replaceSharedDefinition } from "./sharedBehavior";
+import { EventConnectionsInspector, EventRouteOverlay } from "./EventConnectionsInspector";
+import { sharedDefinitions, sharedScene, sharedPreview, replaceSharedDefinition } from "./sharedBehavior";
 import { previewFrameDelay, schedulePreviewFrame } from "./previewTiming";
 import { WorldPositionInspector } from "./WorldPositionInspector";
 import { canBindWorldPosition, mapCommandSupported, worldReadiness } from "./worldAuthoring";
@@ -115,7 +117,7 @@ import { machineFeatureControls, timerControlCommandConflicts } from "./machineF
 import { canonicalControls, positionBounds } from "./canonicalEditing";
 import { PresentationSelectors } from "./PresentationSelectors";
 import { boundTextEditingCapability, selectorEditingCapability } from "./presentationBindings";
-import { serviceClient, ServiceRequestError } from "./serviceClient";
+import { serviceClient, ServiceRequestError, subscribeCommittedPreview } from "./serviceClient";
 import { AdmissionPanel } from "./AdmissionPanel";
 import { currentAdmission, record, type AdmissionSnapshot } from "./admissionDiagnostics";
 import { previewRevisionIsStale } from "./previewRevision";
@@ -155,7 +157,7 @@ type PlacementPrimitiveDraft = {
   bounds: PlacementBounds;
   lineDirection?: PlacementLineDirection;
 };
-type WorkspaceMode = "scene-flow" | "logic" | "flowcharts" | "variables" | "placement" | "assets";
+type WorkspaceMode = "scene-flow" | "logic" | "flowcharts" | "map" | "variables" | "placement" | "assets";
 const TOPBAR_ICONS = {
   assets: "/topbar-icons/assets.png",
   build: "/topbar-icons/build.png",
@@ -181,6 +183,7 @@ const WORKSPACE_MODES: Array<{ mode: WorkspaceMode; label: string; icon?: string
   { mode: "scene-flow", label: "Scene flow", icon: TOPBAR_ICONS.sceneFlow },
   { mode: "logic", label: "States", icon: TOPBAR_ICONS.logic },
   { mode: "flowcharts", label: "Flowcharts" },
+  { mode: "map", label: "Map", icon: new URL("../assets/maps.png", import.meta.url).href },
   { mode: "variables", label: "Variables", icon: TOPBAR_ICONS.variables },
   { mode: "assets", label: "Assets", icon: TOPBAR_ICONS.assets },
   { mode: "placement", label: "Placement", icon: TOPBAR_ICONS.placement },
@@ -223,10 +226,11 @@ type AssetSelection =
   | { kind: "font"; fontId: string }
   | null;
 type EmulatorPopoutCommand =
+  | { kind: "shell" }
   | { kind: "reset" }
   | { kind: "togglePlaying" }
   | { kind: "advance"; elapsedMs?: number }
-  | { kind: "input"; source?: string };
+  | { kind: "input"; source?: string; eventKind?: "press" | "release"; generation?: number };
 type SpriteImportPreset = {
   id: string;
   label: string;
@@ -905,6 +909,11 @@ export default function App() {
   const [busy, setBusy] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>("scene-flow");
+  const [mapInspectorTarget, setMapInspectorTarget] = useState<HTMLDivElement | null>(null);
+  const [mapViews, setMapViews] = useState<Record<string, MapViewport>>({});
+  const rememberMapView = useCallback((key: string, update: MapViewport | ((view: MapViewport) => MapViewport)) => {
+    setMapViews(current => ({ ...current, [key]: typeof update === "function" ? update(current[key] ?? { x: 24, y: 24, zoom: 1 }) : update }));
+  }, []);
   const [flowchartFocus, setFlowchartFocus] = useState<{ id: string; serial: number } | null>(null);
   const [flowchartViews, setFlowchartViews] = useState<Record<string, { x: number; y: number; zoom: number }>>({});
   const openFlowchartWorkspace = (id: string) => {
@@ -1608,6 +1617,7 @@ export default function App() {
 
   const playPreviewAudioEvents = useCallback(
     async (snapshot: PreviewSnapshot) => {
+      if (snapshot.scope_input) return; // Scoped playback is owned by the audio consumer.
       const audioEvents = [...(snapshot.entry_events ?? []), ...(snapshot.input?.audio_events ?? [])];
       const event = audioEvents[audioEvents.length - 1];
       if (
@@ -1668,10 +1678,20 @@ export default function App() {
     if ((preview?.entry_events?.length ?? 0) > 0) void playPreviewAudioEvents(preview!);
   }, [playPreviewAudioEvents, preview]);
 
+  useEffect(() => subscribeCommittedPreview(bridge, snapshot => {
+    const committed = snapshot as PreviewSnapshot;
+    previewRef.current = committed;
+    setPreview(committed);
+    if (committed.scene.scene_id !== selectedSceneRef.current && workspaceModeRef.current !== "placement") {
+      setSelectedScene(committed.scene.scene_id);
+      setSceneSelection(current => current.kind === "project" ? current : { kind: "scene" });
+    }
+  }), [bridge]);
+
   const sendInput = useCallback(
-    async (logicalSource: string) => {
+    async (logicalSource: string, eventKind: "press" | "release" = "press", generation?: number) => {
       const current = previewRef.current;
-      if (bridge === undefined || current === null || operationLock.current) {
+      if (bridge === undefined || current === null) {
         return;
       }
       operationLock.current = true;
@@ -1680,6 +1700,8 @@ export default function App() {
           project_revision: current.project_revision,
           preview_revision: current.preview_revision,
           logical_source: logicalSource,
+          event_kind: eventKind,
+          ...(current.scope_input ? { focus_generation: generation ?? current.scope_input.generation } : {}),
         });
         setPreview(result);
         void playPreviewAudioEvents(result);
@@ -1697,6 +1719,32 @@ export default function App() {
     [bridge, playPreviewAudioEvents],
   );
 
+  const togglePreviewShell = useCallback(async () => {
+    const current = previewRef.current;
+    if (!bridge || !current?.scope_input) return;
+    try {
+      const result = await bridge.serviceRequest<PreviewSnapshot>(current.scope_input.system_preempted ? "project.preview_resume" : "project.preview_suspend", {
+        project_revision: current.project_revision, preview_revision: current.preview_revision,
+      });
+      setPreview(result);
+    } catch (error) { setMessage(errorText(error)); }
+  }, [bridge]);
+
+  useEffect(() => {
+    let closing = false;
+    const beforeClose = (event: BeforeUnloadEvent) => {
+      const current = previewRef.current;
+      if (closing || !bridge || !current?.scope_input) return;
+      event.preventDefault(); event.returnValue = "";
+      setPlaying(false);
+      void bridge.serviceRequest("project.preview_suspend", { project_revision: current.project_revision, preview_revision: current.preview_revision })
+        .then(() => { closing = true; window.close(); })
+        .catch(error => setMessage(`Could not settle preview before closing: ${errorText(error)}`));
+    };
+    window.addEventListener("beforeunload", beforeClose);
+    return () => window.removeEventListener("beforeunload", beforeClose);
+  }, [bridge]);
+
   useEffect(() => {
     if (bridge?.onEmulatorPopoutCommand === undefined) {
       return undefined;
@@ -1706,17 +1754,19 @@ export default function App() {
         return;
       }
       const command = value as EmulatorPopoutCommand;
-      if (command.kind === "reset") {
+      if (command.kind === "shell") {
+        void togglePreviewShell();
+      } else if (command.kind === "reset") {
         resetProjectPreview();
       } else if (command.kind === "togglePlaying") {
         setPlaying((current) => !current);
       } else if (command.kind === "advance") {
         void advancePreview(command.elapsedMs ?? 250);
       } else if (command.kind === "input" && typeof command.source === "string") {
-        void sendInput(command.source);
+        void sendInput(command.source, command.eventKind, command.generation);
       }
     });
-  }, [advancePreview, bridge, resetProjectPreview, sendInput]);
+  }, [advancePreview, bridge, resetProjectPreview, sendInput, togglePreviewShell]);
 
   const checkResources = async () => {
     const operation = service?.package_export?.admission_diagnostics?.report_operation;
@@ -6097,7 +6147,8 @@ export default function App() {
         onReset={resetProjectPreview}
         onTogglePlaying={() => setPlaying((value) => !value)}
         onAdvance={() => void advancePreview(250)}
-        onInput={(source) => void sendInput(source)}
+        onShell={() => void togglePreviewShell()}
+        onInput={(source, eventKind, generation) => void sendInput(source, eventKind, generation)}
       /> : <section className="preview-pane preview-pane-large">
         <div
           className={`display-stage ${variant === "placement" ? `placement-viewport-stage ${placementViewportPanning ? "panning" : ""}` : ""}`}
@@ -9777,9 +9828,10 @@ export default function App() {
 
         {workspaceMode === "logic" && (
         <section className="state-graph-pane">
+          {selectedSceneDocument && <EventRouteOverlay preview={playing ? preview : null} scene={selectedSceneDocument} scope={activeShared?.behavior_id ?? null} selection={activeShared ? sharedSelection : sceneSelection} instanceId={activeShared ? sharedScope?.instance : undefined} onClear={() => activeShared ? setSharedSelection({ kind: "scene" }) : setSceneSelection({ kind: "scene" })} />}
           <div className="graph-surface">
             {activeShared && selectedSceneDocument ? <SceneMachinesGraph key={`${projectPath}:${selectedSceneDocument.scene_id}:${activeShared.behavior_id}`}
-              scene={sharedScene(selectedSceneDocument, activeShared)} preview={null} selection={sharedSelection} onSelect={setSharedSelection} /> : selectedSceneDocument?.machine_logic ? <SceneMachinesGraph
+              scene={sharedScene(selectedSceneDocument, activeShared, sharedScope?.instance)} preview={sharedPreview(selectedSceneDocument, activeShared, preview, sharedScope?.instance)} selection={sharedSelection} onSelect={setSharedSelection} /> : selectedSceneDocument?.machine_logic ? <SceneMachinesGraph
               triggerKinds={[
                 "event",
                 ...(machineFeatureControls(service?.scene_machines, selectedSceneCapability).relative ? ["time.scene_elapsed", "time.state_entry_elapsed"] as const : []),
@@ -9936,18 +9988,20 @@ export default function App() {
         )}
 
         {workspaceMode === "flowcharts" && <section className="state-graph-pane">
+          {selectedSceneDocument && <EventRouteOverlay preview={playing ? preview : null} scene={selectedSceneDocument} scope={activeShared?.behavior_id ?? null} selection={activeShared ? sharedSelection : sceneSelection} instanceId={activeShared ? sharedScope?.instance : undefined} onClear={() => activeShared ? setSharedSelection({ kind: "scene" }) : setSceneSelection({ kind: "scene" })} />}
           {selectedSceneDocument?.machine_logic && project?.document ? <FlowchartsWorkspace
-            key={`${projectPath}:${selectedSceneDocument.scene_id}`} scene={flowchartScene!} document={project.document}
+            key={`${projectPath}:${selectedSceneDocument.scene_id}:${activeShared?.behavior_id ?? "scene"}`} scene={activeShared ? sharedScene(selectedSceneDocument, activeShared) : flowchartScene!} document={project.document}
             pendingEdits={flowchartDirty}
-            preview={preview} selection={sceneSelection} onSelect={setSceneSelection} focusRequest={flowchartFocus}
+            preview={preview} selection={activeShared ? sharedSelection : sceneSelection} onSelect={activeShared ? setSharedSelection : setSceneSelection} focusRequest={flowchartFocus}
             viewport={flowchartViews[`${projectPath}:${selectedSceneDocument.scene_id}`]}
             onViewport={view => setFlowchartViews(current => ({ ...current, [`${projectPath}:${selectedSceneDocument.scene_id}`]: view }))}
-            layout={project.studio_layout?.scenes[selectedSceneDocument.scene_id]} onApplyLayout={applyMachineMapLayout}
-            canMove={busy === null && !flowchartDirty && bridge?.setMachineMapLayout !== undefined}
-            canEdit={busy === null && canEditFlowcharts(service, selectedSceneCapability)} limit={selectedSceneCapability?.flowcharts?.maximum_flowcharts ?? 0}
+            layout={activeShared ? undefined : project.studio_layout?.scenes[selectedSceneDocument.scene_id]} onApplyLayout={applyMachineMapLayout}
+            canMove={!activeShared && busy === null && !flowchartDirty && bridge?.setMachineMapLayout !== undefined}
+            canEdit={!activeShared && busy === null && canEditFlowcharts(service, selectedSceneCapability)} limit={selectedSceneCapability?.flowcharts?.maximum_flowcharts ?? 0}
             onApply={async charts => (await saveWorkspaceCharts(charts)).ok} /> : <p>Select a machine Scene to view its flowcharts.</p>}
         </section>}
         {workspaceMode === "assets" && renderAssetsWorkspace()}
+        {workspaceMode === "map" && (project?.document && projectPath ? <MapWorkspace key={projectPath} document={project.document} scene={selectedSceneDocument ?? undefined} projectPath={projectPath} inspectorTarget={mapInspectorTarget} views={mapViews} onView={rememberMapView} /> : <section className="state-graph-pane"><p>Open a project to view its map.</p></section>)}
 
         {workspaceMode === "variables" && <VariablesWorkspace
           scenes={scenes}
@@ -10131,7 +10185,8 @@ export default function App() {
             })()}
             {renderPlacementViewSettings()}
           </> : <>
-          {projectRootSelected && renderProjectInspector()}
+          {workspaceMode === "map" && <div ref={setMapInspectorTarget} />}
+          {projectRootSelected && workspaceMode !== "map" && renderProjectInspector()}
           {!projectRootSelected && workspaceMode === "placement" && renderPlacementInspector()}
           {!projectRootSelected && workspaceMode === "assets" && assetTab !== "map" && renderAssetInspector()}
 
@@ -10229,13 +10284,16 @@ export default function App() {
 
           {selectedSceneDocument?.machine_logic && (workspaceMode === "logic" || workspaceMode === "flowcharts") && <EventConnectionsInspector
             scene={selectedSceneDocument} scope={activeShared?.behavior_id ?? null} selection={activeShared ? sharedSelection : sceneSelection}
+            instanceId={activeShared ? sharedScope?.instance : undefined}
+            disabled={busy !== null || service?.scene_machines?.instance_behaviors?.host_editing !== true || !supportsObjectCommand(service, selectedSceneCapability, "scene.machines.set")}
+            onApply={logic => applyMachineAuthoring([{ kind: "scene.machines.set", scene_id: selectedSceneDocument.scene_id, machine_logic: logic }], { kind: "scene" })}
             onNavigate={target => {
               if (target.scope) {
-                setSharedScope({ project: projectPath, scene: selectedSceneDocument.scene_id, behavior: target.scope });
-                setSharedSelection({ kind: target.kind, id: target.id }); setWorkspaceMode("logic");
+                setSharedScope({ project: projectPath, scene: selectedSceneDocument.scene_id, behavior: target.scope, instance: target.instanceId });
+                setSharedSelection({ kind: target.kind, id: target.id, ...(target.kind === "flowchart" ? { nodeId: target.nodeId } : {}) }); setWorkspaceMode(target.kind === "flowchart" ? "flowcharts" : "logic");
               } else {
                 setSharedScope(null);
-                if (target.kind === "flowchart") openFlowchartWorkspace(target.id);
+                if (target.kind === "flowchart") { openFlowchartWorkspace(target.id); setSceneSelection({ kind: "flowchart", id: target.id, nodeId: target.nodeId }); }
                 else { setWorkspaceMode("logic"); setSceneSelection({ kind: "machineRoute", id: target.id });
                   const route = selectedSceneDocument.machine_logic!.routes.find(r => r.route_id === target.id);
                   setMachineMapFocus(current => ({ scene: selectedSceneDocument.scene_id, machine: route?.machine_ref ?? null, serial: (current?.serial ?? 0) + 1 }));
@@ -10245,6 +10303,8 @@ export default function App() {
           {activeShared && selectedSceneDocument && workspaceMode === "logic" && <SharedBehaviorInspector
             key={`${selectedSceneDocument.scene_id}:${activeShared.behavior_id}:${sharedScope?.instance ?? "definition"}`} scene={selectedSceneDocument} definition={activeShared}
             instanceId={sharedScope?.instance} selection={sharedSelection} onSelect={setSharedSelection}
+            document={project?.document ?? undefined} capability={service?.scene_machines?.instance_behaviors}
+            onApplyLogic={logic => applyMachineAuthoring([{ kind: "scene.machines.set", scene_id: selectedSceneDocument.scene_id, machine_logic: logic }], { kind: "scene" })}
             disabled={busy !== null || service?.scene_machines?.instance_behaviors?.host_editing !== true || !supportsObjectCommand(service, selectedSceneCapability, "scene.machines.set")}
             onApply={next => applyMachineAuthoring([replaceSharedDefinition(selectedSceneDocument, next)], { kind: "scene" })} />}
           {!activeShared && <>
@@ -10285,7 +10345,7 @@ export default function App() {
               onSetPreviewLocalTime={preview?.scene.scene_id === selectedSceneDocument.scene_id && service?.operations.includes("project.preview_set_local_time") ? setPreviewLocalTime : undefined}
               onSelect={setSceneSelection}
               onCreateExit={async targetScene => { await addSceneExit(selectedSceneDocument.scene_id, targetScene); setSceneSelection({ kind: "scene" }); }}
-              capability={selectedSceneCapability.scene_machines}
+              capability={{ ...selectedSceneCapability.scene_machines, execution_scopes: service?.scene_machines?.execution_scopes }}
               selection={sceneSelection}
               disabled={busy !== null}
               onApply={(logic, bindings) => applySceneObjectCommands([
@@ -10323,6 +10383,7 @@ export default function App() {
             && !selectedActionDraft
             && selectedSceneCapability?.flowcharts && <FlowchartInspector key={`${projectPath}:${selectedSceneDocument.scene_id}`} scene={flowchartScene!} document={project.document} onDirty={setFlowchartDirty}
               capability={selectedSceneCapability.flowcharts} selection={sceneSelection} onSelect={setSceneSelection}
+              collisionCapability={service?.scene_machines?.collision_queries}
               controls={canonicalControls(service?.scene_machines, selectedSceneCapability)}
               disabled={(busy !== null && busy !== "Storing authoring edits") || !canEditFlowcharts(service, selectedSceneCapability)}
               saveContext={{ revision: authoringRevision(project), ready: busy === null }} onApply={saveWorkspaceCharts} />}

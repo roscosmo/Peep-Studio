@@ -1,13 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ReactFlow, Background, Controls, Panel, applyNodeChanges, useViewport, type Node, type NodeProps, type ReactFlowInstance } from "@xyflow/react";
+import { ReactFlow, Background, Controls, Panel, NodeResizer, applyNodeChanges, useViewport, type Node, type NodeProps, type ReactFlowInstance } from "@xyflow/react";
 import { FlowchartCanvas } from "./Flowcharts";
-import { newFlowchart, nodePosition, flowNodeHeight } from "./flowchartModel";
+import { arrangeFlowchart } from "./flowchartPresentation";
+import { flowGeometry } from "./flowchartGeometry";
+import { newFlowchart } from "./flowchartModel";
 import { addDisconnectedFlowNode } from "./flowchartInteraction";
 import { displayedFlowchart, flowchartGroupId, movedFlowchartLayout } from "./flowchartWorkspaceLayout";
 import type { SceneLayout } from "../electron/studioLayout";
 import type { SceneSelection } from "./SceneInspection";
 import type { CallableFlowchart, SceneDocument, ProjectDocument, PreviewSnapshot } from "./types";
 type ChartNode = Node<{ chart: CallableFlowchart; scene: SceneDocument; document: ProjectDocument; preview: PreviewSnapshot | null;
+  frame: { x: number; y: number; width: number; height: number }; offset: { x: number; y: number }; canResize: boolean;
+  onResizeStart: () => void;
+  onResizeEnd: (frame: { x: number; y: number; width: number; height: number }, offset: { x: number; y: number }) => void;
   selection: SceneSelection; disabled: boolean; onSelect: (selection: SceneSelection) => void; onMove: (chart: CallableFlowchart) => void;
   tool: "decision" | "actions" | null; onPlaced: () => void;
   onEdit: (chart: CallableFlowchart) => void }, "flowchartGroup">;
@@ -19,9 +24,17 @@ function placeChartNode(data: ChartNode["data"], kind: "decision" | "actions", p
 }
 function ChartGroup({ data }: NodeProps<ChartNode>) {
   const { zoom } = useViewport();
-  return <div className="flowchart-workspace-group">
-    <div className="flowchart-group-grip" title="Drag to move this flowchart">⠿ {data.chart.display_name}</div>
-    <div className="nodrag" onDragOver={event => { if (!data.disabled && event.dataTransfer.types.includes("application/x-peep-flow-node")) event.preventDefault(); }}
+  const resizeStart = useRef({ frame: data.frame, offset: data.offset });
+  const [offset, setOffset] = useState(data.offset);
+  useEffect(() => setOffset(data.offset), [data.offset.x, data.offset.y]);
+  return <div className="flowchart-workspace-group machine-map-group">
+    <NodeResizer isVisible={data.canResize} minWidth={320} minHeight={160}
+      handleClassName="flowchart-frame-corner" lineClassName="flowchart-frame-edge"
+      onResizeStart={() => { resizeStart.current = { frame: data.frame, offset: data.offset }; data.onResizeStart(); }}
+      onResize={(_event, frame) => setOffset({ x: resizeStart.current.offset.x + resizeStart.current.frame.x - frame.x, y: resizeStart.current.offset.y + resizeStart.current.frame.y - frame.y })}
+      onResizeEnd={(_event, frame) => data.onResizeEnd(frame, { x: resizeStart.current.offset.x + resizeStart.current.frame.x - frame.x, y: resizeStart.current.offset.y + resizeStart.current.frame.y - frame.y })} />
+    <div className="flowchart-group-grip machine-map-group-handle" title="Drag to move this flowchart">⠿ {data.chart.display_name}</div>
+    <div className="nodrag flowchart-frame-content" style={{ left: offset.x, top: offset.y + 36 }} onDragOver={event => { if (!data.disabled && event.dataTransfer.types.includes("application/x-peep-flow-node")) event.preventDefault(); }}
       onDrop={event => {
         const kind = event.dataTransfer.getData("application/x-peep-flow-node"); if (data.disabled || !["decision", "actions"].includes(kind)) return;
         event.preventDefault(); event.stopPropagation(); const rect = event.currentTarget.getBoundingClientRect();
@@ -55,8 +68,11 @@ export function FlowchartsWorkspace({ scene, document, preview, selection, onSel
     let rowY = 40, rowHeight = 0, rowX = 40;
     return charts.map((chart, index) => {
       const displayed = displayedFlowchart(chart, layout);
-      const width = Math.max(770, ...displayed.nodes.map(node => nodePosition(displayed, node).x + 240));
-      const height = Math.max(220, ...displayed.nodes.map(node => nodePosition(displayed, node).y + flowNodeHeight(node) + 46)) + 36;
+      const geometry = flowGeometry(displayed, scene);
+      const groupId = flowchartGroupId(chart.flowchart_id);
+      const offset = layout.nodes[`${groupId}:origin`] ?? { x: 0, y: 0 };
+      const width = layout.frames?.[groupId]?.width ?? geometry.width;
+      const height = layout.frames?.[groupId]?.height ?? geometry.height + 36;
       if (index > 0 && index % 2 === 0) { rowY += rowHeight + 80; rowHeight = 0; rowX = 40; }
       const position = layout.nodes[flowchartGroupId(chart.flowchart_id)] ?? { x: rowX, y: rowY };
       rowX += width + 80;
@@ -64,6 +80,11 @@ export function FlowchartsWorkspace({ scene, document, preview, selection, onSel
       return { id: flowchartGroupId(chart.flowchart_id), type: "flowchartGroup" as const, position, style: { width, height },
         dragHandle: ".flowchart-group-grip", draggable: canMove && !saving, selectable: false,
         data: { chart: displayed, scene, document, selection, preview, onSelect, disabled: !canMove || !canEdit || saving || pendingEdits,
+          frame: { ...position, width, height }, offset, canResize: canMove && !saving,
+          onResizeStart: () => { dragging.current = true; },
+          onResizeEnd: (frame: ChartNode["data"]["frame"], nextOffset: ChartNode["data"]["offset"]) => { dragging.current = false; void save({ ...layout,
+            nodes: { ...layout.nodes, [groupId]: { x: frame.x, y: frame.y }, [`${groupId}:origin`]: nextOffset },
+            frames: { ...layout.frames, [groupId]: { width: frame.width, height: frame.height } } }); },
           tool, onPlaced: () => setTool(null),
           onMove: (next: CallableFlowchart) => { void save(movedFlowchartLayout(layout, next)); },
           onEdit: (next: CallableFlowchart) => { if (pendingEdits) { setError("An edit is still being stored. Try again when it finishes."); return; } if (canEdit) void onApply(charts.map(item => item.flowchart_id === next.flowchart_id ? next : item)); } } };
@@ -84,6 +105,17 @@ export function FlowchartsWorkspace({ scene, document, preview, selection, onSel
   return <div className="machine-map-shell" onKeyDownCapture={event => { if (event.key === "Escape") setTool(null); }}>
     <div className="machine-map-toolbar"><strong>All flowcharts · {scene.display_name}</strong>
       <button onClick={() => void flow?.fitView({ padding: 0.15, maxZoom: 1 })}>Fit all</button>
+      <button disabled={!canMove || saving || selection.kind !== "flowchart"} onClick={() => {
+        if (selection.kind !== "flowchart") return;
+        const chart = charts.find(c => c.flowchart_id === selection.id);
+        if (chart) {
+          const next = movedFlowchartLayout(layout, arrangeFlowchart(chart, scene));
+          const id = flowchartGroupId(chart.flowchart_id);
+          next.frames = { ...next.frames }; delete next.frames[id];
+          next.nodes = { ...next.nodes, [`${id}:origin`]: { x: 0, y: 0 } };
+          void save(next);
+        }
+      }}>Arrange selected flowchart</button>
       <span>{tool === "actions" ? "Click a transition line to insert an unconfigured action. Escape cancels." : tool ? "Click to place an unconnected condition. Escape cancels." : "Drag red output → green input to connect · drag node body to move · middle-drag to pan"}</span>
     </div>
     {selection.kind === "flowchart" && layout.checks?.[selection.id] && <div className="machine-map-toolbar">
@@ -98,11 +130,12 @@ export function FlowchartsWorkspace({ scene, document, preview, selection, onSel
       defaultViewport={viewport ?? { x: 30, y: 30, zoom: 0.7 }} onMoveEnd={(_event, view) => onViewport?.(view)} minZoom={0.1} maxZoom={2} panOnDrag={[1]} zoomOnDoubleClick={false}
       nodesConnectable={false} elementsSelectable={false} deleteKeyCode={null}
       onPaneClick={event => {
-        if (!tool || !flow) return;
+        if (!tool) { onSelect({ kind: "scene" }); return; }
+        if (!flow) return;
         const node = selection.kind === "flowchart" ? nodes.find(item => item.data.chart.flowchart_id === selection.id) : nodes.length === 1 ? nodes[0] : undefined;
         if (!node) { setError("Select the flowchart to add to, or click inside its box."); return; }
         const point = flow.screenToFlowPosition({ x: event.clientX, y: event.clientY });
-        placeChartNode(node.data, tool, { x: point.x - node.position.x, y: point.y - node.position.y - 36 });
+        placeChartNode(node.data, tool, { x: point.x - node.position.x - node.data.offset.x, y: point.y - node.position.y - 36 - node.data.offset.y });
       }}
       onNodesChange={changes => setNodes(current => applyNodeChanges(changes, current))}
       onNodeDragStart={() => { dragging.current = true; }}

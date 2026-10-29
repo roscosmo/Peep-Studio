@@ -1,6 +1,7 @@
 import type { EditorNodePosition, InputAction, PreviewSnapshot, ProjectEditorData, SceneDocument, SceneMachineRoute, StateAction } from "./types.js";
 import { PHYSICAL_TRIGGER_EXITS, stateCardHeight, stateActionDescription, timerBindingDetail } from "./stateGraph.js";
 import { machineDecisionModel, decisionNodeSize, type MachineDecision } from "./machineDecisions";
+import { resolvedSendLabel } from "./eventRouting";
 
 export const CARD_WIDTH = 300;
 export type CardPresentation = "basic" | "inputs";
@@ -22,17 +23,11 @@ export function stateMachineRoutes(scene: SceneDocument, stateId: string): Scene
   return scene.machine_logic?.routes.filter(route => route.machine_ref === machine?.machine_id && route.from_states.includes(stateId)) ?? [];
 }
 
-// Elapsed timers are State exit references to one shared timer definition.
-// Other shared routes use one card. Never widen from_states or turn a received
-// named event into an autonomous timer.
+// Response rows follow their exact State scope; definitions are separate.
 export function isSharedMachineRoute(scene: SceneDocument, route: SceneMachineRoute): boolean {
-  const machine = scene.machine_logic?.machines.find(item => item.machine_id === route.machine_ref);
-  const states = new Set(route.from_states);
-  const timer = scene.event_bindings?.find(binding => binding.binding_id === route.event_ref);
-  return !!machine && !["time.scene_elapsed", "time.state_entry_elapsed"].includes(timer?.event_type ?? "")
-    && !scene.input_actions?.some(input => input.action_id === route.event_ref)
-    && states.size > 0 && [...states].every(id => machine.states.includes(id))
-    && (states.size > 1 || machine.states.length === 1);
+  // Responses belong to each applicable State, even when one source record is shared.
+  // Timer/event definitions remain separate from these response rows.
+  return false;
 }
 
 export function machineSharedRoutes(scene: SceneDocument, machineId: string): SceneMachineRoute[] {
@@ -120,9 +115,9 @@ export type MachineTransitionPath = {
   decision?: MachineDecision;
 };
 
-// No destination means no State transition. Only authored targets draw arrows.
-export function machinePathReturnStates(_path: MachineTransitionPath): string[] {
-  return [];
+// A visual continuation is not a runtime State transition or re-entry.
+export function machinePathReturnStates(path: MachineTransitionPath): string[] {
+  return path.source.state && !path.targetState && !path.targetScene && !path.decision ? [path.source.state] : [];
 }
 
 // Preserve branch order and action order. An absent destination is an action-only
@@ -156,7 +151,7 @@ export function machineSharedCardSize(scene: SceneDocument, route: SceneMachineR
 
 export function machineActionDescription(scene: SceneDocument, action: StateAction): string {
   if (action.kind === "run_flowchart") return `Call ${scene.machine_logic?.flowcharts?.find(chart => chart.flowchart_id === action.flowchart_ref)?.display_name ?? action.flowchart_ref}`;
-  if (action.kind === "send_event") return `Send ${machineEventName(scene, action.event_ref ?? "")} → ${scene.machine_logic?.machines.find(machine => machine.machine_id === action.machine_ref)?.display_name ?? action.machine_ref}`;
+  if (action.kind === "send_event") return resolvedSendLabel(scene, action) || `Send ${machineEventName(scene, action.event_ref ?? "")} → ${scene.machine_logic?.machines.find(machine => machine.machine_id === action.machine_ref)?.display_name ?? action.machine_ref}`;
   const verb = { start_timer: "Start", restart_timer: "Restart", cancel_timer: "Cancel" }[action.kind];
   if (verb) return `${verb} timer ${action.timer_ref}`;
   const description = stateActionDescription(action);

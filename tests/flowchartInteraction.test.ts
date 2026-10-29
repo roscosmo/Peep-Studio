@@ -54,7 +54,7 @@ assert.equal((actionMarkup.match(/class="state-transition-token nodrag"/g) ?? []
 assert(!actionMarkup.includes('data-flow-input="act"'), "actions do not have input sockets");
 assert.match(actionMarkup, /state-transition-token-count/);
 assert.match(actionMarkup, /state-transition-xy-icon/);
-assert.equal(flowNodeHeight(actionChart.nodes[0]), 72);
+assert.equal(flowNodeHeight(actionChart.nodes[0]), 96);
 const blank = addDisconnectedFlowNode({ ...chart, nodes: [] }, "decision", { x: 100, y: 100 });
 const inspectorScene = { scene_id: "main", variables: [], machine_logic: { machines: [], flowcharts: [blank.chart] } } as unknown as SceneDocument;
 const inspector = renderToStaticMarkup(createElement(FlowchartInspector, { scene: inspectorScene,

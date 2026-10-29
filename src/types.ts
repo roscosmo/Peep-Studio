@@ -45,6 +45,7 @@ export type ProjectSummary = {
 };
 
 export type CanonicalCapabilities = {
+  collision_queries?: { host_editing: boolean; commands: string[]; guard_kind: string; comparisons: string[] };
   object_inversion?: ObjectInversionCapability;
   scene_inversion?: { host_editing: boolean; modes: string[]; property: string };
   object_clips?: { host_editing: boolean; action_kinds: string[]; end_policies: string[]; maximum_steps: number; target_kind: string };
@@ -242,6 +243,7 @@ export type MachineRelativeTimersCapability = {
   periodic?: { runtime: boolean; export: boolean };
 };
 export type SceneMachinesCapability = CanonicalCapabilities & {
+  execution_scopes?: { host_editing: boolean; commands: string[]; preview_adapter?: { version: number; host_preview: boolean }; export: boolean };
   map_scene?: import("./worldAuthoring").AuthoringCapability;
   world_properties?: import("./worldAuthoring").WorldCapability;
   instance_behaviors?: import("./worldAuthoring").AuthoringCapability;
@@ -328,11 +330,18 @@ export type FlowchartCapability = {
   maximum_predicate_tokens: number; maximum_predicate_depth: number;
 };
 
+export type ScopeAddress = { machine_ref: string; event_ref: string };
+export type ScopeMembers = { machines: string[]; instances: string[]; objects: string[] };
+export type ExecutionScopes = { version: 1; gameplay: ScopeMembers; menu: ScopeMembers & {
+  entry_receiver?: ScopeAddress; confirm_receiver?: ScopeAddress; input_receivers: Record<string, ScopeAddress>;
+} };
 export type SceneMachineLogic = {
+  execution_scopes?: ExecutionScopes;
   map_scene?: Record<string, unknown>;
   world_references?: Array<Record<string, unknown>>;
+  collision_queries?: Array<{ query_id: string; entity_ref: string; direction: string; include_actors: boolean }>;
   world_positions?: import("./worldAuthoring").WorldPositionBinding[];
-  instance_behaviors?: { version: number; behaviors: Array<Record<string, unknown>>; instances: Array<Record<string, unknown>>; bridges: Array<Record<string, unknown>> };
+  instance_behaviors?: { version: number; behaviors: Array<Record<string, unknown>>; instances: Array<Record<string, unknown>>; bridges: Array<Record<string, unknown>>; outgoing?: Array<{ instance_ref: string; event_ref: string; machine_ref: string; target_event_ref: string }> };
   time_reconcile?: { machine_ref: string; event_ref: string };
   scene_activated?: { machine_ref: string; event_ref: string };
   flowcharts?: CallableFlowchart[];
@@ -426,6 +435,8 @@ export type StateGuard = {
 };
 
 export type StateAction = {
+  hide_world?: boolean;
+  disposition?: "confirm" | "cancel";
   mode?: string;
   end_policy?: string;
   effect?: string;
@@ -815,6 +826,9 @@ export type ProjectSceneThumbnailsResult = {
 };
 
 export type PreviewSnapshot = {
+  scope_input?: { generation: number; scope: string; snapshot_required: boolean; system_preempted?: boolean };
+  scope_audio?: import("./scopePreviewConsumer").ScopeSnapshot["scope_audio"];
+  scope_menu?: import("./scopePreviewConsumer").ScopeSnapshot["scope_menu"];
   object_effects?: Array<{ object_ref: string; next_ms: number; paused: boolean; awake: boolean; sample?: number[] }>;
   object_clips?: Array<{ object_ref: string; next_ms: number; paused: boolean; awake: boolean }>;
   world?: { camera: { x: number; y: number }; [key: string]: unknown };

@@ -8,6 +8,15 @@ Update this document when the user agrees to a change in direction.
 
 ## Dungeon integration boundary
 
+The 2026-10-29 Pause Menu handoff adds public scope preview adapter v1. Keep menu
+machines, lifecycle actions and explicit input/Confirm bindings in ordinary
+authoring tools. Hardware-tested reference evidence does not enable general
+device export or complete prefabs. Preview must own real input lifetimes and
+audio stops: never retag queued input after a focus change, play diagnostic audio
+copies, or acknowledge a stop merely because its request arrived. Studio's
+consumer is transport/audio ownership, not another game executor. Protocol tests
+with a simulated audio owner do not establish GUI or audible acceptance.
+
 API92 authoring direction: shared definitions belong in the ordinary States
 workspace and hierarchy, with independent instance bindings. Do not restore a
 stacked dungeon-specific viewer that squeezes the Scene map. Expose the primitives
@@ -67,6 +76,15 @@ Show persistent, locatable Run/build blockers; do not silently run or export the
 older logic while unresolved drafts remain. Saving incomplete work remains valid.
 
 ## Agreed States / Flowcharts direction
+
+Flowchart decisions use state-style rounded cards with ordered yellow condition
+rows inside. Green arrows exit right when a row matches; red downward arrows
+continue to the next check on failure, ending at a bottom Otherwise socket.
+Entry is a green top-left corner socket; outputs remain red. Arrow colour denotes
+the check result, not the socket type. Overall flow is left to right, with numbered
+action diamonds on connections. Preserve all authored predicates and branch order;
+layout must never rewrite logic. Card, socket, route and frame measurements share
+one geometry model. Arrangement is explicit and saves only Studio layout.
 
 States and Flowcharts are separate header workspaces. Flowcharts displays all
 definitions in the selected Scene together, not individual pages. Single-click
@@ -166,6 +184,35 @@ Never alter behavior just to make a diagram easier to draw. In particular:
 - Selection, focus and zoom must not force the emulator into another State.
 
 ## Agreed visual language
+
+Event delivery is inspected on selection, not drawn as a permanent cross-machine
+web. Send labels resolve authored bridges/outgoing bindings to receiver instance
+and event; raw event identity remains editable. Selected sends expose receivers,
+received events expose senders, with navigation and binding inspection. Use a
+distinct event-delivery trace style, clear it on deselection, and mark query
+recipients as candidates rather than broadcasts. Never synthesize transitions,
+duplicate handlers, or rewrite bindings for visualization.
+An event trace must reveal actual receiving State handlers and their local
+checks/actions alongside the selected send, with temporary delivery connectors
+anchored to the send and handler. Selecting a received trigger reveals the actual
+sender flowchart and its conditions. An annotated action/address list alone is
+not tracing. Offscreen destinations need a visible, clickable reveal card.
+Keep blue local State response loops distinct from teal event delivery lines.
+
+Do not label ordinary response paths "Continue": staying in a State is not an
+extra action. Failed checks have no return transition. Use the established
+Go to Scene icon and wording for Scene destinations, distinct from exiting to
+PeepOS. The destination marker body must be draggable without changing its target.
+
+Current State-trigger presentation supersedes the earlier shared-response cards:
+show named-event, timer-expiry and schedule responses inside each applicable State.
+One authored route may appear in several State cards without duplicating its source.
+Keep ordered checks/actions on connected paths to explicit destinations. A response
+with no destination visibly loops to its own State and means "remain here", not
+exit/re-entry or a timer restart. Do not change target_state to draw that loop.
+Rejected checks remain rejection, not transitions. Standalone timer/event definitions
+are distinct from State responses. The older shared-card notes below are historical
+and must not be used to restore floating response cards or disconnected action tails.
 
 A Scene contains machines and objects. A State is a selection within a machine.
 Use those terms consistently. For user-facing logic, say timer, schedule, event,
