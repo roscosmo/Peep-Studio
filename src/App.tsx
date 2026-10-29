@@ -118,6 +118,8 @@ import { canonicalControls, positionBounds } from "./canonicalEditing";
 import { PresentationSelectors } from "./PresentationSelectors";
 import { boundTextEditingCapability, selectorEditingCapability } from "./presentationBindings";
 import { serviceClient, ServiceRequestError, subscribeCommittedPreview } from "./serviceClient";
+import { MenuAuthoringInspector } from "./MenuAuthoringInspector";
+import { menuActionKinds } from "./menuAuthoring";
 import { AdmissionPanel } from "./AdmissionPanel";
 import { currentAdmission, record, type AdmissionSnapshot } from "./admissionDiagnostics";
 import { previewRevisionIsStale } from "./previewRevision";
@@ -4178,6 +4180,7 @@ export default function App() {
     if (!project || !selectedSceneDocument) return { ok: false, error: "There is no selected project Scene to store this edit." };
     if (busy !== null) return { ok: false, error: `Studio is busy: ${busy}.` };
     const changedLogic = removedCharts.length > 0 || JSON.stringify(layout.checks ?? {}) !== JSON.stringify(project.studio_layout?.scenes[selectedSceneDocument.scene_id]?.checks ?? {})
+      || JSON.stringify(layout.scopeDraft) !== JSON.stringify(project.studio_layout?.scenes[selectedSceneDocument.scene_id]?.scopeDraft)
       || JSON.stringify(layout.triggers ?? {}) !== JSON.stringify(project.studio_layout?.scenes[selectedSceneDocument.scene_id]?.triggers ?? {});
     setBusy(changedLogic ? "Storing authoring edits" : "Updating diagram layout");
     try {
@@ -4274,12 +4277,12 @@ export default function App() {
     } catch (error) { setMessage(errorText(error)); return false; }
     finally { setBusy(null); }
   };
-  const authorMachine = async (name: string, point: { x: number; y: number }) => {
+  const authorMachine = async (name: string, point: { x: number; y: number }, executionScope?: "gameplay" | "menu") => {
     if (!selectedSceneDocument || !project?.document || !canAuthorMachines(service, selectedSceneCapability)
       || !canEnableMachineVariables(service, project.document)
       || (selectedSceneDocument.machine_logic?.machines.length ?? 0) >= (selectedSceneCapability?.scene_machines?.maximum_machines ?? 0)) return false;
     try {
-      const next = createMachineCommands(selectedSceneDocument, project.document, name, point);
+      const next = createMachineCommands(selectedSceneDocument, project.document, name, point, executionScope);
       return await applyMachineAuthoring(next.commands, { kind: "state", id: next.stateId });
     } catch (error) { setMessage(errorText(error)); return false; }
   };
@@ -5055,6 +5058,7 @@ export default function App() {
   const [flowchartDirty, setFlowchartDirty] = useState(false);
   const draftProblems = authoringProblems(project?.document, project?.studio_layout);
   const locateDraftProblem = (sceneId: string, id: string) => {
+    if (id === "menu-setup") { setSettingsOpen(false); setSelectedScene(sceneId); setWorkspaceMode("logic"); setSceneSelection({ kind: "scene" }); return; }
     setSettingsOpen(false); setSelectedScene(sceneId); setWorkspaceMode("logic"); setSceneSelection({ kind: project?.studio_layout?.scenes[sceneId]?.triggers?.[id] ? "triggerDefinition" : "flowchart", id });
   };
   const checkLayout = selectedSceneDocument ? project?.studio_layout?.scenes[selectedSceneDocument.scene_id] ?? { nodes: {}, paths: {} } : { nodes: {}, paths: {} };
@@ -10308,6 +10312,13 @@ export default function App() {
             disabled={busy !== null || service?.scene_machines?.instance_behaviors?.host_editing !== true || !supportsObjectCommand(service, selectedSceneCapability, "scene.machines.set")}
             onApply={next => applyMachineAuthoring([replaceSharedDefinition(selectedSceneDocument, next)], { kind: "scene" })} />}
           {!activeShared && <>
+          {!projectRootSelected && workspaceMode === "logic" && selectedSceneDocument?.machine_logic && project
+            && (sceneSelection.kind === "scene" || sceneSelection.kind === "machine")
+            && service?.scene_machines?.execution_scopes?.host_editing && <MenuAuthoringInspector
+              key={`${projectPath}:${selectedSceneDocument.scene_id}:menu`} scene={selectedSceneDocument} layout={checkLayout}
+              disabled={busy !== null && busy !== "Storing authoring edits"} onDirty={setFlowchartDirty}
+              saveContext={{ revision: authoringRevision(project), ready: busy === null }} onSave={storeMachineMapLayout}
+              onInspect={id => setSceneSelection({ kind: "machine", id })} />}
           {!projectRootSelected && workspaceMode === "logic" && machineSceneSelected && selectedSceneDocument?.machine_logic
             && project?.document && sceneSelection.kind === "state" && <MachineStateInspector
               key={`${projectPath}:${selectedSceneDocument.scene_id}:${sceneSelection.id}`}
@@ -10371,7 +10382,7 @@ export default function App() {
             key={sceneSelection.id} actions={selectedActionDraft.chart.nodes[0].actions}
             scene={selectedSceneDocument} document={project.document}
             ownerId={selectedActionRoute?.machine_ref ?? ""}
-            kinds={(selectedSceneCapability?.scene_machines?.action_kinds ?? []).filter(kind => service?.scene_machines?.action_kinds.includes(kind))}
+            kinds={[...(selectedSceneCapability?.scene_machines?.action_kinds ?? []).filter(kind => service?.scene_machines?.action_kinds.includes(kind)), ...menuActionKinds(service?.scene_machines?.execution_scopes, selectedActionRoute)]}
             effects={machineFeatureControls(service?.scene_machines, selectedSceneCapability).effects}
             controls={canonicalControls(service?.scene_machines, selectedSceneCapability)} disabled={busy !== null && busy !== "Storing authoring edits"}
             onDirty={setFlowchartDirty}

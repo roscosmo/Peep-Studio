@@ -17,6 +17,22 @@ Confirm receivers. Select an Open-menu or Confirm action to trace its declared
 receiver; Cancel does not invent a gameplay delivery. Menu lifecycle actions
 belong alone on a deterministic ordinary-machine transition.
 
+Select a Scene or machine in States to create a gameplay/menu grouping. Setup is
+saved automatically as a Studio draft until the backend accepts its membership
+and connections; unfinished setup survives Save/reopen and Undo/Redo and appears
+in Run/build diagnostics. No members or receivers are chosen automatically.
+"Assign remaining members to gameplay" is an explicit bulk assignment. Existing
+machines and objects are assigned in the inspector; adding another machine to a
+grouped Scene asks which group owns it.
+
+Place an ordinary Action diamond on a State transition, then choose Open menu or
+Close menu in its type selector. Close requires an explicit Confirm/Cancel choice.
+These types are not offered in flowcharts, shared definitions or weighted routes.
+Invalid combinations remain drafts: the backend requires the lifecycle action to
+stand alone, with no explicit State/Scene change (including State re-entry).
+`node tests/menu-authoring-backend-check.cjs` exercises construction from a blank
+project, draft storage, history and public Open/Cancel preview.
+
 Run negotiates the discovered public scope adapter. The serialized consumer
 retains input generations, tracks held controls, takes audio commands once and
 stops browser voices before acknowledging the backend's stop token. Docked and

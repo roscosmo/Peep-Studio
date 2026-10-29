@@ -48,7 +48,7 @@ export class StudioProjectSession {
     return job;
   }
   private async run(operation: string, params: Record<string, unknown>, epoch: number): Promise<Result> {
-    if (operation.startsWith("project.preview_") && Object.values(this.layout.scenes).some(scene => Object.keys(scene.checks ?? {}).length || Object.values(scene.triggers ?? {}).some(draft => draft.pending)))
+    if ((operation.startsWith("project.preview_") || operation === "project.build_package") && Object.values(this.layout.scenes).some(scene => scene.scopeDraft || Object.keys(scene.checks ?? {}).length || Object.values(scene.triggers ?? {}).some(draft => draft.pending)))
       return fail("Preview blocked: finish the incomplete authoring edits first. Your edits are retained; older logic will not be run.");
     if (operation === "studio.layout.set") {
       if (!this.snapshot || !this.root || params.project_revision !== this.snapshot.project_revision

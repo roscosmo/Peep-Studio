@@ -113,6 +113,7 @@ export function FlowchartCondition({ value, scene, document, disabled, onChange,
 }
 
 const actionNames: Record<string, string> = { run_flowchart: "Call flowchart", send_event: "Send event", set_variable: "Change variable", play_sfx: "Play sound", request_render: "Request render", start_timer: "Start timer", restart_timer: "Restart timer", cancel_timer: "Cancel timer", "object.select_visual": "Select appearance", "object.set_position": "Set position", "object.move_by": "Move", "object.set_visibility": "Set visibility", "object.set_frame": "Set frame", "object.clear_frame": "Clear frame" };
+Object.assign(actionNames, { "menu.open": "Open menu", "menu.close": "Close menu" });
 export function FlowchartActions({ actions, scene, document, kinds, disabled, limit, onChange, effectOwner, effects, controls, ownerId, draftMode = false }: {
   draftMode?: boolean;
   controls?: CanonicalControls; ownerId?: string;
@@ -137,6 +138,7 @@ export function FlowchartActions({ actions, scene, document, kinds, disabled, li
     return (document.animations ?? []).filter(clip => clip.loop_policy === "loop" && clip.frame_refs.length > 0 && clip.frame_refs.every(id => ids.has(id)));
   };
   const defaultAction = (kind: string): StateAction | undefined => {
+    if ((kind === "menu.open" || kind === "menu.close") && kinds.includes(kind)) return newActionDraft(kind);
     if (kind === "request_render") return undefined;
     if (draftMode) {
       if (!kinds.includes(kind) || (kind in canonicalActionNames && !canonicalActionSupported(kind, controls)) || (kind === "object.play_effect" && !effects)) return undefined;
@@ -185,19 +187,20 @@ export function FlowchartActions({ actions, scene, document, kinds, disabled, li
   return <div className="flow-actions">{actions.map((action, index) => {
     if (action.kind === "menu.open" || action.kind === "menu.close") return <fieldset key={index} disabled={disabled}>
       <legend>{index + 1}. {action.kind === "menu.open" ? "Open menu" : "Close menu"}</legend>
+      {actionDraftIssue(action) && <p role="status">{actionDraftIssue(action)}</p>}
       {action.kind === "menu.open" ? <label><input type="checkbox" checked={action.hide_world !== false}
         onChange={event => onChange(actions.map((item, i) => i === index ? { ...item, hide_world: event.target.checked } : item))} />Hide gameplay objects</label>
         : <label>Result<select value={action.disposition ?? ""} onChange={event => onChange(actions.map((item, i) => i === index ? { ...item, disposition: event.target.value as "confirm" | "cancel" } : item))}>
           <option value="">Choose result…</option><option value="confirm">Confirm selection</option><option value="cancel">Cancel selection</option>
         </select></label>}
-      <small>Must be the only action on an ordinary, deterministic State transition.</small>
+      <small>Must be the only action on an ordinary, deterministic transition. Choose Stay in current state; menu actions cannot change or re-enter a State or Scene.</small>
       <button type="button" onClick={() => onChange(actions.filter((_, i) => i !== index))}>Delete action</button>
     </fieldset>;
     if (action.kind === "request_render") return null; // Keep backend plumbing unchanged in the record.
     if (action.kind === "studio.unconfigured") return <fieldset key={index}><legend>{index + 1}. ? Choose action</legend>
       <ActionDraftSelect aria-label="Action type" disabled={disabled} value="" onChange={event => {
         const next = defaultAction(event.target.value); if (next) onChange(actions.map((item, i) => i === index ? next : item));
-      }}><option value="">Choose action…</option>{kinds.filter(kind => kind !== "request_render").map(kind => { const reason = unavailableReason(kind); return <option key={kind} value={kind} disabled={!!reason}>{canonicalActionNames[kind] ?? actionNames[kind] ?? kind}{reason ? ` — ${reason}` : ""}</option>; })}</ActionDraftSelect>
+      }}><option value="">Choose action…</option>{kinds.filter(kind => kind !== "request_render").map(kind => { const reason = unavailableReason(kind); return <option key={kind} value={kind} disabled={!!reason}>{kind === "menu.open" ? "Open menu" : kind === "menu.close" ? "Close menu" : canonicalActionNames[kind] ?? actionNames[kind] ?? kind}{reason ? ` — ${reason}` : ""}</option>; })}</ActionDraftSelect>
       <button disabled={disabled} onClick={() => onChange(actions.filter((_, i) => i !== index))}>Delete action</button>
     </fieldset>;
     const canonical = action.kind in canonicalActionNames;

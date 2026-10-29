@@ -243,7 +243,7 @@ export type MachineRelativeTimersCapability = {
   periodic?: { runtime: boolean; export: boolean };
 };
 export type SceneMachinesCapability = CanonicalCapabilities & {
-  execution_scopes?: { host_editing: boolean; commands: string[]; preview_adapter?: { version: number; host_preview: boolean }; export: boolean };
+  execution_scopes?: { host_editing: boolean; commands: string[]; lifecycle_actions?: string[]; lifecycle_action_placement?: string; preview_adapter?: { version: number; host_preview: boolean }; export: boolean };
   map_scene?: import("./worldAuthoring").AuthoringCapability;
   world_properties?: import("./worldAuthoring").WorldCapability;
   instance_behaviors?: import("./worldAuthoring").AuthoringCapability;

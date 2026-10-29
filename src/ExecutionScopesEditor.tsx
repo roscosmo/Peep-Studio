@@ -23,8 +23,13 @@ export function ExecutionScopesEditor({ scene, value, disabled, onChange, onInsp
     ["instances", (logic.instance_behaviors?.instances ?? []).map(instance => ({ id: String(instance.instance_id), label: String(instance.display_name ?? instance.instance_id) }))],
     ["objects", (scene.objects ?? []).map(object => ({ id: object.object_id, label: object.display_name || object.object_id }))],
   ];
-  return <details className="execution-scopes-editor"><summary>Gameplay and menu</summary>
-    <p>Gameplay pauses while the menu is open. Confirm sends to the declared gameplay owner; Cancel keeps the current equipment.</p>
+  return <details className="execution-scopes-editor" open><summary>Gameplay and menu</summary>
+    <p>Gameplay pauses while the menu is open. Confirm sends to its declared receiver; Cancel closes without sending that event.</p>
+    <button type="button" disabled={disabled} onClick={() => {
+      const gameplay = { ...value.gameplay };
+      for (const [kind, items] of members) gameplay[kind] = [...value.gameplay[kind], ...items.filter(item => !value.menu[kind].includes(item.id) && !value.gameplay[kind].includes(item.id)).map(item => item.id)];
+      onChange({ ...value, gameplay });
+    }}>Assign remaining members to gameplay</button>
     {members.map(([kind, items]) => <details key={kind}><summary>{kind[0]!.toUpperCase() + kind.slice(1)} ownership</summary>{items.map(item =>
       <label className="select-field" key={item.id}>{item.label}<select disabled={disabled}
         value={value.menu[kind].includes(item.id) ? "menu" : value.gameplay[kind].includes(item.id) ? "gameplay" : ""}

@@ -14,7 +14,8 @@ export type LayoutSize = { width: number; height: number };
 // Opaque authoring draft, not a runtime schema. The service validates on activation.
 export type CheckSketch = { problem?: string; routeId?: string; definitionOnly?: boolean; chart: { flowchart_id: string; display_name: string; root: string; nodes: any[]; variable_writes: any[]; object_writes: any[]; [key: string]: any }; source?: { state: string; input: string }; target?: { state: string; handle: string } };
 export type TriggerSketch = { kind: "event" | "time.scene_elapsed" | "time.state_entry_elapsed" | "time.local_schedule"; name: string; machine?: string; configuration: Record<string, unknown>; pending: boolean; problem?: string };
-export type SceneLayout = { nodes: Record<string, LayoutPoint>; paths: Record<string, LayoutPath>; frames?: Record<string, LayoutSize>; checks?: Record<string, CheckSketch>; triggers?: Record<string, TriggerSketch> };
+export type ScopeDraft = { value: Record<string, unknown>; problem?: string };
+export type SceneLayout = { nodes: Record<string, LayoutPoint>; paths: Record<string, LayoutPath>; frames?: Record<string, LayoutSize>; checks?: Record<string, CheckSketch>; triggers?: Record<string, TriggerSketch>; scopeDraft?: ScopeDraft };
 export type StudioLayout = { version: 1; scenes: Record<string, SceneLayout> };
 export const STUDIO_LAYOUT_FILE = ".peep-studio-layout.json";
 export const emptyStudioLayout = (): StudioLayout => ({ version: 1, scenes: {} });
@@ -44,7 +45,26 @@ export function parseStudioLayout(value: unknown): StudioLayout {
   const root = object(value); keys(root, ["version", "scenes"]);
   if (root.version !== 1) throw new Error("Unsupported Studio layout version; the file has not been changed");
   const scenes = Object.fromEntries(entries(root.scenes).map(([id, raw]) => {
-    const scene = object(raw); keys(scene, ["nodes", "paths", "frames", "checks", "triggers"]);
+    const scene = object(raw); keys(scene, ["nodes", "paths", "frames", "checks", "triggers", "scopeDraft"]);
+    let scopeDraft: ScopeDraft | undefined;
+    if (scene.scopeDraft !== undefined) {
+      const draft = object(scene.scopeDraft); keys(draft, ["value", "problem"]);
+      object(draft.value);
+      const value = draft.value;
+      if (value.version !== 1) throw new Error("Unsupported menu draft version");
+      for (const name of ["gameplay", "menu"]) {
+        const group = object(value[name]);
+        for (const member of ["machines", "instances", "objects"]) if (!Array.isArray(group[member]) || group[member].length > 20000
+          || group[member].some((id: unknown) => typeof id !== "string" || id.length > 512)) throw new Error("Invalid menu draft membership");
+      }
+      const mappings = object(value.menu.input_receivers);
+      for (const address of [...Object.values(mappings), value.menu.entry_receiver, value.menu.confirm_receiver].filter(address => address !== undefined)) {
+        const row = object(address);
+        if (typeof row.machine_ref !== "string" || typeof row.event_ref !== "string" || row.machine_ref.length > 512 || row.event_ref.length > 512) throw new Error("Invalid menu draft receiver");
+      }
+      if (JSON.stringify(draft.value).length > 262144 || (draft.problem !== undefined && (typeof draft.problem !== "string" || draft.problem.length > 16384))) throw new Error("Invalid menu draft");
+      scopeDraft = structuredClone(draft) as ScopeDraft;
+    }
     const triggers = scene.triggers === undefined ? undefined : Object.fromEntries(entries(scene.triggers).map(([id, rawTrigger]) => {
       const draft = object(rawTrigger); keys(draft, ["kind", "name", "machine", "configuration", "pending", "problem"]);
       if (!["event", "time.scene_elapsed", "time.state_entry_elapsed", "time.local_schedule"].includes(draft.kind)
@@ -109,7 +129,7 @@ export function parseStudioLayout(value: unknown): StudioLayout {
       return [key, { signature: p.signature, rails, ...(tokens ? { tokenPositions: tokens } : {}),
         ...(p.targetHandle ? { targetHandle: p.targetHandle } : {}), ...(p.targetSide ? { targetSide: p.targetSide } : {}) } as LayoutPath];
     }));
-    return [id, { nodes, paths, ...(frames ? { frames } : {}), ...(checks ? { checks } : {}), ...(triggers ? { triggers } : {}) }];
+    return [id, { nodes, paths, ...(frames ? { frames } : {}), ...(checks ? { checks } : {}), ...(triggers ? { triggers } : {}), ...(scopeDraft ? { scopeDraft } : {}) }];
   }));
   return { version: 1, scenes };
 }

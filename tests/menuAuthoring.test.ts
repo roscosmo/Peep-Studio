@@ -1,0 +1,31 @@
+import assert from "node:assert/strict";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { emptyMenuSetup, menuActionKinds } from "../src/menuAuthoring";
+import { newActionDraft, actionDraftIssue } from "../src/actionDraft";
+import { parseStudioLayout } from "../electron/studioLayout";
+import { authoringProblems } from "../src/AuthoringProblems";
+import { MenuAuthoringInspector } from "../src/MenuAuthoringInspector";
+import type { SceneDocument, SceneMachineRoute } from "../src/types";
+const empty = emptyMenuSetup();
+assert.deepEqual(empty.menu.input_receivers, {});
+assert.deepEqual([...empty.gameplay.machines, ...empty.menu.machines], []);
+const layout = parseStudioLayout({ version: 1, scenes: { scene: { nodes: {}, paths: {}, scopeDraft: { value: empty } } } });
+assert.deepEqual(layout.scenes.scene.scopeDraft?.value, empty);
+assert.equal(authoringProblems(null, layout)[0].id, "menu-setup");
+const route = { machine_ref: "machine" } as SceneMachineRoute;
+const capability = { host_editing: true, commands: ["scene.machines.set"], export: false,
+  lifecycle_action_placement: "sole_action_in_deterministic_ordinary_machine_route", lifecycle_actions: ["menu.open", "menu.close"] };
+assert.deepEqual(menuActionKinds(capability, route), ["menu.open", "menu.close"]);
+assert.deepEqual(menuActionKinds(capability), []);
+assert.deepEqual(menuActionKinds(capability, { ...route, outcomes: [] }), []);
+assert.deepEqual(menuActionKinds(capability, { ...route, machine_ref: null }), []);
+assert.deepEqual(menuActionKinds(capability, { ...route, target_scene: "other" }), []);
+assert.deepEqual(newActionDraft("menu.close"), { kind: "menu.close" });
+assert.match(actionDraftIssue(newActionDraft("menu.close")!)!, /Confirm or Cancel/);
+assert.equal(actionDraftIssue({ kind: "menu.close", disposition: "confirm" }), undefined);
+const scene = { scene_id: "scene", machine_logic: { machines: [], events: [], routes: [] } } as unknown as SceneDocument;
+const html = renderToStaticMarkup(createElement(MenuAuthoringInspector, { scene, layout: { nodes: {}, paths: {} }, disabled: false,
+  saveContext: { revision: "1", ready: true }, onSave: async () => ({ ok: true as const, revision: "2" }), onDirty: () => {}, onInspect: () => {} }));
+assert.match(html, /Create gameplay\/menu grouping/);
+console.log("Menu authoring: empty saved setup, visible blockers, explicit Close choice and ordinary-route capability placement passed.");

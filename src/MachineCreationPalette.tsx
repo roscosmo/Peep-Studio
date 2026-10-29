@@ -5,19 +5,21 @@ import { triggerNames } from "./triggerSketch";
 import { SceneToolIcon } from "./SceneInspection";
 import type { SceneMachineDeclaration } from "./types";
 
-export function MachineCreationPalette({ machines, selectedMachine, disabled, canAddMachine, onMachine, onState, canAddCheck = false, canAddAction = false, onAction, actionSelected = false, triggerKinds = [], onTrigger }: {
+export function MachineCreationPalette({ machines, selectedMachine, disabled, canAddMachine, onMachine, onState, hasExecutionScopes = false, canAddCheck = false, canAddAction = false, onAction, actionSelected = false, triggerKinds = [], onTrigger }: {
+  hasExecutionScopes?: boolean;
   triggerKinds?: TriggerSketch["kind"][]; onTrigger?: (kind: TriggerSketch["kind"]) => void;
   onAction?: () => void; actionSelected?: boolean;
   canAddAction?: boolean;
   canAddCheck?: boolean;
   machines: SceneMachineDeclaration[]; selectedMachine?: string; disabled: boolean; canAddMachine: boolean;
-  onMachine: (name: string) => Promise<boolean>; onState: (machine: string, name: string) => Promise<boolean>;
+  onMachine: (name: string, scope?: "gameplay" | "menu") => Promise<boolean>; onState: (machine: string, name: string) => Promise<boolean>;
 }) {
   const [tool, setTool] = useState<"machine" | "state" | null>(null);
   const [name, setName] = useState("");
   const [owner, setOwner] = useState("");
-  const canSubmit = !disabled && !!name.trim() && (tool === "machine" ? canAddMachine : machines.some(machine => machine.machine_id === owner));
-  const choose = (value: "machine" | "state") => { setTool(value); setName(""); setOwner(selectedMachine ?? machines[0]?.machine_id ?? ""); };
+  const [scope, setScope] = useState<"" | "gameplay" | "menu">("");
+  const canSubmit = !disabled && !!name.trim() && (tool === "machine" ? canAddMachine && (!hasExecutionScopes || !!scope) : machines.some(machine => machine.machine_id === owner));
+  const choose = (value: "machine" | "state") => { setTool(value); setName(""); setScope(""); setOwner(selectedMachine ?? machines[0]?.machine_id ?? ""); };
   return <div className="machine-creation-palette">
     <div className="scene-flow-tool-palette" role="toolbar" aria-label="Machine authoring tools">
       {triggerKinds.map(kind => <button key={kind} type="button" title={`Place ${triggerNames[kind]}`} aria-label={`Place ${triggerNames[kind]}`} disabled={disabled} draggable={!disabled}
@@ -37,7 +39,7 @@ export function MachineCreationPalette({ machines, selectedMachine, disabled, ca
     </div>
     {tool && <form className="scene-flow-tool-popover" onSubmit={event => {
       event.preventDefault(); if (!canSubmit) return;
-      void (tool === "machine" ? onMachine(name) : onState(owner, name)).then(ok => { if (ok) setTool(null); });
+      void (tool === "machine" ? onMachine(name, scope || undefined) : onState(owner, name)).then(ok => { if (ok) setTool(null); });
     }}>
       <strong>{tool === "machine" ? "New machine" : "Add State"}</strong>
       {tool === "state" && <label>Machine<select aria-label="New State machine" value={owner} disabled={disabled} onChange={event => setOwner(event.target.value)}>
@@ -45,6 +47,9 @@ export function MachineCreationPalette({ machines, selectedMachine, disabled, ca
       </select></label>}
       <label>Name<input autoFocus aria-label={tool === "machine" ? "New machine name" : "New State name"} maxLength={96} value={name} disabled={disabled} onChange={event => setName(event.target.value)} /></label>
       {tool === "machine" && <small>Includes an initial Start State.</small>}
+      {tool === "machine" && hasExecutionScopes && <label>Group<select aria-label="New machine group" value={scope} onChange={event => setScope(event.target.value as "" | "gameplay" | "menu")} disabled={disabled}>
+        <option value="">Choose group…</option><option value="gameplay">Gameplay</option><option value="menu">Menu</option>
+      </select></label>}
       <button type="submit" disabled={!canSubmit}>Create</button>
       <button type="button" disabled={disabled} onClick={() => setTool(null)}>Cancel</button>
     </form>}

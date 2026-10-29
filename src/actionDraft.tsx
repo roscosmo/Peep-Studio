@@ -4,6 +4,8 @@ import type { StateAction } from "./types";
 // Editor drafts only: no target is inferred from whatever happens to exist first.
 export function newActionDraft(kind: string): StateAction | undefined {
   switch (kind) {
+    case "menu.open": return { kind, hide_world: true };
+    case "menu.close": return { kind };
     case "set_variable": return { kind, variable_scope: "scene", variable_ref: "", operation: "assign", value: 0 };
     case "play_sfx": return { kind, cue_ref: "" };
     case "run_flowchart": return { kind, flowchart_ref: "" };
@@ -26,6 +28,7 @@ export function newActionDraft(kind: string): StateAction | undefined {
 // Only missing draft choices, not a second semantic validator. PeepOS validates
 // references, ownership, numeric limits and runtime compatibility on application.
 export function actionDraftIssue(action: StateAction): string | undefined {
+  if (action.kind === "menu.close" && action.disposition !== "confirm" && action.disposition !== "cancel") return "Choose Confirm or Cancel for Close menu.";
   if (action.kind === "studio.unconfigured") return "Choose a type for this ? action.";
   const fields = newActionDraft(action.kind);
   if (!fields) return undefined;

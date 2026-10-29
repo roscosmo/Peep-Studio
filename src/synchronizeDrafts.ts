@@ -25,6 +25,18 @@ export async function synchronizeDrafts(initial: AuthoringSnapshot, sceneId: str
     if (result.studio_sync_error) throw new Error(result.studio_sync_error);
     layout = candidate;
   };
+  if (requested.scopeDraft) {
+    const draft = requested.scopeDraft;
+    try {
+      const scene = snapshot.document!.scenes!.find(item => item.scene_id === sceneId)!;
+      const { scopeDraft, ...candidate } = layout;
+      await submit([{ kind: "scene.machines.set", scene_id: sceneId,
+        machine_logic: { ...scene.machine_logic!, execution_scopes: draft.value } }], candidate);
+    } catch (error) {
+      if (storageFailure) throw error;
+      layout = { ...layout, scopeDraft: { ...draft, problem: (error instanceof Error ? error.message : String(error)).slice(0, 16384) } };
+    }
+  }
   if (removedCharts.length) {
     const scene = snapshot.document!.scenes!.find(item => item.scene_id === sceneId)!;
     const sync = automaticAuthoring(scene, { ...layout, checks: {} }, removedCharts);

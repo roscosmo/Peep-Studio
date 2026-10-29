@@ -315,7 +315,7 @@ export type MachineMapProps = {
   onConnectCheck?: (connection: CheckConnection) => Promise<boolean>;
   canAuthor?: boolean; canAddMachine?: boolean; canWire?: boolean;
   eventKinds?: Array<NonNullable<InputAction["event_kind"]>>;
-  onCreateMachine?: (name: string, point: EditorNodePosition) => Promise<boolean>;
+  onCreateMachine?: (name: string, point: EditorNodePosition, scope?: "gameplay" | "menu") => Promise<boolean>;
   onCreateState?: (machine: string, name: string, point: EditorNodePosition) => Promise<boolean>;
   onConnectInput?: (connection: MachineInputConnection, kind: NonNullable<InputAction["event_kind"]>, assign: boolean) => Promise<boolean>;
   layout?: SceneLayout;
@@ -682,7 +682,8 @@ export function MachineMap(props: MachineMapProps) {
           canAddAction={canEditLayout} actionSelected={actionTool} onAction={() => setActionTool(value => !value)}
           selectedMachine={selection.kind === "machine" ? selection.id : selection.kind === "state" ? logic.machines.find(machine => machine.states.includes(selection.id))?.machine_id : focus ?? undefined}
           disabled={!canAuthor || saving} canAddMachine={canAddMachine && !focus}
-          onMachine={name => props.onCreateMachine?.(name, insertionPoint()) ?? Promise.resolve(false)}
+          hasExecutionScopes={!!logic.execution_scopes}
+          onMachine={(name, scope) => props.onCreateMachine?.(name, insertionPoint(), scope) ?? Promise.resolve(false)}
           onState={(machine, name) => props.onCreateState?.(machine, name, insertionPoint(machine)) ?? Promise.resolve(false)} /></Panel>}
         {pendingCheck && <Panel position="top-center" className="state-graph-trigger-panel">
           <strong>Connect this check outcome to {scene.states?.find(state => state.state_id === pendingCheck.targetState)?.display_name}?</strong>

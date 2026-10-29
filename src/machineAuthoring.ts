@@ -35,15 +35,18 @@ export function canEnableMachineVariables(service: ServiceHello | null, document
 const positionCommand = (scene: SceneDocument, stateId: string, point: EditorNodePosition) => ({
   kind: "editor.state_graph.set_node_position", scene_id: scene.scene_id, node_id: stateId, x: Math.round(point.x), y: Math.round(point.y),
 });
-export function createMachineCommands(scene: SceneDocument, document: ProjectDocument, name: string, point: EditorNodePosition) {
+export function createMachineCommands(scene: SceneDocument, document: ProjectDocument, name: string, point: EditorNodePosition, executionScope?: "gameplay" | "menu") {
   if (!scene.machine_logic && !isMachineStarter(scene)) throw new Error("Create a blank Scene first. Existing logic is not converted automatically.");
   const logic: SceneMachineLogic = scene.machine_logic ?? { model: "scene_machines_v1", seed: 1, machines: [], events: [], input_receivers: {}, timer_receivers: {}, routes: [] };
   const machineId = nextAuthoringId("machine", logic.machines.map(machine => machine.machine_id));
+  if (logic.execution_scopes && !executionScope) throw new Error("Choose Gameplay or Menu for the new machine.");
   const stateId = scene.machine_logic ? nextAuthoringId("state", (scene.states ?? []).map(state => state.state_id)) : scene.states![0]!.state_id;
   const commands: Record<string, unknown>[] = [];
   if (document.project?.variable_model !== "scoped_v1") commands.push({ kind: "project.variables.enable" });
   if (scene.machine_logic) commands.push({ kind: "state.add", scene_id: scene.scene_id, state: { state_id: stateId, display_name: "Start", object_overrides: [] } });
   commands.push({ kind: "scene.machines.set", scene_id: scene.scene_id, machine_logic: { ...logic,
+    ...(logic.execution_scopes && executionScope ? { execution_scopes: { ...logic.execution_scopes,
+      [executionScope]: { ...logic.execution_scopes[executionScope], machines: [...logic.execution_scopes[executionScope].machines, machineId] } } } : {}),
     layout: { ...logic.layout, [machineId]: point },
     machines: [...logic.machines, { machine_id: machineId, display_name: nameOf(name), states: [stateId], entry_state: stateId, variable_writes: [], object_writes: [] }],
   } }, positionCommand(scene, stateId, { x: point.x + 40, y: point.y + 90 }));

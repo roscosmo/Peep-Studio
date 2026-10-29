@@ -4,7 +4,7 @@ import type { StudioLayout } from "../electron/studioLayout";
 export function authoringProblems(document: ProjectDocument | null | undefined, layout: StudioLayout | undefined) {
   return Object.entries(layout?.scenes ?? {}).flatMap(([sceneId, sceneLayout]) => {
     const scene = document?.scenes?.find(item => item.scene_id === sceneId);
-    return [...Object.entries(sceneLayout.triggers ?? {}).filter(([, draft]) => draft.pending).map(([id, draft]) => ({ sceneId, id,
+    return [...(sceneLayout.scopeDraft ? [{ sceneId, id: "menu-setup", label: `${scene?.display_name ?? sceneId}: Gameplay and menu`, problem: sceneLayout.scopeDraft.problem ?? "Assign gameplay/menu members and complete the menu connections." }] : []), ...Object.entries(sceneLayout.triggers ?? {}).filter(([, draft]) => draft.pending).map(([id, draft]) => ({ sceneId, id,
       label: `${scene?.display_name ?? sceneId}: ${draft.name || "New trigger"}`, problem: draft.problem ?? "Configure this trigger." })), ...Object.entries(sceneLayout.checks ?? {}).map(([id, draft]) => {
       const route = scene?.machine_logic?.routes.find(item => item.route_id === draft.routeId);
       const input = scene?.input_actions?.find(item => item.action_id === route?.event_ref);
