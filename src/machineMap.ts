@@ -2,6 +2,7 @@ import type { EditorNodePosition, InputAction, PreviewSnapshot, ProjectEditorDat
 import { PHYSICAL_TRIGGER_EXITS, stateCardHeight, stateActionDescription, timerBindingDetail } from "./stateGraph.js";
 import { machineDecisionModel, decisionNodeSize, type MachineDecision } from "./machineDecisions";
 import { resolvedSendLabel } from "./eventRouting";
+import { spatialDescription } from "./spatialAuthoring";
 
 export const CARD_WIDTH = 300;
 export type CardPresentation = "basic" | "inputs";
@@ -82,6 +83,7 @@ export function machineMapGroupBounds(scene: SceneDocument, machineId: string, p
   const stateRight = Math.max(320, ...machine.states.map(id => positions.states[id]!.x - origin.x + CARD_WIDTH), ...ends.map(end => end.position.x + 110));
   const stateBottom = Math.max(150, ...machine.states.map(id => positions.states[id]!.y - origin.y + stateMapHeight(scene, id, cards[id])), ...ends.map(end => end.position.y + 55));
   const shared = machineSharedLane(scene, machineId);
+  const eventLaneCount = Math.max(0, ...paths.filter(p => p.source.state && !p.targetState && !p.targetScene && p.actions.length > 1 && p.actions.every(a => a.kind === "send_event" || a.kind === "emit_output")).map(p => p.actions.length));
   const stateLeft = Math.min(...machine.states.map(id => positions.states[id]!.x - origin.x));
   // Arranged maps reserve the left side. Old layouts with no such space keep
   // their derived cards on the right until the author explicitly arranges them.
@@ -105,8 +107,8 @@ export function machineMapGroupBounds(scene: SceneDocument, machineId: string, p
     return { path, position: { x: source.x + CARD_WIDTH + 180, y: source.y + offset } };
   });
   return { handlers, ends, decisions, laneX,
-    width: Math.max(stateRight + 30, ...handlers.map(item => item.position.x + laneStep - 40), ...ends.map(end => end.position.x + 140), ...decisions.map(item => item.position.x + 290)),
-    height: Math.max(stateBottom + 30, ...handlers.map(item => item.position.y + machineSharedCardSize(scene, item.route).height + 30), ...ends.map(end => end.position.y + 70), ...decisions.map(item => item.position.y + decisionNodeSize(item.path.decision!).height + 30)) };
+    width: Math.max(stateRight + (eventLaneCount ? 440 : 30), ...handlers.map(item => item.position.x + laneStep - 40), ...ends.map(end => end.position.x + 140), ...decisions.map(item => item.position.x + 290)),
+    height: Math.max(stateBottom + (eventLaneCount ? eventLaneCount * 70 + 90 : 30), ...handlers.map(item => item.position.y + machineSharedCardSize(scene, item.route).height + 30), ...ends.map(end => end.position.y + 70), ...decisions.map(item => item.position.y + decisionNodeSize(item.path.decision!).height + 30)) };
 }
 
 export type MachineTransitionPath = {
@@ -150,8 +152,9 @@ export function machineSharedCardSize(scene: SceneDocument, route: SceneMachineR
 }
 
 export function machineActionDescription(scene: SceneDocument, action: StateAction): string {
+  const spatial = spatialDescription(scene, action); if (spatial) return spatial;
   if (action.kind === "run_flowchart") return `Call ${scene.machine_logic?.flowcharts?.find(chart => chart.flowchart_id === action.flowchart_ref)?.display_name ?? action.flowchart_ref}`;
-  if (action.kind === "send_event") return resolvedSendLabel(scene, action) || `Send ${machineEventName(scene, action.event_ref ?? "")} → ${scene.machine_logic?.machines.find(machine => machine.machine_id === action.machine_ref)?.display_name ?? action.machine_ref}`;
+  if (action.kind === "send_event" || action.kind === "emit_output") return resolvedSendLabel(scene, action);
   const verb = { start_timer: "Start", restart_timer: "Restart", cancel_timer: "Cancel" }[action.kind];
   if (verb) return `${verb} timer ${action.timer_ref}`;
   const description = stateActionDescription(action);

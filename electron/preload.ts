@@ -26,6 +26,22 @@ contextBridge.exposeInMainWorld("peepStudio", {
   },
   openCanonicalPet: () => ipcRenderer.invoke("peep:open-canonical-pet"),
   openCanonicalDungeon: () => ipcRenderer.invoke("peep:open-canonical-dungeon"),
+  openDungeonProgress: () => ipcRenderer.invoke("peep:open-dungeon-progress"),
+  nativeMap: async (params: Record<string, unknown>) => {
+    const epoch = backendEpoch;
+    const response = await ipcRenderer.invoke("peep:native-map", params);
+    if (epoch !== backendEpoch) throw new Error("Backend session changed; reload the saved project");
+    if (!response.ok) throw new Error(response.error.message);
+    return response.result;
+  },
+  importMapSheet: async (params: Record<string, unknown>) => {
+    const epoch = backendEpoch;
+    const response = await ipcRenderer.invoke("peep:import-map-sheet", params);
+    if (epoch !== backendEpoch) throw new Error("Backend session changed; reload the saved project");
+    if (response === null) return null;
+    if (!response.ok) throw new Error(response.error.message);
+    return response.result;
+  },
   restartBackend: async () => {
     backendEpoch += 1;
     await ipcRenderer.invoke("peep:restart-backend");

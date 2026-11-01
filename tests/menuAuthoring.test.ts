@@ -17,6 +17,7 @@ const route = { machine_ref: "machine" } as SceneMachineRoute;
 const capability = { host_editing: true, commands: ["scene.machines.set"], export: false,
   lifecycle_action_placement: "sole_action_in_deterministic_ordinary_machine_route", lifecycle_actions: ["menu.open", "menu.close"] };
 assert.deepEqual(menuActionKinds(capability, route), ["menu.open", "menu.close"]);
+assert.deepEqual(menuActionKinds(capability, route, true), [], "component opening uses its separate discovery; legacy scope actions cannot leak into its picker");
 assert.deepEqual(menuActionKinds(capability), []);
 assert.deepEqual(menuActionKinds(capability, { ...route, outcomes: [] }), []);
 assert.deepEqual(menuActionKinds(capability, { ...route, machine_ref: null }), []);

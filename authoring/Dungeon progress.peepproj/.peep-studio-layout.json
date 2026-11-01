@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "scenes": {
+    "main": {
+      "nodes": {},
+      "paths": {},
+      "worldDraft": {
+        "value": {
+          "map": {
+            "asset": "map_1",
+            "backgrounds": [
+              1,
+              2
+            ],
+            "collision": 3,
+            "objects": 4
+          },
+          "player": {
+            "objectId": "player_1",
+            "entityId": 1,
+            "name": "Player",
+            "artwork": "",
+            "owner": "new",
+            "x": 32,
+            "y": 128,
+            "facing": 3,
+            "follow": false
+          }
+        },
+        "problem": "Choose Player artwork. Import a sprite or animation in Assets if needed."
+      },
+      "mapAttachment": {
+        "asset": "map_1",
+        "backgrounds": [
+          1,
+          2
+        ],
+        "collision": 3,
+        "objects": 4
+      }
+    }
+  }
+}

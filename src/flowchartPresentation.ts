@@ -76,5 +76,5 @@ export function flowBranchLabel(scene: SceneDocument, chart: CallableFlowchart, 
   const node = chart.nodes.find(n => n.node_id === source);
   if (node?.kind !== "decision") return "";
   const branch = node.branches[index];
-  return branch ? [...(commonFlowCondition(scene, chart, source!) ? [] : [flowPredicateLabel(scene, branch.when)]), ...(branch.world_guards ?? []).map(g => describeWorldCheck(g) ?? JSON.stringify(g))].join("\n") || "Match" : "Otherwise";
+  return branch ? [...(commonFlowCondition(scene, chart, source!) ? [] : [flowPredicateLabel(scene, branch.when)]), ...(branch.world_guards ?? []).map(g => describeWorldCheck(g, scene) ?? JSON.stringify(g))].join("\n") || "Match" : "Otherwise";
 }

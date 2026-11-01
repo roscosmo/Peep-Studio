@@ -1,0 +1,31 @@
+{
+  "schema_id": "peepshow.authoring.project",
+  "schema_version": 1,
+  "project_id": "project.dungeon_progress",
+  "project_name": "Dungeon progress",
+  "package": {
+    "package_id": "dev.peepshow.dungeon_progress",
+    "display_name": "Dungeon progress",
+    "version": "0.1.0"
+  },
+  "selected_target_profile": "hw6_fw0_development",
+  "entry_scene": "main",
+  "scene_sources": [
+    "scenes/main.state.json"
+  ],
+  "validation": {
+    "build_profile": "development",
+    "ruleset_version": 1
+  },
+  "asset_sources": [
+    "assets/catalog.json"
+  ],
+  "editor": {
+    "scene_flow": {
+      "package_entry": {
+        "x": -324,
+        "y": -73
+      }
+    }
+  }
+}

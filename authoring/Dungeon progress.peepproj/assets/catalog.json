@@ -1,0 +1,2131 @@
+{
+  "schema_id": "peepshow.authoring.assets",
+  "schema_version": 1,
+  "assets": [
+    {
+      "asset_id": "indoors2bittrans_2",
+      "display_name": "indoors2bittrans",
+      "asset_type": "masked_1bpp",
+      "source_path": "assets/indoors2bittrans_2.png",
+      "source_format": "png",
+      "frames": [
+        {
+          "frame_id": "indoors2bittrans_2.frame_1",
+          "display_name": "Frame 1",
+          "source_rect": {
+            "x": 0,
+            "y": 0,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_2",
+          "display_name": "Frame 2",
+          "source_rect": {
+            "x": 32,
+            "y": 0,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_3",
+          "display_name": "Frame 3",
+          "source_rect": {
+            "x": 64,
+            "y": 0,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_4",
+          "display_name": "Frame 4",
+          "source_rect": {
+            "x": 96,
+            "y": 0,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_5",
+          "display_name": "Frame 5",
+          "source_rect": {
+            "x": 128,
+            "y": 0,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_6",
+          "display_name": "Frame 6",
+          "source_rect": {
+            "x": 160,
+            "y": 0,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_7",
+          "display_name": "Frame 7",
+          "source_rect": {
+            "x": 192,
+            "y": 0,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_8",
+          "display_name": "Frame 8",
+          "source_rect": {
+            "x": 224,
+            "y": 0,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_9",
+          "display_name": "Frame 9",
+          "source_rect": {
+            "x": 256,
+            "y": 0,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_10",
+          "display_name": "Frame 10",
+          "source_rect": {
+            "x": 288,
+            "y": 0,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_11",
+          "display_name": "Frame 11",
+          "source_rect": {
+            "x": 320,
+            "y": 0,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_12",
+          "display_name": "Frame 12",
+          "source_rect": {
+            "x": 0,
+            "y": 32,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_13",
+          "display_name": "Frame 13",
+          "source_rect": {
+            "x": 32,
+            "y": 32,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_14",
+          "display_name": "Frame 14",
+          "source_rect": {
+            "x": 64,
+            "y": 32,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_15",
+          "display_name": "Frame 15",
+          "source_rect": {
+            "x": 96,
+            "y": 32,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_16",
+          "display_name": "Frame 16",
+          "source_rect": {
+            "x": 128,
+            "y": 32,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_17",
+          "display_name": "Frame 17",
+          "source_rect": {
+            "x": 160,
+            "y": 32,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_18",
+          "display_name": "Frame 18",
+          "source_rect": {
+            "x": 192,
+            "y": 32,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_19",
+          "display_name": "Frame 19",
+          "source_rect": {
+            "x": 224,
+            "y": 32,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_20",
+          "display_name": "Frame 20",
+          "source_rect": {
+            "x": 256,
+            "y": 32,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_21",
+          "display_name": "Frame 21",
+          "source_rect": {
+            "x": 288,
+            "y": 32,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_22",
+          "display_name": "Frame 22",
+          "source_rect": {
+            "x": 320,
+            "y": 32,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_23",
+          "display_name": "Frame 23",
+          "source_rect": {
+            "x": 0,
+            "y": 64,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_24",
+          "display_name": "Frame 24",
+          "source_rect": {
+            "x": 32,
+            "y": 64,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_25",
+          "display_name": "Frame 25",
+          "source_rect": {
+            "x": 64,
+            "y": 64,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_26",
+          "display_name": "Frame 26",
+          "source_rect": {
+            "x": 96,
+            "y": 64,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_27",
+          "display_name": "Frame 27",
+          "source_rect": {
+            "x": 128,
+            "y": 64,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_28",
+          "display_name": "Frame 28",
+          "source_rect": {
+            "x": 160,
+            "y": 64,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_29",
+          "display_name": "Frame 29",
+          "source_rect": {
+            "x": 192,
+            "y": 64,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_30",
+          "display_name": "Frame 30",
+          "source_rect": {
+            "x": 224,
+            "y": 64,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_31",
+          "display_name": "Frame 31",
+          "source_rect": {
+            "x": 256,
+            "y": 64,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_32",
+          "display_name": "Frame 32",
+          "source_rect": {
+            "x": 288,
+            "y": 64,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_33",
+          "display_name": "Frame 33",
+          "source_rect": {
+            "x": 320,
+            "y": 64,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_34",
+          "display_name": "Frame 34",
+          "source_rect": {
+            "x": 0,
+            "y": 96,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_35",
+          "display_name": "Frame 35",
+          "source_rect": {
+            "x": 32,
+            "y": 96,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_36",
+          "display_name": "Frame 36",
+          "source_rect": {
+            "x": 64,
+            "y": 96,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_37",
+          "display_name": "Frame 37",
+          "source_rect": {
+            "x": 96,
+            "y": 96,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_38",
+          "display_name": "Frame 38",
+          "source_rect": {
+            "x": 128,
+            "y": 96,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_39",
+          "display_name": "Frame 39",
+          "source_rect": {
+            "x": 160,
+            "y": 96,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_40",
+          "display_name": "Frame 40",
+          "source_rect": {
+            "x": 192,
+            "y": 96,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_41",
+          "display_name": "Frame 41",
+          "source_rect": {
+            "x": 224,
+            "y": 96,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_42",
+          "display_name": "Frame 42",
+          "source_rect": {
+            "x": 256,
+            "y": 96,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_43",
+          "display_name": "Frame 43",
+          "source_rect": {
+            "x": 288,
+            "y": 96,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_44",
+          "display_name": "Frame 44",
+          "source_rect": {
+            "x": 320,
+            "y": 96,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_45",
+          "display_name": "Frame 45",
+          "source_rect": {
+            "x": 0,
+            "y": 128,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_46",
+          "display_name": "Frame 46",
+          "source_rect": {
+            "x": 32,
+            "y": 128,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_47",
+          "display_name": "Frame 47",
+          "source_rect": {
+            "x": 64,
+            "y": 128,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_48",
+          "display_name": "Frame 48",
+          "source_rect": {
+            "x": 96,
+            "y": 128,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_49",
+          "display_name": "Frame 49",
+          "source_rect": {
+            "x": 128,
+            "y": 128,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_50",
+          "display_name": "Frame 50",
+          "source_rect": {
+            "x": 160,
+            "y": 128,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_51",
+          "display_name": "Frame 51",
+          "source_rect": {
+            "x": 192,
+            "y": 128,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_52",
+          "display_name": "Frame 52",
+          "source_rect": {
+            "x": 224,
+            "y": 128,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_53",
+          "display_name": "Frame 53",
+          "source_rect": {
+            "x": 256,
+            "y": 128,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_54",
+          "display_name": "Frame 54",
+          "source_rect": {
+            "x": 288,
+            "y": 128,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_55",
+          "display_name": "Frame 55",
+          "source_rect": {
+            "x": 320,
+            "y": 128,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_56",
+          "display_name": "Frame 56",
+          "source_rect": {
+            "x": 0,
+            "y": 160,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_57",
+          "display_name": "Frame 57",
+          "source_rect": {
+            "x": 32,
+            "y": 160,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_58",
+          "display_name": "Frame 58",
+          "source_rect": {
+            "x": 64,
+            "y": 160,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_59",
+          "display_name": "Frame 59",
+          "source_rect": {
+            "x": 96,
+            "y": 160,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_60",
+          "display_name": "Frame 60",
+          "source_rect": {
+            "x": 128,
+            "y": 160,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_61",
+          "display_name": "Frame 61",
+          "source_rect": {
+            "x": 160,
+            "y": 160,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_62",
+          "display_name": "Frame 62",
+          "source_rect": {
+            "x": 192,
+            "y": 160,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_63",
+          "display_name": "Frame 63",
+          "source_rect": {
+            "x": 224,
+            "y": 160,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_64",
+          "display_name": "Frame 64",
+          "source_rect": {
+            "x": 256,
+            "y": 160,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_65",
+          "display_name": "Frame 65",
+          "source_rect": {
+            "x": 288,
+            "y": 160,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_66",
+          "display_name": "Frame 66",
+          "source_rect": {
+            "x": 320,
+            "y": 160,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_67",
+          "display_name": "Frame 67",
+          "source_rect": {
+            "x": 0,
+            "y": 192,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_68",
+          "display_name": "Frame 68",
+          "source_rect": {
+            "x": 32,
+            "y": 192,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_69",
+          "display_name": "Frame 69",
+          "source_rect": {
+            "x": 64,
+            "y": 192,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_70",
+          "display_name": "Frame 70",
+          "source_rect": {
+            "x": 96,
+            "y": 192,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_71",
+          "display_name": "Frame 71",
+          "source_rect": {
+            "x": 128,
+            "y": 192,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_72",
+          "display_name": "Frame 72",
+          "source_rect": {
+            "x": 160,
+            "y": 192,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_73",
+          "display_name": "Frame 73",
+          "source_rect": {
+            "x": 192,
+            "y": 192,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_74",
+          "display_name": "Frame 74",
+          "source_rect": {
+            "x": 224,
+            "y": 192,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_75",
+          "display_name": "Frame 75",
+          "source_rect": {
+            "x": 256,
+            "y": 192,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_76",
+          "display_name": "Frame 76",
+          "source_rect": {
+            "x": 288,
+            "y": 192,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_77",
+          "display_name": "Frame 77",
+          "source_rect": {
+            "x": 320,
+            "y": 192,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_78",
+          "display_name": "Frame 78",
+          "source_rect": {
+            "x": 0,
+            "y": 224,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_79",
+          "display_name": "Frame 79",
+          "source_rect": {
+            "x": 32,
+            "y": 224,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_80",
+          "display_name": "Frame 80",
+          "source_rect": {
+            "x": 64,
+            "y": 224,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_81",
+          "display_name": "Frame 81",
+          "source_rect": {
+            "x": 96,
+            "y": 224,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_82",
+          "display_name": "Frame 82",
+          "source_rect": {
+            "x": 128,
+            "y": 224,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_83",
+          "display_name": "Frame 83",
+          "source_rect": {
+            "x": 160,
+            "y": 224,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_84",
+          "display_name": "Frame 84",
+          "source_rect": {
+            "x": 192,
+            "y": 224,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_85",
+          "display_name": "Frame 85",
+          "source_rect": {
+            "x": 224,
+            "y": 224,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_86",
+          "display_name": "Frame 86",
+          "source_rect": {
+            "x": 256,
+            "y": 224,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_87",
+          "display_name": "Frame 87",
+          "source_rect": {
+            "x": 288,
+            "y": 224,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_88",
+          "display_name": "Frame 88",
+          "source_rect": {
+            "x": 320,
+            "y": 224,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_89",
+          "display_name": "Frame 89",
+          "source_rect": {
+            "x": 0,
+            "y": 256,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_90",
+          "display_name": "Frame 90",
+          "source_rect": {
+            "x": 32,
+            "y": 256,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_91",
+          "display_name": "Frame 91",
+          "source_rect": {
+            "x": 64,
+            "y": 256,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_92",
+          "display_name": "Frame 92",
+          "source_rect": {
+            "x": 96,
+            "y": 256,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_93",
+          "display_name": "Frame 93",
+          "source_rect": {
+            "x": 128,
+            "y": 256,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_94",
+          "display_name": "Frame 94",
+          "source_rect": {
+            "x": 160,
+            "y": 256,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_95",
+          "display_name": "Frame 95",
+          "source_rect": {
+            "x": 192,
+            "y": 256,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_96",
+          "display_name": "Frame 96",
+          "source_rect": {
+            "x": 224,
+            "y": 256,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_97",
+          "display_name": "Frame 97",
+          "source_rect": {
+            "x": 256,
+            "y": 256,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_98",
+          "display_name": "Frame 98",
+          "source_rect": {
+            "x": 288,
+            "y": 256,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_99",
+          "display_name": "Frame 99",
+          "source_rect": {
+            "x": 320,
+            "y": 256,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_100",
+          "display_name": "Frame 100",
+          "source_rect": {
+            "x": 0,
+            "y": 288,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_101",
+          "display_name": "Frame 101",
+          "source_rect": {
+            "x": 32,
+            "y": 288,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_102",
+          "display_name": "Frame 102",
+          "source_rect": {
+            "x": 64,
+            "y": 288,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_103",
+          "display_name": "Frame 103",
+          "source_rect": {
+            "x": 96,
+            "y": 288,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_104",
+          "display_name": "Frame 104",
+          "source_rect": {
+            "x": 128,
+            "y": 288,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_105",
+          "display_name": "Frame 105",
+          "source_rect": {
+            "x": 160,
+            "y": 288,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_106",
+          "display_name": "Frame 106",
+          "source_rect": {
+            "x": 192,
+            "y": 288,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_107",
+          "display_name": "Frame 107",
+          "source_rect": {
+            "x": 224,
+            "y": 288,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_108",
+          "display_name": "Frame 108",
+          "source_rect": {
+            "x": 256,
+            "y": 288,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_109",
+          "display_name": "Frame 109",
+          "source_rect": {
+            "x": 288,
+            "y": 288,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_110",
+          "display_name": "Frame 110",
+          "source_rect": {
+            "x": 320,
+            "y": 288,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_111",
+          "display_name": "Frame 111",
+          "source_rect": {
+            "x": 0,
+            "y": 320,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_112",
+          "display_name": "Frame 112",
+          "source_rect": {
+            "x": 32,
+            "y": 320,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_113",
+          "display_name": "Frame 113",
+          "source_rect": {
+            "x": 64,
+            "y": 320,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_114",
+          "display_name": "Frame 114",
+          "source_rect": {
+            "x": 96,
+            "y": 320,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_115",
+          "display_name": "Frame 115",
+          "source_rect": {
+            "x": 128,
+            "y": 320,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_116",
+          "display_name": "Frame 116",
+          "source_rect": {
+            "x": 160,
+            "y": 320,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_117",
+          "display_name": "Frame 117",
+          "source_rect": {
+            "x": 192,
+            "y": 320,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_118",
+          "display_name": "Frame 118",
+          "source_rect": {
+            "x": 224,
+            "y": 320,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_119",
+          "display_name": "Frame 119",
+          "source_rect": {
+            "x": 256,
+            "y": 320,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_120",
+          "display_name": "Frame 120",
+          "source_rect": {
+            "x": 288,
+            "y": 320,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_121",
+          "display_name": "Frame 121",
+          "source_rect": {
+            "x": 320,
+            "y": 320,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_122",
+          "display_name": "Frame 122",
+          "source_rect": {
+            "x": 0,
+            "y": 352,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_123",
+          "display_name": "Frame 123",
+          "source_rect": {
+            "x": 32,
+            "y": 352,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_124",
+          "display_name": "Frame 124",
+          "source_rect": {
+            "x": 64,
+            "y": 352,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_125",
+          "display_name": "Frame 125",
+          "source_rect": {
+            "x": 96,
+            "y": 352,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_126",
+          "display_name": "Frame 126",
+          "source_rect": {
+            "x": 128,
+            "y": 352,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_127",
+          "display_name": "Frame 127",
+          "source_rect": {
+            "x": 160,
+            "y": 352,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_128",
+          "display_name": "Frame 128",
+          "source_rect": {
+            "x": 192,
+            "y": 352,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_129",
+          "display_name": "Frame 129",
+          "source_rect": {
+            "x": 224,
+            "y": 352,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_130",
+          "display_name": "Frame 130",
+          "source_rect": {
+            "x": 256,
+            "y": 352,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_131",
+          "display_name": "Frame 131",
+          "source_rect": {
+            "x": 288,
+            "y": 352,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_132",
+          "display_name": "Frame 132",
+          "source_rect": {
+            "x": 320,
+            "y": 352,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_133",
+          "display_name": "Frame 133",
+          "source_rect": {
+            "x": 0,
+            "y": 384,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_134",
+          "display_name": "Frame 134",
+          "source_rect": {
+            "x": 32,
+            "y": 384,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_135",
+          "display_name": "Frame 135",
+          "source_rect": {
+            "x": 64,
+            "y": 384,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_136",
+          "display_name": "Frame 136",
+          "source_rect": {
+            "x": 96,
+            "y": 384,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_137",
+          "display_name": "Frame 137",
+          "source_rect": {
+            "x": 128,
+            "y": 384,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_138",
+          "display_name": "Frame 138",
+          "source_rect": {
+            "x": 160,
+            "y": 384,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_139",
+          "display_name": "Frame 139",
+          "source_rect": {
+            "x": 192,
+            "y": 384,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_140",
+          "display_name": "Frame 140",
+          "source_rect": {
+            "x": 224,
+            "y": 384,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_141",
+          "display_name": "Frame 141",
+          "source_rect": {
+            "x": 256,
+            "y": 384,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_142",
+          "display_name": "Frame 142",
+          "source_rect": {
+            "x": 288,
+            "y": 384,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_143",
+          "display_name": "Frame 143",
+          "source_rect": {
+            "x": 320,
+            "y": 384,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_144",
+          "display_name": "Frame 144",
+          "source_rect": {
+            "x": 0,
+            "y": 416,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_145",
+          "display_name": "Frame 145",
+          "source_rect": {
+            "x": 32,
+            "y": 416,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_146",
+          "display_name": "Frame 146",
+          "source_rect": {
+            "x": 64,
+            "y": 416,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_147",
+          "display_name": "Frame 147",
+          "source_rect": {
+            "x": 96,
+            "y": 416,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_148",
+          "display_name": "Frame 148",
+          "source_rect": {
+            "x": 128,
+            "y": 416,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_149",
+          "display_name": "Frame 149",
+          "source_rect": {
+            "x": 160,
+            "y": 416,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_150",
+          "display_name": "Frame 150",
+          "source_rect": {
+            "x": 192,
+            "y": 416,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_151",
+          "display_name": "Frame 151",
+          "source_rect": {
+            "x": 224,
+            "y": 416,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_152",
+          "display_name": "Frame 152",
+          "source_rect": {
+            "x": 256,
+            "y": 416,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_153",
+          "display_name": "Frame 153",
+          "source_rect": {
+            "x": 288,
+            "y": 416,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_154",
+          "display_name": "Frame 154",
+          "source_rect": {
+            "x": 320,
+            "y": 416,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_155",
+          "display_name": "Frame 155",
+          "source_rect": {
+            "x": 0,
+            "y": 448,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_156",
+          "display_name": "Frame 156",
+          "source_rect": {
+            "x": 32,
+            "y": 448,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_157",
+          "display_name": "Frame 157",
+          "source_rect": {
+            "x": 64,
+            "y": 448,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_158",
+          "display_name": "Frame 158",
+          "source_rect": {
+            "x": 96,
+            "y": 448,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_159",
+          "display_name": "Frame 159",
+          "source_rect": {
+            "x": 128,
+            "y": 448,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_160",
+          "display_name": "Frame 160",
+          "source_rect": {
+            "x": 160,
+            "y": 448,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_161",
+          "display_name": "Frame 161",
+          "source_rect": {
+            "x": 192,
+            "y": 448,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_162",
+          "display_name": "Frame 162",
+          "source_rect": {
+            "x": 224,
+            "y": 448,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_163",
+          "display_name": "Frame 163",
+          "source_rect": {
+            "x": 256,
+            "y": 448,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_164",
+          "display_name": "Frame 164",
+          "source_rect": {
+            "x": 288,
+            "y": 448,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_165",
+          "display_name": "Frame 165",
+          "source_rect": {
+            "x": 320,
+            "y": 448,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_166",
+          "display_name": "Frame 166",
+          "source_rect": {
+            "x": 0,
+            "y": 480,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_167",
+          "display_name": "Frame 167",
+          "source_rect": {
+            "x": 32,
+            "y": 480,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_168",
+          "display_name": "Frame 168",
+          "source_rect": {
+            "x": 64,
+            "y": 480,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_169",
+          "display_name": "Frame 169",
+          "source_rect": {
+            "x": 96,
+            "y": 480,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_170",
+          "display_name": "Frame 170",
+          "source_rect": {
+            "x": 128,
+            "y": 480,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_171",
+          "display_name": "Frame 171",
+          "source_rect": {
+            "x": 160,
+            "y": 480,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_172",
+          "display_name": "Frame 172",
+          "source_rect": {
+            "x": 192,
+            "y": 480,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_173",
+          "display_name": "Frame 173",
+          "source_rect": {
+            "x": 224,
+            "y": 480,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_174",
+          "display_name": "Frame 174",
+          "source_rect": {
+            "x": 256,
+            "y": 480,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_175",
+          "display_name": "Frame 175",
+          "source_rect": {
+            "x": 288,
+            "y": 480,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "indoors2bittrans_2.frame_176",
+          "display_name": "Frame 176",
+          "source_rect": {
+            "x": 320,
+            "y": 480,
+            "width": 32,
+            "height": 32
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        }
+      ]
+    }
+  ],
+  "animations": [],
+  "audio_assets": [],
+  "audio_cues": [],
+  "map_assets": []
+}

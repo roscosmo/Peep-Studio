@@ -37,13 +37,20 @@ export function SharedInstanceFields({ scene, definition, document, instanceId, 
           </select></label>;
       })}
       <h4>Outgoing events</h4>{(shared.outgoing ?? []).map((binding, index) => binding.instance_ref !== instance.instance_id ? null : <fieldset key={index}><legend>{binding.event_ref}</legend>
+        {definition.interface && <label>Output<select disabled={!editable} value={binding.event_ref} onChange={e => void onApply({ ...logic, instance_behaviors: { ...shared, outgoing: shared.outgoing!.map((b, n) => n === index ? { ...b, event_ref: e.target.value } : b) } })}>
+          <option value="">Choose output…</option>{definition.machine_logic.events.filter(e => definition.interface!.outputs.includes(e.event_id)).map(e => <option key={e.event_id} value={e.event_id}>{e.display_name}</option>)}
+        </select></label>}
         <label>Receiving machine<select disabled={!editable || outgoing?.binding_scope !== "per_instance" || outgoing.implicit_broadcast !== false} value={binding.machine_ref} onChange={e => void onApply({ ...logic, instance_behaviors: { ...shared, outgoing: shared.outgoing!.map((b, n) => n === index ? { ...b, machine_ref: e.target.value } : b) } })}>
-          {logic.machines.map(m => <option key={m.machine_id} value={m.machine_id}>{m.display_name}</option>)}
+          <option value="">Choose machine…</option>{logic.machines.map(m => <option key={m.machine_id} value={m.machine_id}>{m.display_name}</option>)}
         </select></label>
         <label>Receiving event<select disabled={!editable || outgoing?.binding_scope !== "per_instance" || outgoing.implicit_broadcast !== false} value={binding.target_event_ref} onChange={e => void onApply({ ...logic, instance_behaviors: { ...shared, outgoing: shared.outgoing!.map((b, n) => n === index ? { ...b, target_event_ref: e.target.value } : b) } })}>
-          {logic.events.map(e => <option key={e.event_id} value={e.event_id}>{e.display_name}</option>)}
+          <option value="">Choose event…</option>{logic.events.map(e => <option key={e.event_id} value={e.event_id}>{e.display_name}</option>)}
         </select></label>
+        <button disabled={!editable} onClick={() => void onApply({ ...logic, instance_behaviors: { ...shared, outgoing: shared.outgoing!.filter((_, n) => n !== index) } })}>Remove connection</button>
       </fieldset>)}
+      {definition.interface && <>{definition.interface.outputs.filter(id => !shared.outgoing?.some(b => b.instance_ref === instance.instance_id && b.event_ref === id)).map(id => <p key={id}>{definition.machine_logic.events.find(e => e.event_id === id)?.display_name ?? id}: unconnected</p>)}
+        <button disabled={!editable || !(capability?.interfaces as { host_editing?: boolean } | undefined)?.host_editing} onClick={() => void onApply({ ...logic, instance_behaviors: { ...shared, outgoing: [...(shared.outgoing ?? []), { instance_ref: String(instance.instance_id), event_ref: "", machine_ref: "", target_event_ref: "" }] } })}>Add output connection</button>
+      </>}
     </fieldset>;
   })}<small>Rebinding changes only the selected instance. Definition edits affect all instances. No copies or broadcast connections are created.</small></section>;
 }

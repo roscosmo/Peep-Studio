@@ -45,6 +45,12 @@ export type ProjectSummary = {
 };
 
 export type CanonicalCapabilities = {
+  world_properties?: import("./worldAuthoring").WorldCapability;
+  facing?: import("./worldAuthoring").AuthoringCapability;
+  destinations?: import("./worldAuthoring").AuthoringCapability;
+  interactions?: import("./worldAuthoring").AuthoringCapability;
+  camera?: import("./worldAuthoring").AuthoringCapability;
+  event_addressing?: { instance_send?: { host_editing?: boolean }; recipient_fields?: string[] };
   collision_queries?: { host_editing: boolean; commands: string[]; guard_kind: string; comparisons: string[] };
   object_inversion?: ObjectInversionCapability;
   scene_inversion?: { host_editing: boolean; modes: string[]; property: string };
@@ -57,6 +63,7 @@ export type ObjectInversionCapability = {
 export type ObjectClippingCapability = { status: string; coordinate_min: number; coordinate_max: number };
 
 export type SceneCapabilities = CanonicalCapabilities & {
+  menu_component?: import("./menuComponent").MenuComponentCapability;
   world_properties?: import("./worldAuthoring").WorldCapability | null;
   instance_behaviors?: import("./worldAuthoring").AuthoringCapability | null;
   object_effects?: ObjectEffectsCapability;
@@ -146,6 +153,7 @@ export type RuntimeTextProfile = {
 };
 
 export type SceneDocument = {
+  menu_component?: import("./menuComponent").MenuComponent;
   schema_version?: number;
   objects?: SceneObject[];
   scene_id: string;
@@ -336,6 +344,8 @@ export type ExecutionScopes = { version: 1; gameplay: ScopeMembers; menu: ScopeM
   entry_receiver?: ScopeAddress; confirm_receiver?: ScopeAddress; input_receivers: Record<string, ScopeAddress>;
 } };
 export type SceneMachineLogic = {
+  destinations?: Array<{ destination_id: string; entity_ref: string; cell: { kind: string; direction?: string; facing_ref?: string; x?: number; y?: number }; include_actors: boolean }>;
+  interactables?: Array<{ instance_ref: string; input_event_ref: string; approach_sides: string[]; enabled_when?: { reference_ref: string; equals: boolean } }>;
   execution_scopes?: ExecutionScopes;
   map_scene?: Record<string, unknown>;
   world_references?: Array<Record<string, unknown>>;
@@ -435,7 +445,16 @@ export type StateGuard = {
 };
 
 export type StateAction = {
+  property_ref?: string;
+  source_ref?: string;
+  reference_ref?: string;
+  direction?: string;
+  destination_ref?: string;
+  entity_ref?: string;
+  facing_ref?: string;
+  instance_ref?: string;
   hide_world?: boolean;
+  menu_ref?: string;
   disposition?: "confirm" | "cancel";
   mode?: string;
   end_policy?: string;
@@ -826,6 +845,7 @@ export type ProjectSceneThumbnailsResult = {
 };
 
 export type PreviewSnapshot = {
+  menu_component?: import("./menuComponent").MenuComponentSnapshot | null;
   scope_input?: { generation: number; scope: string; snapshot_required: boolean; system_preempted?: boolean };
   scope_audio?: import("./scopePreviewConsumer").ScopeSnapshot["scope_audio"];
   scope_menu?: import("./scopePreviewConsumer").ScopeSnapshot["scope_menu"];
@@ -968,6 +988,8 @@ export type TimerHandlerLayoutCapability = {
 };
 
 export type ServiceHello = {
+  asset_library?: { maximum_frames_per_asset: number; package_selection: "authored_references"; preserves_unused_source: boolean };
+  menu_component?: import("./menuComponent").MenuComponentCapability;
   tiled_import?: import("./worldAuthoring").TiledCapability;
   timer_source_layout?: TimerSourceLayoutCapability;
   entry_graph?: EntryGraphCapability;

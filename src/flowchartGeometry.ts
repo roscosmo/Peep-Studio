@@ -10,7 +10,7 @@ export function flowCard(node: FlowchartNode, scene: SceneDocument) {
   const width = node.kind === "decision" ? 440 : 200;
   let y = 48;
   const rows = node.kind === "decision" ? node.branches.map(branch => {
-    const text = [flowPredicateLabel(scene, branch.when), ...(branch.world_guards ?? []).map(g => describeWorldCheck(g) ?? JSON.stringify(g))].join("\nAND ");
+    const text = [flowPredicateLabel(scene, branch.when), ...(branch.world_guards ?? []).map(g => describeWorldCheck(g, scene) ?? JSON.stringify(g))].join("\nAND ");
     const lines = text.split("\n").reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / 42)), 0);
     const height = Math.max(64, lines * 20 + 24);
     const row = { y, height, text }; y += height + 42; return row;

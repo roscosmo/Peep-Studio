@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { eventConnections, selectedEventConnections, groupEventDeliveries } from "../src/eventConnections";
-import { resolvedSendLabel } from "../src/eventRouting";
+import { resolvedSendLabel, instanceInputs, changeEventRecipient, resolveEvent } from "../src/eventRouting";
+import { actionDraftIssue } from "../src/actionDraft";
+import { canonicalControls } from "../src/canonicalEditing";
 import type { SceneDocument, StateAction } from "../src/types";
 import { sharedScene, sharedDefinitions } from "../src/sharedBehavior";
 import { createElement } from "react";
@@ -25,6 +27,32 @@ const scene = { scene_id: "room", states: [{ state_id: "playing", display_name: 
   }
 } } as unknown as SceneDocument;
 const before = structuredClone(scene);
+const direct = structuredClone(scene);
+direct.machine_logic!.routes[0].actions = ["patrol", "patrol_b", "patrol", "patrol_b"].map((instance_ref, i) => ({ kind: "send_event", instance_ref, event_ref: i < 2 ? "turn" : "check" }));
+const directBefore = structuredClone(direct);
+assert.deepEqual(direct.machine_logic!.routes[0].actions.map(a => resolvedSendLabel(direct, a)), ["Patrol A → Take turn", "Patrol B → Take turn", "Patrol A → Check player adjacency", "Patrol B → Check player adjacency"]);
+const directLinks = selectedEventConnections(direct, null, { kind: "machineRoute", id: "sequence", actionIndex: 1 });
+assert.equal(groupEventDeliveries(directLinks, false).length, 1);
+assert(directLinks.every(l => l.target.instanceId === "patrol_b"));
+assert.deepEqual(instanceInputs(direct, "patrol_b").map(e => e.event_id), ["turn", "check"]);
+const contract = sharedDefinitions(direct)[0];
+contract.interface = { inputs: ["turn", "check"], outputs: ["caught"] };
+contract.machine_logic.routes[1].actions = [{ kind: "emit_output", event_ref: "caught" }];
+const emitted = selectedEventConnections(direct, "patrol", { kind: "machineRoute", id: "check", actionIndex: 0 }, "patrol_b");
+assert.equal(emitted.length, 1); assert.equal(emitted[0].target.id, "loss"); assert.equal(emitted[0].source.instanceId, "patrol_b");
+assert.equal(resolveEvent(direct, { kind: "send_event", machine_ref: "self", event_ref: "caught" }, "patrol", "patrol_b").length, 0, "interfaced outputs require explicit emit_output");
+direct.machine_logic!.instance_behaviors!.outgoing = [];
+assert.equal(resolveEvent(direct, { kind: "emit_output", event_ref: "caught" }, "patrol", "patrol_b").length, 0, "unbound output is not a broadcast");
+assert.deepEqual(instanceInputs(direct, "patrol_b").map(e => e.event_id), ["turn", "check"]);
+const address = changeEventRecipient({ kind: "send_event", machine_ref: "sequence", event_ref: "a" }, "instance:patrol_b");
+assert.deepEqual(address, { kind: "send_event", instance_ref: "patrol_b", event_ref: "" });
+assert.match(actionDraftIssue(address)!, /event/);
+assert.equal(actionDraftIssue({ ...address, event_ref: "turn" }), undefined);
+assert.match(actionDraftIssue({ ...address, machine_ref: "round", event_ref: "turn" })!, /one recipient/);
+const discovery = { event_addressing: { instance_send: { host_editing: true } } };
+assert(canonicalControls(discovery, discovery).instanceEvents);
+assert(!canonicalControls(discovery, {}).instanceEvents);
+assert.deepEqual(directBefore.machine_logic!.routes[0].actions!.map(a => a.event_ref), ["turn", "turn", "check", "check"]);
 const menuScene = structuredClone(scene);
 menuScene.machine_logic!.execution_scopes = { version: 1, gameplay: { machines: ["round"], instances: [], objects: [] },
   menu: { machines: ["sequence"], instances: [], objects: [], input_receivers: {}, confirm_receiver: { machine_ref: "round", event_ref: "caught" } } };

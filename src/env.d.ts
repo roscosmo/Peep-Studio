@@ -27,6 +27,9 @@ interface PeepStudioBridge {
   serviceRequestResult?(operation: string, params: Record<string, unknown>): Promise<import("./serviceClient").ServiceResult>;
   openCanonicalPet?(): Promise<string>;
   openCanonicalDungeon?(): Promise<string>;
+  openDungeonProgress?(): Promise<{ path: string; created: boolean }>;
+  nativeMap?(params: { action: "create" | "edit" | "use_asset"; project_revision: number; layout_revision: number; scene_id: string; asset_id?: string; sprite_asset_id?: string; change?: import("../electron/nativeMaps").NativeMapChange }): Promise<import("./types").ProjectCommandResult>;
+  importMapSheet?(params: { project_revision: number; layout_revision: number; scene_id: string; asset_id: string }): Promise<import("./types").ProjectCommandResult | null>;
   restartBackend?(): Promise<import("./types").ServiceHello>;
   onBackendDisconnected?(callback: (reason: string) => void): () => void;
   serviceRequest<T>(operation: string, params: Record<string, unknown>): Promise<T>;

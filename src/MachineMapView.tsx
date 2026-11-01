@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type PointerEvent as ReactPointerEvent } from "react";
 import { Network, GripVertical, Filter, GitBranch } from "lucide-react";
+import { describeWorldCheck } from "./logicDescriptions";
 import { ReactFlow, Background, Controls, Handle, Position, Panel, applyNodeChanges, useUpdateNodeInternals,
   type Node, type NodeProps, type Edge, type ReactFlowInstance } from "@xyflow/react";
 import { MachineCreationPalette } from "./MachineCreationPalette";
@@ -276,10 +277,11 @@ export function machineMapEdges(scene: SceneDocument, selection: SceneSelection,
       routeId: path.route.route_id, route_id: path.route.route_id, source_state: path.source.state,
       guards: path.route.guards, actions: path.decision ? path.actions.slice(0, -1) : path.actions, compact, numberedActions: true,
       continuation: returnStates.length > 0,
+      orderedEventLane: self && sourceSide === "right" && !path.route.guards.length && path.actions.length > 1 && path.actions.every(a => a.kind === "send_event" || a.kind === "emit_output"),
       hideArrow: actionOnly && !returnStates.length,
       loopClearance: self ? Math.max(100, (path.actions.length + (path.route.guards.length ? 1 : 0)) * 40) : undefined,
       actionDescriptions: path.actions.map(action => machineActionDescription(scene, action)),
-      guardDescriptions: path.route.guards.map(guard => `${guard.variable_scope ?? "scene"}: ${stateGuardDescription(guard)}`),
+      guardDescriptions: path.route.guards.map(guard => describeWorldCheck(guard as unknown as Record<string, unknown>, scene) ?? `${guard.variable_scope ?? "scene"}: ${stateGuardDescription(guard)}`),
       pathLabel: path.weight === undefined ? undefined : `${path.weight}%`,
       targetHandle: visualState ? targetHandle : undefined, targetSide: side,
       canEdit: false, onSelect: () => onSelect({ kind: "machineRoute", id: path.route.route_id }),

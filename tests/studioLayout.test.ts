@@ -33,6 +33,9 @@ async function main() {
     { machines: { m: { x: 100, y: 200 } }, states: { a: { x: 130, y: 280 } } });
   const bundle: StudioLayout = { version: 1, scenes: { scene: layout } };
   assert.deepEqual(parseStudioLayout(bundle), bundle);
+  const attached: StudioLayout = { version: 1, scenes: { scene: { nodes: {}, paths: {}, mapAttachment: { asset: "terrain", backgrounds: [1, 2], collision: 3, objects: 4 } } } };
+  assert.deepEqual(parseStudioLayout(attached), attached);
+  assert.throws(() => parseStudioLayout({ version: 1, scenes: { scene: { ...attached.scenes.scene, mapAttachment: { ...attached.scenes.scene.mapAttachment, objects: 0 } } } }), /map attachment/);
   assert.throws(() => parseStudioLayout({ ...bundle, version: 2 }), /version/);
   assert.throws(() => parseStudioLayout({ ...bundle, extra: true }), /Unknown/);
   assert.throws(() => parseStudioLayout({ version: 1, scenes: { scene: { nodes: { a: { x: Infinity, y: 0 } }, paths: {} } } }), /coordinate/);

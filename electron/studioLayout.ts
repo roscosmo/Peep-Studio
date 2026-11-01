@@ -15,7 +15,11 @@ export type LayoutSize = { width: number; height: number };
 export type CheckSketch = { problem?: string; routeId?: string; definitionOnly?: boolean; chart: { flowchart_id: string; display_name: string; root: string; nodes: any[]; variable_writes: any[]; object_writes: any[]; [key: string]: any }; source?: { state: string; input: string }; target?: { state: string; handle: string } };
 export type TriggerSketch = { kind: "event" | "time.scene_elapsed" | "time.state_entry_elapsed" | "time.local_schedule"; name: string; machine?: string; configuration: Record<string, unknown>; pending: boolean; problem?: string };
 export type ScopeDraft = { value: Record<string, unknown>; problem?: string };
-export type SceneLayout = { nodes: Record<string, LayoutPoint>; paths: Record<string, LayoutPath>; frames?: Record<string, LayoutSize>; checks?: Record<string, CheckSketch>; triggers?: Record<string, TriggerSketch>; scopeDraft?: ScopeDraft };
+export type MenuDraft = { value: Record<string, unknown> | null; problem?: string };
+// A complete authoring attachment awaiting a public runtime binding. It does not
+// require a Player or manufacture a machine just to satisfy the runtime schema.
+export type MapAttachment = { asset: string; backgrounds: [number, number]; collision: number; objects: number };
+export type SceneLayout = { nodes: Record<string, LayoutPoint>; paths: Record<string, LayoutPath>; frames?: Record<string, LayoutSize>; checks?: Record<string, CheckSketch>; triggers?: Record<string, TriggerSketch>; scopeDraft?: ScopeDraft; sharedDraft?: ScopeDraft; spatialDraft?: ScopeDraft; worldDraft?: ScopeDraft; mapAttachment?: MapAttachment; menuDraft?: MenuDraft };
 export type StudioLayout = { version: 1; scenes: Record<string, SceneLayout> };
 export const STUDIO_LAYOUT_FILE = ".peep-studio-layout.json";
 export const emptyStudioLayout = (): StudioLayout => ({ version: 1, scenes: {} });
@@ -45,7 +49,46 @@ export function parseStudioLayout(value: unknown): StudioLayout {
   const root = object(value); keys(root, ["version", "scenes"]);
   if (root.version !== 1) throw new Error("Unsupported Studio layout version; the file has not been changed");
   const scenes = Object.fromEntries(entries(root.scenes).map(([id, raw]) => {
-    const scene = object(raw); keys(scene, ["nodes", "paths", "frames", "checks", "triggers", "scopeDraft"]);
+    const scene = object(raw); keys(scene, ["nodes", "paths", "frames", "checks", "triggers", "scopeDraft", "sharedDraft", "spatialDraft", "worldDraft", "mapAttachment", "menuDraft"]);
+    let mapAttachment: MapAttachment | undefined;
+    if (scene.mapAttachment !== undefined) {
+      const map = object(scene.mapAttachment); keys(map, ["asset", "backgrounds", "collision", "objects"]);
+      if (typeof map.asset !== "string" || !map.asset.length || map.asset.length > 512
+        || !Array.isArray(map.backgrounds) || map.backgrounds.length !== 2
+        || ![...map.backgrounds, map.collision, map.objects].every(id => Number.isSafeInteger(id) && id > 0))
+        throw new Error("Invalid Scene map attachment");
+      mapAttachment = structuredClone(map) as MapAttachment;
+    }
+    let worldDraft: ScopeDraft | undefined;
+    if (scene.worldDraft !== undefined) {
+      const draft = object(scene.worldDraft); keys(draft, ["value", "problem"]);
+      const value = object(draft.value); keys(value, ["map", "player"]); object(value.map);
+      if (value.player !== undefined) object(value.player);
+      if (JSON.stringify(value).length > 262144 || (draft.problem !== undefined && (typeof draft.problem !== "string" || draft.problem.length > 16384))) throw new Error("Invalid map setup draft");
+      worldDraft = structuredClone(draft) as ScopeDraft;
+    }
+    let menuDraft: MenuDraft | undefined;
+    if (scene.menuDraft !== undefined) {
+      const draft = object(scene.menuDraft); keys(draft, ["value", "problem"]);
+      if (draft.value !== null) object(draft.value);
+      if (JSON.stringify(draft.value).length > 262144 || (draft.problem !== undefined && (typeof draft.problem !== "string" || draft.problem.length > 16384))) throw new Error("Invalid Menu component draft");
+      menuDraft = structuredClone(draft) as MenuDraft;
+    }
+    let spatialDraft: ScopeDraft | undefined;
+    if (scene.spatialDraft !== undefined) {
+      const draft = object(scene.spatialDraft); keys(draft, ["value", "problem"]);
+      const value = object(draft.value); keys(value, ["map_scene", "destinations", "interactables"]);
+      if (JSON.stringify(value).length > 262144 || (draft.problem !== undefined && (typeof draft.problem !== "string" || draft.problem.length > 16384))) throw new Error("Invalid Scene component draft");
+      spatialDraft = structuredClone(draft) as ScopeDraft;
+    }
+    let sharedDraft: ScopeDraft | undefined;
+    if (scene.sharedDraft !== undefined) {
+      const draft = object(scene.sharedDraft); keys(draft, ["value", "problem"]);
+      const value = object(draft.value);
+      for (const field of ["behaviors", "instances", "bridges"]) if (!Array.isArray(value[field])) throw new Error("Invalid behavior draft");
+      if (JSON.stringify(value).length > 262144 || (draft.problem !== undefined && (typeof draft.problem !== "string" || draft.problem.length > 16384))) throw new Error("Invalid behavior draft");
+      sharedDraft = structuredClone(draft) as ScopeDraft;
+    }
     let scopeDraft: ScopeDraft | undefined;
     if (scene.scopeDraft !== undefined) {
       const draft = object(scene.scopeDraft); keys(draft, ["value", "problem"]);
@@ -129,7 +172,7 @@ export function parseStudioLayout(value: unknown): StudioLayout {
       return [key, { signature: p.signature, rails, ...(tokens ? { tokenPositions: tokens } : {}),
         ...(p.targetHandle ? { targetHandle: p.targetHandle } : {}), ...(p.targetSide ? { targetSide: p.targetSide } : {}) } as LayoutPath];
     }));
-    return [id, { nodes, paths, ...(frames ? { frames } : {}), ...(checks ? { checks } : {}), ...(triggers ? { triggers } : {}), ...(scopeDraft ? { scopeDraft } : {}) }];
+    return [id, { nodes, paths, ...(frames ? { frames } : {}), ...(checks ? { checks } : {}), ...(triggers ? { triggers } : {}), ...(scopeDraft ? { scopeDraft } : {}), ...(sharedDraft ? { sharedDraft } : {}), ...(spatialDraft ? { spatialDraft } : {}), ...(worldDraft ? { worldDraft } : {}), ...(mapAttachment ? { mapAttachment } : {}), ...(menuDraft ? { menuDraft } : {}) }];
   }));
   return { version: 1, scenes };
 }

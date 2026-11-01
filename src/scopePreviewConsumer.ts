@@ -18,6 +18,8 @@ export class ScopePreviewConsumer {
   private snapshot: ScopeSnapshot | null = null;
   private held = new Set<string>();
   private capable = false;
+  private menuCapable = false;
+  private menuProject = false;
   private scopedProject = false;
   private lastSequence = 0;
   private audioCache = new Map<string, string>();
@@ -96,8 +98,8 @@ export class ScopePreviewConsumer {
     const replacing = ["project.load", "project.create", "project.apply_commands", "project.undo", "project.redo",
       "project.preview_reset", "project.object_migration_apply", "service.shutdown"].includes(operation);
     if (replacing) { await this.settle(); this.snapshot = null; }
-    if (operation === "project.preview_reset" && this.scopedProject) {
-      if (!this.capable) throw new Error("This backend does not advertise scope preview adapter v1.");
+    if (operation === "project.preview_reset" && (this.scopedProject || this.menuProject)) {
+      if ((this.scopedProject && !this.capable) || (this.menuProject && !this.menuCapable)) throw new Error("This backend does not advertise the required menu preview adapter v1.");
       params = { ...params, scope_host: { version: 1 } };
     }
     if (this.snapshot?.scope_input && sessionOperation) {
@@ -118,7 +120,11 @@ export class ScopePreviewConsumer {
       const record = (result ?? {}) as Record<string, any>;
       if (operation === "service.hello") this.capable = record.scene_machines?.execution_scopes?.preview_adapter?.version === 1
         && record.scene_machines.execution_scopes.preview_adapter.host_preview === true;
-      if (record.document) this.scopedProject = record.document.scenes?.some((scene: any) => !!scene.machine_logic?.execution_scopes) === true;
+      if (operation === "service.hello") this.menuCapable = record.menu_component?.preview_adapter?.version === 1 && record.menu_component.preview_adapter.host_preview === true;
+      if (record.document) {
+        this.scopedProject = record.document.scenes?.some((scene: any) => !!scene.machine_logic?.execution_scopes) === true;
+        this.menuProject = record.document.scenes?.some((scene: any) => !!scene.menu_component) === true;
+      }
       if (record.scope_input && sessionOperation) {
         this.snapshot = result as ScopeSnapshot;
         if (operation === "project.preview_reset") {

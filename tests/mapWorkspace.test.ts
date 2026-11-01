@@ -2,8 +2,9 @@
 import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { MapWorkspace, MapLayersInspector } from "../src/MapWorkspace";
-import { fitMapViewport, mapActorAnimation, mapActorArtwork, mapTilesets, tileSource, zoomMapAt, mapWheelPixels, type MapLayer } from "../src/mapViewModel";
+import { MapWorkspace } from "../src/MapWorkspace";
+import { MapLayerToolbar } from "../src/MapLayerToolbar";
+import { fitMapViewport, mapActorAnimation, mapActorArtwork, mapTilesets, tileSource, zoomMapAt, mapWheelPixels, mapWheelZoom, mapImageRendering, type MapLayer } from "../src/mapViewModel";
 import { MapActorPreview } from "../src/MapActorPreview";
 import type { CompiledAssetFrame } from "../src/types";
 import type { ProjectDocument, SceneDocument } from "../src/types";
@@ -23,15 +24,18 @@ const document = { map_assets: [map] } as ProjectDocument;
 const scene = { machine_logic: { map_scene: { asset_ref: "world", collision_layer: 3 } } } as unknown as SceneDocument;
 const html = renderToStaticMarkup(createElement(MapWorkspace, { document, scene, projectPath: "test.peepproj" }));
 for (const name of ["Background", "Actors", "Player", "Blocked cell", "Map zoom", "Grid", "Middle-drag to pan"]) assert(html.includes(name), name);
-assert(!html.includes('aria-label="Map layers"')); // No duplicate sidebar on the canvas.
+assert.equal(html.match(/aria-label="Map layers"/g)?.length, 1);
+assert(html.indexOf('aria-label="Map layers"') < html.indexOf('</header>'), "all layer controls belong in the top toolbar");
+assert.equal(html.match(/<canvas/g)?.length, 1, "one background layer is one bitmap; collision stays a separate overlay");
 const remembered = { [JSON.stringify(["test.peepproj", "world"])]: { x: -80, y: 150, zoom: 2 } };
 const reopen = () => renderToStaticMarkup(createElement(MapWorkspace, { document, scene, projectPath: "test.peepproj", views: remembered }));
 assert.match(reopen(), /translate\(-80px, 150px\) scale\(2\)/);
 assert.equal(reopen(), reopen()); // A fresh mount restores the same external viewport.
 const otherProject = renderToStaticMarkup(createElement(MapWorkspace, { document, scene, projectPath: "other.peepproj", views: remembered }));
 assert.match(otherProject, /translate\(24px, 24px\) scale\(1\)/);
-const inspector = renderToStaticMarkup(createElement(MapLayersInspector, { layers: map.snapshot.layers as MapLayer[], collisionId: 3, hidden: { 1: true }, onVisibility: () => {} }));
-assert(inspector.includes("Collision overlay")); assert(inspector.includes('aria-label="Map layers"'));
+const layerBar = renderToStaticMarkup(createElement(MapLayerToolbar, { layers: map.snapshot.layers as MapLayer[], collisionId: 3, hidden: { 1: true }, onVisibility: () => {}, showArtwork: true, onArtwork: () => {} }));
+assert(layerBar.includes('aria-label="Show Background"')); assert(layerBar.includes('aria-label="Hide Collision"'));
+assert(!layerBar.includes('<select')); assert(!layerBar.includes('type="checkbox"'));
 const view = { x: -45, y: 70, zoom: 2 }, anchor = { x: 300, y: 210 };
 for (const requested of [0.001, 0.5, 4, 100]) {
   const next = zoomMapAt(view, anchor, requested);
@@ -42,6 +46,33 @@ for (const requested of [0.001, 0.5, 4, 100]) {
 assert.equal(mapWheelPixels(2, 0, 500), 2);
 assert.equal(mapWheelPixels(2, 1, 500), 32);
 assert.equal(mapWheelPixels(2, 2, 500), 1000);
+let wheelZoom = 1;
+for (let magnification = 2; magnification <= 8; magnification++) {
+  wheelZoom = mapWheelZoom(wheelZoom, -100, 1);
+  assert.equal(wheelZoom, magnification);
+}
+assert.equal(mapWheelZoom(8, -100, 1), 8);
+for (let magnification = 7; magnification >= 1; magnification--) {
+  wheelZoom = mapWheelZoom(wheelZoom, 100, -1);
+  assert.equal(wheelZoom, magnification);
+}
+assert(mapWheelZoom(1, 100, -1) < 1);
+assert.equal(mapWheelZoom(.98, -100, 1), 1, "zooming in from reduction stops at 100% first");
+assert.equal(mapWheelZoom(.125, 100, -1), .125);
+assert.equal(mapWheelZoom(2, -2, 0), 2, "fine trackpad events wait for an accumulated step");
+assert.equal(mapWheelZoom(1.7, -100, 1), 2, "fractional fit joins next integer above");
+assert.equal(mapWheelZoom(1.7, 100, -1), 1, "fractional fit joins next integer below");
+for (const zoom of [.125, .33, .5, .75, 1, 1.7, 2, 3, 8]) {
+  const rendering = mapImageRendering(zoom);
+  assert.equal(rendering, Number.isInteger(zoom) ? "pixelated" : "auto");
+  const scaled = renderToStaticMarkup(createElement(MapWorkspace, { document, scene, projectPath: "test.peepproj", views: { [JSON.stringify(["test.peepproj", "world"])]: { x: 20, y: 20, zoom } } }));
+  assert(scaled.includes(`image-rendering:${rendering}`));
+  const actor = renderToStaticMarkup(createElement(MapActorPreview, { frame: { frame_id: "static" } as CompiledAssetFrame, animation: null, zoom }));
+  assert(actor.includes(`image-rendering:${rendering}`), "actor artwork must use the map's filtering policy");
+  const next = zoomMapAt({ x: -45, y: 70, zoom }, anchor, mapWheelZoom(zoom, -100, 1));
+  assert(Math.abs((anchor.x - next.x) / next.zoom - (anchor.x + 45) / zoom) < 1e-8);
+  assert(Math.abs((anchor.y - next.y) / next.zoom - (anchor.y - 70) / zoom) < 1e-8);
+}
 for (const [cw, ch, mw, mh] of [[1000, 700, 512, 384], [350, 900, 512, 384], [50, 30, 512, 384], [600, 400, 10000, 10000]]) {
   const fitted = fitMapViewport(cw, ch, mw, mh)!;
   assert(fitted.zoom > 0);
@@ -78,8 +109,7 @@ assert.equal(mapActorAnimation({ ...animatedDocument, animations: [{ ...animated
 const spriteHtml = renderToStaticMarkup(createElement(MapActorPreview, { frame: { frame_id: "static" } as CompiledAssetFrame, animation: null }));
 assert.match(spriteHtml, /max-width:none/); assert.match(spriteHtml, /max-height:none/);
 assert.match(spriteHtml, /width:100%/); assert.match(spriteHtml, /height:100%/);
-const actorInspector = renderToStaticMarkup(createElement(MapLayersInspector, { layers: map.snapshot.layers as MapLayer[], collisionId: 3, hidden: {}, onVisibility: () => {}, showArtwork: true, onArtwork: () => {} }));
-assert.match(actorInspector, /Show referenced actor artwork/);
+assert.match(layerBar, /Show referenced actor artwork/);
 assert.deepEqual(map, original);
 const missing = renderToStaticMarkup(createElement(MapWorkspace, { document, scene: { machine_logic: { map_scene: { asset_ref: "missing" } } } as unknown as SceneDocument, projectPath: "test.peepproj" }));
 assert.match(missing, /Bound map missing is missing/);

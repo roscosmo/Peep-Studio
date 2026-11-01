@@ -8,6 +8,17 @@ Update this document when the user agrees to a change in direction.
 
 ## Dungeon integration boundary
 
+Current authoring baseline: PeepOS API110 (`1b8d26d` audit). The approved first
+construction slice is Scene map attachment and a Scene-local Player, through
+the Map canvas palette. Player placement composes an ordinary sprite,
+world X/Y/Facing references, occupancy and an explicitly chosen/new controlling
+machine. It creates no input routes or gameplay. Missing artwork/placement or
+map roles stay saveable drafts, including before a Scene has its first machine.
+World placement coordinates and diagram layout remain separate. See
+`DUNGEON_AUTHORING_GUIDE.md` for the tested slice and remaining integration scope.
+Do not infer API110 response-graph, Menu v2, inventory or prefab GUI support from
+older API94 integration notes below.
+
 The 2026-10-29 Pause Menu handoff adds public scope preview adapter v1. Keep menu
 machines, lifecycle actions and explicit input/Confirm bindings in ordinary
 authoring tools. Hardware-tested reference evidence does not enable general
@@ -48,6 +59,71 @@ missing. The first Studio exploration view is read-only and reuses State-map
 geometry; it is not completion of the corresponding authoring tools.
 
 ## Fundamental: incomplete projects are normal
+
+Project artwork and packaged content are separate (2026-11-02). Importing a
+tilesheet into Assets retains the complete source sheet for authoring; it does
+not mean that every tile belongs in the device package. Compilation must collect
+the assets actually referenced by the authored game and their dependencies,
+including painted tiles, sprite frames, animation frames, sounds and fonts.
+Include every possible authored use, not only assets observed during a preview
+session; conditional or initially hidden content can still be used at runtime.
+Unused library assets stay in the project for later editing and are omitted from
+the build output. Never delete source artwork, truncate sheets, silently omit
+referenced content, or rewrite authoring IDs to satisfy package limits. Resolve
+compact package indexes in the build output and apply device resource limits to
+the resulting used set. Host import/resource limits must be explained separately.
+Studio owns the library/import UX and uses the public PeepOS compiler for package
+semantics; expose any missing public connection instead of creating a private
+exporter. API110's additive `asset_library` discovery now advertises the source
+frame limit (65,536) and authored-reference package selection. Studio uses that
+limit and falls back to 256 per sheet for older backends. It is not a combined
+project limit. The compiler preserves library source while selecting referenced
+frames, animation dependencies and sounds for output. Map device export remains
+gated independently of this selection; never substitute the qualification builder.
+
+Native map authoring is the primary direction (2026-11-01). Authors create and
+paint terrain in Studio using spritesheets, then place actors independently in
+Studio. Do not require a Tiled-authored Actors layer as an authoring step. Native
+map storage may maintain the empty object container needed by the public backend
+internally. Import spritesheets once through Assets. The Map palette contains
+Paint tile, Paint bucket, Erase tile and Player tools; it no longer has Attach map or a tile
+picker popout. Selecting Paint tile reveals sheet and tile selection in the
+inspector, using the existing project Assets. Dragging a rectangular selection
+creates a multi-tile stamp that preserves the sheet arrangement. Preview its
+footprint before placement; drag strokes repeat whole non-overlapping groups and
+remain one undo step. Paint bucket sits immediately beneath Paint tile and fills
+four-connected matching cells on the selected visible layer in one undo step.
+Tile groups repeat as a pattern anchored at the clicked cell. Remember the last
+sheet and brush per project/map as local editor preferences across tools and reopen.
+Clip to map bounds and skip absent sheet slots. Collision
+and erase remain single-cell tools. The unbadged Map palette icon creates
+a map when none exists and selects its inspector properties once it exists.
+Map dimensions remain inspector properties. All layer controls live in a compact
+icon strip on the right of the top Map toolbar, never in the inspector or a dropdown.
+Each layer has separate edit-selection and visibility buttons. Background 1,
+Background 2 and Collision select the paint/erase target; Actors selects object
+editing. Selecting a hidden layer reveals it; hiding a layer does not change the
+editing selection. The actor artwork/placeholder toggle also belongs in this strip.
+Map wheel zoom uses integer magnifications above 100%, anchored under the pointer.
+Reduced views and fractional fit-to-view scales use filtered rendering for both
+tiles and actor artwork; integer magnifications retain crisp pixels.
+Terrain is composited into a native-resolution bitmap per layer before zooming;
+do not filter independently clipped tile images, which exposes seams between cells.
+Grid and collision overlays remain separate from terrain artwork. Map palette
+artwork, including Move/select and Player, must preserve its aspect ratio.
+Show frame/cell-size incompatibility
+explicitly; never silently rescale artwork or change the map grid. Preserve source
+artwork and painted cells through undo/reopen. Used-tile compilation belongs to
+the public package pipeline; native editing does not imply device export support.
+Successful map deletion must detach its Studio attachments in the same undo step.
+Retain unfinished Player settings with an empty map selection. A missing map ID
+must not disable creation: creating a replacement updates both the attachment and
+retained world draft. Never discard Player drafts or rewrite runtime references to
+make deletion pass; backend reference checks remain authoritative.
+On reopening older projects, reconcile Studio-only map attachments/drafts against
+the loaded catalogue immediately. Retain the Player draft, mark repaired metadata
+dirty, and write it through normal Save; do not require creating another map just
+to remove a stale missing-map warning.
 
 Studio is an authoring tool. Incomplete, disconnected and non-executable work is
 normal and must remain editable, saveable and recoverable through undo/reopen.
@@ -104,12 +180,23 @@ variable, State or destination on the author's behalf. Selecting it opens the
 condition fields directly; chart name, Entry and ownership belong to chart
 properties. Additional branches remain optional. Flowchart actions use the same
 numbered diamonds and action icons as State transition actions, not full cards.
-Creation tools belong in the canvas palette, matching the States workspace.
+Creation tools belong in the canvas palette in every workspace, including Map,
+matching the States workspace. Reuse the existing palette styling and icons;
+click-to-place and drag-to-create must not require configuration first. The
+inspector shows properties of the selected item, not a second creation toolbar
+or every Scene component at once. Selecting a Player shows its fields; selecting
+the map shows map settings/layers. Ordinary dragging moves a placed Player.
+For Map specifically, the user requested an explicit **Select / move** arrow in
+the palette (2026-10-31). It is the default tool, mutually exclusive with Paint,
+Erase and Player placement. Both placement gestures return to Select / move;
+Escape also selects it. Unfinished Players remain selectable, movable and
+deletable without first choosing artwork. This does not add a Move tool to
+States or Flowcharts.
 Actions are placed on a transition line, not independent socket-bearing cards.
 Dropping an Action tool (or selecting it then clicking a line) creates a generic
 `?` diamond at that position. The inspector configures its type afterward. This
 applies to States and Flowcharts alike. No default action is chosen. Selecting
-and moving are normal interactions, not a separate Move palette tool.
+and moving in States/Flowcharts are normal interactions, not a separate Move palette tool.
 Backend-only `request_render` records remain preserved but hidden. Wiring a
 physical input into a check implies assigning an unclaimed input to its source
 machine when the draft is activated. Do not require a bookkeeping checkbox;
@@ -269,10 +356,14 @@ unfinished work. A trigger with no destination is not an implicit self-transitio
 Only explicitly authored self-transitions draw return arrows. Preserve ordered
 actions without depicting State re-entry.
 
-The agreed next direction is to reconstruct the canonical behaviours from a new,
-disposable Studio project using the GUI, rather than continuing to rearrange the
-completed canonical example. The PeepOS canonical egg remains the unchanged
-reference, not a project for Studio to rewrite or a second maintained example.
+Reconstruct the dungeon incrementally through the ordinary GUI in **Open →
+Dungeon authoring progress**, at `authoring/Dungeon progress.peepproj`. It starts
+empty once, then retains the user's saved construction progress. Do not make the
+user recreate a blank project each time, reset this project, or populate it from
+the canonical dungeon. Automated tests alone use disposable projects. The PeepOS
+canonical source remains the inspection reference, not the from-empty authoring
+test. Map creation and painting belong in the canvas palette; the inspector edits
+the selected map's dimensions, paint layer and selected Player's properties.
 
 Develop one usable slice at a time: create Scene/machine/States and wire physical
 inputs first, then flowcharts/checks, timers and cross-machine connections.
@@ -346,6 +437,35 @@ the user verifies the actual GUI. Do not automatically rearrange the map or rese
 or replay the emulator during layout editing.
 
 ## Repositories and reference project
+
+For the migrated dungeon, use `DUNGEON_AUTHORING_GUIDE.md` to identify the actual
+prepared source and the construction gaps. Follow the source's direct instance
+events, declared interfaces, named facing, checked destinations, Camera component
+and interaction targets. Do not reconstruct old compiler bridges, camera arithmetic
+or movement flags for their presentation. A reference opening and running does not
+prove an author can build it from blank. Record missing creation controls explicitly
+and judge a checkpoint only after the user can follow and edit the displayed logic.
+
+The 2026-10-30 canonical source uses `scene.menu_component`, with pages, entries,
+shared controls and staged choices. Treat Equipment as a Scene component, beside
+Map and Camera. Do not generate navigation States, forwarding events, or an Apply
+handler. `apply_owner` authorizes variable writes; it is not an event destination.
+API94's rebuilt canonical source supersedes its earlier opening interception:
+Player/Playing/B has the sole action `menu.open` with `menu_ref: equipment`.
+New components start with no hidden `open` input binding. Preserve older source
+instead of silently converting it. Discovery restricts this action to ordinary
+root input routes; no flow or queued-event opening is currently supported.
+The Menu has a workspace with pages and entries, selected-item inspector fields,
+and links to/from its opening action. Its Pause root contains Equipment, Apply
+and resume, and Cancel and resume. Equipment's A stages a choice; it does not
+confirm until Apply. Player is the equipment writer. The old relay, interaction,
+Round, chest-presentation and separate equipment-owner machines are absent from
+this rebuilt source; do not recreate them for presentation.
+Additions may remain incomplete drafts. Edit through public `scene.menu.*`
+transactions and keep the preview's `menu_component` session state separate from
+authored source. Use the advertised opt-in preview adapter and existing input/audio
+receipts. Reload via Open canonical dungeon for new source; preserve edited copies
+and do not run OS migration scripts over them. No separate replacement example.
 
 - Studio: `C:\Peepshow\Peep Studio`.
 - PeepOS: `C:\Peepshow\PeepOS`, located through `PEEPSHOW_FIRMWARE_ROOT`.

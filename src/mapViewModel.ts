@@ -33,8 +33,21 @@ export function zoomMapAt(view: MapViewport, point: { x: number; y: number }, zo
 export function mapWheelPixels(delta: number, mode: number, height: number) {
   return delta * (mode === 1 ? 16 : mode === 2 ? height : 1);
 }
+/** Filter reductions/fitted fractional scales; preserve pixels at integer magnification. */
+export function mapImageRendering(zoom: number): "pixelated" | "auto" {
+  return zoom >= 1 && Number.isInteger(zoom) ? "pixelated" : "auto";
+}
+/** Positive step magnifies. Small trackpad deltas may not yet constitute a step. */
+export function mapWheelZoom(zoom: number, delta: number, step: number): number {
+  if (!delta) return zoom;
+  if (zoom > 1 || (zoom === 1 && delta < 0)) {
+    if (!step) return zoom;
+    return Math.max(1, Math.min(8, step > 0 ? Math.floor(zoom) + 1 : Math.ceil(zoom) - 1));
+  }
+  return Math.max(0.125, Math.min(1, zoom * Math.exp(-delta * 0.0015)));
+}
 export type MapLayer = { id: number; name?: string; type: string; visible?: boolean; opacity?: number; width?: number; height?: number; x?: number; y?: number; offsetx?: number; offsety?: number; data?: number[]; objects?: Array<{ id: number; name?: string; x: number; y: number; width?: number; height?: number; visible?: boolean }> };
-export type MapTileset = { firstgid: number; image: string; imagewidth: number; imageheight: number; columns: number; tilecount: number; tilewidth: number; tileheight: number; margin?: number; spacing?: number };
+export type MapTileset = { name?: string; firstgid: number; image: string; imagewidth: number; imageheight: number; columns: number; tilecount: number; tilewidth: number; tileheight: number; margin?: number; spacing?: number };
 export function mapTilesets(map: MapAsset): MapTileset[] {
   return (Array.isArray(map.snapshot.tilesets) ? map.snapshot.tilesets : []).filter((t): t is MapTileset =>
     !!t && typeof t.image === "string" && t.columns > 0 && t.tilewidth > 0 && t.tileheight > 0).sort((a, b) => a.firstgid - b.firstgid);
@@ -48,5 +61,7 @@ export function tileSource(raw: number, tilesets: MapTileset[]) {
   // Tiled orthogonal flags: diagonal swap first, then horizontal/vertical flips.
   const h = !!(raw & 0x80000000), v = !!(raw & 0x40000000), d = !!(raw & 0x20000000);
   const transform = `translate(${h ? 1 : 0} ${v ? 1 : 0}) scale(${h ? -1 : 1} ${v ? -1 : 1})${d ? " matrix(0 1 1 0 0 0)" : ""}`;
-  return { tileset, x: margin + index % tileset.columns * (tileset.tilewidth + spacing), y: margin + Math.floor(index / tileset.columns) * (tileset.tileheight + spacing), transform };
+  const sx = h ? -1 : 1, sy = v ? -1 : 1;
+  const matrix = [d ? 0 : sx, d ? sy : 0, d ? sx : 0, d ? 0 : sy, h ? 1 : 0, v ? 1 : 0] as const;
+  return { tileset, x: margin + index % tileset.columns * (tileset.tilewidth + spacing), y: margin + Math.floor(index / tileset.columns) * (tileset.tileheight + spacing), transform, matrix };
 }

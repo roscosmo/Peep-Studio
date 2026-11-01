@@ -1,4 +1,6 @@
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
+import { useContext } from "react";
+import { MenuNavigationContext } from "./MenuNavigationContext";
 import type { FlowchartPredicate, ProjectDocument, SceneDocument, StateAction, SceneMachineDeclaration } from "./types";
 import type { ObjectEffectsCapability } from "./types";
 import { effectAction, controllableTimerBindings } from "./machineFeatures";
@@ -6,6 +8,15 @@ import { canonicalActionNames, canonicalActionSupported, newCanonicalAction, typ
 import { CanonicalActionFields } from "./CanonicalActionFields";
 import { newActionDraft, actionDraftIssue, ActionDraftSelect } from "./actionDraft";
 import { machineActionDescription } from "./machineMap";
+import { SpatialActionFields } from "./SpatialActionFields";
+import { WorldActionFields, worldActionNames } from "./WorldActionFields";
+import { spatialActionNames } from "./spatialAuthoring";
+import { changeEventRecipient, instanceInputs, instanceLabel } from "./eventRouting";
+
+function MenuWorkspaceButton({ exists }: { exists: boolean }) {
+  const open = useContext(MenuNavigationContext);
+  return open ? <button type="button" onClick={open}>{exists ? "Edit Menu pages" : "Create Menu component"}</button> : null;
+}
 
 export function WriteOwnership({ scene, document, ownerId, value, disabled, onChange, controls }: {
   controls?: CanonicalControls;
@@ -114,7 +125,9 @@ export function FlowchartCondition({ value, scene, document, disabled, onChange,
 
 const actionNames: Record<string, string> = { run_flowchart: "Call flowchart", send_event: "Send event", set_variable: "Change variable", play_sfx: "Play sound", request_render: "Request render", start_timer: "Start timer", restart_timer: "Restart timer", cancel_timer: "Cancel timer", "object.select_visual": "Select appearance", "object.set_position": "Set position", "object.move_by": "Move", "object.set_visibility": "Set visibility", "object.set_frame": "Set frame", "object.clear_frame": "Clear frame" };
 Object.assign(actionNames, { "menu.open": "Open menu", "menu.close": "Close menu" });
-export function FlowchartActions({ actions, scene, document, kinds, disabled, limit, onChange, effectOwner, effects, controls, ownerId, draftMode = false }: {
+Object.assign(actionNames, spatialActionNames);
+Object.assign(actionNames, worldActionNames);
+export function FlowchartActions({ actions, scene, document, kinds: advertisedKinds, disabled, limit, onChange, effectOwner, effects, controls, ownerId, draftMode = false }: {
   draftMode?: boolean;
   controls?: CanonicalControls; ownerId?: string;
   effectOwner?: string; effects?: ObjectEffectsCapability;
@@ -122,6 +135,7 @@ export function FlowchartActions({ actions, scene, document, kinds, disabled, li
   disabled: boolean; limit: number; onChange: (actions: StateAction[]) => void;
 }) {
   const logic = scene.machine_logic!;
+  const kinds = [...new Set([...advertisedKinds, ...(controls?.worldActions ?? []), ...Object.keys(spatialActionNames).filter(kind => controls?.spatial?.[kind === "facing.set" ? "facing" : kind === "destination.move" ? "destinations" : "interactions"])])];
   const effectTargets = scene.objects?.filter(object => object.kind === "sprite" && logic.machines.find(machine => machine.machine_id === effectOwner)?.effect_writes?.includes(object.object_id)) ?? [];
   const timers = controllableTimerBindings(scene.event_bindings ?? []);
   const variables = flowVariables(scene, document);
@@ -138,7 +152,9 @@ export function FlowchartActions({ actions, scene, document, kinds, disabled, li
     return (document.animations ?? []).filter(clip => clip.loop_policy === "loop" && clip.frame_refs.length > 0 && clip.frame_refs.every(id => ids.has(id)));
   };
   const defaultAction = (kind: string): StateAction | undefined => {
-    if ((kind === "menu.open" || kind === "menu.close") && kinds.includes(kind)) return newActionDraft(kind);
+    if (kind in worldActionNames) return controls?.worldActions?.includes(kind) ? newActionDraft(kind) : undefined;
+    if (kind in spatialActionNames) return controls?.spatial?.[kind === "facing.set" ? "facing" : kind === "destination.move" ? "destinations" : "interactions"] ? newActionDraft(kind) : undefined;
+    if ((kind === "menu.open" || kind === "menu.close") && kinds.includes(kind)) return kind === "menu.open" && scene.machine_logic?.execution_scopes ? { kind, hide_world: true } : newActionDraft(kind);
     if (kind === "request_render") return undefined;
     if (draftMode) {
       if (!kinds.includes(kind) || (kind in canonicalActionNames && !canonicalActionSupported(kind, controls)) || (kind === "object.play_effect" && !effects)) return undefined;
@@ -148,7 +164,7 @@ export function FlowchartActions({ actions, scene, document, kinds, disabled, li
     if (!(kind in actionNames) && kind !== "object.play_effect") return undefined;
     if (kind === "object.play_effect") return effects && effectTargets[0] && effects.kinds[0] ? effectAction(effectTargets[0].object_id, effects.kinds[0]) : undefined;
     if (kind === "run_flowchart") return logic.flowcharts?.[0] && { kind, flowchart_ref: logic.flowcharts[0].flowchart_id };
-    if (kind === "send_event") return logic.events[0] && logic.machines[0] && { kind, machine_ref: logic.machines[0].machine_id, event_ref: logic.events[0].event_id };
+    if (kind === "send_event") return newActionDraft(kind);
     if (kind === "set_variable") return variables[0] && { kind, variable_scope: variables[0].variable_scope, variable_ref: variables[0].variable_id, operation: "assign", value: variables[0].initial };
     if (kind === "play_sfx") return document.audio_cues?.[0] && { kind, cue_ref: document.audio_cues[0].cue_id };
     if (kind.endsWith("_timer")) return timers[0] && { kind, timer_ref: timers[0].binding_id };
@@ -188,7 +204,14 @@ export function FlowchartActions({ actions, scene, document, kinds, disabled, li
     if (action.kind === "menu.open" || action.kind === "menu.close") return <fieldset key={index} disabled={disabled}>
       <legend>{index + 1}. {action.kind === "menu.open" ? "Open menu" : "Close menu"}</legend>
       {actionDraftIssue(action) && <p role="status">{actionDraftIssue(action)}</p>}
-      {action.kind === "menu.open" ? <label><input type="checkbox" checked={action.hide_world !== false}
+      {action.kind === "menu.open" && (action.menu_ref !== undefined || scene.menu_component) ? <>
+        <label>Menu component<ActionDraftSelect aria-label="Menu component" value={action.menu_ref ?? ""}
+          onChange={event => onChange(actions.map((item, i) => i === index ? { kind: "menu.open", menu_ref: event.target.value } : item))}>
+          {scene.menu_component && <option value={scene.menu_component.menu_id}>{scene.menu_component.menu_id.replaceAll("_", " ").replace(/^./, c => c.toUpperCase())}</option>}
+        </ActionDraftSelect></label>
+        <MenuWorkspaceButton exists={!!scene.menu_component} />
+        <p>Opens the component from this input. Its pages handle navigation, choices and closing.</p>
+      </> : action.kind === "menu.open" ? <label><input type="checkbox" checked={action.hide_world !== false}
         onChange={event => onChange(actions.map((item, i) => i === index ? { ...item, hide_world: event.target.checked } : item))} />Hide gameplay objects</label>
         : <label>Result<select value={action.disposition ?? ""} onChange={event => onChange(actions.map((item, i) => i === index ? { ...item, disposition: event.target.value as "confirm" | "cancel" } : item))}>
           <option value="">Choose result…</option><option value="confirm">Confirm selection</option><option value="cancel">Cancel selection</option>
@@ -215,10 +238,16 @@ export function FlowchartActions({ actions, scene, document, kinds, disabled, li
     return <fieldset key={index}><legend>{index + 1}. {action.kind === "object.play_effect" ? "Play sprite effect" : canonicalActionNames[action.kind] ?? actionNames[action.kind] ?? action.kind}</legend>
       {draftMode && actionDraftIssue(action) && <p className="field-help" role="status">{actionDraftIssue(action)}</p>}
       {canonical && controls && <CanonicalActionFields draftMode={draftMode} action={action} scene={scene} document={document} controls={controls} owner={ownerId ?? effectOwner} disabled={disabled} onChange={change} />}
+      {action.kind in spatialActionNames && <SpatialActionFields scene={scene} action={action} disabled={disabled || !defaultAction(action.kind)} onChange={change} />}
+      {action.kind in worldActionNames && <WorldActionFields scene={scene} action={action} owner={ownerId ?? effectOwner} disabled={disabled || !defaultAction(action.kind)} onChange={change} />}
       {action.kind === "run_flowchart" && <ActionDraftSelect aria-label="Called flowchart" disabled={disabled} value={action.flowchart_ref} onChange={event => change({ ...action, flowchart_ref: event.target.value })}>{logic.flowcharts?.map(chart => <option key={chart.flowchart_id} value={chart.flowchart_id}>{chart.display_name}</option>)}</ActionDraftSelect>}
       {action.kind === "send_event" && <>
-        <ActionDraftSelect aria-label="Recipient" disabled={disabled} value={action.machine_ref} onChange={event => change({ ...action, machine_ref: event.target.value })}>{logic.machines.map(machine => <option key={machine.machine_id} value={machine.machine_id}>{machine.display_name}</option>)}</ActionDraftSelect>
-        <ActionDraftSelect aria-label="Sent event" disabled={disabled} value={action.event_ref} onChange={event => change({ ...action, event_ref: event.target.value })}>{logic.events.map(event => <option key={event.event_id} value={event.event_id}>{event.display_name}</option>)}</ActionDraftSelect>
+        <ActionDraftSelect aria-label="Recipient" disabled={disabled} value={action.instance_ref ? `instance:${action.instance_ref}` : action.machine_ref ? `machine:${action.machine_ref}` : ""} onChange={event => change(changeEventRecipient(action, event.target.value))}>
+          {logic.machines.map(machine => <option key={machine.machine_id} value={`machine:${machine.machine_id}`}>{machine.display_name} · Machine</option>)}
+          {(controls?.instanceEvents || action.instance_ref) && logic.instance_behaviors?.instances.map(instance => <option key={String(instance.instance_id)} value={`instance:${instance.instance_id}`}>{instanceLabel(scene, String(instance.instance_id))} · Instance</option>)}
+        </ActionDraftSelect>
+        <ActionDraftSelect aria-label="Sent event" disabled={disabled || (!action.machine_ref && !action.instance_ref)} value={action.event_ref} onChange={event => change({ ...action, event_ref: event.target.value })}>{(action.instance_ref ? instanceInputs(scene, action.instance_ref) : logic.events).map(event => <option key={event.event_id} value={event.event_id}>{event.display_name}</option>)}</ActionDraftSelect>
+        <small>{action.instance_ref ? `Instance: ${action.instance_ref}` : `Machine: ${action.machine_ref || "unselected"}`} · Event: {action.event_ref || "unselected"}</small>
       </>}
       {action.kind === "set_variable" && <>
         <ActionDraftSelect aria-label="Written variable" disabled={disabled} value={`${action.variable_scope ?? "scene"}:${action.variable_ref}`} onChange={event => { const variable = variables.find(item => `${item.variable_scope}:${item.variable_id}` === event.target.value)!; change({ kind: action.kind, variable_ref: variable.variable_id, variable_scope: variable.variable_scope, operation: "assign", value: variable.initial }); }}>{variables.map(variable => <option key={`${variable.variable_scope}:${variable.variable_id}`} value={`${variable.variable_scope}:${variable.variable_id}`}>{variable.variable_scope === "package" ? "Project" : "Scene"}: {variable.display_name}</option>)}</ActionDraftSelect>

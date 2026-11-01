@@ -1,3 +1,4 @@
+import { eventLaneRails, eventLaneFractions } from "./eventLaneLayout";
 import {
   Background,
   BaseEdge,
@@ -1057,6 +1058,7 @@ const STATE_NODE_TYPES = {
 };
 
 export type StateTransitionEdgeData = {
+  orderedEventLane?: boolean;
   onInsertActionDrop?: (actionIndex: number) => void;
   actionPlacement?: boolean;
   onInsertCheckDrop?: (actionIndex: number, point: EditorNodePosition) => void;
@@ -1284,7 +1286,7 @@ function closestRouteSegment(points: EditorNodePosition[], point: EditorNodePosi
 export function TransitionActionIcon({ action }: { action: StateAction }) {
   if (action.kind === "studio.unconfigured") return <span aria-label="Unconfigured action">?</span>;
   if (action.kind === "run_flowchart") return <GitBranch size={15} aria-hidden="true" />;
-  if (action.kind === "send_event") return <Network size={15} aria-hidden="true" />;
+  if (["send_event", "emit_output"].includes(action.kind)) return <Network size={15} aria-hidden="true" />;
   if (action.kind === "start_timer") return <Hourglass size={15} aria-hidden="true" />;
   if (action.kind === "restart_timer") return <RotateCcw size={15} aria-hidden="true" />;
   if (action.kind === "cancel_timer") return <X size={15} aria-hidden="true" />;
@@ -1473,7 +1475,7 @@ export function stateTransitionPeerGeometry(edges: Edge[], nodes: Map<string, In
         : undefined;
     const route = buildStateTransitionRoute({ sourceX: source.x, sourceY: source.y, targetX: target.x, targetY: target.y,
       sourceSide: edgeSourceSide(sourceHandle.position), targetSide, laneX,
-      rails: Array.isArray(data?.rails) ? data.rails : undefined });
+      rails: Array.isArray(data?.rails) && data.rails.length ? data.rails : data?.orderedEventLane ? eventLaneRails(source.x, source.y, target.y, data.actions?.length ?? 0) : undefined });
     geometry.segments.set(edge.id, visualSegmentsForTransition(edge.id, route.points));
   }
   transitionPeerCache.set(edges, { stamp, geometry });
@@ -1582,8 +1584,8 @@ export function StateTransitionEdge({
     sourceSide: edgeSourceSide(sourcePosition),
     targetSide: effectiveTargetSide,
     laneX: draftRails.length === 0 ? laneX : undefined,
-    rails: draftRails.length === 0 ? undefined : draftRails,
-  }), [sourceX, sourceY, arrow.routeTarget.x, arrow.routeTarget.y, sourcePosition, effectiveTargetSide, laneX, draftRails]);
+    rails: draftRails.length === 0 ? edgeData?.orderedEventLane ? eventLaneRails(sourceX, sourceY, arrow.routeTarget.y, edgeData.actions?.length ?? 0) : undefined : draftRails,
+  }), [sourceX, sourceY, arrow.routeTarget.x, arrow.routeTarget.y, sourcePosition, effectiveTargetSide, laneX, draftRails, edgeData?.orderedEventLane, edgeData?.actions?.length]);
   const routeSections = stateTransitionRouteSections(route.controlPoints);
   const gradientId = `state-transition-gradient-${id.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
   const edgeStyle = {
@@ -1640,7 +1642,9 @@ export function StateTransitionEdge({
   const persistedTokenPositions = edgeData?.tokenPositions;
   const persistedTokenKey = JSON.stringify(persistedTokenPositions ?? {});
   const tokenKey = tokens.map((token) => token.key).join("|");
-  const initialTokenFractions = resolvedRouteTokenFractions(
+  const laneTokenFractions = edgeData?.orderedEventLane && !persistedTokenPositions && !draftRails.length ? eventLaneFractions(route.points, actions.length) : undefined;
+  const laneTokenKey = JSON.stringify(laneTokenFractions);
+  const initialTokenFractions = laneTokenFractions ?? resolvedRouteTokenFractions(
     hasConditionToken,
     actions.length,
     persistedTokenPositions,
@@ -1648,14 +1652,14 @@ export function StateTransitionEdge({
   const [draftTokenFractions, setDraftTokenFractions] = useState(initialTokenFractions);
   const draftTokenFractionsRef = useRef(initialTokenFractions);
   useEffect(() => {
-    const next = resolvedRouteTokenFractions(
+    const next = laneTokenFractions ?? resolvedRouteTokenFractions(
       hasConditionToken,
       actions.length,
       persistedTokenPositions,
     );
     draftTokenFractionsRef.current = next;
     setDraftTokenFractions(next);
-  }, [actions.length, hasConditionToken, persistedTokenKey, tokenKey, edgeData?.layoutRevision]);
+  }, [actions.length, hasConditionToken, persistedTokenKey, tokenKey, edgeData?.layoutRevision, laneTokenKey]);
 
   const commitLayout = (
     rails: EditorRouteRail[],
@@ -1886,7 +1890,7 @@ export function StateTransitionEdge({
                 className={`state-transition-token state-transition-${token.kind} nodrag nopan ${selected ? "selected" : ""} ${canEdit ? "editable" : ""}`}
                 type="button"
                 aria-label={token.description}
-                data-event-send={token.kind === "action" && ["send_event", "menu.open", "menu.close"].includes(token.action.kind) ? JSON.stringify(["machineRoute", routeId, "", Number(token.key.replace("action-", ""))]) : undefined}
+                data-event-send={token.kind === "action" && ["send_event", "emit_output", "interact_ahead", "menu.open", "menu.close"].includes(token.action.kind) ? JSON.stringify(["machineRoute", routeId, "", Number(token.key.replace("action-", ""))]) : undefined}
                 onClick={(event) => {
                   event.stopPropagation();
                   if (token.kind === "action" && edgeData?.onSelectAction) edgeData.onSelectAction(Number(token.key.replace("action-", ""))); else selectEdge();
@@ -1973,7 +1977,7 @@ export function StateTransitionEdge({
                   <span className="state-transition-token-count">{token.count}</span>
                 )}
                 {token.kind === "action" && edgeData?.numberedActions && <span className="state-transition-token-count">{token.number}</span>}
-                {token.kind === "action" && token.action.kind === "send_event" && edgeData?.actionDescriptions && <span className="state-event-send-label">{token.description}</span>}
+                {token.kind === "action" && ["send_event", "emit_output"].includes(token.action.kind) && edgeData?.actionDescriptions && <span className="state-event-send-label">{token.description}</span>}
                 <span className="state-transition-token-tooltip" role="tooltip">{token.description}</span>
               </button>
             </div>

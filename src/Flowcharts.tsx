@@ -5,6 +5,7 @@ import { TransitionActionIcon } from "./SceneInspection";
 import { machineActionDescription } from "./machineMap";
 import { describeWorldCheck } from "./logicDescriptions";
 import { CollisionCondition, canEditCollision } from "./CollisionCondition";
+import { destinationLabel } from "./spatialAuthoring";
 import type { CanonicalCapabilities } from "./types";
 import { flowGeometry } from "./flowchartGeometry";
 import { flowchartActionPaths, insertFlowchartAction } from "./flowchartActionPaths";
@@ -87,7 +88,7 @@ export function FlowchartCanvas({ chart, scene, document, selection, preview, on
     </svg>
     {paths.flatMap(path => path.tokens.map((token, index) => { const p = path.point(path.fractions[index]); return <button
       key={`${path.source}:${path.index}:${token.node.node_id}:${index}`} className={`state-transition-token nodrag${selection.kind === "flowchart" && selection.nodeId === token.node.node_id ? " selected" : ""}`}
-      data-event-send={token.action.kind === "send_event" ? JSON.stringify(["flowchart", chart.flowchart_id, token.node.node_id, token.index]) : undefined}
+      data-event-send={["send_event", "emit_output", "interact_ahead"].includes(token.action.kind) ? JSON.stringify(["flowchart", chart.flowchart_id, token.node.node_id, token.index]) : undefined}
       style={{ position: "absolute", left: p.x-16, top: p.y-16, zIndex: 5 }} title={machineActionDescription(scene, token.action)} aria-label={`Transition action ${index+1}: ${machineActionDescription(scene, token.action)}`}
       onClick={event => { event.stopPropagation(); onSelect({ kind: "flowchart", id: chart.flowchart_id, nodeId: token.node.node_id, actionIndex: token.index }); }}>
       <span className="state-transition-token-symbol"><TransitionActionIcon action={token.action} /></span><span className="state-transition-token-count">{index+1}</span>
@@ -179,7 +180,12 @@ export function FlowchartInspector({ scene, document, capability, selection, dis
         ? <CollisionCondition key={i} scene={scene} value={guard} disabled={disabled}
           onChange={next => editNode({ ...node, branches: node.branches.map((b, n) => n === index ? { ...b, world_guards: b.world_guards?.map((g, j) => j === i ? next : g) } : b) })}
           onRemove={() => editNode({ ...node, branches: node.branches.map((b, n) => n === index ? { ...b, world_guards: b.world_guards?.filter((_, j) => j !== i) } : b) })} />
-        : <p key={i}>{describeWorldCheck(guard) ?? JSON.stringify(guard)} <small>(read-only)</small></p>)}</div>}
+        : ["destination.clear", "destination.blocked"].includes(String(guard.kind)) && controls?.spatial?.destinations ? <fieldset key={i}><legend>Checked cell</legend>
+          <select aria-label="Checked destination" disabled={disabled} value={String(guard.destination_ref ?? "")} onChange={e => editNode({ ...node, branches: node.branches.map((b, n) => n === index ? { ...b, world_guards: b.world_guards?.map((g, j) => j === i ? { ...g, destination_ref: e.target.value } : g) } : b) })}><option value="">Choose destination…</option>{scene.machine_logic?.destinations?.map(d => <option key={d.destination_id} value={d.destination_id}>{destinationLabel(scene, d.destination_id)}</option>)}</select>
+          <select aria-label="Required cell result" disabled={disabled} value={String(guard.kind)} onChange={e => editNode({ ...node, branches: node.branches.map((b, n) => n === index ? { ...b, world_guards: b.world_guards?.map((g, j) => j === i ? { ...g, kind: e.target.value } : g) } : b) })}><option value="destination.clear">Clear</option><option value="destination.blocked">Blocked</option></select>
+          <button disabled={disabled} onClick={() => editNode({ ...node, branches: node.branches.map((b, n) => n === index ? { ...b, world_guards: b.world_guards?.filter((_, j) => j !== i) } : b) })}>Remove check</button>
+        </fieldset> : <p key={i}>{describeWorldCheck(guard, scene) ?? JSON.stringify(guard)} <small>(read-only)</small></p>)}</div>}
+      {controls?.spatial?.destinations && <button disabled={disabled} onClick={() => editNode({ ...node, branches: node.branches.map((b, n) => n === index ? { ...b, world_guards: [...(b.world_guards ?? []), { kind: "destination.clear", destination_ref: "" }] } : b) })}>Add destination check</button>}
       {canEditCollision(collisionCapability) && <button disabled={disabled} onClick={() => editNode({ ...node, branches: node.branches.map((b, n) => n === index ? { ...b, world_guards: [...(b.world_guards ?? []), { kind: "collision.compare", query_ref: "", operator: "eq", value: false }] } : b) })}>Add collision condition</button>}
       <details><summary>{node.branches.length === 1 ? "True connection" : "Connection / branch order"}</summary>{targets(branch.next, next => editNode({ ...node, branches: node.branches.map((item, i) => i === index ? { ...item, next } : item) }))}
       {node.branches.length > 1 && <div className="flow-inline-tools">{[-1, 1].map(offset => <button key={offset} className="icon-button" title={offset < 0 ? "Move branch up" : "Move branch down"} disabled={disabled || index + offset < 0 || index + offset >= node.branches.length} onClick={() => { const branches = [...node.branches]; [branches[index], branches[index + offset]] = [branches[index + offset]!, branches[index]!]; editNode({ ...node, branches }); }}>{offset < 0 ? <ArrowUp size={14} /> : <ArrowDown size={14} />}</button>)}<button className="icon-button danger" title="Delete branch" disabled={disabled} onClick={() => editNode({ ...node, branches: node.branches.filter((_, i) => i !== index) })}><Trash2 size={14} /></button></div>}</details>

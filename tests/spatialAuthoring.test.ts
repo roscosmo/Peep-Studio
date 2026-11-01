@@ -1,0 +1,52 @@
+import assert from "node:assert/strict";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { SpatialActionFields } from "../src/SpatialActionFields";
+import { FlowchartActions } from "../src/FlowchartFields";
+import { SharedRuleFields } from "../src/SharedRuleFields";
+import type { SharedDefinition } from "../src/sharedBehavior";
+import { newActionDraft } from "../src/actionDraft";
+import { SceneComponentsInspector } from "../src/SceneComponentsInspector";
+import { spatialDescription } from "../src/spatialAuthoring";
+import { canonicalControls } from "../src/canonicalEditing";
+import { eventLaneRails, eventLaneFractions } from "../src/eventLaneLayout";
+import { buildStateTransitionRoute } from "../src/stateGraph";
+import { parseStudioLayout } from "../electron/studioLayout";
+import type { SceneDocument, CanonicalCapabilities, ProjectDocument } from "../src/types";
+const scene = { scene_id: "room", objects: [{ object_id: "player", display_name: "Player" }], machine_logic: {
+  world_positions: [{ object_ref: "player", entity_ref: "object:2" }], world_references: [{ reference_id: "facing", semantic: "facing", target: { owner_id: "object:2" } }],
+  destinations: [{ destination_id: "step", entity_ref: "object:2", cell: { kind: "adjacent", direction: "facing", facing_ref: "facing" }, include_actors: true }],
+  map_scene: { occupancy: [{ entity_ref: "object:2" }], camera: { mode: "follow", target_ref: "object:2", offset: { x: 20, y: 8 }, clamp: true } }, interactables: []
+} } as unknown as SceneDocument;
+const before = structuredClone(scene);
+assert.equal(spatialDescription(scene, { kind: "destination.clear", destination_ref: "step" }), "Can Player move one cell forward?");
+assert.equal(spatialDescription(scene, { kind: "destination.move", destination_ref: "step" }), "Move Player to the checked cell");
+const facing = renderToStaticMarkup(createElement(SpatialActionFields, { scene, action: { kind: "facing.set", reference_ref: "facing", direction: "up" }, disabled: false, onChange() {} }));
+assert.match(facing, /value="up" selected="">Up/); assert.doesNotMatch(facing, /value="0"/);
+const capability = { facing: { host_editing: true }, destinations: { host_editing: true }, interactions: { host_editing: true }, camera: { host_editing: true } } as CanonicalCapabilities;
+const controls = canonicalControls(capability, capability);
+const editableScene = { ...scene, machine_logic: { ...scene.machine_logic!, machines: [], events: [] } };
+const palette = renderToStaticMarkup(createElement(FlowchartActions, { scene: editableScene, document: {} as ProjectDocument, actions: [{ kind: "studio.unconfigured" }], kinds: [], controls, draftMode: true, limit: 10, disabled: false, onChange() {} }));
+for (const kind of ["facing.set", "destination.move", "interact_ahead"]) assert.match(palette, new RegExp(`<option value="${kind}">`), "spatial discovery must enable creation even outside the older action catalog");
+assert.deepEqual(newActionDraft("destination.move"), { kind: "destination.move", destination_ref: "" }, "placement must not choose an existing destination");
+const propertyCapability: CanonicalCapabilities = { world_properties: { host_editing: true, host_preview: true, export: false, runtime: false, commands: ["scene.machines.set"], status: "host_preview", action_kinds: ["world.add", "world.set"] } };
+const propertyControls = canonicalControls(propertyCapability, { world_properties: { ...propertyCapability.world_properties!, action_kinds: ["world.add"] } });
+assert.deepEqual(propertyControls.worldActions, ["world.add"]);
+const propertyScene = { ...editableScene, machine_logic: { ...editableScene.machine_logic, world_references: [{ reference_id: "turns", target: { property_id: "Turns", value_type: "int32" }, writer: { id: "move", kind: "flow" } }] } };
+const propertyEditor = renderToStaticMarkup(createElement(FlowchartActions, { scene: propertyScene, document: {} as ProjectDocument, actions: [{ kind: "world.add", reference_ref: "turns", value: 1 }], kinds: [], controls: propertyControls, ownerId: "move", draftMode: true, limit: 10, disabled: false, onChange() {} }));
+assert.match(propertyEditor, /World property/); assert.match(propertyEditor, />Turns<\/option>/); assert.doesNotMatch(propertyEditor, /editor is not available/);
+const definition = { behavior_id: "patrol", properties: [{ name: "Facing", value_type: "int32", writable: true, semantic: "facing" }], interface: { inputs: ["turn"], outputs: [] }, states: [{ state_id: "left", display_name: "Left" }], machine_logic: { events: [{ event_id: "turn", display_name: "Take turn" }], routes: [] } } as unknown as SharedDefinition;
+const sharedRule = renderToStaticMarkup(createElement(SharedRuleFields, { definition, route: { route_id: "reverse", machine_ref: "self", event_ref: "turn", from_states: ["left"], guards: [], actions: [{ kind: "facing.set", property_ref: "Facing", direction: "right" }] }, disabled: false, onChange: async () => true }));
+assert.match(sharedRule, /value="right" selected="">right/); assert.doesNotMatch(sharedRule, /value="0"/);
+const component = renderToStaticMarkup(createElement(SceneComponentsInspector, { scene, layout: { nodes: {}, paths: {} }, controls, disabled: false, saveContext: { revision: "1", ready: true }, onSave: async () => ({ ok: true as const, revision: "2" }), onDirty() {}, onLocate() {} }));
+assert.match(component, /Locate target actor/); assert.match(component, /Checked destinations/); assert.match(component, /Collision occupancy/);
+assert.deepEqual(scene, before);
+const draft = { version: 1, scenes: { room: { nodes: {}, paths: {}, spatialDraft: { value: { destinations: [{ destination_id: "new", entity_ref: "", cell: { kind: "adjacent", direction: "" }, include_actors: true }] } } } } };
+assert.deepEqual(parseStudioLayout(draft), draft, "incomplete authoring must round-trip");
+assert.throws(() => parseStudioLayout({ version: 1, scenes: { room: { nodes: {}, paths: {}, spatialDraft: { value: { routes: [] } } } } }));
+const route = buildStateTransitionRoute({ sourceX: 300, sourceY: 70, targetX: 310, targetY: 9, sourceSide: "right", targetSide: "right", rails: eventLaneRails(300, 70, 9, 4) });
+const fractions = eventLaneFractions(route.points, 4);
+const length = route.points.slice(1).reduce((s, p, i) => s + Math.hypot(p.x-route.points[i].x, p.y-route.points[i].y), 0);
+assert(fractions.every((f, i) => f >= .02 && f <= .98 && (!i || Math.abs((f-fractions[i-1])*length-70) < .001)));
+assert.equal(route.points[1].x, 390); assert.equal(route.points[2].y, 390);
+console.log("Spatial authoring: named facing, checked movement, component controls, incomplete persistence and ordered event spacing passed (headless).");

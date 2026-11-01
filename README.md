@@ -9,6 +9,95 @@ New agents: read [NEW_AGENT_ALIGNMENT.md](NEW_AGENT_ALIGNMENT.md) before plannin
 changes. It captures the agreed editor/runtime boundary and GUI design intent;
 the sections below describe current implementation status.
 
+## Direct event authoring (API93 discovery)
+
+### Menu workspace and explicit opening — API94, 2026-10-30
+
+Restart Studio and use **Open canonical dungeon** again to load the updated room
+sources. Previously opened/edited copies are preserved; backend restart does not
+replace their source. The prepared `Dungeon authoring.peepproj` copy from the
+previous pass predates this migration and is no longer the current reference.
+
+The **Menus** header workspace shows pages and ordered entries together. Select
+a page or entry to edit its properties in the inspector; choose **Menu settings**
+for shared controls, choice bindings, list presentation and navigation sound.
+Reach the same workspace from the Scene hierarchy, the Scene/Map component card,
+or **Edit Menu pages** on an Open Menu action. Submenu links jump to their actual
+page; root/parent relationships and unfinished pages remain visible. Identity and
+input IDs are available in a collapsed detail section. The variable owner is an
+ownership binding, never a delivery address or an Apply handler.
+
+The current canonical Player has Playing/Caught States. Playing/B explicitly
+runs `menu.open(menu_ref="equipment")`. The component has no hidden opening-input
+interception. New components start without it; older saved `open` bindings remain
+editable and are not migrated. Fresh discovery gates Open Menu to an ordinary
+root input response with no other action or State/Scene change. Flowchart and
+queued-event opening are not offered. In the Menu workspace, **Opened by** links
+back to the actual input response. The component uses Pause → Equipment, where A
+stages Sword/Shield. B returns to Pause; Apply and resume confirms, Cancel and
+resume or root B cancels. Player owns equipment writes.
+
+The Scene's States inspector also exposes **Add Restart Scene destination** via
+`scene.restart.add`. Creation leaves it unwired. Choose that destination explicitly
+on an ordinary response; no restart handler is generated.
+
+Editing uses discovered public `scene.menu.*` commands. Label edits and reordering
+use entry operations; related page/entry changes validate together. Unconnected
+pages and incomplete bindings are saved as Studio drafts and participate in
+history. Completing the configuration applies it automatically; Run reports
+remaining problems. No navigation States, routes or forwarding events are generated.
+Existing State-authored scoped menus remain editable without silent conversion.
+
+Preview negotiates the Menu component's adapter v1, independently of its legacy
+`host_preview: false` flag. The existing input generation, held-input snapshot
+and audio stop-receipt consumer remains authoritative. The inspector reads live
+page, stack, rows, scroll and drafts from `menu_component` in the workspace; none is written into
+the authored menu. Supported presentation is the bounded system-font list, with
+optional navigation sound. Custom rendering, arbitrary item actions, timers,
+Live Overlay and general device export remain unavailable.
+
+After `npm test`, `node tests/menu-component-backend-check.cjs` exercises the
+same editor command/draft path against disposable copies: page/choice creation,
+label/order/binding edits, incomplete save/reopen, undo/redo, hierarchy, Confirm/
+Cancel, parent restoration, shell resume, silent clamping and a new non-map menu
+with eight scrolling choices, an explicit opening route and an unwired restart
+destination subsequently connected by an explicit edit. `node tests/scope-preview-backend-check.cjs` runs
+the complete migrated dungeon. Audio receipts are simulated; these tests do not
+establish interactive desktop usability or audible playback.
+
+The construction-order audit is in [DUNGEON_AUTHORING_GUIDE.md](DUNGEON_AUTHORING_GUIDE.md).
+Use **Open canonical dungeon** for the current source. The guide lists remaining
+from-blank construction gaps; this is not a claim of full authoring parity.
+
+Send-event actions in States and Flowcharts offer explicit Machine and Instance
+recipients. Selecting an instance lists its declared inputs (or its legacy local
+events excluding bound outputs). Changing recipient clears the old event choice.
+The stored `instance_ref`/`machine_ref` and `event_ref` remain visible. No bridge,
+handler or broadcast is generated. Existing bridge-based projects are preserved.
+
+The shared-definition inspector exposes an explicit **Declare inputs / outputs**
+operation and a role selector for each named event. Output actions use
+`emit_output`; converting a legacy self-send requires an explicit author choice.
+Each instance has its own editable output connections, including unconnected
+outputs. An unconnected output has no receiver. Intermediate interface/action/
+connection edits persist in the Studio sidecar, participate in undo/redo and
+Save/reopen, and block Run until public backend validation accepts them.
+
+Selecting a direct send reveals the receiving instance's machine once, with its
+matching handlers shown as alternatives. Selecting an output follows that
+instance's explicit outgoing binding. Teal delivery overlays remain separate from
+local State transitions. PeepOS has now migrated the canonical dungeon itself:
+direct instance sends, named facing, checked movement, Camera follow and interaction
+targets replace its earlier bridge/camera-arithmetic example. Existing user
+projects are preserved; opening the new working copy is explicit.
+
+`npm test` covers direct routing and legacy preservation. After compilation,
+`node tests/event-authoring-backend-check.cjs` exercises interface drafts,
+save/reopen, undo/redo, direct Patrol B delivery and public preview on a disposable
+dungeon copy. This is headless/protocol coverage, not visual or audible acceptance.
+Restart Studio after updating: Electron's persisted draft format has changed.
+Device export availability continues to come from backend discovery.
+
 ## Scoped menu preview (API93, adapter v1)
 
 The complete canonical dungeon uses the ordinary States workspace. The machine
@@ -123,8 +212,8 @@ their authored frame durations; positions stay fixed. Static objects retain thei
 default frame. Transparency and binding offsets are preserved; missing or invalid
 animation data falls back to the default artwork. Timers stop on unmount and pause
 when the document is hidden. No presentation selectors or gameplay are evaluated.
-Grid and zoom are supported. This is a read-only map view, not a native map editor
-or live runtime simulation. PNG tileset images are read through a project-confined
+Grid and zoom are supported. Native creation and painting are described below;
+this overview does not run gameplay. PNG tileset images are read through a project-confined
 desktop bridge; missing images are reported rather than silently omitted.
 Restart Studio after this main/preload update. `node tests/map-image-check.cjs`
 checks canonical image loading and path confinement after test compilation.
@@ -388,6 +477,20 @@ Device installation, SEQUENCE, and PROGRAM authoring remain outside the current
 shell.
 
 ## Current backend integration
+
+### Persistent dungeon construction (API110)
+
+Restart Studio, then use **Open → Dungeon authoring progress**. This opens the
+same `authoring/Dungeon progress.peepproj` each time. It starts with an empty Scene
+on first use; subsequent opens preserve saved progress.
+
+In Map, the palette's **New map** creates a blank layered grid. Paint/Erase edit
+the chosen background or collision layer; select the map for size/layer settings.
+Drag Player onto a cell, then select artwork in its inspector. Save retains
+unfinished setup too. No movement handlers are generated. See
+[the construction guide](DUNGEON_AUTHORING_GUIDE.md) for the current scope.
+`npm run test:native-maps` exercises the public backend from empty through
+map editing, Player placement, undo/redo, save/reopen and preview.
 
 ### From-scratch authoring: first slice
 

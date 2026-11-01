@@ -1,4 +1,5 @@
 import type { PlacementOwnership, RenderElement, SceneCapabilities, SceneDocument, ServiceHello } from "./types.js";
+import { menuCommandSupported } from "./menuComponent";
 
 export function animationDisplayNameCapability(service: ServiceHello | null) {
   const capability = service?.asset_metadata?.animation_display_names;
@@ -43,6 +44,7 @@ function supportsObjectModel(service: ServiceHello | null, capability: SceneCapa
 }
 
 export function supportsObjectCommand(service: ServiceHello | null, capability: SceneCapabilities | undefined, command: string): boolean {
+  if (command.startsWith("scene.menu.")) return menuCommandSupported(service, capability, command);
   return service?.operations.includes("project.apply_commands") === true
     && service.scene_object_authoring?.execution_model === "scene_objects"
     && (command !== "object.rename" || (service.scene_object_authoring.display_names?.supported === true

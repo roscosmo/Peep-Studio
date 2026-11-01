@@ -3,6 +3,8 @@ import type { SceneLayout } from "../electron/studioLayout";
 import { automaticAuthoring } from "./automaticAuthoring";
 import { automaticVariableOwnership } from "./automaticVariableOwnership";
 import { triggerCommands } from "./triggerSketch";
+import { menuEditCommands, sceneMenuComponent } from "./menuComponent";
+import { mapSetup, validateMapAttachment, worldSetupCommands, type WorldSetup } from "./mapSetup";
 
 export type AuthoringSnapshot = ProjectLoadResult | ProjectCommandResult | ProjectHistoryResult;
 type IO = {
@@ -25,6 +27,74 @@ export async function synchronizeDrafts(initial: AuthoringSnapshot, sceneId: str
     if (result.studio_sync_error) throw new Error(result.studio_sync_error);
     layout = candidate;
   };
+  if (requested.menuDraft) {
+    const draft = requested.menuDraft;
+    try {
+      const scene = snapshot.document!.scenes!.find(item => item.scene_id === sceneId)!;
+      const { menuDraft, ...candidate } = layout;
+      const commands = menuEditCommands(sceneId, scene.menu_component, sceneMenuComponent(scene, draft));
+      if (commands.length) await submit(commands, candidate); else layout = candidate;
+    } catch (error) {
+      if (storageFailure) throw error;
+      layout = { ...layout, menuDraft: { ...draft, problem: (error instanceof Error ? error.message : String(error)).slice(0, 16384) } };
+    }
+  }
+  if (requested.spatialDraft) {
+    const draft = requested.spatialDraft;
+    try {
+      const scene = snapshot.document!.scenes!.find(item => item.scene_id === sceneId)!;
+      const { spatialDraft, ...candidate } = layout;
+      await submit([{ kind: "scene.machines.set", scene_id: sceneId, machine_logic: { ...scene.machine_logic!, ...draft.value } }], candidate);
+    } catch (error) {
+      if (storageFailure) throw error;
+      layout = { ...layout, spatialDraft: { ...draft, problem: (error instanceof Error ? error.message : String(error)).slice(0, 16384) } };
+    }
+  }
+  if (requested.worldDraft || requested.mapAttachment) {
+    const draft = requested.worldDraft ?? { value: { map: requested.mapAttachment! } };
+    const value = draft.value as WorldSetup;
+    try {
+      const scene = snapshot.document!.scenes!.find(item => item.scene_id === sceneId)!;
+      validateMapAttachment(snapshot.document!, scene, value.map);
+      const { worldDraft, mapAttachment, ...candidate } = layout;
+      let playerProblem: string | undefined;
+      if (value.player) {
+        try {
+          await submit(worldSetupCommands(snapshot.document!, scene, value), candidate);
+        } catch (error) {
+          if (storageFailure) throw error;
+          playerProblem = (error instanceof Error ? error.message : String(error)).slice(0, 16384);
+        }
+      }
+      if (!value.player || playerProblem) {
+        // The map is independent authoring data. An unfinished Player cannot
+        // prevent its storage or a map-only public transaction when possible.
+        const retained = playerProblem ? { ...candidate, worldDraft: { value, problem: playerProblem } } : candidate;
+        if (!scene.machine_logic) {
+          layout = { ...retained, mapAttachment: value.map };
+        } else if (JSON.stringify(mapSetup(scene)) === JSON.stringify(value.map)) {
+          layout = retained;
+        } else {
+          await submit(worldSetupCommands(snapshot.document!, scene, { map: value.map }), retained);
+        }
+      }
+    } catch (error) {
+      if (storageFailure) throw error;
+      layout = { ...layout, worldDraft: { ...draft, problem: (error instanceof Error ? error.message : String(error)).slice(0, 16384) } };
+    }
+  }
+  if (requested.sharedDraft) {
+    const draft = requested.sharedDraft;
+    try {
+      const scene = snapshot.document!.scenes!.find(item => item.scene_id === sceneId)!;
+      const { sharedDraft, ...candidate } = layout;
+      await submit([{ kind: "scene.machines.set", scene_id: sceneId,
+        machine_logic: { ...scene.machine_logic!, instance_behaviors: draft.value } }], candidate);
+    } catch (error) {
+      if (storageFailure) throw error;
+      layout = { ...layout, sharedDraft: { ...draft, problem: (error instanceof Error ? error.message : String(error)).slice(0, 16384) } };
+    }
+  }
   if (requested.scopeDraft) {
     const draft = requested.scopeDraft;
     try {

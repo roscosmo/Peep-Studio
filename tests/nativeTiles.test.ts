@@ -1,0 +1,51 @@
+/// <reference path="../src/env.d.ts" />
+import assert from "node:assert/strict";
+import { mkdtemp, readFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { addNativeMapSheet, prepareNativeMap, nativeTilesPng, editNativeMap, writeNativeMap } from "../electron/nativeMaps";
+import { sheetTileAt } from "../src/MapTilePicker";
+import { mapTilesets, tileSource } from "../src/mapViewModel";
+import type { MapAsset } from "../src/worldAuthoring";
+
+async function main() {
+  const root = await mkdtemp(path.join(os.tmpdir(), "studio-sheet-unit-"));
+  const original = await prepareNativeMap(root, {});
+  const source = { ...original, snapshot: editNativeMap(original.snapshot, { kind: "resize", width: 16, height: 12, tileSize: 16 }) };
+  const before = structuredClone(source);
+  const sheet = { png: nativeTilesPng(32), width: 64, height: 32, name: "Terrain.png" };
+  const added = await addNativeMapSheet(root, source, sheet);
+  assert.deepEqual(source, before, "import must not mutate existing source or painted layers");
+  assert.equal(added.snapshot.tilesets.length, 2);
+  const t = mapTilesets(added as MapAsset)[1];
+  assert.equal(t.firstgid, 3); assert.equal(t.columns, 4); assert.equal(t.tilecount, 8);
+  assert.equal(t.name, "Terrain.png");
+  assert.equal(sheetTileAt(t, 0, 0), 3);
+  assert.equal(sheetTileAt(t, 63.9, 31.9), 10);
+  assert.equal(sheetTileAt(t, 64, 0), null);
+  assert.equal(sheetTileAt(t, -1, 0), null);
+  assert.equal(sheetTileAt(t, 0, 32), null);
+  assert.deepEqual([tileSource(10, [t])!.x, tileSource(10, [t])!.y], [48, 16]);
+  const painted = editNativeMap(added.snapshot, { kind: "stroke", layer: 2, tile: 10, cells: [{ x: 2, y: 3 }] });
+  assert.equal(painted.layers[1].data[3 * 16 + 2], 10);
+  assert.equal(painted.layers[0].data[3 * 16 + 2], 0, "painting must only affect the selected layer");
+  const stamped = editNativeMap(painted, { kind: "stroke", layer: 2, tile: 3, cells: [{ x: 0, y: 0, tile: 3 }, { x: 1, y: 0, tile: 4 }, { x: 0, y: 1, tile: 7 }, { x: 1, y: 1, tile: 8 }] });
+  assert.deepEqual([stamped.layers[1].data[0], stamped.layers[1].data[1], stamped.layers[1].data[16], stamped.layers[1].data[17]], [3, 4, 7, 8]);
+  assert.deepEqual(stamped.layers[0], painted.layers[0]);
+  assert.throws(() => editNativeMap(painted, { kind: "stroke", layer: 2, tile: 3, cells: [{ x: 0, y: 0, tile: 4 }, { x: 1, y: 0, tile: 999 }] }), /stamp contains/);
+  assert.equal(painted.layers[1].data[0], 0, "invalid stamps must not partially modify the source");
+  assert.throws(() => editNativeMap(painted, { kind: "stroke", layer: 3, tile: 2, cells: [{ x: 0, y: 0, tile: 4 }] }), /stamp contains/);
+  assert.throws(() => editNativeMap(painted, { kind: "stroke", layer: 2, tile: 11, cells: [{ x: 0, y: 0 }] }), /valid brush/);
+  assert.throws(() => editNativeMap(painted, { kind: "stroke", layer: 3, tile: 10, cells: [{ x: 0, y: 0 }] }), /valid brush/);
+  const resized = editNativeMap(painted, { kind: "resize", width: 20, height: 14, tileSize: 16 });
+  assert.deepEqual(resized.tilesets, painted.tilesets);
+  assert.equal(resized.layers[1].data[3 * 20 + 2], 10);
+  assert.throws(() => editNativeMap(painted, { kind: "resize", width: 20, height: 14, tileSize: 32 }), /spritesheets use/);
+  await writeNativeMap(root, { ...added, snapshot: painted });
+  assert.deepEqual(await readFile(path.join(root, path.dirname(added.source_path), t.image)), sheet.png);
+  assert.equal(await addNativeMapSheet(root, added, sheet), added, "reimporting identical image must not duplicate the sheet");
+  await assert.rejects(addNativeMapSheet(root, source, { ...sheet, width: 63 }), /PNG spritesheet/);
+  await assert.rejects(addNativeMapSheet(root, source, { ...sheet, png: nativeTilesPng(15), width: 30, height: 15 }), /whole 16/);
+  console.log("Native spritesheets: pixel-to-tile picking, multi-row painting, collision isolation, resize preservation, immutable images and invalid input passed.");
+}
+void main().catch(error => { console.error(error); process.exitCode = 1; });

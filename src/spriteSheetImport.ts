@@ -3,6 +3,7 @@ export function parseSpriteSheetGrid(
   sourceHeight: number,
   columnsText: string,
   rowsText: string,
+  maximumFrames = 256,
 ): { frameWidth: number; frameHeight: number; error?: string } {
   const columns = Number(columnsText);
   const rows = Number(rowsText);
@@ -10,8 +11,8 @@ export function parseSpriteSheetGrid(
   if (!Number.isInteger(columns) || !Number.isInteger(rows) || columns < 1 || rows < 1) {
     return invalid("Columns and rows must be positive whole numbers.");
   }
-  if (columns * rows > 256) {
-    return invalid("A sprite asset can contain at most 256 frames.");
+  if (columns * rows > maximumFrames) {
+    return invalid(`This backend supports at most ${maximumFrames.toLocaleString("en-US")} source frames per sheet. This is an import limit, not the number of used tiles in a package.`);
   }
   if (sourceWidth % columns !== 0 || sourceHeight % rows !== 0) {
     return invalid("Columns and rows must divide the PNG evenly.");

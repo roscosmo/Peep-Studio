@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { BehaviorEventFields } from "./BehaviorEventFields";
+import { SharedRuleFields } from "./SharedRuleFields";
 import { AuthoredRecord } from "./DungeonExplorer";
 import { addSharedEvent, addSharedRoute, addSharedState, type SharedDefinition } from "./sharedBehavior";
 import type { ProjectDocument, SceneDocument, SceneMachineLogic } from "./types";
@@ -22,15 +24,17 @@ export function SharedBehaviorInspector({ scene, definition, selection, onSelect
     }} /></label>}
     {definition.machine_logic.machines.map(m => <button key={m.machine_id} disabled={disabled} onClick={() => void onApply(addSharedState(definition, m.machine_id))}>Add State to {m.display_name}</button>)}
     <h4>Declared events</h4>
+    <BehaviorEventFields definition={definition} capability={capability} disabled={disabled} routeId={route?.route_id} onChange={onApply} />
     {definition.machine_logic.events.map(event => <label key={event.event_id}>{event.event_id}<input key={event.display_name} defaultValue={event.display_name} disabled={disabled} onBlur={e => {
       if (e.target.value.trim() && e.target.value !== event.display_name) void onApply({ ...definition, machine_logic: { ...definition.machine_logic, events: definition.machine_logic.events.map(item => item.event_id === event.event_id ? { ...item, display_name: e.target.value } : item) } });
     }} /></label>)}
     <button disabled={disabled} onClick={() => void onApply(addSharedEvent(definition))}>Add event</button>
     <h4>Add transition</h4><select value={stateId} onChange={e => setState(e.target.value)}><option value="">Choose State…</option>{definition.states.map(s => <option key={s.state_id} value={s.state_id}>{s.display_name}</option>)}</select>
-    <select value={eventId} onChange={e => setEvent(e.target.value)}><option value="">Choose event…</option>{definition.machine_logic.events.map(e => <option key={e.event_id} value={e.event_id}>{e.display_name}</option>)}</select>
+    <select value={eventId} onChange={e => setEvent(e.target.value)}><option value="">Choose event…</option>{definition.machine_logic.events.filter(e => !definition.interface?.outputs.includes(e.event_id)).map(e => <option key={e.event_id} value={e.event_id}>{e.display_name}</option>)}</select>
     <button disabled={disabled || !stateId || !eventId} onClick={() => void onApply(addSharedRoute(definition, stateId, eventId))}>Add empty transition</button>
     <small>No destination or actions are added automatically.</small>
     <h4>Ordered transitions</h4>{definition.machine_logic.routes.map((r, index) => <button key={r.route_id} onClick={() => onSelect({ kind: "machineRoute", id: r.route_id })}>{index + 1}. {r.route_id}</button>)}
+    {route && <SharedRuleFields definition={definition} route={route} disabled={disabled || !sharedV3Editing(capability)} onChange={onApply} />}
     {route && <><h4>{route.route_id}</h4>{route.guards.map((guard, index) => {
       const g = guard as unknown as Record<string, unknown>;
       if (g.kind !== "adjacency.compare") return null;

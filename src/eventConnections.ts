@@ -52,7 +52,17 @@ export function eventConnections(scene: SceneDocument): EventConnection[] {
       if (row.kind === "run_flowchart") {
         if (logic.flowcharts?.some(f => f.flowchart_id === row.flowchart_ref)) result.push({ source, target: { scope, kind: "flowchart", id: String(row.flowchart_ref) }, label: `Call flowchart ${row.flowchart_ref}` });
       }
-      if (row.kind === "send_event") {
+      if ((row.kind === "send_event" && row.instance_ref) || row.kind === "emit_output" || row.kind === "interact_ahead") {
+        const sources = scope === null ? [source] : (sceneLogic.instance_behaviors?.instances ?? [])
+          .filter(i => i.behavior_ref === scope).map(i => ({ ...source, instanceId: String(i.instance_id) }));
+        for (const origin of sources) for (const destination of resolveEvent(scene, row as StateAction, scope, origin.instanceId)) {
+          const receiving = destination.scope === null ? sceneLogic : definitions.find(d => d.behavior_id === destination.scope)?.machine_logic;
+          for (const route of receiving?.routes.filter(r => r.event_ref === destination.event && (destination.scope !== null || r.machine_ref === destination.machine)) ?? []) {
+            result.push({ source: origin, target: { scope: destination.scope, instanceId: destination.instanceId, kind: "machineRoute", id: route.route_id }, label: destination.label, destination });
+          }
+        }
+      }
+      if (row.kind === "send_event" && !row.instance_ref && !(scope && definitions.find(d => d.behavior_id === scope)?.interface?.outputs.includes(String(row.event_ref)))) {
         const name = logic.events.find(e => e.event_id === row.event_ref)?.display_name ?? String(row.event_ref);
         if (scope !== null && row.machine_ref === "self") for (const binding of sceneLogic.instance_behaviors?.outgoing ?? []) {
           const instance = sceneLogic.instance_behaviors?.instances.find(i => i.instance_id === binding.instance_ref && i.behavior_ref === scope);
@@ -78,15 +88,20 @@ export function eventConnections(scene: SceneDocument): EventConnection[] {
           }
         }
       }
-      if (row.kind === "send_event") for (const link of result.slice(first)) {
+      if (["send_event", "emit_output", "interact_ahead"].includes(String(row.kind))) for (const link of result.slice(first)) {
         const destinations = resolveEvent(scene, row as StateAction, scope, link.source.instanceId);
         const targetLogic = link.target.scope === null ? sceneLogic : definitions.find(d => d.behavior_id === link.target.scope)?.machine_logic;
         const targetRoute = targetLogic?.routes.find(r => r.route_id === link.target.id);
         link.destination = destinations.find(d => d.scope === link.target.scope && d.instanceId === link.target.instanceId && d.event === targetRoute?.event_ref && (d.scope !== null || d.machine === targetRoute?.machine_ref) && (d.binding?.kind !== "outgoing" || sceneLogic.instance_behaviors?.outgoing?.[d.binding.index].instance_ref === link.source.instanceId));
-        link.delivery = true; link.identity = `${row.machine_ref} / ${row.event_ref}`;
+        link.delivery = true; link.identity = `${row.instance_ref ?? row.machine_ref ?? "output"} / ${row.event_ref}`;
         const chart = logic.flowcharts?.find(f => source.kind === "flowchart" && f.flowchart_id === source.id);
         link.sourceName = chart?.display_name ?? `${logic.machines?.find(m => m.machine_id === logic.routes.find(r => r.route_id === source.id)?.machine_ref)?.display_name ?? "Machine"} · ${logic.events.find(e => e.event_id === logic.routes.find(r => r.route_id === source.id)?.event_ref)?.display_name ?? source.id}`;
-        link.checks = chart?.nodes.flatMap(n => n.kind === "decision" ? n.branches.filter(b => b.next === source.nodeId).map(b => [flowPredicateLabel(scene, b.when), ...(b.world_guards ?? []).map(g => describeWorldCheck(g) ?? JSON.stringify(g))].join(" AND ")) : []) ?? [];
+        link.checks = chart?.nodes.flatMap(n => n.kind === "decision" ? n.branches.filter(b => b.next === source.nodeId).map(b => [flowPredicateLabel(scene, b.when), ...(b.world_guards ?? []).map(g => describeWorldCheck(g, scene) ?? JSON.stringify(g))].join(" AND ")) : []) ?? [];
+        if (row.kind === "interact_ahead") {
+          const target = sceneLogic.interactables?.find(t => t.instance_ref === link.target.instanceId);
+          link.identity = `Interact ahead · ${row.entity_ref} · facing ${row.facing_ref}`;
+          link.checks.push(`Target must be ahead and eligible; approach from ${target?.approach_sides.join(" / ") ?? "an allowed side"}${target?.enabled_when ? `; ${target.enabled_when.reference_ref} equals ${target.enabled_when.equals}` : ""}`);
+        }
       }
       Object.values(row).forEach(item => visit(item, source));
     };

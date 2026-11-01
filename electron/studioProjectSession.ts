@@ -1,5 +1,7 @@
 import path from "node:path";
+import { prepareNativeMap, editNativeMap, addNativeMapSheet, useNativeMapSprite, isNativeMap, writeNativeMap, syncNativeMaps, type NativeMapChange, type MapSheetImage } from "./nativeMaps.js";
 import { emptyStudioLayout, parseStudioLayout, readStudioLayout, writeStudioLayout, type StudioLayout } from "./studioLayout.js";
+import { detachDeletedMaps, detachMissingMaps } from "./mapLayoutLifecycle.js";
 
 type Result = { ok: true; result: any } | { ok: false; error: { code: string; message: string; details?: unknown } };
 type History = { kind: "backend"; before?: StudioLayout; after?: StudioLayout } | { kind: "layout"; before: StudioLayout; after: StudioLayout };
@@ -48,13 +50,58 @@ export class StudioProjectSession {
     return job;
   }
   private async run(operation: string, params: Record<string, unknown>, epoch: number): Promise<Result> {
-    if ((operation.startsWith("project.preview_") || operation === "project.build_package") && Object.values(this.layout.scenes).some(scene => scene.scopeDraft || Object.keys(scene.checks ?? {}).length || Object.values(scene.triggers ?? {}).some(draft => draft.pending)))
+    if (operation === "studio.map.create" || operation === "studio.map.edit" || operation === "studio.map.add_sheet" || operation === "studio.map.use_asset") {
+      if (!this.root || !this.snapshot || params.project_revision !== this.snapshot.project_revision || params.layout_revision !== this.revision)
+        return fail("Map edit is stale; use the current project.");
+      const scene = this.snapshot.document.scenes.find((s: any) => s.scene_id === params.scene_id);
+      if (!scene || scene.schema_version !== 2) return fail("Select an authoring Scene.");
+      const hello = await this.backend("service.hello", {});
+      const command = operation === "studio.map.create" ? "map.import" : "map.reimport";
+      if (!hello.ok || !hello.result.tiled_import?.commands?.includes(command)) return fail("The backend does not expose this map edit.");
+      if (epoch !== this.epoch) return fail("Project session changed.");
+      if (operation === "studio.map.create") {
+        const layout = this.layout.scenes[scene.scene_id] ?? { nodes: {}, paths: {} };
+        const draftMap = layout.worldDraft?.value.map as { asset?: string } | undefined;
+        const attachedIds = [layout.mapAttachment?.asset, draftMap?.asset];
+        if (scene.machine_logic?.map_scene || this.snapshot.document.map_assets?.some((m: any) => attachedIds.includes(m.asset_id)))
+          return fail("This Scene already has a map.");
+        const map = await prepareNativeMap(this.root, this.snapshot.document);
+        const attachment = { asset: map.asset_id, backgrounds: [1, 2], collision: 3, objects: 4 };
+        return this.run("project.apply_commands", {
+          project_revision: this.snapshot.project_revision,
+          commands: [{ kind: "map.import", asset_id: map.asset_id, source_path: map.source_path }],
+          studio_layout_edit: { scene_id: scene.scene_id, layout_revision: this.revision,
+            layout: { ...layout, mapAttachment: attachment,
+              ...(layout.worldDraft ? { worldDraft: { value: { ...layout.worldDraft.value, map: attachment } } } : {}) } },
+        }, epoch);
+      }
+      const map = this.snapshot.document.map_assets?.find((m: any) => m.asset_id === params.asset_id);
+      if (!isNativeMap(map)) return fail("Select a map created in Studio.");
+      const sprite = this.snapshot.document.assets?.find((a: any) => a.asset_id === params.sprite_asset_id);
+      if (operation === "studio.map.use_asset" && !sprite) return fail("Choose a spritesheet from this project's Assets.");
+      const updated = operation === "studio.map.use_asset" ? await useNativeMapSprite(this.root, map, sprite)
+        : operation === "studio.map.add_sheet"
+        ? await addNativeMapSheet(this.root, map, params.image as MapSheetImage)
+        : { ...map, snapshot: editNativeMap(map.snapshot, params.change as NativeMapChange) };
+      if (updated === map) return { ok: true, result: this.decorated(this.snapshot) };
+      const commands: Record<string, unknown>[] = [{ kind: "map.reimport", asset_id: map.asset_id }];
+      for (const bound of this.snapshot.document.scenes) {
+        const logic = bound.machine_logic;
+        if (logic?.map_scene?.asset_ref === map.asset_id && updated.snapshot.tilewidth !== map.snapshot.tilewidth)
+          commands.push({ kind: "scene.machines.set", scene_id: bound.scene_id, machine_logic: { ...logic,
+            map_scene: { ...logic.map_scene, cell_width: updated.snapshot.tilewidth, cell_height: updated.snapshot.tileheight } } });
+      }
+      await writeNativeMap(this.root, updated);
+      try { return await this.run("project.apply_commands", { project_revision: this.snapshot.project_revision, commands }, epoch); }
+      finally { if (epoch === this.epoch && this.root) await syncNativeMaps(this.root, this.snapshot.document); }
+    }
+    if ((operation.startsWith("project.preview_") || operation === "project.build_package") && Object.values(this.layout.scenes).some(scene => scene.mapAttachment || scene.worldDraft || scene.menuDraft || scene.spatialDraft || scene.sharedDraft || scene.scopeDraft || Object.keys(scene.checks ?? {}).length || Object.values(scene.triggers ?? {}).some(draft => draft.pending)))
       return fail("Preview blocked: finish the incomplete authoring edits first. Your edits are retained; older logic will not be run.");
     if (operation === "studio.layout.set") {
       if (!this.snapshot || !this.root || params.project_revision !== this.snapshot.project_revision
         || params.layout_revision !== this.revision) return fail("Layout edit is stale; use the current project");
       const sceneId = params.scene_id;
-      if (typeof sceneId !== "string" || !this.snapshot.document?.scenes?.some((s: any) => s.scene_id === sceneId && s.machine_logic)) return fail("Select a machine Scene");
+      if (typeof sceneId !== "string" || !this.snapshot.document?.scenes?.some((s: any) => s.scene_id === sceneId && (s.machine_logic || s.schema_version === 2))) return fail("Select an authoring Scene");
       const next = parseStudioLayout({ ...this.layout, scenes: { ...this.layout.scenes, [sceneId]: params.layout } });
       if (JSON.stringify(next) !== JSON.stringify(this.layout)) {
         this.push({ kind: "layout", before: this.layout, after: next });
@@ -89,7 +136,7 @@ export class StudioProjectSession {
       const edit = layoutEdit as Record<string, unknown>;
       if (Object.keys(edit).some(key => !["scene_id", "layout_revision", "layout"].includes(key))
         || edit.layout_revision !== this.revision || typeof edit.scene_id !== "string"
-        || !this.snapshot.document?.scenes?.some((scene: any) => scene.scene_id === edit.scene_id && scene.machine_logic)) return fail("Combined layout edit is stale or has no machine Scene");
+        || !this.snapshot.document?.scenes?.some((scene: any) => scene.scene_id === edit.scene_id && (scene.machine_logic || scene.schema_version === 2))) return fail("Combined layout edit is stale or has no authoring Scene");
       authoredLayout = parseStudioLayout({ ...this.layout, scenes: { ...this.layout.scenes, [edit.scene_id]: edit.layout } });
       if (draftEdit !== undefined) fallbackLayout = parseStudioLayout({ ...this.layout, scenes: { ...this.layout.scenes, [edit.scene_id]: draftEdit } });
     }
@@ -105,9 +152,23 @@ export class StudioProjectSession {
       return { ok: true, result: { ...this.decorated(this.snapshot, true), studio_sync_error: response.error.message } };
     }
     const result = response.result;
+    if (operation === "project.apply_commands" && result?.document && Array.isArray(backendParams.commands)) {
+      const remaining = new Set((result.document.map_assets ?? []).map((map: any) => map.asset_id));
+      const deleted = new Set<string>(backendParams.commands
+        .filter((command: any) => command.kind === "map.delete" && typeof command.asset_id === "string" && !remaining.has(command.asset_id))
+        .map((command: any) => command.asset_id));
+      const base = authoredLayout ?? this.layout;
+      const detached = detachDeletedMaps(base, deleted);
+      if (detached !== base) authoredLayout = detached;
+    }
     if (loading) {
       this.root = nextRoot; this.layout = nextLayout ?? emptyStudioLayout();
       this.saved = JSON.stringify(this.layout); this.undo = []; this.redo = []; this.revision++;
+      // Keep the disk baseline for normal Save/conflict checks. Recovery changes
+      // only editor references, retains Player drafts and never rewrites runtime logic.
+      if (Array.isArray(result?.document?.map_assets)) {
+        this.layout = detachMissingMaps(this.layout, new Set<string>(result.document.map_assets.map((map: any) => map.asset_id)));
+      }
     } else if (historyStack && item) {
       historyStack.pop(); (operation === "project.undo" ? this.redo : this.undo).push(item);
       const restored = operation === "project.undo" ? item.before : item.after;
@@ -119,7 +180,11 @@ export class StudioProjectSession {
       this.push({ kind: "layout", before: this.layout, after: authoredLayout });
       this.layout = authoredLayout; this.revision++;
     }
-    if (result?.document !== undefined && result?.project_revision !== undefined) this.snapshot = result;
+    if (result?.document !== undefined && result?.project_revision !== undefined) {
+      this.snapshot = result;
+      // The accepted source is authoritative, including after undo/reopen.
+      if (this.root) await syncNativeMaps(this.root, result.document);
+    }
     if (operation === "project.save" && this.root && JSON.stringify(this.layout) !== this.saved) {
       if (JSON.stringify(await this.io.read(this.root)) !== this.saved) throw new Error("The Studio layout file changed on disk. Reopen or resolve that change before saving; it has not been overwritten.");
       await this.io.write(this.root, this.layout);

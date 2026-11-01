@@ -10,7 +10,7 @@ export function sharedPreview(scene: SceneDocument, definition: SharedDefinition
     machines: definition.machine_logic.machines.filter(m => m.states.includes(instance.state_id)).map(m => ({ machine_id: m.machine_id, display_name: m.display_name, state_id: instance.state_id, activation: 0, elapsed_ms: 0 })),
     machine_execution: undefined, flowchart_execution: undefined };
 }
-export type SharedDefinition = { behavior_id: string; states: NonNullable<SceneDocument["states"]>; machine_logic: SceneMachineLogic; [key: string]: unknown };
+export type SharedDefinition = { behavior_id: string; interface?: { inputs: string[]; outputs: string[] }; states: NonNullable<SceneDocument["states"]>; machine_logic: SceneMachineLogic; [key: string]: unknown };
 export function sharedDefinitions(scene: SceneDocument): SharedDefinition[] {
   return (scene.machine_logic?.instance_behaviors?.behaviors ?? []) as SharedDefinition[];
 }

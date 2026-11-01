@@ -3,6 +3,7 @@ import { GitBranch, Plus, Save, Trash2 } from "lucide-react";
 import { FlowchartActions, WriteOwnership } from "./FlowchartFields";
 import { MachineSchedules } from "./MachineSchedules";
 import { menuActionKinds } from "./menuAuthoring";
+import { componentMenuActionKinds, type MenuComponentCapability } from "./menuComponent";
 import { incompatibleTimerActions, machineFeatureControls, type MachineFeatureControls } from "./machineFeatures";
 import { addSceneActivation, canExitMachineRoute, machineLifetimeControls, type MachineLifetimeControls } from "./machineLifetime";
 import type { SceneSelection } from "./SceneInspection";
@@ -60,7 +61,9 @@ function ActionRows({ actions, logic, disabled, onChange }: {
   </div>;
 }
 
-export function SceneMachinesInspector({ scene, document, capability, selection, disabled, onApply, onClear, canCallCharts = false, lifetime = machineLifetimeControls(null), features = machineFeatureControls(), onSelect, onCreateExit, onSetPreviewLocalTime }: {
+export function SceneMachinesInspector({ scene, document, capability, menuCapability, selection, disabled, onApply, onClear, canCallCharts = false, lifetime = machineLifetimeControls(null), features = machineFeatureControls(), onSelect, onCreateExit, onCreateRestart, onSetPreviewLocalTime }: {
+  onCreateRestart?: () => Promise<void>;
+  menuCapability?: MenuComponentCapability;
   onSetPreviewLocalTime?: (value: string) => Promise<boolean>;
   features?: MachineFeatureControls;
   lifetime?: MachineLifetimeControls;
@@ -132,7 +135,7 @@ export function SceneMachinesInspector({ scene, document, capability, selection,
         const owned = selectedMachine.effect_writes?.includes(object.object_id) ?? false;
         return <label key={object.object_id} title={owner ? `Effects owned by ${owner.display_name}` : undefined}><input aria-label={`Effect ownership ${object.display_name || `Sprite ${i + 1}`}`} type="checkbox" checked={owned} disabled={!!owner} onChange={event => updateMachine(selectedMachine.machine_id, { effect_writes: event.target.checked ? [...(selectedMachine.effect_writes ?? []), object.object_id] : selectedMachine.effect_writes?.filter(id => id !== object.object_id) })} />{object.display_name || `Sprite ${i + 1}`}{owner ? ` (${owner.display_name})` : ""}</label>;
       })}</fieldset>}
-    </> : selectedRoute ? <MachineRouteEditor scene={{ ...scene, event_bindings: bindings }} document={document} capability={capability} features={features} lifetime={lifetime} canCallCharts={canCallCharts} logic={draft} route={selectedRoute} eventOptions={eventOptions}
+    </> : selectedRoute ? <MachineRouteEditor scene={{ ...scene, event_bindings: bindings }} document={document} capability={capability} menuCapability={menuCapability} features={features} lifetime={lifetime} canCallCharts={canCallCharts} logic={draft} route={selectedRoute} eventOptions={eventOptions}
       disabled={disabled} onSelect={dirty ? undefined : onSelect} onChange={change => updateRoute(selectedRoute.route_id, change)}
       onDelete={() => { setDraft({ ...draft, routes: draft.routes.filter(route => route.route_id !== selectedRoute.route_id) }); setDirty(true); }} /> : <>
       <h4>Machines</h4>
@@ -155,6 +158,7 @@ export function SceneMachinesInspector({ scene, document, capability, selection,
       {lifetime.sceneExits && onCreateExit && <label className="select-field">New scene exit<select aria-label="New scene exit" value="" disabled={disabled || dirty} onChange={event => { if (event.target.value) void onCreateExit(event.target.value); }}>
         <option value="">Choose destination...</option>{document.scenes?.filter(item => item.scene_id !== scene.scene_id && item.machine_logic).map(item => <option key={item.scene_id} value={item.scene_id}>{item.display_name}</option>)}
       </select></label>}
+      {onCreateRestart && <button disabled={disabled || dirty} onClick={() => void onCreateRestart()}>Add Restart Scene destination</button>}
       <h4>Named events</h4>
       {(features.time || draft.time_reconcile) && <fieldset disabled={disabled || !features.time?.commands.includes("scene.machines.set") || features.time.reconciliation_field !== "time_reconcile"}><legend>Local-time reconciliation</legend>
         <label><input aria-label="Time reconciliation enabled" type="checkbox" checked={!!draft.time_reconcile}
@@ -212,7 +216,8 @@ export function SceneMachinesInspector({ scene, document, capability, selection,
   </section>;
 }
 
-function MachineRouteEditor({ scene, document, capability, lifetime, features, canCallCharts, logic, route, eventOptions, disabled, onChange, onDelete, onSelect }: {
+function MachineRouteEditor({ scene, document, capability, menuCapability, lifetime, features, canCallCharts, logic, route, eventOptions, disabled, onChange, onDelete, onSelect }: {
+  menuCapability?: MenuComponentCapability;
   onSelect?: (selection: SceneSelection) => void;
   features: MachineFeatureControls;
   lifetime: MachineLifetimeControls;
@@ -253,7 +258,7 @@ function MachineRouteEditor({ scene, document, capability, lifetime, features, c
       <FlowchartActions actions={outcome.actions} scene={{ ...scene, machine_logic: logic }} document={document}
         controls={features} ownerId={machine?.machine_id}
         effects={machine ? features.effects : undefined} effectOwner={machine?.machine_id}
-        kinds={[...capability.action_kinds.filter(kind => kind !== "run_flowchart"), ...(canCallCharts ? ["run_flowchart"] : [])]} disabled={disabled} limit={8}
+        kinds={[...capability.action_kinds.filter(kind => kind !== "run_flowchart" && !kind.startsWith("menu.")), ...(canCallCharts ? ["run_flowchart"] : [])]} disabled={disabled} limit={8}
         onChange={actions => { const outcomes = [...route.outcomes!]; outcomes[index] = { ...outcome, actions }; onChange({ outcomes }); }} />
     </div>)}<p className="field-help">Otherwise: no change ({Math.max(0, 100 - route.outcomes!.reduce((sum, item) => sum + item.weight, 0))}%)</p></>
       : machine && <label className="select-field">Then<select aria-label="Transition destination" value={route.scene_exit_ref ? `exit:${route.scene_exit_ref}` : route.target_scene ? `scene:${route.target_scene}` : route.target_state ? `state:${route.target_state}` : ""} disabled={disabled} onChange={event => {
@@ -273,6 +278,6 @@ function MachineRouteEditor({ scene, document, capability, lifetime, features, c
       </button>)}<FlowchartActions actions={route.actions ?? []} scene={{ ...scene, machine_logic: logic }} document={document}
       controls={features} ownerId={machine?.machine_id}
       effects={machine ? features.effects : undefined} effectOwner={machine?.machine_id}
-      kinds={exiting ? lifetime.exitActionKinds : [...capability.action_kinds.filter(kind => kind !== "run_flowchart"), ...(canCallCharts ? ["run_flowchart"] : []), ...menuActionKinds(capability.execution_scopes, route)]} disabled={disabled} limit={exiting ? lifetime.exitActionLimit : 8} onChange={actions => onChange({ actions })} /></>}
+      kinds={exiting ? lifetime.exitActionKinds : [...capability.action_kinds.filter(kind => kind !== "run_flowchart" && !kind.startsWith("menu.")), ...(canCallCharts ? ["run_flowchart"] : []), ...menuActionKinds(capability.execution_scopes, route, !!scene.menu_component || (!!menuCapability?.opening && !scene.machine_logic?.execution_scopes)), ...componentMenuActionKinds(menuCapability, scene, route)]} disabled={disabled} limit={exiting ? lifetime.exitActionLimit : 8} onChange={actions => onChange({ actions })} /></>}
   </div>;
 }

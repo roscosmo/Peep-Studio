@@ -1,0 +1,30 @@
+{
+  "schema_id": "peepshow.authoring.state_scene",
+  "schema_version": 2,
+  "scene_id": "main",
+  "display_name": "Main",
+  "scene_type": "STATE_SCENE",
+  "entry_state": "start",
+  "variables": [],
+  "input_actions": [],
+  "scene_exits": [],
+  "routes": [],
+  "reactive_wait_default": {
+    "policy_id": "main_wait_policy",
+    "hold_fallback_allowed": true,
+    "event_interests": []
+  },
+  "interaction_policy": {
+    "policy_id": "main_interaction",
+    "mode": "continuous",
+    "meaningful_activity_actions": []
+  },
+  "objects": [],
+  "states": [
+    {
+      "state_id": "start",
+      "display_name": "Start",
+      "object_overrides": []
+    }
+  ]
+}

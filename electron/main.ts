@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, nativeImage } from "electron";
 import { AuthoringSidecar } from "./authoringSidecar.js";
 import { StudioProjectSession } from "./studioProjectSession.js";
+import { openDungeonProgressWithBackend } from "./dungeonProgress.js";
 import { cp, mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import { projectMapSource, readMapImage } from "./mapSource";
 import os from "node:os";
@@ -504,6 +505,30 @@ ipcMain.handle(
 ipcMain.handle("peep:set-machine-map-layout", (_event, params: unknown) => {
   if (!params || typeof params !== "object") throw new Error("Invalid diagram layout request");
   return studioSession.request("studio.layout.set", params as Record<string, unknown>);
+});
+ipcMain.handle("peep:native-map", (_event, params: unknown) => {
+  if (!params || typeof params !== "object") throw new Error("Invalid map request");
+  const { action, ...edit } = params as Record<string, unknown>;
+  if (action !== "create" && action !== "edit" && action !== "use_asset") throw new Error("Unknown map request");
+  return studioSession.request(`studio.map.${action}`, edit);
+});
+ipcMain.handle("peep:import-map-sheet", async (_event, params: unknown) => {
+  if (!params || typeof params !== "object") throw new Error("Invalid map spritesheet request");
+  const result = await dialog.showOpenDialog({ title: "Add map spritesheet", properties: ["openFile"], filters: [{ name: "PNG spritesheet", extensions: ["png"] }] });
+  if (result.canceled || !result.filePaths[0]) return null;
+  const filename = result.filePaths[0];
+  if ((await stat(filename)).size > MAX_GENERATED_PNG_BYTES) throw new Error("Spritesheet exceeds 16 MiB.");
+  const image = nativeImage.createFromPath(filename), size = image.getSize();
+  if (image.isEmpty() || size.width > MAX_SOURCE_IMAGE_DIMENSION || size.height > MAX_SOURCE_IMAGE_DIMENSION)
+    throw new Error("Choose a PNG spritesheet up to 4096 × 4096 pixels.");
+  return studioSession.request("studio.map.add_sheet", { ...params,
+    image: { png: image.toPNG(), width: size.width, height: size.height, name: path.basename(filename) } });
+});
+let openingDungeonProgress: Promise<{ path: string; created: boolean }> | undefined;
+ipcMain.handle("peep:open-dungeon-progress", () => {
+  openingDungeonProgress ??= openDungeonProgressWithBackend(studioRoot, firmwareRoot)
+    .finally(() => { openingDungeonProgress = undefined; });
+  return openingDungeonProgress;
 });
 
 ipcMain.handle("peep:emulator-popout-status", () => ({

@@ -10,6 +10,15 @@ import type { SceneDocument, PreviewSnapshot } from "./types";
 import type { SceneSelection } from "./SceneInspection";
 
 const sendKey = (a: LogicAddress) => JSON.stringify([a.kind, a.id, a.nodeId ?? "", a.actionIndex]);
+function FittedFlowTrace({ scene, address }: { scene: SceneDocument; address: LogicAddress }) {
+  const host = useRef<HTMLDivElement>(null), [width, setWidth] = useState(600);
+  const [selection, setSelection] = useState<SceneSelection>({ kind: "flowchart", id: address.id, nodeId: address.nodeId, actionIndex: address.actionIndex });
+  useEffect(() => { if (!host.current) return; const resize = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width)); resize.observe(host.current); return () => resize.disconnect(); }, []);
+  const source = scene.machine_logic?.flowcharts?.find(c => c.flowchart_id === address.id);
+  if (!source) return <p>Flowchart unavailable: {address.id}</p>;
+  const chart = arrangeFlowchart(source, scene), geometry = flowGeometry(chart, scene), zoom = Math.min(1, Math.max(0.1, (width - 24) / geometry.width));
+  return <div ref={host} className="trace-chart-scroll"><div style={{ width: geometry.width * zoom, height: geometry.height * zoom }}><div style={{ transform: `scale(${zoom})`, transformOrigin: "top left" }}><FlowchartCanvas chart={chart} scene={scene} selection={selection} preview={null} onSelect={setSelection} disabled onMove={() => {}} zoom={zoom} /></div></div></div>;
+}
 function revealedScene(scene: SceneDocument, address: LogicAddress) {
   const definition = sharedDefinitions(scene).find(d => d.behavior_id === address.scope);
   return definition ? sharedScene(scene, definition, address.instanceId) : scene;
@@ -20,10 +29,7 @@ function BehaviorPreview({ scene, address, preview, receiving = false }: { scene
   if (address.kind === "flowchart") {
     const source = display.machine_logic?.flowcharts?.find(c => c.flowchart_id === address.id);
     if (!source) return <p>Flowchart unavailable: {address.id}</p>;
-    const chart = arrangeFlowchart(source, display), geometry = flowGeometry(chart, display), zoom = 0.8;
-    return <div className="trace-chart-scroll"><div style={{ width: geometry.width * zoom, height: geometry.height * zoom }}><div style={{ transform: `scale(${zoom})`, transformOrigin: "top left" }}>
-      <FlowchartCanvas chart={chart} scene={display} selection={selection} preview={null} onSelect={setSelection} disabled onMove={() => {}} zoom={zoom} />
-    </div></div></div>;
+    return <FittedFlowTrace scene={display} address={address} />;
   }
   const route = display.machine_logic?.routes.find(r => r.route_id === address.id);
   if (!route || !display.machine_logic) return <p>Handler unavailable: {address.id}</p>;

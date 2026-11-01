@@ -1,0 +1,43 @@
+import assert from "node:assert/strict";
+import { MapCreationPalette } from "../src/MapCreationPalette";
+import { mapAttachmentName, mapAttachmentLayout } from "../src/mapAttachment";
+import type { SceneDocument } from "../src/types";
+import type { SceneLayout } from "../electron/studioLayout";
+assert.equal(typeof MapCreationPalette, "function");
+const imported = { asset_id: "map_opaque_identity", source_path: "maps/My room.tmj" };
+assert.equal(mapAttachmentName(imported), "My room.tmj");
+assert.equal(mapAttachmentName({ asset_id: "map_1", source_path: "assets/studio-maps/map_1/map.json" }), "map_1");
+const layout: SceneLayout = { nodes: {}, paths: {}, worldDraft: { value: { map: { asset: "old", backgrounds: [1, 2], collision: 3, objects: 4 }, player: { objectId: "player", x: 64, y: 96, artwork: "" } } } };
+const scene = { scene_id: "main" } as SceneDocument;
+const before = structuredClone(layout);
+const attached = mapAttachmentLayout(layout, scene, imported.asset_id);
+assert.deepEqual(layout, before);
+assert.deepEqual(attached.worldDraft!.value.player, before.worldDraft!.value.player);
+assert.deepEqual(attached.worldDraft!.value.map, { asset: imported.asset_id, backgrounds: [0, 0], collision: 0, objects: 0 });
+assert.deepEqual(mapAttachmentLayout(layout, scene, "old").worldDraft!.value.map, layout.worldDraft!.value.map);
+
+function elements(node: any): any[] { if (!node || typeof node !== "object") return []; if (Array.isArray(node)) return node.flatMap(elements); return [node, ...elements(node.props?.children)]; }
+const tools: string[] = [];
+const palette = MapCreationPalette({ mapIcon: "maps.png", icons: { select: "move-select.png", paint: "paint-tile.png", fill: "paint-bucket.png", erase: "erase-tile.png", player: "player.png", camera: "camera.png" },
+  disabled: false, canPlacePlayer: true, canPaint: true, tool: "select", onTool: tool => tools.push(tool) });
+const buttons = elements(palette).filter(e => e.type === "button");
+assert(!buttons.some(b => ["Attach map", "Map tiles / spritesheets"].includes(b.props["aria-label"])));
+buttons.find(b => b.props["aria-label"] === "Paint tile")!.props.onClick();
+buttons.find(b => b.props["aria-label"] === "Paint bucket")!.props.onClick();
+buttons.find(b => b.props["aria-label"] === "Erase tile")!.props.onClick();
+assert.deepEqual(tools, ["paint", "fill", "erase"]);
+assert.deepEqual(elements(palette).filter(e => e.type === "img").map(e => e.props.src), ["move-select.png", "maps.png", "paint-tile.png", "paint-bucket.png", "erase-tile.png", "player.png"]);
+assert(!elements(palette).some(e => e.props?.role === "dialog"));
+let created = 0, selected = 0;
+const mapProps = { mapIcon: "maps.png", disabled: false, canPlacePlayer: false, tool: "select" as const, onTool() {}, onNewMap: () => created++ };
+const newMapButton = elements(MapCreationPalette(mapProps)).find(e => e.props?.["aria-label"] === "New map");
+assert(!newMapButton.props.disabled);
+newMapButton.props.onClick();
+assert.equal(created, 1);
+const existingMapButton = elements(MapCreationPalette({ ...mapProps, disabled: true, onSelectMap: () => selected++ })).find(e => e.props?.["aria-label"] === "Map properties");
+assert(!existingMapButton.props.disabled, "selecting properties must remain available while editing is locked");
+existingMapButton.props.onClick();
+assert.equal(selected, 1);
+assert.equal(created, 1, "selecting an existing map must never create another map");
+assert.equal(elements(existingMapButton).length, 2, "map button contains only the unbadged map image");
+console.log("Map attachment preservation and palette tools/icons without Attach or tile popouts passed.");

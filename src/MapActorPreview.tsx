@@ -2,10 +2,11 @@ import { useEffect, useState } from "react";
 import { FramePreviewCanvas } from "./FramebufferCanvas";
 import type { CompiledAssetFrame } from "./types";
 import type { mapActorAnimation } from "./mapViewModel";
+import { mapImageRendering } from "./mapViewModel";
 
 /** Looping artwork audition only; never advances the emulator or changes positions. */
-export function MapActorPreview({ frame, animation, inverted }: {
-  frame: CompiledAssetFrame; animation: ReturnType<typeof mapActorAnimation>; inverted?: boolean;
+export function MapActorPreview({ frame, animation, inverted, zoom = 1 }: {
+  frame: CompiledAssetFrame; animation: ReturnType<typeof mapActorAnimation>; inverted?: boolean; zoom?: number;
 }) {
   const [step, setStep] = useState(0);
   const [foreground, setForeground] = useState(true);
@@ -20,5 +21,5 @@ export function MapActorPreview({ frame, animation, inverted }: {
     const timer = window.setTimeout(() => setStep(current => (current + 1) % animation.frames.length), animation.durations[index]);
     return () => window.clearTimeout(timer);
   }, [animation, foreground, index]);
-  return <FramePreviewCanvas frame={animation?.frames[index] ?? frame} style={{ display: "block", width: "100%", height: "100%", maxWidth: "none", maxHeight: "none", imageRendering: "pixelated", background: "transparent", filter: inverted ? "invert(1)" : undefined }} />;
+  return <FramePreviewCanvas frame={animation?.frames[index] ?? frame} style={{ display: "block", width: "100%", height: "100%", maxWidth: "none", maxHeight: "none", imageRendering: mapImageRendering(zoom), background: "transparent", filter: inverted ? "invert(1)" : undefined }} />;
 }

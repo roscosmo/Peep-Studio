@@ -6,7 +6,15 @@ export function canonicalControls(service?: CanonicalCapabilities, local?: Canon
   const time = service?.local_time_conditions, localTime = local?.local_time_conditions;
   const inversion = service?.object_inversion, localInversion = local?.object_inversion;
   const scene = service?.scene_inversion, localScene = local?.scene_inversion;
+  const localEvents = local?.event_addressing ?? (local as { instance_behaviors?: { event_addressing?: CanonicalCapabilities["event_addressing"] } } | undefined)?.instance_behaviors?.event_addressing;
+  const spatialLocal = (local as { flowcharts?: CanonicalCapabilities } | undefined)?.flowcharts ?? local;
+  const world = service?.world_properties, localWorld = spatialLocal?.world_properties ?? local?.world_properties;
+  const worldKinds = Array.isArray(world?.action_kinds) ? world.action_kinds as string[] : [];
+  const localWorldKinds = Array.isArray(localWorld?.action_kinds) ? localWorld.action_kinds as string[] : [];
   return {
+    worldActions: world?.host_editing && localWorld?.host_editing ? worldKinds.filter(kind => localWorldKinds.includes(kind)) : [],
+    ...({ spatial: Object.fromEntries((["facing", "destinations", "interactions", "camera"] as const).map(key => [key, service?.[key]?.host_editing === true && spatialLocal?.[key]?.host_editing === true])) } as { spatial?: Record<string, boolean> }),
+    ...(service?.event_addressing?.instance_send?.host_editing && localEvents?.instance_send?.host_editing ? { instanceEvents: true } : {}),
     clips: clips?.host_editing && localClips?.host_editing && clips.target_kind === "sprite" && localClips.target_kind === "sprite" ? { ...localClips,
       action_kinds: localClips.action_kinds.filter(kind => clips.action_kinds.includes(kind)),
       end_policies: localClips.end_policies.filter(kind => clips.end_policies.includes(kind)),

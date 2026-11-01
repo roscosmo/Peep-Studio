@@ -1,0 +1,282 @@
+/// <reference path="../src/env.d.ts" />
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import vm from "node:vm";
+import { createRequire } from "node:module";
+import { MapAuthoringWorkspace } from "../src/MapAuthoringWorkspace";
+import { MapLayerToolbar } from "../src/MapLayerToolbar";
+import * as setup from "../src/mapSetup";
+assert.equal(typeof MapAuthoringWorkspace, "function"); // Include the component in the test compilation.
+
+// Exercise the real component callbacks without a browser. Hooks and save completion
+// are controlled here; backend persistence is covered by the public-service test.
+function hooks() {
+  let index = 0;
+  const values: any[] = [], refs: any[] = [];
+  return { refs, reset: () => { index = 0; }, api: {
+    useState(initial: any) { const at = index++; if (!(at in values)) values[at] = typeof initial === "function" ? initial() : initial;
+      return [values[at], (next: any) => { values[at] = typeof next === "function" ? next(values[at]) : next; }]; },
+    useRef(initial: any) { const ref = { current: initial }; refs.push(ref); return ref; },
+    useCallback(callback: any) { return callback; }, useEffect() {}, useLayoutEffect() {},
+  } };
+}
+function load(name: string, overrides: Record<string, any>) {
+  const file = path.resolve(__dirname, `../src/${name}.js`), request = createRequire(file), exports = {};
+  vm.runInNewContext(fs.readFileSync(file, "utf8"), { exports, require: (id: string) => overrides[id] ?? request(id), Map });
+  return exports as any;
+}
+function elements(tree: any): any[] {
+  if (!tree || typeof tree !== "object") return [];
+  if (Array.isArray(tree)) return tree.flatMap(elements);
+  return [tree, ...elements(tree.props?.children)];
+}
+const placeholder = () => null;
+for (const gesture of ["drag", "click"] as const) {
+  const state = hooks();
+  const map = { asset_id: "map_1", source_path: "assets/studio-maps/map_1/map.json", snapshot: { width: 16, height: 12, tilewidth: 32, tileheight: 32, layers: [] } };
+  const props: any = { scene: { scene_id: "main", display_name: "Main", schema_version: 2, objects: [] }, document: { map_assets: [map] },
+    layout: { nodes: {}, paths: {}, worldDraft: { value: { map: { asset: "map_1", backgrounds: [1, 2], collision: 3, objects: 4 } } } },
+    disabled: false, service: null, saveContext: { revision: "1:1", ready: true }, onDirty() {}, onEditMap() {}, mapIcon: "", projectPath: "test" };
+  const component = load("MapAuthoringWorkspace", { react: state.api,
+    "./MapWorkspace": { MapWorkspace: placeholder }, "./MapCreationPalette": { MapCreationPalette: placeholder },
+    "./NativeMapInspector": { NativeMapInspector: placeholder }, "./mapSetup": { ...setup, canSetUpMap: () => true },
+    "./sceneCapabilities": { supportsObjectCommand: () => true },
+    "./useAutomaticEditor": { useAutomaticEditor: (source: any) => ({ value: source, error: "", pending: false,
+      edit: (value: any) => { props.layout = { ...props.layout, worldDraft: { value } }; } }) },
+  }).MapAuthoringWorkspace;
+  const render = () => { state.reset(); return component(props); };
+  let canvas = render();
+  assert(!elements(canvas.props.inspectorChildren).some(e => e.type?.name === "MapTilePicker"));
+  canvas.props.palette.props.onTool("paint"); canvas = render();
+  assert(elements(canvas.props.inspectorChildren).some(e => e.type?.name === "MapTilePicker"), "Paint must expose tile selection inside the inspector");
+  assert(!canvas.props.palette.props.tilePicker, "tile picker must not be passed to a palette popout");
+  const sourceBeforeLayerChange = JSON.stringify(props.layout);
+  canvas.props.onSelectLayer(3); canvas = render();
+  assert.equal(canvas.props.paint.layer, 3); assert.equal(canvas.props.paint.tile, 2);
+  assert(!elements(canvas.props.inspectorChildren).some(e => e.type?.name === "MapTilePicker"), "collision uses its blocking brush");
+  assert.equal(JSON.stringify(props.layout), sourceBeforeLayerChange, "choosing a work layer must not change authored content");
+  canvas.props.palette.props.onTool("erase"); canvas = render(); assert(canvas.props.paint);
+  assert.equal(canvas.props.paint.layer, 3); assert.equal(canvas.props.paint.tile, 0);
+  canvas.props.onSelectLayer(2); canvas = render();
+  assert.equal(canvas.props.paint.layer, 2); assert.equal(canvas.props.paint.tile, 0);
+  canvas.props.onSelectLayer(4); canvas = render();
+  assert.equal(canvas.props.activeLayer, 4); assert.equal(canvas.props.palette.props.tool, "select");
+  assert.equal(canvas.props.paint, undefined, "Actors selects objects rather than painting tile data");
+  canvas.props.onSelectLayer(2); canvas.props.palette.props.onTool("erase"); canvas = render();
+  assert(!elements(canvas.props.inspectorChildren).some(e => e.type?.name === "MapTilePicker"));
+  const paletteState = hooks();
+  const Palette = load("MapCreationPalette", { react: paletteState.api }).MapCreationPalette;
+  let palette = Palette(canvas.props.palette.props);
+  elements(palette).find(e => e.props?.["aria-label"] === "Map properties").props.onClick(); canvas = render();
+  assert.equal(canvas.props.palette.props.tool, "select"); assert.equal(canvas.props.paint, undefined);
+  assert(elements(canvas.props.inspectorChildren).some(e => e.type === placeholder && e.props.map === map && e.props.onEdit), "map icon opens dimension properties");
+  palette.props.onKeyDown({ key: "Escape", stopPropagation() {} }); canvas = render();
+  assert.equal(canvas.props.palette.props.tool, "select");
+  canvas.props.palette.props.onTool("erase"); canvas = render(); palette = Palette(canvas.props.palette.props);
+  let playerButton = elements(palette).find(e => e.props?.["aria-label"] === "Player palette tool");
+  if (gesture === "drag") playerButton.props.onDragStart({ dataTransfer: { setData() {} } });
+  else playerButton.props.onClick();
+  canvas = render(); assert.equal(canvas.props.paint, undefined); assert(canvas.props.placementActive);
+  (gesture === "drag" ? canvas.props.onDropPlayer : canvas.props.onPlace)({ x: 64, y: 64 });
+  if (gesture === "drag") playerButton.props.onDragEnd();
+  canvas = render();
+  assert.equal(canvas.props.palette.props.tool, "select"); assert.equal(canvas.props.paint, undefined); assert(!canvas.props.placementActive);
+  const id = canvas.props.placementMarker.id;
+  canvas.props.onSelectMap(); canvas = render(); canvas.props.onSelectEntity(id); canvas = render();
+  assert(elements(canvas.props.inspectorChildren).some(e => e.type === "h3" && e.props.children === "Player"));
+  assert(canvas.props.onDeleteSelection, "selecting an unfinished Player must enable deletion");
+
+  // Dispatch the actual SVG target → canvas pointer callbacks, with a zoomed view.
+  const viewState = hooks();
+  const Workspace = load("MapWorkspace", { react: viewState.api }).MapWorkspace;
+  const viewKey = JSON.stringify(["test", "map_1"]);
+  const view = Workspace({ ...canvas.props, views: { [viewKey]: { x: -40, y: 50, zoom: 2 } } });
+  const target = { focus() {}, setPointerCapture() {}, hasPointerCapture() { return true; }, releasePointerCapture() {} };
+  viewState.refs[0].current = target;
+  const viewport = elements(view).find(e => e.props?.["aria-label"] === "Map viewport");
+  const actor = elements(view).find(e => e.type === "g" && e.props?.onPointerDown);
+  assert(actor, "unfinished Player must have an interactive canvas target");
+  let stopped = false;
+  actor.props.onPointerDown({ button: 0, pointerId: 1, clientX: 100, clientY: 100, stopPropagation() { stopped = true; } });
+  assert(stopped, "actor selection must not fall through to map selection");
+  viewport.props.onPointerMove({ pointerId: 1, clientX: 166, clientY: 166 });
+  viewport.props.onPointerUp({ pointerId: 1, currentTarget: target });
+  assert.deepEqual([props.layout.worldDraft.value.player.x, props.layout.worldDraft.value.player.y], [96, 96]);
+  canvas = render();
+  assert(elements(canvas.props.inspectorChildren).some(e => e.type === "button" && e.props.children === "Delete Player" && !e.props.disabled));
+  // This callback reads the currently selected actor; a new render mirrors commit.
+  const keyView = Workspace(canvas.props);
+  const keyCanvas = elements(keyView).find(e => e.props?.["aria-label"] === "Map viewport");
+  keyCanvas.props.onKeyDown({ key: "Delete", repeat: false, preventDefault() {}, stopPropagation() {} });
+  assert(!props.layout.worldDraft.value.player);
+  // An old saved project can still name a deleted map. The actual asset lookup,
+  // not that stale string, determines whether the creation tool is available.
+  let creations = 0;
+  props.document = { map_assets: [] };
+  props.onNewMap = async () => { creations++; };
+  canvas = render();
+  palette = Palette(canvas.props.palette.props);
+  const newMapButton = elements(palette).find(e => e.props?.["aria-label"] === "New map");
+  assert(newMapButton && !newMapButton.props.disabled);
+  newMapButton.props.onClick();
+  assert.equal(creations, 1, "missing bound asset must not disable New map");
+  console.log(`Map Player ${gesture}: leave erase, place, select, drag at zoom and Delete passed.`);
+}
+
+{
+  const props: any = { scene: { scene_id: "main", display_name: "Main", objects: [] }, projectPath: "remember-paint",
+    document: { assets: [], map_assets: [{ asset_id: "map_1", source_path: "assets/studio-maps/map_1/map.json", snapshot: {
+      width: 8, height: 8, tilewidth: 16, tileheight: 16, layers: [], tilesets: [{ firstgid: 3, columns: 4, tilecount: 8,
+        tilewidth: 16, tileheight: 16, image: "tiles.png", imagewidth: 64, imageheight: 32 }] } }] },
+    layout: { nodes: {}, paths: {}, mapAttachment: { asset: "map_1", backgrounds: [1, 2], collision: 3, objects: 4 } },
+    disabled: false, service: null, saveContext: { revision: "1:1", ready: true }, onDirty() {}, onEditMap() {}, mapIcon: "" };
+  const mount = () => {
+    const state = hooks();
+    const Workspace = load("MapAuthoringWorkspace", { react: state.api,
+      "./mapSetup": { ...setup, canSetUpMap: () => true },
+      "./useAutomaticEditor": { useAutomaticEditor: (source: any) => ({ value: source, error: "", pending: false }) },
+    }).MapAuthoringWorkspace;
+    return () => { state.reset(); return Workspace(props); };
+  };
+  const picker = (canvas: any) => elements(canvas.props.inspectorChildren).find(e => e.type?.name === "MapTilePicker");
+  const source = JSON.stringify(props);
+  let render = mount(), canvas = render();
+  canvas.props.palette.props.onTool("paint"); canvas = render();
+  picker(canvas).props.onSheetChange("map:3"); canvas = render();
+  picker(canvas).props.onStamp({ width: 2, height: 2, tiles: [4, 5, 8, 9] });
+  render = mount(); canvas = render(); // Leave and remount the whole Map workspace.
+  canvas.props.palette.props.onTool("fill"); canvas = render();
+  assert.equal(picker(canvas).props.chosenSheet, "map:3");
+  assert.equal(canvas.props.paint.tile, 4);
+  assert.equal(canvas.props.paint.fill, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(canvas.props.paint.stamp.tiles)), [4, 5, 8, 9]);
+  canvas.props.palette.props.onTool("erase"); canvas = render();
+  canvas.props.palette.props.onTool("paint"); canvas = render();
+  assert.equal(picker(canvas).props.chosenSheet, "map:3");
+  assert.equal(canvas.props.paint.tile, 4);
+  assert.equal(JSON.stringify(props), source, "remembering tools never edits the project source");
+  props.document.map_assets[0].snapshot.tilesets = [];
+  canvas = render();
+  assert.equal(canvas.props.paint.tile, 2); assert.equal(canvas.props.paint.stamp, undefined, "removed artwork cannot leave an invalid stamp active");
+  console.log("Paint selection: workspace remount, paint/bucket/erase switching, preserved source and stale artwork fallback passed.");
+}
+
+// Exercise the visible layer buttons through the workspace's real visibility state.
+{
+  const state = hooks(), Workspace = load("MapWorkspace", { react: state.api }).MapWorkspace;
+  const layers = [
+    { id: 1, type: "tilelayer", name: "Background 1", data: [1] },
+    { id: 2, type: "tilelayer", name: "Background 2", data: [0] },
+    { id: 3, type: "tilelayer", name: "Collision", data: [2] },
+    { id: 4, type: "objectgroup", name: "Actors", objects: [] },
+  ];
+  const document = { map_assets: [{ asset_id: "map_1", source_path: "map.json", snapshot: { width: 1, height: 1, tilewidth: 32, tileheight: 32, layers } }] };
+  const before = JSON.stringify(document);
+  let selected = 1;
+  const props: any = { document, projectPath: "test", assetId: "map_1", scene: { machine_logic: { map_scene: { asset_ref: "map_1", collision_layer: 3, object_layer: 4 } } },
+    paint: { layer: 1, tile: 2 }, placementMarker: { id: 1, x: 0, y: 0, label: "Player", pending: true },
+    onSelectLayer: (id: number) => { selected = id; } };
+  const render = () => { state.reset(); return Workspace({ ...props, activeLayer: selected }); };
+  let view = render();
+  const toolbar = () => elements(view).find(e => e.type === MapLayerToolbar);
+  const button = (label: string) => elements(MapLayerToolbar(toolbar().props)).find(e => e.props?.["aria-label"] === label);
+  button("Hide Background 1").props.onClick(); view = render();
+  assert.equal(selected, 1, "visibility never switches the editing layer");
+  assert.equal(button("Edit Background 1").props["aria-pressed"], true);
+  assert.equal(toolbar().props.hidden[1], true);
+  assert(!elements(view).some(e => e.type === "title" && e.props.children === "Background 1"));
+  // A hidden edit target must not accept an invisible paint stroke.
+  elements(view).find(e => e.props?.["aria-label"] === "Map viewport").props.onPointerDown({ button: 0 });
+  button("Edit Background 1").props.onClick(); view = render();
+  assert.equal(toolbar().props.hidden[1], false, "selecting a hidden layer reveals it");
+  button("Edit Collision").props.onClick(); view = render();
+  assert.equal(selected, 3); assert.equal(toolbar().props.hidden[1], false);
+  button("Hide Actors").props.onClick(); view = render();
+  assert(!elements(view).some(e => e.type === "text" && Array.isArray(e.props.children) && e.props.children[0] === "Player"), "hidden actors also hide the selection marker");
+  button("Show referenced actor artwork").props.onClick(); view = render();
+  assert.equal(toolbar().props.showArtwork, false);
+  assert.equal(selected, 3);
+  assert.equal(JSON.stringify(document), before, "layer toolbar changes only editor view state");
+  console.log("Map layer toolbar: independent editing/visibility, reveal-on-select, hidden paint/actors and artwork toggle passed.");
+}
+
+{
+  const state = hooks(); let stateCalls = 0;
+  const Picker = load("MapTilePicker", { react: { ...state.api,
+    useState(initial: any) { return state.api.useState(stateCalls++ === 1 ? "data:image/png;base64,test" : initial); },
+  } }).MapTilePicker;
+  const sheet = { firstgid: 3, columns: 4, tilecount: 8, tilewidth: 16, tileheight: 16, image: "tiles.png", imagewidth: 64, imageheight: 32 };
+  const props: any = { map: { asset_id: "map_1", source_path: "map.json", snapshot: { tilewidth: 16, tileheight: 16, tilesets: [sheet] } },
+    assets: [], projectPath: "test", tile: 3, disabled: false,
+    onTile: (tile: number) => { props.tile = tile; props.stamp = undefined; },
+    onStamp: (stamp: any) => { props.stamp = stamp; props.tile = stamp.tiles[0]; },
+  };
+  const render = () => { state.reset(); stateCalls = 0; return Picker(props); };
+  const svg = elements(render()).find(e => e.type === "svg");
+  const target = { focus() {}, setPointerCapture() {}, hasPointerCapture: () => true, releasePointerCapture() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 128, height: 64 }) };
+  const pointer = (x: number, y: number) => ({ button: 0, pointerId: 1, clientX: x, clientY: y, currentTarget: target, preventDefault() {} });
+  svg.props.onPointerDown(pointer(40, 8));
+  svg.props.onPointerMove(pointer(80, 40));
+  svg.props.onPointerUp(pointer(80, 40));
+  assert.deepEqual(JSON.parse(JSON.stringify(props.stamp)), { width: 2, height: 2, tiles: [4, 5, 8, 9] });
+  const selected = elements(render()).find(e => e.type === "rect");
+  assert.equal(selected.props.width, 32); assert.equal(selected.props.height, 32);
+  // Reverse dragging must select the same arrangement, not reverse the pixels.
+  svg.props.onPointerDown(pointer(80, 40)); svg.props.onPointerUp(pointer(40, 8));
+  assert.deepEqual(JSON.parse(JSON.stringify(props.stamp.tiles)), [4, 5, 8, 9]);
+  const single = elements(render()).find(e => e.type === "svg");
+  single.props.onPointerDown(pointer(8, 8)); single.props.onPointerUp(pointer(8, 8));
+  assert.equal(props.stamp.width, 1); assert.equal(props.stamp.height, 1);
+  console.log("Spritesheet pointer selection: forward/reverse rectangle, selection outline and return to a single tile passed.");
+}
+
+{
+  const state = hooks(), Workspace = load("MapWorkspace", { react: state.api }).MapWorkspace;
+  const commits: any[] = [];
+  const target = { focus() {}, setPointerCapture() {}, hasPointerCapture: () => true, releasePointerCapture() {},
+    getBoundingClientRect: () => ({ left: 10, top: 20, width: 400, height: 400 }) };
+  const props: any = { document: { map_assets: [{ asset_id: "map_1", source_path: "map.json", snapshot: { width: 8, height: 8, tilewidth: 16, tileheight: 16,
+    layers: [{ id: 1, type: "tilelayer", width: 8, height: 8, data: Array(64).fill(0) }] } }] }, assetId: "map_1", projectPath: "test",
+    views: { [JSON.stringify(["test", "map_1"])]: { x: -40, y: 50, zoom: 2 } },
+    paint: { layer: 1, tile: 4, stamp: { width: 2, height: 2, tiles: [4, 5, 8, 9] } }, onPaint: async (cells: any[]) => { commits.push(cells); },
+  };
+  const view = Workspace(props); state.refs[0].current = target;
+  const viewport = elements(view).find(e => e.props?.["aria-label"] === "Map viewport");
+  const pointer = (x: number, y: number) => ({ button: 0, pointerId: 1, clientX: 10 - 40 + (x * 16 + 1) * 2,
+    clientY: 20 + 50 + (y * 16 + 1) * 2, currentTarget: target, preventDefault() {} });
+  viewport.props.onPointerDown(pointer(2, 2));
+  viewport.props.onPointerMove(pointer(3, 2)); // Still within the first stamp footprint.
+  viewport.props.onPointerMove(pointer(4, 2));
+  viewport.props.onPointerUp(pointer(4, 2));
+  assert.equal(commits.length, 1, "the full drag is one paint transaction");
+  assert.deepEqual(JSON.parse(JSON.stringify(commits[0])), [
+    { x: 2, y: 2, tile: 4 }, { x: 3, y: 2, tile: 5 }, { x: 2, y: 3, tile: 8 }, { x: 3, y: 3, tile: 9 },
+    { x: 4, y: 2, tile: 4 }, { x: 5, y: 2, tile: 5 }, { x: 4, y: 3, tile: 8 }, { x: 5, y: 3, tile: 9 },
+  ]);
+  viewport.props.onPointerDown(pointer(7, 7)); viewport.props.onPointerUp(pointer(7, 7));
+  assert.deepEqual(JSON.parse(JSON.stringify(commits[1])), [{ x: 7, y: 7, tile: 4 }]);
+  viewport.props.onPointerDown(pointer(0, 0)); viewport.props.onPointerCancel(); viewport.props.onPointerUp(pointer(0, 0));
+  assert.equal(commits.length, 2, "cancelled stamps never commit");
+  console.log("Map stamp pointer workflow: zoom/pan coordinates, non-overlapping group drag, single commit, boundary clipping and cancel passed.");
+}
+
+{
+  const state = hooks(), Workspace = load("MapWorkspace", { react: state.api }).MapWorkspace;
+  const commits: any[] = [];
+  const target = { focus() {}, getBoundingClientRect: () => ({ left: 10, top: 20 }) };
+  const terrain = [0, 0, 2, 0, 2, 0, 2, 2, 0];
+  const props: any = { document: { map_assets: [{ asset_id: "map_1", source_path: "map.json", snapshot: { width: 3, height: 3, tilewidth: 16, tileheight: 16,
+    layers: [{ id: 1, type: "tilelayer", data: Array(9).fill(8) }, { id: 2, type: "tilelayer", data: terrain }] } }] },
+    assetId: "map_1", projectPath: "fill-test", views: { [JSON.stringify(["fill-test", "map_1"])]: { x: -40, y: 50, zoom: 2 } },
+    paint: { layer: 2, tile: 7, fill: true }, onPaint: async (cells: any[]) => { commits.push(cells); } };
+  const view = Workspace(props);
+  const viewport = elements(view).find(e => e.props?.["aria-label"] === "Map viewport");
+  const pointer = { button: 0, pointerId: 1, clientX: 10 - 40 + 2, clientY: 20 + 50 + 2, currentTarget: target, preventDefault() {} };
+  viewport.props.onPointerDown(pointer);
+  viewport.props.onPointerDown(pointer); // Save is still pending: don't duplicate the fill.
+  assert.equal(commits.length, 1);
+  assert.deepEqual(commits[0].map((c: any) => c.y * 3 + c.x).sort(), [0, 1, 3]);
+  assert.deepEqual(terrain, [0, 0, 2, 0, 2, 0, 2, 2, 0]);
+  console.log("Bucket pointer: zoom/pan, selected layer and one transaction while pending passed.");
+}
