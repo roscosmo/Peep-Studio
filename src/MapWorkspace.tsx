@@ -10,12 +10,12 @@ import { MAP_ASSET_DRAG, MAP_PLAYER_DRAG } from "./MapCreationPalette";
 import type { ProjectDocument, SceneDocument } from "./types";
 import { fitMapViewport, mapActorAnimation, mapActorArtwork, mapTilesets, zoomMapAt, mapWheelPixels, mapWheelZoom, mapImageRendering, type MapViewport, type MapLayer } from "./mapViewModel";
 
-export function MapWorkspace({ document, scene, projectPath, inspectorTarget, inspectorChildren, views, onView, assetId, placementActive, onPlace, onCancelPlacement, onSelectEntity, placementMarker, palette, activeLayer, onSelectLayer, layerEditingDisabled, onAttachMap, onDropPlayer, onSelectMap, movableEntities = [], onMoveEntity, paint, onPaint, onDeleteSelection }: {
+export function MapWorkspace({ document, scene, projectPath, inspectorTarget, inspectorChildren, views, onView, assetId, placementActive, onPlace, onSelectEntity, placementMarker, palette, activeLayer, onSelectLayer, layerEditingDisabled, onAttachMap, onDropPlayer, onSelectMap, movableEntities = [], onMoveEntity, paint, onPaint, onDeleteSelection }: {
   onDeleteSelection?: () => void;
   paint?: { layer: number; tile: number; stamp?: TileStamp; fill?: boolean }; onPaint?: (cells: PaintCell[]) => Promise<void>;
   palette?: ReactNode; activeLayer?: number; onSelectLayer?: (id: number) => void; layerEditingDisabled?: boolean; onAttachMap?: (id: string) => void; onDropPlayer?: (point: { x: number; y: number }) => void;
   onSelectMap?: () => void; movableEntities?: number[]; onMoveEntity?: (id: number, point: { x: number; y: number }) => void;
-  assetId?: string; placementActive?: boolean; onPlace?: (point: { x: number; y: number }) => void; onCancelPlacement?: () => void; onSelectEntity?: (id: number) => void;
+  assetId?: string; placementActive?: boolean; onPlace?: (point: { x: number; y: number }) => void; onSelectEntity?: (id: number) => void;
   placementMarker?: { id?: number; x: number; y: number; label: string; pending: boolean };
   inspectorChildren?: ReactNode; document: ProjectDocument; scene?: SceneDocument; projectPath: string; inspectorTarget?: HTMLElement | null; views?: Record<string, MapViewport>; onView?: (key: string, update: SetStateAction<MapViewport>) => void }) {
   const maps = document.map_assets ?? [];
@@ -160,7 +160,12 @@ export function MapWorkspace({ document, scene, projectPath, inspectorTarget, in
     <div className="map-view-body">{palette}<div ref={viewport} tabIndex={0} className={`map-view-scroll${panning || dragPoint ? " panning" : placementActive || paint ? " placing" : ""}`} aria-label="Map viewport"
       onDrop={e => { if (e.dataTransfer.getData(MAP_PLAYER_DRAG) && onDropPlayer) { e.preventDefault(); e.stopPropagation(); const rect = e.currentTarget.getBoundingClientRect(); const point = mapPoint(view, { x: e.clientX - rect.left, y: e.clientY - rect.top }, map); if (point) onDropPlayer(point); } else attachDrop(e); }}
       onKeyDown={e => {
-        if (e.key === "Escape") { cancelDrag(); onCancelPlacement?.(); }
+        if (e.key === "Escape") {
+          e.preventDefault(); e.stopPropagation();
+          const pointerId = stroke.current?.pointerId ?? actorDrag.current?.pointerId ?? pan.current?.id;
+          cancelDrag();
+          if (pointerId !== undefined && e.currentTarget.hasPointerCapture(pointerId)) e.currentTarget.releasePointerCapture(pointerId);
+        }
         if ((e.key === "Delete" || e.key === "Backspace") && !e.repeat && onDeleteSelection && !actorDrag.current && !stroke.current && !pan.current) {
           e.preventDefault(); e.stopPropagation(); onDeleteSelection();
         }

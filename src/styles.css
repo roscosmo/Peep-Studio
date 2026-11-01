@@ -711,7 +711,7 @@ button:focus-visible {
 .workspace-grid {
   display: grid;
   grid-template-areas: "project project-resize graph inspector-resize inspector";
-  grid-template-columns: var(--project-width, 320px) 6px minmax(520px, 1fr) 6px var(--inspector-width, 390px);
+  grid-template-columns: var(--project-width, 320px) 6px minmax(180px, 1fr) 6px var(--inspector-width, 390px);
   grid-template-rows: minmax(0, 1fr);
   min-height: 0;
 }
@@ -8379,7 +8379,7 @@ button:focus-visible {
 
 @media (max-width: 1180px) {
   .workspace-grid {
-    grid-template-columns: var(--project-width, 300px) 6px minmax(480px, 1fr) 6px minmax(320px, var(--inspector-width, 360px));
+    grid-template-columns: var(--project-width, 300px) 6px minmax(180px, 1fr) 6px minmax(320px, var(--inspector-width, 360px));
   }
 
   .example-button {
@@ -9425,7 +9425,14 @@ button:focus-visible {
 .map-asset-picker > button { margin: 6px 4px 0 0; }
 .map-tile-inspector { min-width: 0; display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
 .map-tile-inspector label { display: flex; flex-direction: column; gap: 4px; }
-.map-tile-sheet-scroll { overflow: auto; max-height: 40vh; flex-shrink: 0; border: 1px solid #809496; background: #b9c3c3; }
+.map-tile-zoom { display: flex; align-items: center; gap: 4px; }
+.map-tile-zoom button { min-width: 30px; height: 28px; padding: 2px 8px; border: 1px solid color-mix(in srgb, currentColor, transparent 75%); border-radius: 5px; background: transparent; color: inherit; cursor: pointer; }
+.map-tile-zoom button:hover:not(:disabled) { border-color: var(--accent, #1597aa); }
+.map-tile-zoom button:disabled { opacity: .4; cursor: default; }
+.map-tile-zoom .map-tile-zoom-value { min-width: 56px; font-variant-numeric: tabular-nums; }
+.map-tile-zoom .map-tile-fit { margin-left: auto; }
+.map-tile-navigation-hint { opacity: .75; }
+.map-tile-sheet-scroll { overflow: auto; overscroll-behavior: contain; max-height: 55vh; flex-shrink: 0; border: 1px solid #809496; border-radius: 4px; background: #b9c3c3; touch-action: none; }
 .map-tile-sheet-scroll svg { display: block; max-width: none; image-rendering: pixelated; cursor: crosshair; touch-action: none; user-select: none; }
 .map-tile-sheet-scroll svg:focus { outline: 2px solid var(--accent, #1597aa); outline-offset: -2px; }
 .map-empty-view > p { margin: 24px 24px 24px 154px; }

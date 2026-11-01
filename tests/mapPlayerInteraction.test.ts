@@ -71,8 +71,9 @@ for (const gesture of ["drag", "click"] as const) {
   elements(palette).find(e => e.props?.["aria-label"] === "Map properties").props.onClick(); canvas = render();
   assert.equal(canvas.props.palette.props.tool, "select"); assert.equal(canvas.props.paint, undefined);
   assert(elements(canvas.props.inspectorChildren).some(e => e.type === placeholder && e.props.map === map && e.props.onEdit), "map icon opens dimension properties");
-  palette.props.onKeyDown({ key: "Escape", stopPropagation() {} }); canvas = render();
-  assert.equal(canvas.props.palette.props.tool, "select");
+  canvas.props.palette.props.onTool("erase"); canvas = render(); palette = Palette(canvas.props.palette.props);
+  palette.props.onKeyDown({ key: "Escape", preventDefault() {}, stopPropagation() {} }); canvas = render();
+  assert.equal(canvas.props.palette.props.tool, "erase", "Escape in the palette retains the active tool");
   canvas.props.palette.props.onTool("erase"); canvas = render(); palette = Palette(canvas.props.palette.props);
   let playerButton = elements(palette).find(e => e.props?.["aria-label"] === "Player palette tool");
   if (gesture === "drag") playerButton.props.onDragStart({ dataTransfer: { setData() {} } });
@@ -232,6 +233,50 @@ for (const gesture of ["drag", "click"] as const) {
 }
 
 {
+  const state = hooks(), refs: any[] = [];
+  let refIndex = 0, stateIndex = 0, effects: any[] = [], layouts: any[] = [], wheel: any;
+  const Picker = load("MapTilePicker", { react: { ...state.api,
+    useRef(initial: any) { return refs[refIndex++] ?? (refs[refIndex - 1] = { current: initial }); },
+    useState(initial: any) { return state.api.useState(stateIndex++ === 1 ? "data:image/png;base64,test" : initial); },
+    useEffect(effect: any) { effects.push(effect); }, useLayoutEffect(effect: any) { layouts.push(effect); },
+  } }).MapTilePicker;
+  const props: any = { map: { asset_id: "sheet-zoom", source_path: "map.json", snapshot: { tilewidth: 16, tileheight: 16,
+    tilesets: [{ firstgid: 3, columns: 32, tilecount: 1024, tilewidth: 16, tileheight: 16, image: "sheet.png", imagewidth: 512, imageheight: 512 }] } },
+    projectPath: "test", tile: 3, assets: [], disabled: false,
+    onTile(tile: number) { props.tile = tile; }, onStamp(stamp: any) { props.stamp = stamp; } };
+  const render = () => { state.reset(); refIndex = 0; stateIndex = 0; effects = []; layouts = []; return Picker(props); };
+  let tree = render();
+  const container: any = { clientWidth: 256, clientHeight: 256, clientLeft: 0, clientTop: 0, scrollLeft: 100, scrollTop: 100,
+    getBoundingClientRect: () => ({ left: 10, top: 20 }), addEventListener: (_: string, listener: any) => { wheel = listener; }, removeEventListener() {} };
+  elements(tree).find(e => e.props?.className === "map-tile-sheet-scroll").props.ref.current = container;
+  effects[1](); // Install the real non-passive wheel listener on the scroll area.
+  let prevented = false, stopped = false;
+  wheel({ deltaY: -120, deltaMode: 0, timeStamp: 100, clientX: 60, clientY: 80,
+    preventDefault() { prevented = true; }, stopPropagation() { stopped = true; } });
+  tree = render(); layouts.forEach(effect => effect());
+  assert(prevented && stopped, "sheet zoom never scrolls the inspector or the map canvas");
+  let svg = elements(tree).find(e => e.type === "svg");
+  assert.equal(svg.props.width, 1536, "wheel advances 200% to 300%");
+  assert.equal(container.scrollLeft, 175); assert.equal(container.scrollTop, 180);
+  const target = { focus() {}, setPointerCapture() {}, hasPointerCapture: () => true, releasePointerCapture() {},
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 1536, height: 1536 }) };
+  const pointer = (x: number, y: number) => ({ button: 0, pointerId: 1, clientX: x, clientY: y, currentTarget: target, preventDefault() {} });
+  svg.props.onPointerDown(pointer(50, 1)); svg.props.onPointerUp(pointer(100, 50));
+  assert.deepEqual(JSON.parse(JSON.stringify(props.stamp)), { width: 2, height: 2, tiles: [4, 5, 36, 37] }, "zoom preserves source-sheet tile selection");
+  tree = render();
+  elements(tree).find(e => e.type === "button" && e.props.children === "Fit width").props.onClick();
+  tree = render(); layouts.forEach(effect => effect());
+  svg = elements(tree).find(e => e.type === "svg");
+  assert.equal(svg.props.width, 256); assert.equal(svg.props.style.imageRendering, "auto");
+  assert.equal(container.scrollLeft, 0); assert.equal(container.scrollTop, 0);
+  elements(tree).find(e => e.props?.["aria-label"] === "Spritesheet actual size").props.onClick();
+  tree = render();
+  assert.equal(elements(tree).find(e => e.type === "svg").props.width, 512);
+  assert.equal(elements(tree).find(e => e.type === "svg").props.style.imageRendering, "pixelated");
+  console.log("Spritesheet zoom: real wheel handler, pointer anchoring, group selection at 300%, Fit width and actual-size reset passed.");
+}
+
+{
   const state = hooks(), Workspace = load("MapWorkspace", { react: state.api }).MapWorkspace;
   const commits: any[] = [];
   const target = { focus() {}, setPointerCapture() {}, hasPointerCapture: () => true, releasePointerCapture() {},
@@ -258,6 +303,14 @@ for (const gesture of ["drag", "click"] as const) {
   assert.deepEqual(JSON.parse(JSON.stringify(commits[1])), [{ x: 7, y: 7, tile: 4 }]);
   viewport.props.onPointerDown(pointer(0, 0)); viewport.props.onPointerCancel(); viewport.props.onPointerUp(pointer(0, 0));
   assert.equal(commits.length, 2, "cancelled stamps never commit");
+  let prevented = false, stopped = false;
+  viewport.props.onPointerDown(pointer(0, 0));
+  viewport.props.onKeyDown({ key: "Escape", currentTarget: target, preventDefault() { prevented = true; }, stopPropagation() { stopped = true; } });
+  viewport.props.onPointerUp(pointer(0, 0));
+  assert.equal(commits.length, 2, "Escape abandons the stroke");
+  assert(prevented && stopped, "Escape cannot reach the project-selection shortcut");
+  viewport.props.onPointerDown(pointer(0, 0)); viewport.props.onPointerUp(pointer(0, 0));
+  assert.equal(commits.length, 3, "the same brush remains usable after Escape");
   console.log("Map stamp pointer workflow: zoom/pan coordinates, non-overlapping group drag, single commit, boundary clipping and cancel passed.");
 }
 

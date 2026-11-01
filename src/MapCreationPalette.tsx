@@ -8,9 +8,9 @@ export function MapCreationPalette({ mapIcon, icons, disabled, canPlacePlayer, t
   onNewMap?: () => void; onSelectMap?: () => void; canPaint?: boolean; tool: MapTool; onTool: (tool: MapTool) => void;
   mapIcon: string; icons?: MapToolIcons; disabled: boolean; canPlacePlayer: boolean;
 }) {
-  return <div className="map-creation-palette" onKeyDown={e => { if (e.key === "Escape") { onTool("select"); e.stopPropagation(); } }}>
+  return <div className="map-creation-palette" onKeyDown={e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); } }}>
     <div className="scene-flow-tool-palette" role="toolbar" aria-label="Map authoring tools">
-      <button type="button" title="Select / move · Escape" aria-label="Select / move" className={tool === "select" ? "active" : ""} aria-pressed={tool === "select"}
+      <button type="button" title="Select / move" aria-label="Select / move" className={tool === "select" ? "active" : ""} aria-pressed={tool === "select"}
         onClick={() => onTool("select")}><img src={icons?.select ?? "/ui-icons/move-select.png"} alt="" className="scene-flow-palette-icon" /></button>
       <button type="button" title={onSelectMap ? "Map properties" : "New map"} aria-label={onSelectMap ? "Map properties" : "New map"}
         disabled={!onSelectMap && (disabled || !onNewMap)} onClick={onSelectMap ?? onNewMap}>

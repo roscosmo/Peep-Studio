@@ -167,7 +167,7 @@ export function MapAuthoringWorkspace({ scene, layout, service, capability, disa
     paint={(tool === "paint" || tool === "fill" || tool === "erase") && native && !locked && !pending ? { layer: paintLayer, tile: tool === "erase" ? 0 : paintLayer === 3 ? 2 : paintTile, fill: tool === "fill",
       stamp: (tool === "paint" || tool === "fill") && paintLayer !== 3 && paintStamp && (paintStamp.width > 1 || paintStamp.height > 1) ? paintStamp : undefined } : undefined}
     onPaint={cells => mapEdit({ kind: "stroke", layer: paintLayer, tile: tool === "erase" ? 0 : paintLayer === 3 ? 2 : paintTile, cells })}
-    placementActive={tool === "player" && canCreate} onCancelPlacement={() => setTool("select")}
+    placementActive={tool === "player" && canCreate}
     onDeleteSelection={tool === "select" && canDelete ? deletePlayer : undefined}
     onPlace={placePlayer} onDropPlayer={canCreate ? placePlayer : undefined} onAttachMap={attachMap}
     onSelectMap={() => { setSelection("map"); setTool("select"); }} onSelectEntity={selectEntity}

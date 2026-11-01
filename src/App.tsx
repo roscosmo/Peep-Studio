@@ -39,6 +39,7 @@ import {
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
 import { FramebufferCanvas, FramePreviewCanvas } from "./FramebufferCanvas";
 import { parseSpriteSheetGrid } from "./spriteSheetImport";
+import { inspectorResizeWidth } from "./workspaceSizing";
 import { convertSpritePixels, spriteImportOutputScale, type SpriteImportAlphaMode, type SpriteImportConversion, type SpriteImportConversionMode } from "./spriteImportConversion";
 import { useEditorPreferences } from "./editorPreferences";
 import { useMachineMapPreferences } from "./machineMapPreferences";
@@ -977,6 +978,12 @@ export default function App() {
   const [stateGraphLayoutStatus, setStateGraphLayoutStatus] = useState("No layout move yet");
   const [projectWidth, setProjectWidth] = useState(320);
   const [inspectorWidth, setInspectorWidth] = useState(390);
+  useEffect(() => {
+    const fitPanels = () => setInspectorWidth(width => inspectorResizeWidth(width, window.innerWidth, projectWidth));
+    fitPanels();
+    window.addEventListener("resize", fitPanels);
+    return () => window.removeEventListener("resize", fitPanels);
+  }, [projectWidth]);
   const { preferences, update: updatePreference } = useEditorPreferences();
   const [systemPrefersDark, setSystemPrefersDark] = useState(() => (
     typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches
@@ -2074,6 +2081,7 @@ export default function App() {
         return;
       }
       if (project === null) return;
+      if (workspaceMode === "map") return;
       if (placementDrawCancelRef.current?.()) {
         event.preventDefault();
         return;
@@ -2086,7 +2094,7 @@ export default function App() {
     };
     window.addEventListener("keydown", handleRootSelectionShortcut);
     return () => window.removeEventListener("keydown", handleRootSelectionShortcut);
-  }, [project, settingsOpen]);
+  }, [project, settingsOpen, workspaceMode]);
 
   useEffect(() => {
     const handleHistoryShortcut = (event: KeyboardEvent) => {
@@ -5497,7 +5505,7 @@ export default function App() {
     const startX = event.clientX;
     const startWidth = inspectorWidth;
     const move = (moveEvent: PointerEvent) => {
-      const next = Math.min(560, Math.max(320, startWidth - (moveEvent.clientX - startX)));
+      const next = inspectorResizeWidth(startWidth - (moveEvent.clientX - startX), window.innerWidth, projectWidth);
       setInspectorWidth(next);
     };
     const stop = () => {

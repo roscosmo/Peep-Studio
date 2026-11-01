@@ -95,6 +95,12 @@ remain one undo step. Paint bucket sits immediately beneath Paint tile and fills
 four-connected matching cells on the selected visible layer in one undo step.
 Tile groups repeat as a pattern anchored at the clicked cell. Remember the last
 sheet and brush per project/map as local editor preferences across tools and reopen.
+The sheet inspector supports pointer-anchored wheel zoom, zoom buttons, Fit width
+and middle-drag panning. Integer magnifications stay pixel-sharp; reduced views
+use filtering. Escape cancels a map gesture but keeps the current tool, brush and
+Scene selection; do not let the global project-selection shortcut handle it in
+Map mode. Inspector resizing is limited by the available window space rather
+than a fixed 560px cap, leaving a small usable canvas alongside it.
 Clip to map bounds and skip absent sheet slots. Collision
 and erase remain single-cell tools. The unbadged Map palette icon creates
 a map when none exists and selects its inspector properties once it exists.
