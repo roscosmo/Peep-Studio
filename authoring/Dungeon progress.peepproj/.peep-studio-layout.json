@@ -7,13 +7,13 @@
       "worldDraft": {
         "value": {
           "map": {
-            "asset": "map_1",
+            "asset": "",
             "backgrounds": [
-              1,
-              2
+              0,
+              0
             ],
-            "collision": 3,
-            "objects": 4
+            "collision": 0,
+            "objects": 0
           },
           "player": {
             "objectId": "player_1",
@@ -27,16 +27,7 @@
             "follow": false
           }
         },
-        "problem": "Choose Player artwork. Import a sprite or animation in Assets if needed."
-      },
-      "mapAttachment": {
-        "asset": "map_1",
-        "backgrounds": [
-          1,
-          2
-        ],
-        "collision": 3,
-        "objects": 4
+        "problem": "Add a map to continue Player setup. Your Player settings are retained."
       }
     }
   }

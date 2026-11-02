@@ -2122,6 +2122,4239 @@
           "pivot_y": 0
         }
       ]
+    },
+    {
+      "asset_id": "pixelpacktopdown1bit",
+      "display_name": "PixelPackTOPDOWN1BIT",
+      "asset_type": "masked_1bpp",
+      "source_path": "assets/pixelpacktopdown1bit.png",
+      "source_format": "png",
+      "frames": [
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_1",
+          "display_name": "Frame 1",
+          "source_rect": {
+            "x": 0,
+            "y": 0,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_2",
+          "display_name": "Frame 2",
+          "source_rect": {
+            "x": 16,
+            "y": 0,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_3",
+          "display_name": "Frame 3",
+          "source_rect": {
+            "x": 32,
+            "y": 0,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_4",
+          "display_name": "Frame 4",
+          "source_rect": {
+            "x": 48,
+            "y": 0,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_5",
+          "display_name": "Frame 5",
+          "source_rect": {
+            "x": 64,
+            "y": 0,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_6",
+          "display_name": "Frame 6",
+          "source_rect": {
+            "x": 80,
+            "y": 0,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_7",
+          "display_name": "Frame 7",
+          "source_rect": {
+            "x": 96,
+            "y": 0,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_8",
+          "display_name": "Frame 8",
+          "source_rect": {
+            "x": 112,
+            "y": 0,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_9",
+          "display_name": "Frame 9",
+          "source_rect": {
+            "x": 128,
+            "y": 0,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_10",
+          "display_name": "Frame 10",
+          "source_rect": {
+            "x": 144,
+            "y": 0,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_11",
+          "display_name": "Frame 11",
+          "source_rect": {
+            "x": 160,
+            "y": 0,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_12",
+          "display_name": "Frame 12",
+          "source_rect": {
+            "x": 176,
+            "y": 0,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_13",
+          "display_name": "Frame 13",
+          "source_rect": {
+            "x": 192,
+            "y": 0,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_14",
+          "display_name": "Frame 14",
+          "source_rect": {
+            "x": 208,
+            "y": 0,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_15",
+          "display_name": "Frame 15",
+          "source_rect": {
+            "x": 224,
+            "y": 0,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_16",
+          "display_name": "Frame 16",
+          "source_rect": {
+            "x": 240,
+            "y": 0,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_17",
+          "display_name": "Frame 17",
+          "source_rect": {
+            "x": 0,
+            "y": 16,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_18",
+          "display_name": "Frame 18",
+          "source_rect": {
+            "x": 16,
+            "y": 16,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_19",
+          "display_name": "Frame 19",
+          "source_rect": {
+            "x": 32,
+            "y": 16,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_20",
+          "display_name": "Frame 20",
+          "source_rect": {
+            "x": 48,
+            "y": 16,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_21",
+          "display_name": "Frame 21",
+          "source_rect": {
+            "x": 64,
+            "y": 16,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_22",
+          "display_name": "Frame 22",
+          "source_rect": {
+            "x": 80,
+            "y": 16,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_23",
+          "display_name": "Frame 23",
+          "source_rect": {
+            "x": 96,
+            "y": 16,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_24",
+          "display_name": "Frame 24",
+          "source_rect": {
+            "x": 112,
+            "y": 16,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_25",
+          "display_name": "Frame 25",
+          "source_rect": {
+            "x": 128,
+            "y": 16,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_26",
+          "display_name": "Frame 26",
+          "source_rect": {
+            "x": 144,
+            "y": 16,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_27",
+          "display_name": "Frame 27",
+          "source_rect": {
+            "x": 160,
+            "y": 16,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_28",
+          "display_name": "Frame 28",
+          "source_rect": {
+            "x": 176,
+            "y": 16,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_29",
+          "display_name": "Frame 29",
+          "source_rect": {
+            "x": 192,
+            "y": 16,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_30",
+          "display_name": "Frame 30",
+          "source_rect": {
+            "x": 208,
+            "y": 16,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_31",
+          "display_name": "Frame 31",
+          "source_rect": {
+            "x": 224,
+            "y": 16,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_32",
+          "display_name": "Frame 32",
+          "source_rect": {
+            "x": 240,
+            "y": 16,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_33",
+          "display_name": "Frame 33",
+          "source_rect": {
+            "x": 0,
+            "y": 32,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_34",
+          "display_name": "Frame 34",
+          "source_rect": {
+            "x": 16,
+            "y": 32,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_35",
+          "display_name": "Frame 35",
+          "source_rect": {
+            "x": 32,
+            "y": 32,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_36",
+          "display_name": "Frame 36",
+          "source_rect": {
+            "x": 48,
+            "y": 32,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_37",
+          "display_name": "Frame 37",
+          "source_rect": {
+            "x": 64,
+            "y": 32,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_38",
+          "display_name": "Frame 38",
+          "source_rect": {
+            "x": 80,
+            "y": 32,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_39",
+          "display_name": "Frame 39",
+          "source_rect": {
+            "x": 96,
+            "y": 32,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_40",
+          "display_name": "Frame 40",
+          "source_rect": {
+            "x": 112,
+            "y": 32,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_41",
+          "display_name": "Frame 41",
+          "source_rect": {
+            "x": 128,
+            "y": 32,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_42",
+          "display_name": "Frame 42",
+          "source_rect": {
+            "x": 144,
+            "y": 32,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_43",
+          "display_name": "Frame 43",
+          "source_rect": {
+            "x": 160,
+            "y": 32,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_44",
+          "display_name": "Frame 44",
+          "source_rect": {
+            "x": 176,
+            "y": 32,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_45",
+          "display_name": "Frame 45",
+          "source_rect": {
+            "x": 192,
+            "y": 32,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_46",
+          "display_name": "Frame 46",
+          "source_rect": {
+            "x": 208,
+            "y": 32,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_47",
+          "display_name": "Frame 47",
+          "source_rect": {
+            "x": 224,
+            "y": 32,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_48",
+          "display_name": "Frame 48",
+          "source_rect": {
+            "x": 240,
+            "y": 32,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_49",
+          "display_name": "Frame 49",
+          "source_rect": {
+            "x": 0,
+            "y": 48,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_50",
+          "display_name": "Frame 50",
+          "source_rect": {
+            "x": 16,
+            "y": 48,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_51",
+          "display_name": "Frame 51",
+          "source_rect": {
+            "x": 32,
+            "y": 48,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_52",
+          "display_name": "Frame 52",
+          "source_rect": {
+            "x": 48,
+            "y": 48,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_53",
+          "display_name": "Frame 53",
+          "source_rect": {
+            "x": 64,
+            "y": 48,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_54",
+          "display_name": "Frame 54",
+          "source_rect": {
+            "x": 80,
+            "y": 48,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_55",
+          "display_name": "Frame 55",
+          "source_rect": {
+            "x": 96,
+            "y": 48,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_56",
+          "display_name": "Frame 56",
+          "source_rect": {
+            "x": 112,
+            "y": 48,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_57",
+          "display_name": "Frame 57",
+          "source_rect": {
+            "x": 128,
+            "y": 48,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_58",
+          "display_name": "Frame 58",
+          "source_rect": {
+            "x": 144,
+            "y": 48,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_59",
+          "display_name": "Frame 59",
+          "source_rect": {
+            "x": 160,
+            "y": 48,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_60",
+          "display_name": "Frame 60",
+          "source_rect": {
+            "x": 176,
+            "y": 48,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_61",
+          "display_name": "Frame 61",
+          "source_rect": {
+            "x": 192,
+            "y": 48,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_62",
+          "display_name": "Frame 62",
+          "source_rect": {
+            "x": 208,
+            "y": 48,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_63",
+          "display_name": "Frame 63",
+          "source_rect": {
+            "x": 224,
+            "y": 48,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_64",
+          "display_name": "Frame 64",
+          "source_rect": {
+            "x": 240,
+            "y": 48,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_65",
+          "display_name": "Frame 65",
+          "source_rect": {
+            "x": 0,
+            "y": 64,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_66",
+          "display_name": "Frame 66",
+          "source_rect": {
+            "x": 16,
+            "y": 64,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_67",
+          "display_name": "Frame 67",
+          "source_rect": {
+            "x": 32,
+            "y": 64,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_68",
+          "display_name": "Frame 68",
+          "source_rect": {
+            "x": 48,
+            "y": 64,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_69",
+          "display_name": "Frame 69",
+          "source_rect": {
+            "x": 64,
+            "y": 64,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_70",
+          "display_name": "Frame 70",
+          "source_rect": {
+            "x": 80,
+            "y": 64,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_71",
+          "display_name": "Frame 71",
+          "source_rect": {
+            "x": 96,
+            "y": 64,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_72",
+          "display_name": "Frame 72",
+          "source_rect": {
+            "x": 112,
+            "y": 64,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_73",
+          "display_name": "Frame 73",
+          "source_rect": {
+            "x": 128,
+            "y": 64,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_74",
+          "display_name": "Frame 74",
+          "source_rect": {
+            "x": 144,
+            "y": 64,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_75",
+          "display_name": "Frame 75",
+          "source_rect": {
+            "x": 160,
+            "y": 64,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_76",
+          "display_name": "Frame 76",
+          "source_rect": {
+            "x": 176,
+            "y": 64,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_77",
+          "display_name": "Frame 77",
+          "source_rect": {
+            "x": 192,
+            "y": 64,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_78",
+          "display_name": "Frame 78",
+          "source_rect": {
+            "x": 208,
+            "y": 64,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_79",
+          "display_name": "Frame 79",
+          "source_rect": {
+            "x": 224,
+            "y": 64,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_80",
+          "display_name": "Frame 80",
+          "source_rect": {
+            "x": 240,
+            "y": 64,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_81",
+          "display_name": "Frame 81",
+          "source_rect": {
+            "x": 0,
+            "y": 80,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_82",
+          "display_name": "Frame 82",
+          "source_rect": {
+            "x": 16,
+            "y": 80,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_83",
+          "display_name": "Frame 83",
+          "source_rect": {
+            "x": 32,
+            "y": 80,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_84",
+          "display_name": "Frame 84",
+          "source_rect": {
+            "x": 48,
+            "y": 80,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_85",
+          "display_name": "Frame 85",
+          "source_rect": {
+            "x": 64,
+            "y": 80,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_86",
+          "display_name": "Frame 86",
+          "source_rect": {
+            "x": 80,
+            "y": 80,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_87",
+          "display_name": "Frame 87",
+          "source_rect": {
+            "x": 96,
+            "y": 80,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_88",
+          "display_name": "Frame 88",
+          "source_rect": {
+            "x": 112,
+            "y": 80,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_89",
+          "display_name": "Frame 89",
+          "source_rect": {
+            "x": 128,
+            "y": 80,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_90",
+          "display_name": "Frame 90",
+          "source_rect": {
+            "x": 144,
+            "y": 80,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_91",
+          "display_name": "Frame 91",
+          "source_rect": {
+            "x": 160,
+            "y": 80,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_92",
+          "display_name": "Frame 92",
+          "source_rect": {
+            "x": 176,
+            "y": 80,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_93",
+          "display_name": "Frame 93",
+          "source_rect": {
+            "x": 192,
+            "y": 80,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_94",
+          "display_name": "Frame 94",
+          "source_rect": {
+            "x": 208,
+            "y": 80,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_95",
+          "display_name": "Frame 95",
+          "source_rect": {
+            "x": 224,
+            "y": 80,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_96",
+          "display_name": "Frame 96",
+          "source_rect": {
+            "x": 240,
+            "y": 80,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_97",
+          "display_name": "Frame 97",
+          "source_rect": {
+            "x": 0,
+            "y": 96,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_98",
+          "display_name": "Frame 98",
+          "source_rect": {
+            "x": 16,
+            "y": 96,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_99",
+          "display_name": "Frame 99",
+          "source_rect": {
+            "x": 32,
+            "y": 96,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_100",
+          "display_name": "Frame 100",
+          "source_rect": {
+            "x": 48,
+            "y": 96,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_101",
+          "display_name": "Frame 101",
+          "source_rect": {
+            "x": 64,
+            "y": 96,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_102",
+          "display_name": "Frame 102",
+          "source_rect": {
+            "x": 80,
+            "y": 96,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_103",
+          "display_name": "Frame 103",
+          "source_rect": {
+            "x": 96,
+            "y": 96,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_104",
+          "display_name": "Frame 104",
+          "source_rect": {
+            "x": 112,
+            "y": 96,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_105",
+          "display_name": "Frame 105",
+          "source_rect": {
+            "x": 128,
+            "y": 96,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_106",
+          "display_name": "Frame 106",
+          "source_rect": {
+            "x": 144,
+            "y": 96,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_107",
+          "display_name": "Frame 107",
+          "source_rect": {
+            "x": 160,
+            "y": 96,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_108",
+          "display_name": "Frame 108",
+          "source_rect": {
+            "x": 176,
+            "y": 96,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_109",
+          "display_name": "Frame 109",
+          "source_rect": {
+            "x": 192,
+            "y": 96,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_110",
+          "display_name": "Frame 110",
+          "source_rect": {
+            "x": 208,
+            "y": 96,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_111",
+          "display_name": "Frame 111",
+          "source_rect": {
+            "x": 224,
+            "y": 96,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_112",
+          "display_name": "Frame 112",
+          "source_rect": {
+            "x": 240,
+            "y": 96,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_113",
+          "display_name": "Frame 113",
+          "source_rect": {
+            "x": 0,
+            "y": 112,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_114",
+          "display_name": "Frame 114",
+          "source_rect": {
+            "x": 16,
+            "y": 112,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_115",
+          "display_name": "Frame 115",
+          "source_rect": {
+            "x": 32,
+            "y": 112,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_116",
+          "display_name": "Frame 116",
+          "source_rect": {
+            "x": 48,
+            "y": 112,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_117",
+          "display_name": "Frame 117",
+          "source_rect": {
+            "x": 64,
+            "y": 112,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_118",
+          "display_name": "Frame 118",
+          "source_rect": {
+            "x": 80,
+            "y": 112,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_119",
+          "display_name": "Frame 119",
+          "source_rect": {
+            "x": 96,
+            "y": 112,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_120",
+          "display_name": "Frame 120",
+          "source_rect": {
+            "x": 112,
+            "y": 112,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_121",
+          "display_name": "Frame 121",
+          "source_rect": {
+            "x": 128,
+            "y": 112,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_122",
+          "display_name": "Frame 122",
+          "source_rect": {
+            "x": 144,
+            "y": 112,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_123",
+          "display_name": "Frame 123",
+          "source_rect": {
+            "x": 160,
+            "y": 112,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_124",
+          "display_name": "Frame 124",
+          "source_rect": {
+            "x": 176,
+            "y": 112,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_125",
+          "display_name": "Frame 125",
+          "source_rect": {
+            "x": 192,
+            "y": 112,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_126",
+          "display_name": "Frame 126",
+          "source_rect": {
+            "x": 208,
+            "y": 112,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_127",
+          "display_name": "Frame 127",
+          "source_rect": {
+            "x": 224,
+            "y": 112,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_128",
+          "display_name": "Frame 128",
+          "source_rect": {
+            "x": 240,
+            "y": 112,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_129",
+          "display_name": "Frame 129",
+          "source_rect": {
+            "x": 0,
+            "y": 128,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_130",
+          "display_name": "Frame 130",
+          "source_rect": {
+            "x": 16,
+            "y": 128,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_131",
+          "display_name": "Frame 131",
+          "source_rect": {
+            "x": 32,
+            "y": 128,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_132",
+          "display_name": "Frame 132",
+          "source_rect": {
+            "x": 48,
+            "y": 128,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_133",
+          "display_name": "Frame 133",
+          "source_rect": {
+            "x": 64,
+            "y": 128,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_134",
+          "display_name": "Frame 134",
+          "source_rect": {
+            "x": 80,
+            "y": 128,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_135",
+          "display_name": "Frame 135",
+          "source_rect": {
+            "x": 96,
+            "y": 128,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_136",
+          "display_name": "Frame 136",
+          "source_rect": {
+            "x": 112,
+            "y": 128,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_137",
+          "display_name": "Frame 137",
+          "source_rect": {
+            "x": 128,
+            "y": 128,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_138",
+          "display_name": "Frame 138",
+          "source_rect": {
+            "x": 144,
+            "y": 128,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_139",
+          "display_name": "Frame 139",
+          "source_rect": {
+            "x": 160,
+            "y": 128,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_140",
+          "display_name": "Frame 140",
+          "source_rect": {
+            "x": 176,
+            "y": 128,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_141",
+          "display_name": "Frame 141",
+          "source_rect": {
+            "x": 192,
+            "y": 128,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_142",
+          "display_name": "Frame 142",
+          "source_rect": {
+            "x": 208,
+            "y": 128,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_143",
+          "display_name": "Frame 143",
+          "source_rect": {
+            "x": 224,
+            "y": 128,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_144",
+          "display_name": "Frame 144",
+          "source_rect": {
+            "x": 240,
+            "y": 128,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_145",
+          "display_name": "Frame 145",
+          "source_rect": {
+            "x": 0,
+            "y": 144,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_146",
+          "display_name": "Frame 146",
+          "source_rect": {
+            "x": 16,
+            "y": 144,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_147",
+          "display_name": "Frame 147",
+          "source_rect": {
+            "x": 32,
+            "y": 144,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_148",
+          "display_name": "Frame 148",
+          "source_rect": {
+            "x": 48,
+            "y": 144,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_149",
+          "display_name": "Frame 149",
+          "source_rect": {
+            "x": 64,
+            "y": 144,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_150",
+          "display_name": "Frame 150",
+          "source_rect": {
+            "x": 80,
+            "y": 144,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_151",
+          "display_name": "Frame 151",
+          "source_rect": {
+            "x": 96,
+            "y": 144,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_152",
+          "display_name": "Frame 152",
+          "source_rect": {
+            "x": 112,
+            "y": 144,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_153",
+          "display_name": "Frame 153",
+          "source_rect": {
+            "x": 128,
+            "y": 144,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_154",
+          "display_name": "Frame 154",
+          "source_rect": {
+            "x": 144,
+            "y": 144,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_155",
+          "display_name": "Frame 155",
+          "source_rect": {
+            "x": 160,
+            "y": 144,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_156",
+          "display_name": "Frame 156",
+          "source_rect": {
+            "x": 176,
+            "y": 144,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_157",
+          "display_name": "Frame 157",
+          "source_rect": {
+            "x": 192,
+            "y": 144,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_158",
+          "display_name": "Frame 158",
+          "source_rect": {
+            "x": 208,
+            "y": 144,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_159",
+          "display_name": "Frame 159",
+          "source_rect": {
+            "x": 224,
+            "y": 144,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_160",
+          "display_name": "Frame 160",
+          "source_rect": {
+            "x": 240,
+            "y": 144,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_161",
+          "display_name": "Frame 161",
+          "source_rect": {
+            "x": 0,
+            "y": 160,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_162",
+          "display_name": "Frame 162",
+          "source_rect": {
+            "x": 16,
+            "y": 160,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_163",
+          "display_name": "Frame 163",
+          "source_rect": {
+            "x": 32,
+            "y": 160,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_164",
+          "display_name": "Frame 164",
+          "source_rect": {
+            "x": 48,
+            "y": 160,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_165",
+          "display_name": "Frame 165",
+          "source_rect": {
+            "x": 64,
+            "y": 160,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_166",
+          "display_name": "Frame 166",
+          "source_rect": {
+            "x": 80,
+            "y": 160,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_167",
+          "display_name": "Frame 167",
+          "source_rect": {
+            "x": 96,
+            "y": 160,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_168",
+          "display_name": "Frame 168",
+          "source_rect": {
+            "x": 112,
+            "y": 160,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_169",
+          "display_name": "Frame 169",
+          "source_rect": {
+            "x": 128,
+            "y": 160,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_170",
+          "display_name": "Frame 170",
+          "source_rect": {
+            "x": 144,
+            "y": 160,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_171",
+          "display_name": "Frame 171",
+          "source_rect": {
+            "x": 160,
+            "y": 160,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_172",
+          "display_name": "Frame 172",
+          "source_rect": {
+            "x": 176,
+            "y": 160,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_173",
+          "display_name": "Frame 173",
+          "source_rect": {
+            "x": 192,
+            "y": 160,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_174",
+          "display_name": "Frame 174",
+          "source_rect": {
+            "x": 208,
+            "y": 160,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_175",
+          "display_name": "Frame 175",
+          "source_rect": {
+            "x": 224,
+            "y": 160,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_176",
+          "display_name": "Frame 176",
+          "source_rect": {
+            "x": 240,
+            "y": 160,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_177",
+          "display_name": "Frame 177",
+          "source_rect": {
+            "x": 0,
+            "y": 176,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_178",
+          "display_name": "Frame 178",
+          "source_rect": {
+            "x": 16,
+            "y": 176,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_179",
+          "display_name": "Frame 179",
+          "source_rect": {
+            "x": 32,
+            "y": 176,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_180",
+          "display_name": "Frame 180",
+          "source_rect": {
+            "x": 48,
+            "y": 176,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_181",
+          "display_name": "Frame 181",
+          "source_rect": {
+            "x": 64,
+            "y": 176,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_182",
+          "display_name": "Frame 182",
+          "source_rect": {
+            "x": 80,
+            "y": 176,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_183",
+          "display_name": "Frame 183",
+          "source_rect": {
+            "x": 96,
+            "y": 176,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_184",
+          "display_name": "Frame 184",
+          "source_rect": {
+            "x": 112,
+            "y": 176,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_185",
+          "display_name": "Frame 185",
+          "source_rect": {
+            "x": 128,
+            "y": 176,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_186",
+          "display_name": "Frame 186",
+          "source_rect": {
+            "x": 144,
+            "y": 176,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_187",
+          "display_name": "Frame 187",
+          "source_rect": {
+            "x": 160,
+            "y": 176,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_188",
+          "display_name": "Frame 188",
+          "source_rect": {
+            "x": 176,
+            "y": 176,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_189",
+          "display_name": "Frame 189",
+          "source_rect": {
+            "x": 192,
+            "y": 176,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_190",
+          "display_name": "Frame 190",
+          "source_rect": {
+            "x": 208,
+            "y": 176,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_191",
+          "display_name": "Frame 191",
+          "source_rect": {
+            "x": 224,
+            "y": 176,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_192",
+          "display_name": "Frame 192",
+          "source_rect": {
+            "x": 240,
+            "y": 176,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_193",
+          "display_name": "Frame 193",
+          "source_rect": {
+            "x": 0,
+            "y": 192,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_194",
+          "display_name": "Frame 194",
+          "source_rect": {
+            "x": 16,
+            "y": 192,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_195",
+          "display_name": "Frame 195",
+          "source_rect": {
+            "x": 32,
+            "y": 192,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_196",
+          "display_name": "Frame 196",
+          "source_rect": {
+            "x": 48,
+            "y": 192,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_197",
+          "display_name": "Frame 197",
+          "source_rect": {
+            "x": 64,
+            "y": 192,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_198",
+          "display_name": "Frame 198",
+          "source_rect": {
+            "x": 80,
+            "y": 192,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_199",
+          "display_name": "Frame 199",
+          "source_rect": {
+            "x": 96,
+            "y": 192,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_200",
+          "display_name": "Frame 200",
+          "source_rect": {
+            "x": 112,
+            "y": 192,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_201",
+          "display_name": "Frame 201",
+          "source_rect": {
+            "x": 128,
+            "y": 192,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_202",
+          "display_name": "Frame 202",
+          "source_rect": {
+            "x": 144,
+            "y": 192,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_203",
+          "display_name": "Frame 203",
+          "source_rect": {
+            "x": 160,
+            "y": 192,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_204",
+          "display_name": "Frame 204",
+          "source_rect": {
+            "x": 176,
+            "y": 192,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_205",
+          "display_name": "Frame 205",
+          "source_rect": {
+            "x": 192,
+            "y": 192,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_206",
+          "display_name": "Frame 206",
+          "source_rect": {
+            "x": 208,
+            "y": 192,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_207",
+          "display_name": "Frame 207",
+          "source_rect": {
+            "x": 224,
+            "y": 192,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_208",
+          "display_name": "Frame 208",
+          "source_rect": {
+            "x": 240,
+            "y": 192,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_209",
+          "display_name": "Frame 209",
+          "source_rect": {
+            "x": 0,
+            "y": 208,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_210",
+          "display_name": "Frame 210",
+          "source_rect": {
+            "x": 16,
+            "y": 208,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_211",
+          "display_name": "Frame 211",
+          "source_rect": {
+            "x": 32,
+            "y": 208,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_212",
+          "display_name": "Frame 212",
+          "source_rect": {
+            "x": 48,
+            "y": 208,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_213",
+          "display_name": "Frame 213",
+          "source_rect": {
+            "x": 64,
+            "y": 208,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_214",
+          "display_name": "Frame 214",
+          "source_rect": {
+            "x": 80,
+            "y": 208,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_215",
+          "display_name": "Frame 215",
+          "source_rect": {
+            "x": 96,
+            "y": 208,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_216",
+          "display_name": "Frame 216",
+          "source_rect": {
+            "x": 112,
+            "y": 208,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_217",
+          "display_name": "Frame 217",
+          "source_rect": {
+            "x": 128,
+            "y": 208,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_218",
+          "display_name": "Frame 218",
+          "source_rect": {
+            "x": 144,
+            "y": 208,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_219",
+          "display_name": "Frame 219",
+          "source_rect": {
+            "x": 160,
+            "y": 208,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_220",
+          "display_name": "Frame 220",
+          "source_rect": {
+            "x": 176,
+            "y": 208,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_221",
+          "display_name": "Frame 221",
+          "source_rect": {
+            "x": 192,
+            "y": 208,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_222",
+          "display_name": "Frame 222",
+          "source_rect": {
+            "x": 208,
+            "y": 208,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_223",
+          "display_name": "Frame 223",
+          "source_rect": {
+            "x": 224,
+            "y": 208,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_224",
+          "display_name": "Frame 224",
+          "source_rect": {
+            "x": 240,
+            "y": 208,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_225",
+          "display_name": "Frame 225",
+          "source_rect": {
+            "x": 0,
+            "y": 224,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_226",
+          "display_name": "Frame 226",
+          "source_rect": {
+            "x": 16,
+            "y": 224,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_227",
+          "display_name": "Frame 227",
+          "source_rect": {
+            "x": 32,
+            "y": 224,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_228",
+          "display_name": "Frame 228",
+          "source_rect": {
+            "x": 48,
+            "y": 224,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_229",
+          "display_name": "Frame 229",
+          "source_rect": {
+            "x": 64,
+            "y": 224,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_230",
+          "display_name": "Frame 230",
+          "source_rect": {
+            "x": 80,
+            "y": 224,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_231",
+          "display_name": "Frame 231",
+          "source_rect": {
+            "x": 96,
+            "y": 224,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_232",
+          "display_name": "Frame 232",
+          "source_rect": {
+            "x": 112,
+            "y": 224,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_233",
+          "display_name": "Frame 233",
+          "source_rect": {
+            "x": 128,
+            "y": 224,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_234",
+          "display_name": "Frame 234",
+          "source_rect": {
+            "x": 144,
+            "y": 224,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_235",
+          "display_name": "Frame 235",
+          "source_rect": {
+            "x": 160,
+            "y": 224,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_236",
+          "display_name": "Frame 236",
+          "source_rect": {
+            "x": 176,
+            "y": 224,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_237",
+          "display_name": "Frame 237",
+          "source_rect": {
+            "x": 192,
+            "y": 224,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_238",
+          "display_name": "Frame 238",
+          "source_rect": {
+            "x": 208,
+            "y": 224,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_239",
+          "display_name": "Frame 239",
+          "source_rect": {
+            "x": 224,
+            "y": 224,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_240",
+          "display_name": "Frame 240",
+          "source_rect": {
+            "x": 240,
+            "y": 224,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_241",
+          "display_name": "Frame 241",
+          "source_rect": {
+            "x": 0,
+            "y": 240,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_242",
+          "display_name": "Frame 242",
+          "source_rect": {
+            "x": 16,
+            "y": 240,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_243",
+          "display_name": "Frame 243",
+          "source_rect": {
+            "x": 32,
+            "y": 240,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_244",
+          "display_name": "Frame 244",
+          "source_rect": {
+            "x": 48,
+            "y": 240,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_245",
+          "display_name": "Frame 245",
+          "source_rect": {
+            "x": 64,
+            "y": 240,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_246",
+          "display_name": "Frame 246",
+          "source_rect": {
+            "x": 80,
+            "y": 240,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_247",
+          "display_name": "Frame 247",
+          "source_rect": {
+            "x": 96,
+            "y": 240,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_248",
+          "display_name": "Frame 248",
+          "source_rect": {
+            "x": 112,
+            "y": 240,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_249",
+          "display_name": "Frame 249",
+          "source_rect": {
+            "x": 128,
+            "y": 240,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_250",
+          "display_name": "Frame 250",
+          "source_rect": {
+            "x": 144,
+            "y": 240,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_251",
+          "display_name": "Frame 251",
+          "source_rect": {
+            "x": 160,
+            "y": 240,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_252",
+          "display_name": "Frame 252",
+          "source_rect": {
+            "x": 176,
+            "y": 240,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_253",
+          "display_name": "Frame 253",
+          "source_rect": {
+            "x": 192,
+            "y": 240,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_254",
+          "display_name": "Frame 254",
+          "source_rect": {
+            "x": 208,
+            "y": 240,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_255",
+          "display_name": "Frame 255",
+          "source_rect": {
+            "x": 224,
+            "y": 240,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_256",
+          "display_name": "Frame 256",
+          "source_rect": {
+            "x": 240,
+            "y": 240,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_257",
+          "display_name": "Frame 257",
+          "source_rect": {
+            "x": 0,
+            "y": 256,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_258",
+          "display_name": "Frame 258",
+          "source_rect": {
+            "x": 16,
+            "y": 256,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_259",
+          "display_name": "Frame 259",
+          "source_rect": {
+            "x": 32,
+            "y": 256,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_260",
+          "display_name": "Frame 260",
+          "source_rect": {
+            "x": 48,
+            "y": 256,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_261",
+          "display_name": "Frame 261",
+          "source_rect": {
+            "x": 64,
+            "y": 256,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_262",
+          "display_name": "Frame 262",
+          "source_rect": {
+            "x": 80,
+            "y": 256,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_263",
+          "display_name": "Frame 263",
+          "source_rect": {
+            "x": 96,
+            "y": 256,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_264",
+          "display_name": "Frame 264",
+          "source_rect": {
+            "x": 112,
+            "y": 256,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_265",
+          "display_name": "Frame 265",
+          "source_rect": {
+            "x": 128,
+            "y": 256,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_266",
+          "display_name": "Frame 266",
+          "source_rect": {
+            "x": 144,
+            "y": 256,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_267",
+          "display_name": "Frame 267",
+          "source_rect": {
+            "x": 160,
+            "y": 256,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_268",
+          "display_name": "Frame 268",
+          "source_rect": {
+            "x": 176,
+            "y": 256,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_269",
+          "display_name": "Frame 269",
+          "source_rect": {
+            "x": 192,
+            "y": 256,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_270",
+          "display_name": "Frame 270",
+          "source_rect": {
+            "x": 208,
+            "y": 256,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_271",
+          "display_name": "Frame 271",
+          "source_rect": {
+            "x": 224,
+            "y": 256,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_272",
+          "display_name": "Frame 272",
+          "source_rect": {
+            "x": 240,
+            "y": 256,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_273",
+          "display_name": "Frame 273",
+          "source_rect": {
+            "x": 0,
+            "y": 272,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_274",
+          "display_name": "Frame 274",
+          "source_rect": {
+            "x": 16,
+            "y": 272,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_275",
+          "display_name": "Frame 275",
+          "source_rect": {
+            "x": 32,
+            "y": 272,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_276",
+          "display_name": "Frame 276",
+          "source_rect": {
+            "x": 48,
+            "y": 272,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_277",
+          "display_name": "Frame 277",
+          "source_rect": {
+            "x": 64,
+            "y": 272,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_278",
+          "display_name": "Frame 278",
+          "source_rect": {
+            "x": 80,
+            "y": 272,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_279",
+          "display_name": "Frame 279",
+          "source_rect": {
+            "x": 96,
+            "y": 272,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_280",
+          "display_name": "Frame 280",
+          "source_rect": {
+            "x": 112,
+            "y": 272,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_281",
+          "display_name": "Frame 281",
+          "source_rect": {
+            "x": 128,
+            "y": 272,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_282",
+          "display_name": "Frame 282",
+          "source_rect": {
+            "x": 144,
+            "y": 272,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_283",
+          "display_name": "Frame 283",
+          "source_rect": {
+            "x": 160,
+            "y": 272,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_284",
+          "display_name": "Frame 284",
+          "source_rect": {
+            "x": 176,
+            "y": 272,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_285",
+          "display_name": "Frame 285",
+          "source_rect": {
+            "x": 192,
+            "y": 272,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_286",
+          "display_name": "Frame 286",
+          "source_rect": {
+            "x": 208,
+            "y": 272,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_287",
+          "display_name": "Frame 287",
+          "source_rect": {
+            "x": 224,
+            "y": 272,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_288",
+          "display_name": "Frame 288",
+          "source_rect": {
+            "x": 240,
+            "y": 272,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_289",
+          "display_name": "Frame 289",
+          "source_rect": {
+            "x": 0,
+            "y": 288,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_290",
+          "display_name": "Frame 290",
+          "source_rect": {
+            "x": 16,
+            "y": 288,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_291",
+          "display_name": "Frame 291",
+          "source_rect": {
+            "x": 32,
+            "y": 288,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_292",
+          "display_name": "Frame 292",
+          "source_rect": {
+            "x": 48,
+            "y": 288,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_293",
+          "display_name": "Frame 293",
+          "source_rect": {
+            "x": 64,
+            "y": 288,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_294",
+          "display_name": "Frame 294",
+          "source_rect": {
+            "x": 80,
+            "y": 288,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_295",
+          "display_name": "Frame 295",
+          "source_rect": {
+            "x": 96,
+            "y": 288,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_296",
+          "display_name": "Frame 296",
+          "source_rect": {
+            "x": 112,
+            "y": 288,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_297",
+          "display_name": "Frame 297",
+          "source_rect": {
+            "x": 128,
+            "y": 288,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_298",
+          "display_name": "Frame 298",
+          "source_rect": {
+            "x": 144,
+            "y": 288,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_299",
+          "display_name": "Frame 299",
+          "source_rect": {
+            "x": 160,
+            "y": 288,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_300",
+          "display_name": "Frame 300",
+          "source_rect": {
+            "x": 176,
+            "y": 288,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_301",
+          "display_name": "Frame 301",
+          "source_rect": {
+            "x": 192,
+            "y": 288,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_302",
+          "display_name": "Frame 302",
+          "source_rect": {
+            "x": 208,
+            "y": 288,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_303",
+          "display_name": "Frame 303",
+          "source_rect": {
+            "x": 224,
+            "y": 288,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_304",
+          "display_name": "Frame 304",
+          "source_rect": {
+            "x": 240,
+            "y": 288,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_305",
+          "display_name": "Frame 305",
+          "source_rect": {
+            "x": 0,
+            "y": 304,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_306",
+          "display_name": "Frame 306",
+          "source_rect": {
+            "x": 16,
+            "y": 304,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_307",
+          "display_name": "Frame 307",
+          "source_rect": {
+            "x": 32,
+            "y": 304,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_308",
+          "display_name": "Frame 308",
+          "source_rect": {
+            "x": 48,
+            "y": 304,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_309",
+          "display_name": "Frame 309",
+          "source_rect": {
+            "x": 64,
+            "y": 304,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_310",
+          "display_name": "Frame 310",
+          "source_rect": {
+            "x": 80,
+            "y": 304,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_311",
+          "display_name": "Frame 311",
+          "source_rect": {
+            "x": 96,
+            "y": 304,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_312",
+          "display_name": "Frame 312",
+          "source_rect": {
+            "x": 112,
+            "y": 304,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_313",
+          "display_name": "Frame 313",
+          "source_rect": {
+            "x": 128,
+            "y": 304,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_314",
+          "display_name": "Frame 314",
+          "source_rect": {
+            "x": 144,
+            "y": 304,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_315",
+          "display_name": "Frame 315",
+          "source_rect": {
+            "x": 160,
+            "y": 304,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_316",
+          "display_name": "Frame 316",
+          "source_rect": {
+            "x": 176,
+            "y": 304,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_317",
+          "display_name": "Frame 317",
+          "source_rect": {
+            "x": 192,
+            "y": 304,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_318",
+          "display_name": "Frame 318",
+          "source_rect": {
+            "x": 208,
+            "y": 304,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_319",
+          "display_name": "Frame 319",
+          "source_rect": {
+            "x": 224,
+            "y": 304,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_320",
+          "display_name": "Frame 320",
+          "source_rect": {
+            "x": 240,
+            "y": 304,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_321",
+          "display_name": "Frame 321",
+          "source_rect": {
+            "x": 0,
+            "y": 320,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_322",
+          "display_name": "Frame 322",
+          "source_rect": {
+            "x": 16,
+            "y": 320,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_323",
+          "display_name": "Frame 323",
+          "source_rect": {
+            "x": 32,
+            "y": 320,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_324",
+          "display_name": "Frame 324",
+          "source_rect": {
+            "x": 48,
+            "y": 320,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_325",
+          "display_name": "Frame 325",
+          "source_rect": {
+            "x": 64,
+            "y": 320,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_326",
+          "display_name": "Frame 326",
+          "source_rect": {
+            "x": 80,
+            "y": 320,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_327",
+          "display_name": "Frame 327",
+          "source_rect": {
+            "x": 96,
+            "y": 320,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_328",
+          "display_name": "Frame 328",
+          "source_rect": {
+            "x": 112,
+            "y": 320,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_329",
+          "display_name": "Frame 329",
+          "source_rect": {
+            "x": 128,
+            "y": 320,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_330",
+          "display_name": "Frame 330",
+          "source_rect": {
+            "x": 144,
+            "y": 320,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_331",
+          "display_name": "Frame 331",
+          "source_rect": {
+            "x": 160,
+            "y": 320,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_332",
+          "display_name": "Frame 332",
+          "source_rect": {
+            "x": 176,
+            "y": 320,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_333",
+          "display_name": "Frame 333",
+          "source_rect": {
+            "x": 192,
+            "y": 320,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_334",
+          "display_name": "Frame 334",
+          "source_rect": {
+            "x": 208,
+            "y": 320,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_335",
+          "display_name": "Frame 335",
+          "source_rect": {
+            "x": 224,
+            "y": 320,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_336",
+          "display_name": "Frame 336",
+          "source_rect": {
+            "x": 240,
+            "y": 320,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_337",
+          "display_name": "Frame 337",
+          "source_rect": {
+            "x": 0,
+            "y": 336,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_338",
+          "display_name": "Frame 338",
+          "source_rect": {
+            "x": 16,
+            "y": 336,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_339",
+          "display_name": "Frame 339",
+          "source_rect": {
+            "x": 32,
+            "y": 336,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_340",
+          "display_name": "Frame 340",
+          "source_rect": {
+            "x": 48,
+            "y": 336,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_341",
+          "display_name": "Frame 341",
+          "source_rect": {
+            "x": 64,
+            "y": 336,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_342",
+          "display_name": "Frame 342",
+          "source_rect": {
+            "x": 80,
+            "y": 336,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_343",
+          "display_name": "Frame 343",
+          "source_rect": {
+            "x": 96,
+            "y": 336,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_344",
+          "display_name": "Frame 344",
+          "source_rect": {
+            "x": 112,
+            "y": 336,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_345",
+          "display_name": "Frame 345",
+          "source_rect": {
+            "x": 128,
+            "y": 336,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_346",
+          "display_name": "Frame 346",
+          "source_rect": {
+            "x": 144,
+            "y": 336,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_347",
+          "display_name": "Frame 347",
+          "source_rect": {
+            "x": 160,
+            "y": 336,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_348",
+          "display_name": "Frame 348",
+          "source_rect": {
+            "x": 176,
+            "y": 336,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_349",
+          "display_name": "Frame 349",
+          "source_rect": {
+            "x": 192,
+            "y": 336,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_350",
+          "display_name": "Frame 350",
+          "source_rect": {
+            "x": 208,
+            "y": 336,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_351",
+          "display_name": "Frame 351",
+          "source_rect": {
+            "x": 224,
+            "y": 336,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "pixelpacktopdown1bit.frame_352",
+          "display_name": "Frame 352",
+          "source_rect": {
+            "x": 240,
+            "y": 336,
+            "width": 16,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        }
+      ]
     }
   ],
   "animations": [],
