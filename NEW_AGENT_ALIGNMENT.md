@@ -101,6 +101,11 @@ use filtering. Escape cancels a map gesture but keeps the current tool, brush an
 Scene selection; do not let the global project-selection shortcut handle it in
 Map mode. Inspector resizing is limited by the available window space rather
 than a fixed 560px cap, leaving a small usable canvas alongside it.
+Assets exposes Delete spritesheet on the selected sheet's inspector. Use public
+`asset.delete` with normal Undo/Redo and Save; retain source PNGs for recovery.
+Name blocking animation, Scene and unfinished-draft references rather than
+deleting their consumers. Native maps retain their copied tile images when a
+library entry is removed; do not erase painted terrain along with that entry.
 Clip to map bounds and skip absent sheet slots. Collision
 and erase remain single-cell tools. The unbadged Map palette icon creates
 a map when none exists and selects its inspector properties once it exists.

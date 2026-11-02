@@ -1,0 +1,28 @@
+import assert from "node:assert/strict";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { SpriteAssetDelete, canDeleteSpriteAsset, spriteAssetDeleteCommand, spriteAssetUses } from "../src/SpriteAssetDelete";
+import type { AssetRecord, ProjectDocument, ServiceHello } from "../src/types";
+
+const asset = { asset_id: "terrain", display_name: "Terrain", frames: [{ frame_id: "terrain.1" }, { frame_id: "terrain.2" }] } as AssetRecord;
+const document = { scenes: [{ scene_id: "main", display_name: "Main", objects: [] }], assets: [asset] } as unknown as ProjectDocument;
+assert.deepEqual(spriteAssetDeleteCommand(asset, document), { kind: "asset.delete", asset_id: "terrain" });
+const used = structuredClone(document) as any;
+used.animations = [{ animation_id: "walk", display_name: "Walking", frame_refs: ["terrain.2"] }];
+used.scenes[0].machine_logic = { flowcharts: [{ nodes: [{ branches: [{ actions: [{ kind: "set_element_frame", frame_ref: "terrain.1" }] }] }] }] };
+const before = JSON.stringify(used);
+assert.deepEqual(spriteAssetUses(asset, used), ["animation “Walking”", "Scene “Main”"]);
+assert.throws(() => spriteAssetDeleteCommand(asset, used), /Walking.*Main/);
+assert.equal(JSON.stringify(used), before, "deleting an in-use sheet must never rewrite its references");
+assert.throws(() => spriteAssetDeleteCommand(asset, document, { main: { worldDraft: { value: { player: { artwork: "frame:terrain.1" } } } } }), /unfinished edits in “Main”/);
+assert.throws(() => spriteAssetDeleteCommand(asset, { scenes: [{ objects: [{ defaults: { visual_ref: "terrain.2" } }] }] } as any), /Still used/);
+assert.throws(() => spriteAssetDeleteCommand(asset, { scenes: [{ waiting_visuals: [{ elements: [{ phase_visual_refs: ["terrain.2"] }] }] }] } as any), /Still used/);
+const mapDocument = { ...document, map_assets: [{ snapshot: { tilesets: [{ name: "studio.asset:terrain", image: "sheet-copied.png" }] } }] } as any;
+assert.deepEqual(spriteAssetUses(asset, mapDocument), [], "a map's copied tile image does not depend on the library catalog entry");
+assert.equal(canDeleteSpriteAsset(null), false);
+const hello = { operations: ["project.apply_commands"], state_scene_presentation: { asset_commands: ["asset.delete"] } } as ServiceHello;
+assert.equal(canDeleteSpriteAsset(hello), true);
+assert.equal(canDeleteSpriteAsset({ ...hello, operations: [] }), false);
+const markup = renderToStaticMarkup(createElement(SpriteAssetDelete, { sheet: true, disabled: false, onDelete: async () => {} }));
+assert.match(markup, /Delete spritesheet/); assert.match(markup, /whole asset/); assert.match(markup, /Undo restores/);
+console.log("Spritesheet deletion: whole-asset command, named usages, nested actions, object/draft protection and independent map copies passed.");

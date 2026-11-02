@@ -40,6 +40,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { FramebufferCanvas, FramePreviewCanvas } from "./FramebufferCanvas";
 import { parseSpriteSheetGrid } from "./spriteSheetImport";
 import { inspectorResizeWidth } from "./workspaceSizing";
+import { SpriteAssetDelete, canDeleteSpriteAsset, spriteAssetDeleteCommand } from "./SpriteAssetDelete";
 import { convertSpritePixels, spriteImportOutputScale, type SpriteImportAlphaMode, type SpriteImportConversion, type SpriteImportConversionMode } from "./spriteImportConversion";
 import { useEditorPreferences } from "./editorPreferences";
 import { useMachineMapPreferences } from "./machineMapPreferences";
@@ -2308,6 +2309,29 @@ export default function App() {
     }
   };
 
+  const deleteSpriteAsset = async (asset: AssetRecord) => {
+    if (bridge === undefined || project?.document == null || busy !== null || !canDeleteSpriteAsset(service)) return;
+    const command = spriteAssetDeleteCommand(asset, project.document, project.studio_layout?.scenes);
+    setBusy("Deleting sprite asset");
+    setPlaying(false);
+    stopAudioPlayback();
+    try {
+      const result = await bridge.serviceRequest<ProjectCommandResult>("project.apply_commands", {
+        project_revision: project.project_revision, commands: [command],
+      });
+      applyProjectResult(result);
+      const deletedFrames = new Set(asset.frames.map(frame => frame.frame_id));
+      setCombineFrameIds(current => current.filter(id => !deletedFrames.has(id)));
+      setAssetPreviewPlaying(false);
+      selectAssetRecord(null);
+      setMessage(`Deleted ${asset.display_name || asset.asset_id} from Assets. Undo restores it; Save keeps the removal.`);
+    } catch (error) {
+      throw new Error(errorText(error));
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const startBakedTextSprite = () => {
     setPendingSpriteImport(null);
     const selectedFontId = assetSelection?.kind === "font"
@@ -4267,13 +4291,13 @@ export default function App() {
       applyProjectResult(result); setMessage(null);
     } finally { setBusy(null); }
   };
-  const deleteMapPlayer = async (id: string) => {
+  const deleteMapPlayer = async (id: string | string[]) => {
     if (!bridge || !project || !selectedSceneDocument || busy !== null) throw new Error("Wait for the current edit to finish.");
     const commands = deletePlacedPlayerCommands(selectedSceneDocument, id);
     if (commands.some(command => !supportsObjectCommand(service, selectedSceneCapability, String(command.kind)))) throw new Error("The backend does not expose Player deletion.");
     const layout = project.studio_layout?.scenes[selectedSceneDocument.scene_id] ?? { nodes: {}, paths: {} };
     const { worldDraft, ...withoutDraft } = layout;
-    if (worldDraft && (worldDraft.value.player as { objectId?: string } | undefined)?.objectId !== id)
+    if (worldDraft && !(Array.isArray(id) ? id : [id]).includes((worldDraft.value.player as { objectId?: string } | undefined)?.objectId ?? ""))
       throw new Error("Finish the other map setup edit before deleting this Player.");
     setBusy("Deleting Player"); setPlaying(false); stopAudioPlayback(); setPreview(null);
     try {
@@ -7445,6 +7469,9 @@ export default function App() {
                   </label>
                 </div>
               )}
+              {sourceAsset !== null && <SpriteAssetDelete key={sourceAsset.asset_id}
+                sheet={sourceAsset.frames.length > 1} disabled={busy !== null || !canDeleteSpriteAsset(service)}
+                onDelete={() => deleteSpriteAsset(sourceAsset)} />}
               {sourceAsset !== null && assetTagCapability?.supported === true
                 && assetTagCapability.commands.includes("asset.set_tags") && (
                 <AssetTagEditor tags={sourceAsset.tags ?? []} disabled={busy !== null}
@@ -10120,6 +10147,23 @@ export default function App() {
           onNewMap={bridge?.nativeMap && mapCommandSupported(service, "map.import") ? () => authorNativeMap({ action: "create" }) : undefined}
           onEditMap={bridge?.nativeMap && mapCommandSupported(service, "map.reimport") ? (asset_id, change) => authorNativeMap({ action: "edit", asset_id, change }) : undefined}
           onDeletePlayer={supportsObjectCommand(service, selectedSceneCapability, "object.delete") ? deleteMapPlayer : undefined}
+          onDeleteEntities={async ids => {
+            const objects = ids.map(id => selectedSceneDocument.machine_logic?.world_positions?.find(p => p.entity_ref === `object:${id}`)?.object_ref);
+            if (objects.some(id => !id)) throw new Error("One of the selected objects is no longer available.");
+            await deleteMapPlayer(objects as string[]);
+          }}
+          onMoveEntities={async moves => {
+            const logic = structuredClone(selectedSceneDocument.machine_logic);
+            if (!logic?.map_scene) throw new Error("This Scene has no editable actor positions.");
+            const entities = (logic.map_scene.local_entities ?? []) as Array<{ id: number; x: number; y: number }>;
+            if (moves.some(move => !entities.some(entity => entity.id === move.id))) throw new Error("One of the selected actors is no longer available.");
+            logic.map_scene.local_entities = entities.map(entity => {
+              const move = moves.find(item => item.id === entity.id);
+              return move ? { ...entity, x: move.x, y: move.y } : entity;
+            });
+            if (!await applySceneObjectCommands([{ kind: "scene.machines.set", scene_id: selectedSceneDocument.scene_id, machine_logic: logic }]))
+              throw new Error("Actor move could not be saved. See the status message.");
+          }}
           toolIcons={MAP_TOOL_ICONS}
           onUseSprite={bridge?.nativeMap && mapCommandSupported(service, "map.reimport") ? (asset_id, sprite_asset_id) => authorNativeMap({ action: "use_asset", asset_id, sprite_asset_id }) : undefined}
           onAssets={kind => { setWorkspaceMode("assets"); setAssetTab(kind); }} /> : <section className="state-graph-pane"><p>Open a project and select a Scene to author its map.</p></section>)}

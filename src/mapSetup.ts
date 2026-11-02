@@ -47,7 +47,17 @@ export function placedPlayer(scene: SceneDocument, id: string): PlayerSetup | un
 // Delete the placed actor and its own spatial bindings in one public transaction.
 // Machines and gameplay definitions remain authored; the backend diagnoses remaining
 // references rather than Studio silently removing the logic that uses this actor.
-export function deletePlacedPlayerCommands(scene: SceneDocument, objectId: string): Record<string, unknown>[] {
+export function deletePlacedPlayerCommands(scene: SceneDocument, objectId: string | string[]): Record<string, unknown>[] {
+  if (Array.isArray(objectId)) {
+    let working = structuredClone(scene);
+    const deletions: Record<string, unknown>[] = [];
+    for (const id of new Set(objectId)) {
+      const commands = deletePlacedPlayerCommands(working, id);
+      working = { ...working, machine_logic: commands[0].machine_logic as SceneDocument["machine_logic"], objects: working.objects?.filter(o => o.object_id !== id) };
+      deletions.push(commands[1]);
+    }
+    return deletions.length ? [{ kind: "scene.machines.set", scene_id: scene.scene_id, machine_logic: working.machine_logic }, ...deletions] : [];
+  }
   const player = placedPlayer(scene, objectId);
   if (!player || !scene.machine_logic?.map_scene) throw new Error("Select a locally placed Player to delete.");
   const logic = structuredClone(scene.machine_logic), map = logic.map_scene!;

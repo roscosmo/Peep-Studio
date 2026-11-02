@@ -10,11 +10,11 @@ export function MapCreationPalette({ mapIcon, icons, disabled, canPlacePlayer, t
 }) {
   return <div className="map-creation-palette" onKeyDown={e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); } }}>
     <div className="scene-flow-tool-palette" role="toolbar" aria-label="Map authoring tools">
-      <button type="button" title="Select / move" aria-label="Select / move" className={tool === "select" ? "active" : ""} aria-pressed={tool === "select"}
-        onClick={() => onTool("select")}><img src={icons?.select ?? "/ui-icons/move-select.png"} alt="" className="scene-flow-palette-icon" /></button>
       <button type="button" title={onSelectMap ? "Map properties" : "New map"} aria-label={onSelectMap ? "Map properties" : "New map"}
         disabled={!onSelectMap && (disabled || !onNewMap)} onClick={onSelectMap ?? onNewMap}>
         <img src={mapIcon} alt="" className="scene-flow-palette-icon" /></button>
+      <button type="button" title="Select / move: drag a box, then drag the selection" aria-label="Select / move" className={tool === "select" ? "active" : ""} aria-pressed={tool === "select"}
+        onClick={() => onTool("select")}><img src={icons?.select ?? "/ui-icons/move-select.png"} alt="" className="scene-flow-palette-icon" /></button>
       {(["paint", "fill", "erase"] as const).map(item => <button type="button" key={item} title={item === "paint" ? "Paint tile" : item === "fill" ? "Paint bucket" : "Erase tile"} aria-label={item === "paint" ? "Paint tile" : item === "fill" ? "Paint bucket" : "Erase tile"}
         className={tool === item ? "active" : ""} aria-pressed={tool === item} disabled={disabled || !canPaint}
         onClick={() => onTool(item)}><img src={icons?.[item] ?? `/ui-icons/${item === "fill" ? "paint-bucket" : `${item}-tile`}.png`} alt="" className="scene-flow-palette-icon" /></button>)}

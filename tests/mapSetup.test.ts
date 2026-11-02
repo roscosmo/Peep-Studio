@@ -76,6 +76,7 @@ assert.match(html, /width="32" height="32" pointer-events="none"/, "local actor 
 console.log("Map setup: transformed placement, boundaries, entity IDs, local actor rendering and source preservation passed.");
 const preserved = structuredClone(created);
 const deletion = deletePlacedPlayerCommands(created, value.player!.objectId);
+assert.deepEqual(deletePlacedPlayerCommands(created, [value.player!.objectId, value.player!.objectId]), deletion, "group deletion is one transaction and deduplicates selected objects");
 const deletedLogic = deletion[0].machine_logic as SceneMachineLogic;
 assert.deepEqual(created, preserved, "deletion must not mutate source before backend acceptance");
 assert.deepEqual(deletedLogic.machines, created.machine_logic!.machines);

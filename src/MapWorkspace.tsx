@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type SetStat
 import { createPortal } from "react-dom";
 import { MapActorPreview } from "./MapActorPreview";
 import { MapTileLayer } from "./MapTileLayer";
+import { MapBoxSelection, movedTileCells } from "./MapBoxSelection";
 import { MapLayerToolbar } from "./MapLayerToolbar";
 import { localEntities, mapPoint } from "./mapSetup";
 import { mapDragPoint } from "./mapInteraction";
@@ -10,7 +11,10 @@ import { MAP_ASSET_DRAG, MAP_PLAYER_DRAG } from "./MapCreationPalette";
 import type { ProjectDocument, SceneDocument } from "./types";
 import { fitMapViewport, mapActorAnimation, mapActorArtwork, mapTilesets, zoomMapAt, mapWheelPixels, mapWheelZoom, mapImageRendering, type MapViewport, type MapLayer } from "./mapViewModel";
 
-export function MapWorkspace({ document, scene, projectPath, inspectorTarget, inspectorChildren, views, onView, assetId, placementActive, onPlace, onSelectEntity, placementMarker, palette, activeLayer, onSelectLayer, layerEditingDisabled, onAttachMap, onDropPlayer, onSelectMap, movableEntities = [], onMoveEntity, paint, onPaint, onDeleteSelection }: {
+export function MapWorkspace({ document, scene, projectPath, inspectorTarget, inspectorChildren, views, onView, assetId, placementActive, onPlace, onSelectEntity, placementMarker, palette, activeLayer, onSelectLayer, layerEditingDisabled, onAttachMap, onDropPlayer, onSelectMap, movableEntities = [], onMoveEntity, paint, onPaint, onDeleteSelection, selectMode, onMoveTiles, onMoveEntities, onDeleteEntities }: {
+  onDeleteEntities?: (ids: number[]) => Promise<void>;
+  selectMode?: boolean; onMoveTiles?: (layer: number, cells: PaintCell[]) => Promise<void>;
+  onMoveEntities?: (moves: Array<{ id: number; x: number; y: number }>) => Promise<void>;
   onDeleteSelection?: () => void;
   paint?: { layer: number; tile: number; stamp?: TileStamp; fill?: boolean }; onPaint?: (cells: PaintCell[]) => Promise<void>;
   palette?: ReactNode; activeLayer?: number; onSelectLayer?: (id: number) => void; layerEditingDisabled?: boolean; onAttachMap?: (id: string) => void; onDropPlayer?: (point: { x: number; y: number }) => void;
@@ -141,6 +145,8 @@ export function MapWorkspace({ document, scene, projectPath, inspectorTarget, in
       return { ...layer, data };
     });
   const collisionId = bound?.asset_ref === map.asset_id ? bound.collision_layer : undefined;
+  const brushPreview = paint && !paint.fill && paint.tile !== 0
+    ? paint.stamp ?? { width: 1, height: 1, tiles: [paint.tile] } : undefined;
   return <section className="state-graph-pane map-view-workspace" onDragOver={allowDrop} onDrop={attachDrop}>
     <header className="map-view-toolbar"><strong>Map</strong>
       {assetId === undefined ? <select aria-label="Displayed map" value={map.asset_id} onChange={e => setChosen(e.target.value)}>{maps.map(m => <option key={m.asset_id} value={m.asset_id}>{m.asset_id} · {m.source_path}</option>)}</select> : <button onClick={onSelectMap}>{map.asset_id}{!assetId ? " · not attached" : ""}</button>}
@@ -166,7 +172,7 @@ export function MapWorkspace({ document, scene, projectPath, inspectorTarget, in
           cancelDrag();
           if (pointerId !== undefined && e.currentTarget.hasPointerCapture(pointerId)) e.currentTarget.releasePointerCapture(pointerId);
         }
-        if ((e.key === "Delete" || e.key === "Backspace") && !e.repeat && onDeleteSelection && !actorDrag.current && !stroke.current && !pan.current) {
+        if (!selectMode && (e.key === "Delete" || e.key === "Backspace") && !e.repeat && onDeleteSelection && !actorDrag.current && !stroke.current && !pan.current) {
           e.preventDefault(); e.stopPropagation(); onDeleteSelection();
         }
       }}
@@ -213,7 +219,7 @@ export function MapWorkspace({ document, scene, projectPath, inspectorTarget, in
           setDragPoint(drag.point ? { id: drag.id, ...drag.point } : null); return;
         }
         const start = pan.current; if (!start || start.id !== e.pointerId) {
-          if (paint?.stamp && !paint.fill) {
+          if (brushPreview) {
             const rect = e.currentTarget.getBoundingClientRect();
             const point = mapPoint(view, { x: e.clientX - rect.left, y: e.clientY - rect.top }, map);
             const next = point ? { x: point.x / tw, y: point.y / th } : null;
@@ -262,16 +268,32 @@ export function MapWorkspace({ document, scene, projectPath, inspectorTarget, in
         })}
       </g>)}
       {grid && <g stroke="#46616b" strokeOpacity={0.25} strokeWidth={0.5} pointerEvents="none">{Array.from({ length: width + 1 }, (_, x) => <path key={`x${x}`} d={`M${x * tw} 0V${height * th}`} />)}{Array.from({ length: height + 1 }, (_, y) => <path key={`y${y}`} d={`M0 ${y * th}H${width * tw}`} />)}</g>}
-      {paint?.stamp && !paint.fill && brushCell && !strokeView && brushCell.x < width && brushCell.y < height && !(hidden[paint.layer] ?? layers.find(l => l.id === paint.layer)?.visible === false) &&
-        <svg x={brushCell.x * tw} y={brushCell.y * th} width={Math.min(paint.stamp.width, width - brushCell.x) * tw} height={Math.min(paint.stamp.height, height - brushCell.y) * th}
+      {paint && brushPreview && brushCell && !strokeView && brushCell.x < width && brushCell.y < height && !(hidden[paint.layer] ?? layers.find(l => l.id === paint.layer)?.visible === false) &&
+        <svg x={brushCell.x * tw} y={brushCell.y * th} width={Math.min(brushPreview.width, width - brushCell.x) * tw} height={Math.min(brushPreview.height, height - brushCell.y) * th}
           overflow="hidden" pointerEvents="none" aria-label="Tile stamp preview">
-          <g opacity={.55}><MapTileLayer data={paint.stamp.tiles} columns={paint.stamp.width} rows={paint.stamp.height} tileWidth={tw} tileHeight={th} tilesets={tilesets} images={images} zoom={zoom} /></g>
-          <rect x={0} y={0} width={Math.min(paint.stamp.width, width - brushCell.x) * tw} height={Math.min(paint.stamp.height, height - brushCell.y) * th} fill="none" stroke="#00bcd4" strokeWidth={2 / zoom} />
+          <g opacity={.55}><MapTileLayer data={brushPreview.tiles} columns={brushPreview.width} rows={brushPreview.height} tileWidth={tw} tileHeight={th} tilesets={tilesets} images={images} zoom={zoom} /></g>
+          <rect x={0} y={0} width={Math.min(brushPreview.width, width - brushCell.x) * tw} height={Math.min(brushPreview.height, height - brushCell.y) * th} fill="none" stroke="#00bcd4" strokeWidth={2 / zoom} />
         </svg>}
       {placementMarker && !layers.some(layer => layer.type === "objectgroup" && (hidden[layer.id] ?? layer.visible === false)) && <g style={{ cursor: !paint && !placementActive && placementMarker.id !== undefined && movableEntities.includes(placementMarker.id) ? "grab" : undefined }} transform={dragPoint && dragPoint.id === placementMarker.id ? `translate(${dragPoint.x - placementMarker.x} ${dragPoint.y - placementMarker.y})` : undefined}
         onPointerDown={e => { if (placementMarker.id !== undefined) startActorDrag(e, placementMarker.id, placementMarker); }}>
         <rect x={placementMarker.x} y={placementMarker.y} width={tw} height={th} fill="transparent" stroke="#ef9e00" strokeWidth={2 / zoom} strokeDasharray={placementMarker.pending ? `${5 / zoom} ${3 / zoom}` : undefined} />
         <text x={placementMarker.x} y={placementMarker.y - 4 / zoom} fontSize={12 / zoom} fill="#172421" stroke="white" strokeWidth={3 / zoom} paintOrder="stroke">{placementMarker.label}{placementMarker.pending ? " · setup" : ""}</text></g>}
+      {selectMode && layers.filter(l => l.id === activeLayer && !(hidden[l.id] ?? l.visible === false)).map(layer => {
+        const actors = [...(layer.objects ?? [])];
+        if (layer.type === "objectgroup" && placementMarker?.id !== undefined && !actors.some(a => a.id === placementMarker.id)) actors.push({ ...placementMarker, id: placementMarker.id, width: tw, height: th, name: placementMarker.label });
+        const items = layer.type === "tilelayer" ? (layer.data ?? []).flatMap((tile, i) => tile ? [{ x: i % width, y: Math.floor(i / width), width: 1, height: 1, tile }] : [])
+          : actors.filter(a => movableEntities.includes(a.id) && a.visible !== false).map(a => ({ id: a.id, x: a.x / tw, y: a.y / th, width: (a.width || tw) / tw, height: (a.height || th) / th }));
+        return <MapBoxSelection key={`${viewKey}:${layer.id}`} items={items} columns={width} rows={height} tw={tw} th={th} zoom={zoom} disabled={!!layerEditingDisabled}
+          onDelete={async selected => {
+            if (layer.type === "tilelayer") await onMoveTiles?.(layer.id, selected.map(p => ({ x: p.x, y: p.y, tile: 0 })));
+            else if (onDeleteEntities) await onDeleteEntities(selected.map(p => p.id!));
+            else throw new Error("Deletion is not available for these objects.");
+          }}
+          onSelect={onSelectEntity} onMove={async (selected, dx, dy) => {
+            if (layer.type === "tilelayer") await onMoveTiles?.(layer.id, movedTileCells(selected, dx, dy));
+            else await onMoveEntities?.(selected.map(p => ({ id: p.id!, x: (p.x + dx) * tw, y: (p.y + dy) * th })));
+          }} />;
+      })}
     </svg></div></div>
   </section>;
 }

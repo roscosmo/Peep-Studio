@@ -110,6 +110,8 @@ for (const gesture of ["drag", "click"] as const) {
   const keyView = Workspace(canvas.props);
   const keyCanvas = elements(keyView).find(e => e.props?.["aria-label"] === "Map viewport");
   keyCanvas.props.onKeyDown({ key: "Delete", repeat: false, preventDefault() {}, stopPropagation() {} });
+  assert(props.layout.worldDraft.value.player, "canvas Delete must not remove an old Player selection behind the active layer");
+  void canvas.props.onDeleteEntities([id]);
   assert(!props.layout.worldDraft.value.player);
   // An old saved project can still name a deleted map. The actual asset lookup,
   // not that stale string, determines whether the creation tool is available.
@@ -312,6 +314,27 @@ for (const gesture of ["drag", "click"] as const) {
   viewport.props.onPointerDown(pointer(0, 0)); viewport.props.onPointerUp(pointer(0, 0));
   assert.equal(commits.length, 3, "the same brush remains usable after Escape");
   console.log("Map stamp pointer workflow: zoom/pan coordinates, non-overlapping group drag, single commit, boundary clipping and cancel passed.");
+}
+
+{
+  const state = hooks(), Workspace = load("MapWorkspace", { react: state.api }).MapWorkspace;
+  const props: any = { document: { map_assets: [{ asset_id: "map_1", source_path: "map.json", snapshot: {
+    width: 8, height: 8, tilewidth: 16, tileheight: 16, layers: [{ id: 1, type: "tilelayer", data: Array(64).fill(0) }] } }] },
+    assetId: "map_1", projectPath: "hover", views: { [JSON.stringify(["hover", "map_1"])]: { x: 0, y: 0, zoom: 2 } }, paint: { layer: 1, tile: 7 } };
+  const render = () => { state.reset(); return Workspace(props); };
+  const preview = (tree: any) => elements(tree).find(e => e.props?.["aria-label"] === "Tile stamp preview");
+  let tree = render();
+  elements(tree).find(e => e.props?.["aria-label"] === "Map viewport").props.onPointerMove({ pointerId: 1, clientX: 65, clientY: 97,
+    currentTarget: { getBoundingClientRect: () => ({ left: 0, top: 0 }) } });
+  tree = render();
+  assert.equal(preview(tree).props.x, 32); assert.equal(preview(tree).props.y, 48);
+  assert.equal(preview(tree).props.width, 16);
+  const artwork = elements(preview(tree)).find(e => e.props?.columns === 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(artwork.props.data)), [7]);
+  props.paint.tile = 9; tree = render();
+  assert.equal(elements(preview(tree)).find(e => e.props?.columns === 1).props.data[0], 9);
+  props.paint.tile = 0; assert(!preview(render()), "erase must not display tile artwork");
+  console.log("Single-tile hover preview: selected artwork, zoomed cell position, brush changes and erase exclusion passed.");
 }
 
 {

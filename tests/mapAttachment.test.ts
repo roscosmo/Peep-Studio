@@ -26,7 +26,7 @@ buttons.find(b => b.props["aria-label"] === "Paint tile")!.props.onClick();
 buttons.find(b => b.props["aria-label"] === "Paint bucket")!.props.onClick();
 buttons.find(b => b.props["aria-label"] === "Erase tile")!.props.onClick();
 assert.deepEqual(tools, ["paint", "fill", "erase"]);
-assert.deepEqual(elements(palette).filter(e => e.type === "img").map(e => e.props.src), ["move-select.png", "maps.png", "paint-tile.png", "paint-bucket.png", "erase-tile.png", "player.png"]);
+assert.deepEqual(elements(palette).filter(e => e.type === "img").map(e => e.props.src), ["maps.png", "move-select.png", "paint-tile.png", "paint-bucket.png", "erase-tile.png", "player.png"]);
 assert(!elements(palette).some(e => e.props?.role === "dialog"));
 let created = 0, selected = 0;
 const mapProps = { mapIcon: "maps.png", disabled: false, canPlacePlayer: false, tool: "select" as const, onTool() {}, onNewMap: () => created++ };

@@ -154,6 +154,26 @@ export function MapAuthoringWorkspace({ scene, layout, service, capability, disa
   const editable = (scene.machine_logic?.world_positions ?? []).flatMap(b => { const p = placedPlayer(scene, b.object_ref); return p ? [p.entityId] : []; });
   if (player && !editable.includes(player.entityId)) editable.push(player.entityId);
   return <MapWorkspace {...props} scene={viewScene} assetId={value.map.asset} inspectorChildren={inspector}
+    selectMode={tool === "select" && native}
+    onDeleteEntities={async ids => {
+      if (locked || pending) throw new Error("Wait for the current edit to finish.");
+      if (!existing && player && ids.length === 1 && ids[0] === player.entityId) edit({ map: value.map });
+      else if (props.onDeleteEntities) await props.onDeleteEntities(ids);
+      else throw new Error("Object deletion is unavailable.");
+      setSelected(""); setSelection(null);
+    }}
+    onMoveTiles={async (layer, cells) => {
+      if (locked || pending || !map || !onEditMap) throw new Error("Wait for the current edit to finish.");
+      setMapPending(true);
+      try { await onEditMap(map.asset_id, { kind: "stroke", layer, tile: 0, cells }); }
+      finally { setMapPending(false); }
+    }}
+    onMoveEntities={async moves => {
+      if (locked || pending) throw new Error("Wait for the current edit to finish.");
+      if (layout.worldDraft?.value.player && player && moves.length === 1 && moves[0].id === player.entityId) {
+        edit({ ...value, player: { ...player, x: moves[0].x, y: moves[0].y } });
+      } else if (props.onMoveEntities) await props.onMoveEntities(moves);
+    }}
     activeLayer={native ? (selection === "player" || tool === "player" ? 4 : paintLayer) : undefined} layerEditingDisabled={locked || pending}
     onSelectLayer={native ? id => {
       setPaintLayer(id);
