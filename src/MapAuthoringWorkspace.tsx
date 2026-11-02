@@ -17,9 +17,10 @@ import { canSetUpMap, mapSetup, validateMapAttachment, newPlayer, placedPlayer, 
 import type { MapLayer } from "./mapViewModel";
 import { supportsObjectCommand } from "./sceneCapabilities";
 
-export function MapAuthoringWorkspace({ scene, layout, service, capability, disabled, saveContext, onSave, onDirty, onAssets, mapIcon, toolIcons, onNewMap, onEditMap, onDeletePlayer, onUseSprite, ...props }:
+export function MapAuthoringWorkspace({ scene, layout, service, capability, disabled, saveContext, onSave, onDirty, onAssets, mapIcon, toolIcons, onNewMap, onEditMap, onDeletePlayer, onUseSprite, painting = false, paintError, onRetryPaint, ...props }:
   Omit<ComponentProps<typeof MapWorkspace>, "scene" | "inspectorChildren"> & { scene: SceneDocument; layout: SceneLayout; service: ServiceHello | null;
     capability?: SceneCapabilities; disabled: boolean; saveContext: AutomaticEditorContext;
+    painting?: boolean; paintError?: string; onRetryPaint?: () => void;
     onSave: (layout: SceneLayout) => Promise<AutomaticSaveResult>; onDirty: (dirty: boolean) => void;
     mapIcon: string; toolIcons?: MapToolIcons; onAssets: (kind: "map" | "sprite") => void; onNewMap?: () => Promise<void>; onEditMap?: (id: string, change: NativeMapChange) => Promise<void>; onDeletePlayer?: (id: string) => Promise<void>; onUseSprite?: (mapId: string, assetId: string) => Promise<void> }) {
   const [selected, setSelected] = useState(() => String((layout.worldDraft?.value.player as PlayerSetup | undefined)?.objectId ?? ""));
@@ -150,6 +151,7 @@ export function MapAuthoringWorkspace({ scene, layout, service, capability, disa
     </section>}
     {error && <p role="alert">{error}</p>}
     {mapError && <p role="alert">{mapError}</p>}
+    {paintError && <p role="alert">Paint edits are retained but could not be saved. {paintError} <button type="button" onClick={onRetryPaint}>Retry saving paint</button></p>}
   </>;
   const editable = (scene.machine_logic?.world_positions ?? []).flatMap(b => { const p = placedPlayer(scene, b.object_ref); return p ? [p.entityId] : []; });
   if (player && !editable.includes(player.entityId)) editable.push(player.entityId);
@@ -184,13 +186,16 @@ export function MapAuthoringWorkspace({ scene, layout, service, capability, disa
       onSelectMap={map ? () => { setSelection("map"); setTool("select"); } : undefined}
       onNewMap={!map && onNewMap ? () => { setTool("select"); void mapEdit(); } : undefined}
       tool={tool} canPaint={native && !!onEditMap} onTool={next => { setTool(next); if (next === "paint" || next === "fill" || next === "erase") { setSelection("map"); if (paintLayer === 4) setPaintLayer(1); } }} />}
-    paint={(tool === "paint" || tool === "fill" || tool === "erase") && native && !locked && !pending ? { layer: paintLayer, tile: tool === "erase" ? 0 : paintLayer === 3 ? 2 : paintTile, fill: tool === "fill",
+    paint={(tool === "paint" || tool === "fill" || tool === "erase") && native && (!locked || painting) && !pending ? { layer: paintLayer, tile: tool === "erase" ? 0 : paintLayer === 3 ? 2 : paintTile, fill: tool === "fill",
       stamp: (tool === "paint" || tool === "fill") && paintLayer !== 3 && paintStamp && (paintStamp.width > 1 || paintStamp.height > 1) ? paintStamp : undefined } : undefined}
-    onPaint={cells => mapEdit({ kind: "stroke", layer: paintLayer, tile: tool === "erase" ? 0 : paintLayer === 3 ? 2 : paintTile, cells })}
+    onPaint={async cells => {
+      if (!map || !onEditMap) throw new Error("Select an editable map.");
+      await onEditMap(map.asset_id, { kind: "stroke", layer: paintLayer, tile: tool === "erase" ? 0 : paintLayer === 3 ? 2 : paintTile, cells });
+    }}
     placementActive={tool === "player" && canCreate}
     onDeleteSelection={tool === "select" && canDelete ? deletePlayer : undefined}
     onPlace={placePlayer} onDropPlayer={canCreate ? placePlayer : undefined} onAttachMap={attachMap}
-    onSelectMap={() => { setSelection("map"); setTool("select"); }} onSelectEntity={selectEntity}
+    onSelectMap={() => { if (tool === "select") setSelection("map"); }} onSelectEntity={selectEntity}
     movableEntities={locked || pending ? [] : layout.worldDraft?.value.player ? [player!.entityId] : editable}
     onMoveEntity={(id, point) => { const moved = playerForEntity(id); if (!moved || locked || pending) return; setSelected(moved.objectId); setSelection("player"); edit({ ...value, player: { ...moved, ...point } }); }}
     placementMarker={map && player && player.x !== null && player.y !== null && (selection === "player" || !existing) ? { id: player.entityId, x: player.x, y: player.y, label: player.name, pending: !!layout.worldDraft } : undefined} />;

@@ -234,7 +234,8 @@ export function MapWorkspace({ document, scene, projectPath, inspectorTarget, in
       onPointerUp={e => {
         if (stroke.current?.pointerId === e.pointerId) {
           paintAt(e); const cells = [...stroke.current.cells.values()]; stroke.current = null;
-          if (cells.length) void onPaint?.(cells).finally(() => setStrokeView(null)); else setStrokeView(null);
+          if (cells.length) void onPaint?.(cells).then(() => { if (!stroke.current) setStrokeView(null); })
+            .catch(error => setErrors(current => [...current, `Paint not saved: ${String(error)}`])); else setStrokeView(null);
         }
         const drag = actorDrag.current;
         if (drag?.pointerId === e.pointerId) { if (drag.point && (drag.point.x !== drag.origin.x || drag.point.y !== drag.origin.y)) onMoveEntity?.(drag.id, drag.point); cancelDrag(); }

@@ -40,6 +40,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { FramebufferCanvas, FramePreviewCanvas } from "./FramebufferCanvas";
 import { parseSpriteSheetGrid } from "./spriteSheetImport";
 import { inspectorResizeWidth } from "./workspaceSizing";
+import { MapPaintQueue, pendingPaintDocument, type PaintQueueState } from "./mapPaintQueue";
 import { SpriteAssetDelete, canDeleteSpriteAsset, spriteAssetDeleteCommand } from "./SpriteAssetDelete";
 import { convertSpritePixels, spriteImportOutputScale, type SpriteImportAlphaMode, type SpriteImportConversion, type SpriteImportConversionMode } from "./spriteImportConversion";
 import { useEditorPreferences } from "./editorPreferences";
@@ -931,6 +932,8 @@ export default function App() {
   const [mapInspectorTarget, setMapInspectorTarget] = useState<HTMLDivElement | null>(null);
   const [menuInspectorTarget, setMenuInspectorTarget] = useState<HTMLDivElement | null>(null);
   const [mapViews, setMapViews] = useState<Record<string, MapViewport>>({});
+  const paintQueue = useRef<MapPaintQueue | null>(null);
+  const [paintQueueState, setPaintQueueState] = useState<PaintQueueState>({ jobs: [], error: "" });
   const rememberMapView = useCallback((key: string, update: MapViewport | ((view: MapViewport) => MapViewport)) => {
     setMapViews(current => ({ ...current, [key]: typeof update === "function" ? update(current[key] ?? { x: 24, y: 24, zoom: 1 }) : update }));
   }, []);
@@ -1417,6 +1420,7 @@ export default function App() {
 
   const loadProject = useCallback(
     async (path: string, initializeCopyLayout = false, authoringOnly = false) => {
+      if (paintQueue.current?.pending) { setMessage("Paint edits are still pending. Finish saving them before changing projects."); return; }
       if (bridge === undefined || projectReplacementRef.current.pending) {
         return;
       }
@@ -4283,6 +4287,27 @@ export default function App() {
     } finally { setBusy(null); }
   };
   const authorNativeMap = async (edit: { action: "create" | "edit" | "use_asset"; asset_id?: string; sprite_asset_id?: string; change?: import("../electron/nativeMaps").NativeMapChange }) => {
+    if (edit.action === "edit" && edit.asset_id && edit.change?.kind === "stroke") {
+      if (!bridge?.nativeMap || !project || !selectedSceneDocument || (busy !== null && busy !== "Painting map")) throw new Error("Wait for the current edit to finish.");
+      if (!paintQueue.current?.pending) {
+        const generation = projectReplacementRef.current.generation;
+        paintQueue.current = new MapPaintQueue({ project_revision: project.project_revision, layout_revision: project.studio_layout_revision ?? 0 },
+          (job, version) => {
+            if (generation !== projectReplacementRef.current.generation) throw new Error("Project changed; paint edits have been retained.");
+            return bridge.nativeMap!({ action: "edit", ...job, ...version });
+          }, result => {
+            if (generation !== projectReplacementRef.current.generation) throw new Error("Project session changed; paint edits have been retained.");
+            applyProjectResult(result);
+          }, state => {
+            setPaintQueueState(state); setBusy(state.jobs.length ? "Painting map" : null);
+            if (state.jobs.length) setDirty(true);
+            if (state.error) setMessage(`Paint edits retained: ${state.error}`);
+          });
+      }
+      setPlaying(false); stopAudioPlayback(); setPreview(null);
+      paintQueue.current.add({ asset_id: edit.asset_id, scene_id: selectedSceneDocument.scene_id, change: edit.change });
+      return;
+    }
     if (!bridge?.nativeMap || !project || !selectedSceneDocument || busy !== null) throw new Error("Restart Studio to enable native map editing, then try again when the project is ready.");
     setBusy("Updating map"); setPlaying(false); stopAudioPlayback(); setPreview(null);
     try {
@@ -10141,7 +10166,8 @@ export default function App() {
         </section>}
         {workspaceMode === "assets" && renderAssetsWorkspace()}
         {workspaceMode === "menus" && renderMenuWorkspace()}
-        {workspaceMode === "map" && (project?.document && projectPath && selectedSceneDocument ? <MapAuthoringWorkspace key={`${projectPath}:${selectedSceneDocument.scene_id}`} document={project.document} scene={selectedSceneDocument} projectPath={projectPath} inspectorTarget={mapInspectorTarget} mapIcon={WORKSPACE_MODES.find(item => item.mode === "map")!.icon!} views={mapViews} onView={rememberMapView}
+        {workspaceMode === "map" && (project?.document && projectPath && selectedSceneDocument ? <MapAuthoringWorkspace key={`${projectPath}:${selectedSceneDocument.scene_id}`} document={pendingPaintDocument(project.document, paintQueueState.jobs)} scene={selectedSceneDocument} projectPath={projectPath} inspectorTarget={mapInspectorTarget} mapIcon={WORKSPACE_MODES.find(item => item.mode === "map")!.icon!} views={mapViews} onView={rememberMapView}
+          painting={busy === "Painting map"} paintError={paintQueueState.error} onRetryPaint={() => paintQueue.current?.retry()}
           layout={checkLayout} service={service} capability={selectedSceneCapability} disabled={busy !== null && busy !== "Storing authoring edits"}
           saveContext={{ revision: authoringRevision(project), ready: busy === null }} onSave={storeMachineMapLayout} onDirty={setMapDirty}
           onNewMap={bridge?.nativeMap && mapCommandSupported(service, "map.import") ? () => authorNativeMap({ action: "create" }) : undefined}

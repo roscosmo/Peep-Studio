@@ -49,6 +49,11 @@ for (const gesture of ["drag", "click"] as const) {
   let canvas = render();
   assert(!elements(canvas.props.inspectorChildren).some(e => e.type?.name === "MapTilePicker"));
   canvas.props.palette.props.onTool("paint"); canvas = render();
+  props.painting = true; props.disabled = true; canvas = render();
+  assert(canvas.props.paint, "painting stays active while queued strokes save");
+  canvas.props.onSelectMap(); canvas = render();
+  assert.equal(canvas.props.palette.props.tool, "paint", "a busy paint click must never select the map");
+  props.painting = false; props.disabled = false; canvas = render();
   assert(elements(canvas.props.inspectorChildren).some(e => e.type?.name === "MapTilePicker"), "Paint must expose tile selection inside the inspector");
   assert(!canvas.props.palette.props.tilePicker, "tile picker must not be passed to a palette popout");
   const sourceBeforeLayerChange = JSON.stringify(props.layout);
