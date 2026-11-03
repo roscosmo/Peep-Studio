@@ -25,6 +25,17 @@ to reveal its receiver in the selected instance's context. Shared Patrol
 responses use the same renderer. Nothing is inferred as executing in authoring
 mode; observed branch highlights require a successful backend trace record.
 
+Map actor selection covers imported map entities and Scene-local placements.
+Click the Player, either Patrol, Chest, Door or a pickup with artwork shown or
+hidden to see its selection outline and inspect its position, artwork and binding.
+Inspection does not require movement/deletion support. Existing local placement
+editing remains available; imported actor movement/deletion is still unfinished.
+Unbound map markers are dashed and labelled separately, including the old imported
+Patrol B marker beneath the Scene-bound instance. Selecting never rewrites bindings
+or removes those markers. This selection fix needs a GUI reload, not a backend
+restart. `node tests/map-actor-inspection-backend-check.cjs` checks both rooms after
+compiling the tests with `tsc -p tsconfig.test.json`.
+
 This pass does not add response-graph editing or the remaining Menu v2,
 inventory/pickup, actor-output/template and export controls. Do not use the old
 transition forms to replace a response. The two-room renderer and source

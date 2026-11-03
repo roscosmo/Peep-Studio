@@ -42,6 +42,21 @@ async function checkDelete() {
   await new Promise(resolve => setImmediate(resolve));
   draw().props.onKeyDown(key); assert.equal(deleted.length, 1, 'successful deletion clears the selection');
   console.log('Map selection Delete: selected group only, disabled/repeat guards, no shortcut fallthrough and selection cleanup passed.');
+  states.length = 0; ref.current = null;
+  const selected: number[] = [];
+  const actorProps = { ...deleteProps, items: [
+    { id: 8, x: 1, y: 1, width: 1, height: 1, movable: false, deletable: false },
+    { id: 9, x: 1, y: 1, width: 1, height: 1, movable: false, deletable: false },
+  ], onSelect: (id: number) => selected.push(id) };
+  const actors = () => { index = 0; return (moduleExports as any).MapBoxSelection(actorProps); };
+  const movesBefore = calls.length, deletionsBefore = deleted.length;
+  view = actors(); view.props.onPointerDown(event(1, 1)); view.props.onPointerMove(event(4, 4)); view.props.onPointerUp(event(4, 4));
+  assert.deepEqual(selected, [9], 'topmost bound/local actor wins over the older marker underneath');
+  assert.equal(calls.length, movesBefore, 'read-only actor inspection must not call movement');
+  view = actors(); view.props.onKeyDown(key);
+  assert.equal(deleted.length, deletionsBefore, 'read-only actor inspection must not call deletion');
+  assert.equal(states[0][0].id, 9, 'selection remains after unsupported edit gestures');
+  console.log('Read-only actor selection: topmost hit, inspector callback, drag and Delete protection passed.');
 }
 void checkDelete().catch(error => { console.error(error); process.exitCode = 1; });
 

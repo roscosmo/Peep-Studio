@@ -5,13 +5,15 @@ import { MapTileLayer } from "./MapTileLayer";
 import { MapBoxSelection, movedTileCells } from "./MapBoxSelection";
 import { MapLayerToolbar } from "./MapLayerToolbar";
 import { localEntities, mapPoint } from "./mapSetup";
+import { mapActors } from "./mapActors";
 import { mapDragPoint } from "./mapInteraction";
 import { cellsBetween, fillCells, stampCells, stampGridCell, type Cell, type PaintCell, type TileStamp } from "./nativeMapTools";
 import { MAP_ASSET_DRAG, MAP_PLAYER_DRAG } from "./MapCreationPalette";
 import type { ProjectDocument, SceneDocument } from "./types";
 import { fitMapViewport, mapActorAnimation, mapActorArtwork, mapTilesets, zoomMapAt, mapWheelPixels, mapWheelZoom, mapImageRendering, type MapViewport, type MapLayer } from "./mapViewModel";
 
-export function MapWorkspace({ document, scene, projectPath, inspectorTarget, inspectorChildren, views, onView, assetId, placementActive, onPlace, onSelectEntity, placementMarker, palette, activeLayer, onSelectLayer, layerEditingDisabled, onAttachMap, onDropPlayer, onSelectMap, movableEntities = [], onMoveEntity, paint, onPaint, onDeleteSelection, selectMode, onMoveTiles, onMoveEntities, onDeleteEntities }: {
+export function MapWorkspace({ document, scene, projectPath, inspectorTarget, inspectorChildren, views, onView, assetId, placementActive, onPlace, onSelectEntity, selectedEntity, placementMarker, palette, activeLayer, onSelectLayer, layerEditingDisabled, onAttachMap, onDropPlayer, onSelectMap, movableEntities = [], onMoveEntity, paint, onPaint, onDeleteSelection, selectMode, onMoveTiles, onMoveEntities, onDeleteEntities }: {
+  selectedEntity?: number;
   onDeleteEntities?: (ids: number[]) => Promise<void>;
   selectMode?: boolean; onMoveTiles?: (layer: number, cells: PaintCell[]) => Promise<void>;
   onMoveEntities?: (moves: Array<{ id: number; x: number; y: number }>) => Promise<void>;
@@ -138,6 +140,8 @@ export function MapWorkspace({ document, scene, projectPath, inspectorTarget, in
   };
   if (!map) return <section className="state-graph-pane map-view-workspace" onDragOver={allowDrop} onDrop={attachDrop}><div className="map-view-body map-empty-view">{palette}<p>{bound?.asset_ref ? `Bound map ${String(bound.asset_ref)} is missing.` : "Use New map in the palette to start drawing your map."}</p></div>{inspectorTarget && createPortal(inspectorChildren, inspectorTarget)}</section>;
   const { width, height, tilewidth: tw, tileheight: th } = map.snapshot;
+  const actors = mapActors(map, scene);
+  const selectedActor = actors.find(actor => actor.id === selectedEntity && actor.visible);
   const tilesets = mapTilesets(map), layers: MapLayer[] = (map.snapshot.layers as MapLayer[]).map(layer => layer.id === bound?.object_layer && bound?.asset_ref === map.asset_id
     ? { ...layer, objects: [...(layer.objects ?? []), ...localEntities(scene)] } : layer).map(layer => {
       if (!strokeView || layer.id !== strokeView.layer || !layer.data) return layer;
@@ -257,14 +261,16 @@ export function MapWorkspace({ document, scene, projectPath, inspectorTarget, in
         })}
         {layer.type === "objectgroup" && layer.objects?.filter(o => o.visible !== false).map(object => {
           const artwork = showArtwork ? mapActorArtwork(document, scene, map.asset_id, object.id) : [];
+          const actor = actors.find(actor => actor.id === object.id);
+          const unbound = !!scene && !actor?.bindings.length;
           const local = localEntities(scene).some(e => e.id === object.id);
           const dx = dragPoint?.id === object.id ? dragPoint.x - object.x : 0, dy = dragPoint?.id === object.id ? dragPoint.y - object.y : 0;
-          return <g key={object.id} style={{ cursor: movableEntities.includes(object.id) ? "grab" : undefined }} transform={`translate(${dx - (local ? (layer.x ?? 0) * tw + (layer.offsetx ?? 0) : 0)} ${dy - (local ? (layer.y ?? 0) * th + (layer.offsety ?? 0) : 0)})`}
+          return <g key={object.id} data-map-entity={object.id} style={{ cursor: movableEntities.includes(object.id) ? "grab" : onSelectEntity ? "pointer" : undefined }} transform={`translate(${dx - (local ? (layer.x ?? 0) * tw + (layer.offsetx ?? 0) : 0)} ${dy - (local ? (layer.y ?? 0) * th + (layer.offsety ?? 0) : 0)})`}
             onPointerDown={e => startActorDrag(e, object.id, object)}><title>{`${object.name} · object:${object.id} · ${object.x}, ${object.y}`}</title>
             {!!artwork.length && <rect x={object.x} y={object.y} width={object.width || tw} height={object.height || th} fill="transparent" />}
             {artwork.length ? artwork.map(item => <foreignObject key={item.object.object_id} x={object.x + item.offsetX} y={object.y + item.offsetY} width={item.object.width} height={item.object.height} pointerEvents="none">
               <MapActorPreview key={item.object.animation_ref ?? item.frame.frame_id} frame={item.frame} animation={mapActorAnimation(document, item.object.animation_ref)} inverted={item.object.defaults.inverted} zoom={zoom} />
-            </foreignObject>) : <><rect x={object.x} y={object.y} width={object.width || tw} height={object.height || th} fill="#20bce6" fillOpacity={0.2} stroke="#007aab" strokeWidth={1.5} /><text x={object.x + 2} y={object.y + 10} fontSize={8} fill="#00354d" stroke="white" strokeWidth={2} paintOrder="stroke">{object.name || `Object ${object.id}`}</text></>}
+            </foreignObject>) : <><rect x={object.x} y={object.y} width={object.width || tw} height={object.height || th} fill={unbound ? "#758286" : "#20bce6"} fillOpacity={0.2} stroke={unbound ? "#758286" : "#007aab"} strokeDasharray={unbound ? "3 2" : undefined} strokeWidth={1.5} /><text x={object.x + 2} y={object.y + 10} fontSize={8} fill="#00354d" stroke="white" strokeWidth={2} paintOrder="stroke">{unbound ? "Unbound · " : ""}{actor?.label || object.name || `Object ${object.id}`}</text></>}
           </g>;
         })}
       </g>)}
@@ -279,12 +285,19 @@ export function MapWorkspace({ document, scene, projectPath, inspectorTarget, in
         onPointerDown={e => { if (placementMarker.id !== undefined) startActorDrag(e, placementMarker.id, placementMarker); }}>
         <rect x={placementMarker.x} y={placementMarker.y} width={tw} height={th} fill="transparent" stroke="#ef9e00" strokeWidth={2 / zoom} strokeDasharray={placementMarker.pending ? `${5 / zoom} ${3 / zoom}` : undefined} />
         <text x={placementMarker.x} y={placementMarker.y - 4 / zoom} fontSize={12 / zoom} fill="#172421" stroke="white" strokeWidth={3 / zoom} paintOrder="stroke">{placementMarker.label}{placementMarker.pending ? " · setup" : ""}</text></g>}
+      {selectedActor && placementMarker?.id !== selectedActor.id && !(hidden[selectedActor.layerId] ?? layers.find(layer => layer.id === selectedActor.layerId)?.visible === false) && <g
+        aria-label={`Selected actor: ${selectedActor.label}`} pointerEvents="none">
+        <rect x={selectedActor.x} y={selectedActor.y} width={selectedActor.width} height={selectedActor.height}
+          fill="none" stroke="#ef9e00" strokeWidth={2 / zoom} />
+        <text x={selectedActor.x} y={selectedActor.y - 4 / zoom} fontSize={12 / zoom} fill="#172421" stroke="white" strokeWidth={3 / zoom} paintOrder="stroke">{selectedActor.label}</text>
+      </g>}
       {selectMode && layers.filter(l => l.id === activeLayer && !(hidden[l.id] ?? l.visible === false)).map(layer => {
-        const actors = [...(layer.objects ?? [])];
-        if (layer.type === "objectgroup" && placementMarker?.id !== undefined && !actors.some(a => a.id === placementMarker.id)) actors.push({ ...placementMarker, id: placementMarker.id, width: tw, height: th, name: placementMarker.label });
+        const layerActors = actors.filter(actor => actor.layerId === layer.id);
+        if (layer.type === "objectgroup" && placementMarker?.id !== undefined && !layerActors.some(a => a.id === placementMarker.id)) layerActors.push({ ...placementMarker, id: placementMarker.id, assetId: map.asset_id, width: tw, height: th, visible: true, layerId: layer.id, local: true, entityRef: `object:${placementMarker.id}`, bindings: [] });
         const items = layer.type === "tilelayer" ? (layer.data ?? []).flatMap((tile, i) => tile ? [{ x: i % width, y: Math.floor(i / width), width: 1, height: 1, tile }] : [])
-          : actors.filter(a => movableEntities.includes(a.id) && a.visible !== false).map(a => ({ id: a.id, x: a.x / tw, y: a.y / th, width: (a.width || tw) / tw, height: (a.height || th) / th }));
-        return <MapBoxSelection key={`${viewKey}:${layer.id}`} items={items} columns={width} rows={height} tw={tw} th={th} zoom={zoom} disabled={!!layerEditingDisabled}
+          : layerActors.filter(a => a.visible).map(a => ({ id: a.id, x: a.x / tw, y: a.y / th, width: a.width / tw, height: a.height / th,
+            movable: !layerEditingDisabled && movableEntities.includes(a.id), deletable: !layerEditingDisabled && movableEntities.includes(a.id) }));
+        return <MapBoxSelection key={`${viewKey}:${layer.id}`} items={items} columns={width} rows={height} tw={tw} th={th} zoom={zoom} disabled={layer.type === "tilelayer" && !!layerEditingDisabled}
           onDelete={async selected => {
             if (layer.type === "tilelayer") await onMoveTiles?.(layer.id, selected.map(p => ({ x: p.x, y: p.y, tile: 0 })));
             else if (onDeleteEntities) await onDeleteEntities(selected.map(p => p.id!));

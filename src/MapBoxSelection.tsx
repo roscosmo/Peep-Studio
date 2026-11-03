@@ -1,6 +1,6 @@
 import { useRef, useState, type PointerEvent } from "react";
 import type { PaintCell } from "./nativeMapTools";
-export type MapSelectionItem = { x: number; y: number; width: number; height: number; tile?: number; id?: number };
+export type MapSelectionItem = { x: number; y: number; width: number; height: number; tile?: number; id?: number; movable?: boolean; deletable?: boolean };
 export function movedTileCells(items: MapSelectionItem[], dx: number, dy: number): PaintCell[] {
   const cells = new Map<string, PaintCell>();
   for (const p of items) cells.set(`${p.x},${p.y}`, { x: p.x, y: p.y, tile: 0 });
@@ -16,13 +16,14 @@ export function MapBoxSelection({ items, columns, rows, tw, th, zoom, disabled, 
   const [box, setBox] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
   const [delta, setDelta] = useState({ x: 0, y: 0 });
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
-  const drag = useRef<{ id: number; x: number; y: number; move: boolean; items: MapSelectionItem[] } | null>(null);
+  const drag = useRef<{ id: number; x: number; y: number; move: boolean; selectOnly: boolean; items: MapSelectionItem[] } | null>(null);
   const point = (e: PointerEvent<SVGSVGElement>) => { const r = e.currentTarget.getBoundingClientRect(); return {
     x: Math.max(0, Math.min(columns - 1, Math.floor((e.clientX - r.left) / r.width * columns))),
     y: Math.max(0, Math.min(rows - 1, Math.floor((e.clientY - r.top) / r.height * rows))) }; };
   const contains = (p: MapSelectionItem, x: number, y: number) => x >= p.x && y >= p.y && x < p.x + p.width && y < p.y + p.height;
   const update = (e: PointerEvent<SVGSVGElement>) => {
     const d = drag.current; if (!d || d.id !== e.pointerId) return null;
+    if (d.selectOnly) return null;
     const p = point(e);
     if (!d.move) { const b = { x: Math.min(p.x, d.x), y: Math.min(p.y, d.y), width: Math.abs(p.x - d.x) + 1, height: Math.abs(p.y - d.y) + 1 }; setBox(b); return b; }
     const dx = Math.max(-Math.min(...d.items.map(i => i.x)), Math.min(p.x - d.x, columns - Math.max(...d.items.map(i => i.x + i.width))));
@@ -39,6 +40,7 @@ export function MapBoxSelection({ items, columns, rows, tw, th, zoom, disabled, 
       if (e.repeat || disabled || busy || drag.current || !onDelete) return;
       const current = items.filter(i => selected.some(s => i.id !== undefined ? i.id === s.id : i.x === s.x && i.y === s.y && i.tile === s.tile));
       if (!current.length) return;
+      if (current.some(item => item.deletable === false)) { setError("Some selected actors cannot be deleted from this workspace yet."); return; }
       setBusy(true); setError("");
       void onDelete(current).then(() => setSelected([])).catch(e => setError(String(e))).finally(() => setBusy(false));
     }}
@@ -46,14 +48,16 @@ export function MapBoxSelection({ items, columns, rows, tw, th, zoom, disabled, 
       if (e.button !== 0) return;
       e.stopPropagation(); e.preventDefault(); if (disabled || busy) return;
       e.currentTarget.focus(); e.currentTarget.setPointerCapture(e.pointerId); setError("");
-      const p = point(e), hit = items.find(i => contains(i, p.x, p.y));
-      const group = selected.filter(s => items.some(i => i.id !== undefined ? i.id === s.id : i.x === s.x && i.y === s.y && i.tile === s.tile));
-      const moving = group.some(i => contains(i, p.x, p.y)) ? group : hit?.id !== undefined ? [hit] : [];
+      const p = point(e), hit = [...items].reverse().find(i => contains(i, p.x, p.y));
+      const group = items.filter(i => selected.some(s => i.id !== undefined ? i.id === s.id : i.x === s.x && i.y === s.y && i.tile === s.tile));
+      const hitSelected = hit?.id !== undefined ? group.some(i => i.id === hit.id) : group.some(i => contains(i, p.x, p.y));
+      const moving = hitSelected ? group : hit?.id !== undefined ? [hit] : [];
       // Shift-drag starts a fresh box even over painted cells.
-      const move = !e.shiftKey && moving.length > 0;
-      if (move) { setSelected(moving); if (hit?.id !== undefined) onSelect?.(hit.id); }
+      const selectOnly = !e.shiftKey && moving.some(item => item.movable === false);
+      const move = !e.shiftKey && moving.length > 0 && !selectOnly;
+      if (move || selectOnly) { setSelected(moving); if (hit?.id !== undefined) onSelect?.(hit.id); }
       else { setSelected([]); setBox({ ...p, width: 1, height: 1 }); }
-      drag.current = { id: e.pointerId, ...p, move, items: moving };
+      drag.current = { id: e.pointerId, ...p, move, selectOnly, items: moving };
     }} onPointerMove={e => { if (drag.current) { e.stopPropagation(); update(e); } }}
     onPointerUp={e => {
       const d = drag.current; if (!d) return; e.stopPropagation(); const result = update(e); drag.current = null;

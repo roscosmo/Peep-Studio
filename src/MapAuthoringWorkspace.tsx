@@ -16,6 +16,8 @@ import { useAutomaticEditor } from "./useAutomaticEditor";
 import { canSetUpMap, mapSetup, validateMapAttachment, newPlayer, placedPlayer, type WorldSetup, type PlayerSetup } from "./mapSetup";
 import type { MapLayer } from "./mapViewModel";
 import { supportsObjectCommand } from "./sceneCapabilities";
+import { mapActors } from "./mapActors";
+import { MapActorInspector } from "./MapActorInspector";
 
 export function MapAuthoringWorkspace({ scene, layout, service, capability, disabled, saveContext, onSave, onDirty, onAssets, mapIcon, toolIcons, onNewMap, onEditMap, onDeletePlayer, onUseSprite, painting = false, paintError, onRetryPaint, ...props }:
   Omit<ComponentProps<typeof MapWorkspace>, "scene" | "inspectorChildren"> & { scene: SceneDocument; layout: SceneLayout; service: ServiceHello | null;
@@ -24,7 +26,8 @@ export function MapAuthoringWorkspace({ scene, layout, service, capability, disa
     onSave: (layout: SceneLayout) => Promise<AutomaticSaveResult>; onDirty: (dirty: boolean) => void;
     mapIcon: string; toolIcons?: MapToolIcons; onAssets: (kind: "map" | "sprite") => void; onNewMap?: () => Promise<void>; onEditMap?: (id: string, change: NativeMapChange) => Promise<void>; onDeletePlayer?: (id: string) => Promise<void>; onUseSprite?: (mapId: string, assetId: string) => Promise<void> }) {
   const [selected, setSelected] = useState(() => String((layout.worldDraft?.value.player as PlayerSetup | undefined)?.objectId ?? ""));
-  const [selection, setSelection] = useState<"map" | "player" | null>(() => selected ? "player" : layout.worldDraft || layout.mapAttachment ? "map" : null);
+  const [selection, setSelection] = useState<"map" | "player" | "actor" | null>(() => selected ? "player" : layout.worldDraft || layout.mapAttachment ? "map" : null);
+  const [selectedActorId, setSelectedActorId] = useState<number>();
   const [tool, setTool] = useState<MapTool>("select");
   const [paintLayer, setPaintLayer] = useState(1);
   const [brushes, setBrushes] = useState<Record<string, PaintPreference>>({});
@@ -34,6 +37,8 @@ export function MapAuthoringWorkspace({ scene, layout, service, capability, disa
   const source: WorldSetup = layout.worldDraft?.value as WorldSetup ?? { map: layout.mapAttachment ?? mapSetup(scene), ...(selection === "player" && placedPlayer(scene, selected) ? { player: placedPlayer(scene, selected) } : {}) };
   const { value, edit, error, pending } = useAutomaticEditor(source, next => onSave({ ...layout, worldDraft: { value: next } }), saveContext, onDirty);
   const map = props.document.map_assets?.find(m => m.asset_id === value.map.asset);
+  const actors = map ? mapActors(map, scene) : [];
+  const selectedActor = selection === "actor" || selection === "player" ? actors.find(a => a.id === selectedActorId) : undefined;
   const brushKey = paintPreferenceKey(props.projectPath, value.map.asset);
   const brush = brushes[brushKey] ?? readPaintPreference(brushKey);
   const sheets = map ? mapTilesets(map) : [];
@@ -78,7 +83,7 @@ export function MapAuthoringWorkspace({ scene, layout, service, capability, disa
   const placePlayer = (point: { x: number; y: number }) => {
     if (!map || !canCreate) return;
     const added = { ...(resumePlacement && player ? player : newPlayer(scene, map)), ...point };
-    setSelected(added.objectId); setSelection("player"); setTool("select"); edit({ ...value, player: added });
+    setSelected(added.objectId); setSelectedActorId(added.entityId); setSelection("player"); setTool("select"); edit({ ...value, player: added });
   };
   const playerForEntity = (id: number) => {
     if (player?.entityId === id) return player;
@@ -86,10 +91,12 @@ export function MapAuthoringWorkspace({ scene, layout, service, capability, disa
     return binding ? placedPlayer(scene, binding.object_ref) : undefined;
   };
   const selectEntity = (id: number) => {
+    if (!actors.some(actor => actor.id === id) && player?.entityId !== id) return;
+    setSelectedActorId(id); setTool("select");
     const chosen = playerForEntity(id);
     if (chosen && (!layout.worldDraft?.value.player || chosen.objectId === player?.objectId)) {
       setSelected(chosen.objectId); setSelection("player"); setTool("select");
-    }
+    } else setSelection("actor");
   };
   const canDelete = selection === "player" && !!player && !locked && !pending && (!existing || !!onDeletePlayer);
   const deletePlayer = async () => {
@@ -109,7 +116,8 @@ export function MapAuthoringWorkspace({ scene, layout, service, capability, disa
   const viewScene: SceneDocument = { ...scene, machine_logic: { ...(scene.machine_logic ?? { model: "scene_machines_v1", seed: 1, machines: [], events: [], routes: [], input_receivers: {}, timer_receivers: {} }),
     map_scene: { ...scene.machine_logic?.map_scene, asset_ref: value.map.asset, collision_layer: value.map.collision, object_layer: value.map.objects } } };
   const inspector = <>
-    {selection === null && <p className="map-selection-hint">Select the map or a Player to inspect it.</p>}
+    {selection === null && <p className="map-selection-hint">Select the map or an actor to inspect it.</p>}
+    {selectedActor && <MapActorInspector actor={selectedActor} scene={scene} document={props.document} />}
     {selection === "map" && <section className="inspector-section map-setup-inspector"><h3>{scene.display_name} · Map</h3>
       {unavailable && <p>The connected backend does not expose Scene map editing.</p>}
       {map && <p role="status">{mapAttachmentName(map)} · {mapProblem ? "Layer setup incomplete" : "Attached to this Scene"}</p>}
@@ -130,7 +138,7 @@ export function MapAuthoringWorkspace({ scene, layout, service, capability, disa
       {native && paintLayer === 3 && (tool === "paint" || tool === "fill" || tool === "erase") && <small>{tool === "fill" ? "Click to block a connected clear area on the Collision layer." : "Paint blocks movement; erase clears a cell."}</small>}
       {mapProblem && <p role="status">{mapProblem}</p>}
     </section>}
-    {selection === "player" && player && <section className="inspector-section map-setup-inspector"><h3>{player.name || "Player"}</h3>
+    {selection === "player" && player && <section className="inspector-section map-setup-inspector"><h3>{selectedActor ? "Placement" : player.name || "Player"}</h3>
       <fieldset disabled={locked}>
         <label>Name<input value={player.name} onChange={e => setPlayer({ name: e.target.value })} /></label>
         <label>Artwork<select disabled={!!existing} value={player.artwork} onChange={e => setPlayer({ artwork: e.target.value })}>
@@ -145,7 +153,7 @@ export function MapAuthoringWorkspace({ scene, layout, service, capability, disa
         <div className="map-coordinate-fields">{(["x", "y"] as const).map(axis => <label key={axis}>World {axis}<input type="number" step={1} min={0} value={player[axis] ?? ""} onChange={e => setPlayer({ [axis]: e.target.value === "" ? null : Number(e.target.value) })} /></label>)}</div>
         <label>Facing<select value={player.facing} onChange={e => setPlayer({ facing: Number(e.target.value) })}>{[[0, "Left"], [1, "Right"], [2, "Up"], [3, "Down"]].map(([n, label]) => <option key={n} value={n}>{label}</option>)}</select></label>
         <label><input type="checkbox" checked={player.follow} onChange={e => setPlayer({ follow: e.target.checked })} />{toolIcons && <img src={toolIcons.camera} alt="" width={20} height={20} />}Camera follows this Player</label>
-        <button type="button" disabled={!canDelete} onClick={() => void deletePlayer()}>Delete Player</button>
+        <button type="button" disabled={!canDelete} onClick={() => void deletePlayer()}>Delete actor</button>
       </fieldset>
       {layout.worldDraft?.problem && <p role="status">{layout.worldDraft.problem}</p>}
     </section>}
@@ -156,6 +164,7 @@ export function MapAuthoringWorkspace({ scene, layout, service, capability, disa
   const editable = (scene.machine_logic?.world_positions ?? []).flatMap(b => { const p = placedPlayer(scene, b.object_ref); return p ? [p.entityId] : []; });
   if (player && !editable.includes(player.entityId)) editable.push(player.entityId);
   return <MapWorkspace {...props} scene={viewScene} assetId={value.map.asset} inspectorChildren={inspector}
+    selectedEntity={selection === "actor" || selection === "player" ? selectedActorId : undefined}
     selectMode={tool === "select" && native}
     onDeleteEntities={async ids => {
       if (locked || pending) throw new Error("Wait for the current edit to finish.");
@@ -176,7 +185,7 @@ export function MapAuthoringWorkspace({ scene, layout, service, capability, disa
         edit({ ...value, player: { ...player, x: moves[0].x, y: moves[0].y } });
       } else if (props.onMoveEntities) await props.onMoveEntities(moves);
     }}
-    activeLayer={native ? (selection === "player" || tool === "player" ? 4 : paintLayer) : undefined} layerEditingDisabled={locked || pending}
+    activeLayer={native ? (selection === "actor" || selection === "player" || tool === "player" ? value.map.objects : paintLayer) : undefined} layerEditingDisabled={locked || pending}
     onSelectLayer={native ? id => {
       setPaintLayer(id);
       if (id === 4) { setTool("select"); setSelection(player ? "player" : null); }

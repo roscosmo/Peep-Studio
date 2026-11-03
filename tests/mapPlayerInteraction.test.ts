@@ -6,6 +6,10 @@ import vm from "node:vm";
 import { createRequire } from "node:module";
 import { MapAuthoringWorkspace } from "../src/MapAuthoringWorkspace";
 import { MapLayerToolbar } from "../src/MapLayerToolbar";
+import { MapActorInspector } from "../src/MapActorInspector";
+import { mapActors } from "../src/mapActors";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import * as setup from "../src/mapSetup";
 assert.equal(typeof MapAuthoringWorkspace, "function"); // Include the component in the test compilation.
 
@@ -110,7 +114,7 @@ for (const gesture of ["drag", "click"] as const) {
   viewport.props.onPointerUp({ pointerId: 1, currentTarget: target });
   assert.deepEqual([props.layout.worldDraft.value.player.x, props.layout.worldDraft.value.player.y], [96, 96]);
   canvas = render();
-  assert(elements(canvas.props.inspectorChildren).some(e => e.type === "button" && e.props.children === "Delete Player" && !e.props.disabled));
+  assert(elements(canvas.props.inspectorChildren).some(e => e.type === "button" && e.props.children === "Delete actor" && !e.props.disabled));
   // This callback reads the currently selected actor; a new render mirrors commit.
   const keyView = Workspace(canvas.props);
   const keyCanvas = elements(keyView).find(e => e.props?.["aria-label"] === "Map viewport");
@@ -360,4 +364,69 @@ for (const gesture of ["drag", "click"] as const) {
   assert.deepEqual(commits[0].map((c: any) => c.y * 3 + c.x).sort(), [0, 1, 3]);
   assert.deepEqual(terrain, [0, 0, 2, 0, 2, 0, 2, 2, 0]);
   console.log("Bucket pointer: zoom/pan, selected layer and one transaction while pending passed.");
+}
+
+// Imported actors and local actors without Player/facing metadata remain inspectable.
+for (const native of [false, true]) {
+  const map: any = { asset_id: "world", source_path: native ? "assets/studio-maps/world/map.json" : "world.tmj", edits: [], snapshot: {
+    width: 12, height: 10, tilewidth: 32, tileheight: 32, layers: [
+      ...[1, 2, 3].map(id => ({ id, type: "tilelayer", data: [] })),
+      { id: 4, type: "objectgroup", name: "Actors", x: 1, offsety: 4, objects: [
+        { id: 2, name: "player_spawn", x: 32, y: 32 }, { id: 3, name: "chest", x: 64, y: 32 },
+        { id: 8, name: "patrol_b", x: 96, y: 32 },
+      ] },
+    ],
+  } };
+  const scene: any = { scene_id: "room", display_name: "Room", objects: ["player", "chest", "patrol_b"].map(object_id => ({
+    object_id, kind: "sprite", width: 32, height: 32, z_order: 1, defaults: { visual_ref: "art", visible: true, x: 0, y: 0 },
+  })), machine_logic: {
+    machines: [], routes: [], world_positions: [2, 3, 9].map((id, i) => ({ asset_id: "world", entity_ref: `object:${id}`,
+      object_ref: ["player", "chest", "patrol_b"][i], offset_x: 0, offset_y: 0 })),
+    map_scene: { asset_ref: "world", object_layer: 4, collision_layer: 3, background_layers: [1, 2],
+      local_entities: [{ id: 9, name: "Patrol B", x: 128, y: 36, width: 32, height: 32, properties: [] }] },
+  } };
+  const document: any = { scenes: [scene], map_assets: [map], compiled_asset_frames: [{ frame_id: "art", width: 32, height: 32 }] };
+  const before = JSON.stringify(document), authorState = hooks();
+  let writes = 0;
+  const Authoring = load("MapAuthoringWorkspace", { react: authorState.api, "./mapSetup": { ...setup, canSetUpMap: () => false },
+    "./useAutomaticEditor": { useAutomaticEditor: (source: any) => ({ value: source, error: "", pending: false, edit() { writes++; } }) },
+  }).MapAuthoringWorkspace;
+  const props: any = { document, scene, projectPath: "actor-inspection", layout: { nodes: {}, paths: {} }, service: null,
+    disabled: true, saveContext: { revision: "1", ready: false }, onDirty() {}, mapIcon: "" };
+  const renderAuthor = () => { authorState.reset(); return Authoring(props); };
+  let canvas = renderAuthor();
+  const viewState = hooks(), Workspace = load("MapWorkspace", { react: viewState.api }).MapWorkspace;
+  const renderMap = () => { viewState.reset(); return Workspace(canvas.props); };
+  for (const artwork of [true, false, true]) {
+    let view = renderMap();
+    elements(view).find(e => e.type === MapLayerToolbar).props.onArtwork(artwork);
+    for (const id of [2, 3, 9, 8]) {
+      view = renderMap(); let stopped = false;
+      elements(view).find(e => e.props?.["data-map-entity"] === id).props.onPointerDown({ button: 0, stopPropagation() { stopped = true; } });
+      assert(stopped, "actor click cannot fall through to map selection");
+      canvas = renderAuthor(); view = renderMap();
+      assert.equal(canvas.props.selectedEntity, id);
+      const inspector = elements(canvas.props.inspectorChildren).find(e => e.type === MapActorInspector);
+      assert.equal(inspector?.props.actor.id, id, "the actual actor reaches the inspector even without editing capabilities");
+      assert(elements(view).some(e => e.props?.["aria-label"] === `Selected actor: ${inspector.props.actor.label}`));
+      const text = renderToStaticMarkup(createElement(MapActorInspector, inspector.props));
+      assert.equal(text.includes("Unbound map marker"), id === 8);
+      assert.equal(writes, 0, "selection and artwork toggling must not author any data");
+    }
+  }
+  const actors = mapActors(map, scene);
+  assert.deepEqual(actors.find(a => a.id === 2) && [actors[0].x, actors[0].y], [64, 36], "imported layer offsets are included");
+  assert.deepEqual([actors.find(a => a.id === 9)!.x, actors.find(a => a.id === 9)!.y], [128, 36], "local placements are already in world coordinates");
+  assert.equal(mapActors({ ...map, asset_id: "unrelated" }, scene).some(a => a.bindings.length || a.local), false, "entity IDs alone cannot link across map assets");
+  canvas.props.onSelectMap(); canvas = renderAuthor();
+  assert.equal(canvas.props.selectedEntity, undefined, "map selection clears the actor highlight");
+  if (native) {
+    canvas.props.onSelectLayer(4); canvas = renderAuthor();
+    const selection = elements(renderMap()).find(e => e.type?.name === "MapBoxSelection");
+    assert.equal(selection.props.disabled, false, "inspection does not require mutation capabilities");
+    assert.equal(selection.props.items.length, 4, "native actor-layer selection includes imported and unbound entities");
+    assert(selection.props.items.every((item: any) => item.movable === false && item.deletable === false));
+  }
+  assert.equal(JSON.stringify(document), before);
+  console.log(`${native ? "Native" : "Imported"} map actor inspection: artwork on/off, all sources, missing edit capability, unbound markers and immutable selection passed.`);
 }
