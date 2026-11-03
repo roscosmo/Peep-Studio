@@ -3,6 +3,7 @@ import type { SceneDocument, SceneMachineLogic, StateAction } from "./types";
 import { resolveEvent, type EventDestination } from "./eventRouting";
 import { flowPredicateLabel } from "./flowchartPresentation";
 import { describeWorldCheck } from "./logicDescriptions";
+import { responseCauses } from "./eventResponse";
 import type { SceneSelection } from "./SceneInspection";
 export type LogicAddress = { scope: string | null; kind: "machineRoute" | "flowchart"; id: string; instanceId?: string; nodeId?: string; actionIndex?: number };
 export type EventConnection = { source: LogicAddress; target: LogicAddress; label: string; delivery?: boolean; destination?: EventDestination; identity?: string; sourceName?: string; checks?: string[]; menuReceiver?: "entry_receiver" | "confirm_receiver" };
@@ -23,8 +24,8 @@ export function selectedEventConnections(scene: SceneDocument, scope: string | n
   const matches = (a: LogicAddress) => a.scope === scope && (!instanceId || !a.instanceId || a.instanceId === instanceId)
     && a.kind === (route ? "machineRoute" : selection.kind) && a.id === (route ?? selection.id)
     && (selection.actionIndex === undefined || selection.actionIndex === a.actionIndex)
-    && (selection.kind !== "flowchart" || !selection.nodeId || a.nodeId === selection.nodeId);
-  const receivingTrigger = selection.kind === "machineRoute" && selection.actionIndex === undefined;
+    && (!selection.nodeId || a.nodeId === selection.nodeId);
+  const receivingTrigger = selection.kind === "machineRoute" && !selection.nodeId && selection.actionIndex === undefined;
   return eventConnections(scene).filter(l => l.delivery && (receivingTrigger ? matches(l.target) : matches(l.source)));
 }
 /** References only, not execution simulation. Array order remains source order. */
@@ -97,6 +98,8 @@ export function eventConnections(scene: SceneDocument): EventConnection[] {
         const chart = logic.flowcharts?.find(f => source.kind === "flowchart" && f.flowchart_id === source.id);
         link.sourceName = chart?.display_name ?? `${logic.machines?.find(m => m.machine_id === logic.routes.find(r => r.route_id === source.id)?.machine_ref)?.display_name ?? "Machine"} · ${logic.events.find(e => e.event_id === logic.routes.find(r => r.route_id === source.id)?.event_ref)?.display_name ?? source.id}`;
         link.checks = chart?.nodes.flatMap(n => n.kind === "decision" ? n.branches.filter(b => b.next === source.nodeId).map(b => [flowPredicateLabel(scene, b.when), ...(b.world_guards ?? []).map(g => describeWorldCheck(g, scene) ?? JSON.stringify(g))].join(" AND ")) : []) ?? [];
+        const response = source.kind === "machineRoute" ? logic.routes.find(r => r.route_id === source.id)?.response : undefined;
+        if (response && source.nodeId) link.checks = responseCauses(scene, response, source.nodeId);
         if (row.kind === "interact_ahead") {
           const target = sceneLogic.interactables?.find(t => t.instance_ref === link.target.instanceId);
           link.identity = `Interact ahead · ${row.entity_ref} · facing ${row.facing_ref}`;

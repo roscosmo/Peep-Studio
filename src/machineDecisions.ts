@@ -59,7 +59,7 @@ export function machineDecisionModel(scene: SceneDocument): MachineDecisionModel
       const routes = logic.routes.filter(route => route.machine_ref === send.machine_ref && route.event_ref === send.event_ref);
       const receiver = routes[0], machine = logic.machines.find(item => item.machine_id === send.machine_ref);
       if (routes.length !== 1 || !receiver || !machine || !receiver.target_state || !machine.states.includes(receiver.target_state)
-        || receiver.target_scene || receiver.scene_exit_ref || receiver.outcomes || receiver.guards.length
+        || receiver.target_scene || receiver.scene_exit_ref || receiver.outcomes || (receiver.guards ?? []).length
         || receiver.actions?.some(action => !["set_variable", "request_render"].includes(action.kind))
         || receiver.from_states.length !== machine.states.length || !machine.states.every(id => receiver.from_states.includes(id))
         || Object.keys(receiver).some(key => !["route_id", "machine_ref", "event_ref", "from_states", "guards", "actions", "target_state"].includes(key))

@@ -6,6 +6,9 @@ import { FlowchartCanvas } from "./Flowcharts";
 import { arrangeFlowchart } from "./flowchartPresentation";
 import { flowGeometry } from "./flowchartGeometry";
 import { machineMapPositions, machineMapGroupBounds } from "./machineMap";
+import { bindEventContext } from "./eventRouting";
+import { observedResponse } from "./eventResponse";
+import { WorkspaceErrorBoundary } from "./WorkspaceErrorBoundary";
 import type { SceneDocument, PreviewSnapshot } from "./types";
 import type { SceneSelection } from "./SceneInspection";
 
@@ -25,7 +28,8 @@ function revealedScene(scene: SceneDocument, address: LogicAddress) {
 }
 function BehaviorPreview({ scene, address, preview, receiving = false }: { scene: SceneDocument; address: LogicAddress; preview: PreviewSnapshot | null; receiving?: boolean }) {
   const display = useMemo(() => revealedScene(scene, address), [scene, address.scope, address.instanceId]);
-  const [selection, setSelection] = useState<SceneSelection>(receiving ? { kind: "scene" } : { kind: address.kind, id: address.id, ...(address.kind === "flowchart" ? { nodeId: address.nodeId, actionIndex: address.actionIndex } : {}) });
+  const [selection, setSelection] = useState<SceneSelection>(receiving ? { kind: "scene" } : { kind: address.kind, id: address.id, nodeId: address.nodeId, actionIndex: address.actionIndex });
+  useEffect(() => setSelection(receiving ? { kind: "scene" } : { kind: address.kind, id: address.id, nodeId: address.nodeId, actionIndex: address.actionIndex }), [receiving, address.kind, address.id, address.nodeId, address.actionIndex]);
   if (address.kind === "flowchart") {
     const source = display.machine_logic?.flowcharts?.find(c => c.flowchart_id === address.id);
     if (!source) return <p>Flowchart unavailable: {address.id}</p>;
@@ -36,21 +40,26 @@ function BehaviorPreview({ scene, address, preview, receiving = false }: { scene
   // One full machine per receiver; alternative handlers remain local routes.
   const local = { ...display, machine_logic: { ...display.machine_logic,
     machines: display.machine_logic.machines.filter(m => m.machine_id === route.machine_ref), routes: display.machine_logic.routes.filter(r => r.machine_ref === route.machine_ref) } };
+  if (address.scope) bindEventContext(local, scene, address.scope, address.instanceId);
   const definition = sharedDefinitions(scene).find(d => d.behavior_id === address.scope);
   const live = definition ? sharedPreview(scene, definition, preview, address.instanceId) : preview?.scene.scene_id === scene.scene_id ? preview : null;
   const reported = preview?.scene.scene_id === scene.scene_id ? preview.machine_execution?.trace.filter(t => t.result === "applied" && (address.instanceId ? t.instance_id === address.instanceId : t.machine_id === route.machine_ref) && t.event_id === route.event_ref).at(-1) : undefined;
-  const chosen = typeof reported?.route_id === "string" && local.machine_logic.routes.some(r => r.route_id === reported.route_id) ? reported.route_id : undefined;
+  const observed = local.machine_logic.routes.find(r => r.event_ref === route.event_ref && observedResponse(local, r, live));
+  const chosen = observed?.route_id ?? (!route.response && typeof reported?.route_id === "string" && local.machine_logic.routes.some(r => r.route_id === reported.route_id) ? reported.route_id : undefined);
   const bounds = route.machine_ref ? machineMapGroupBounds(local, route.machine_ref, machineMapPositions(local)) : { width: 700, height: 400 };
   return <><p className="trace-preview-status">{live ? chosen ? `Live preview: chosen response ${chosen}` : "Live preview: actual State shown; chosen response not reported." : "Authoring: possible responses only—none is executing."}</p>
     <div className="trace-machine-canvas" style={{ aspectRatio: `${bounds.width} / ${bounds.height}` }}><SceneMachinesGraph tracePreview scene={local} preview={live} selection={chosen ? { kind: "machineRoute", id: chosen } : selection} onSelect={setSelection} /></div>
   </>;
 }
 
-export function EventRouteOverlay({ scene, scope, selection, instanceId, onClear, preview = null }: {
+export function EventRouteOverlay(props: Parameters<typeof EventRouteOverlayContent>[0]) {
+  return <WorkspaceErrorBoundary resetKey={props.selection}><EventRouteOverlayContent {...props} /></WorkspaceErrorBoundary>;
+}
+function EventRouteOverlayContent({ scene, scope, selection, instanceId, onClear, preview = null }: {
   scene: SceneDocument; scope: string | null; selection: SceneSelection; instanceId?: string; onClear: () => void; preview?: PreviewSnapshot | null;
 }) {
   const links = useMemo(() => selectedEventConnections(scene, scope, selection, instanceId), [scene, scope, selection, instanceId]);
-  const incoming = selection.kind === "machineRoute" && selection.actionIndex === undefined;
+  const incoming = selection.kind === "machineRoute" && !selection.nodeId && selection.actionIndex === undefined;
   const groups = useMemo(() => groupEventDeliveries(links, incoming), [links, incoming]);
   const preferredWidth = useMemo(() => Math.max(420, ...groups.map(({ link }) => {
     const address = incoming ? link.source : link.target, display = revealedScene(scene, address);

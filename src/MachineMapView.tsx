@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type PointerEvent as ReactPointerEvent } from "react";
 import { Network, GripVertical, Filter, GitBranch } from "lucide-react";
 import { describeWorldCheck } from "./logicDescriptions";
-import { ReactFlow, Background, Controls, Handle, Position, Panel, applyNodeChanges, useUpdateNodeInternals,
+import { EventResponseCanvas } from "./EventResponseView";
+import { responseGeometry } from "./eventResponse";
+import { WorkspaceErrorBoundary } from "./WorkspaceErrorBoundary";
+import { ReactFlow, Background, Controls, Handle, Position, Panel, MarkerType, applyNodeChanges, useUpdateNodeInternals,
   type Node, type NodeProps, type Edge, type ReactFlowInstance } from "@xyflow/react";
 import { MachineCreationPalette } from "./MachineCreationPalette";
 import { addTriggerSketch, currentTrigger, triggerNames } from "./triggerSketch";
@@ -59,13 +62,25 @@ function TriggerDefinitionNode({ data }: NodeProps<TriggerNode>) {
 }
 type ActionTailNode = Node<Record<string, unknown>, "actionTail">;
 function ActionTail() { return <Handle id="response-in" type="target" position={Position.Left} isConnectable={false} style={{ opacity: 0, pointerEvents: "none" }} />; }
-type MapNode = StateNode | GroupNode | HandlerNode | EndNode | DecisionNode | SketchNode | TriggerNode | ActionTailNode;
+type ResponseGraphNode = Node<Record<string, unknown> & { scene: SceneDocument; route: SceneMachineRoute; selection: SceneSelection;
+  preview: PreviewSnapshot | null; onSelect: (selection: SceneSelection) => void; onOpenChart?: (id: string) => void }, "eventResponse">;
+function ResponseGraphNodeView({ data }: NodeProps<ResponseGraphNode>) {
+  const geometry = responseGeometry(data.route.response!);
+  const entry = geometry.input(data.route.response!.root);
+  return <><Handle id="response-in" type="target" position={Position.Left} isConnectable={false} style={{ top: entry.y }} />
+    <EventResponseCanvas {...data} />
+    {[...geometry.cards.values()].filter(card => card.node.kind === "return" && card.node.target_state).map(card =>
+      <Handle key={card.node.node_id} id={`end:${card.node.node_id}`} type="source" position={Position.Right} isConnectable={false}
+        style={{ left: card.x + card.width, top: card.y + 32, right: "auto" }} />)}
+  </>;
+}
+type MapNode = StateNode | GroupNode | HandlerNode | EndNode | DecisionNode | SketchNode | TriggerNode | ActionTailNode | ResponseGraphNode;
 
 export function machineStateCardData(data: StateData): StateCardNodeData {
   const state = data.scene.states?.find(item => item.state_id === data.stateId);
   const routes = stateCardRoutes(data.scene, data.stateId);
   const variables = new Set(routes.flatMap(route => [
-    ...route.guards.map(guard => guard.variable_ref),
+    ...(route.guards ?? []).map(guard => guard.variable_ref),
     ...(route.actions ?? route.outcomes?.flatMap(outcome => outcome.actions) ?? [])
       .filter(action => action.kind === "set_variable").map(action => action.variable_ref),
   ]).filter(Boolean));
@@ -79,7 +94,8 @@ export function machineStateCardData(data: StateData): StateCardNodeData {
       logicalSource: input?.logical_source ?? route.event_ref, eventKind: input?.event_kind ?? "press",
       triggerKind: input ? "physical" : "platform",
       exitSide: data.presentation === "inputs" && input ? PHYSICAL_TRIGGER_EXITS[input.logical_source]?.side ?? "right" : "right",
-      guardCount: route.guards.length, actionCount: route.actions?.length ?? 0, effectLabels: [],
+      guardCount: route.response?.nodes.filter(node => node.kind === "decision").length ?? (route.guards ?? []).length,
+      actionCount: route.response?.nodes.reduce((count, node) => count + (node.kind === "actions" ? node.actions.length : 0), 0) ?? route.actions?.length ?? 0, effectLabels: [],
       targetState: route.target_state, targetScene: route.target_scene };
   });
   return {
@@ -151,10 +167,10 @@ export function MachineSharedHandler({ data }: { data: HandlerData }) {
   const elapsed = ["time.scene_elapsed", "time.state_entry_elapsed"].includes(info.eventType);
   const select = () => onSelect({ kind: "machineRoute", id: route.route_id });
   const selected = selection.kind === "machineRoute" && selection.id === route.route_id;
-  const summary = route.outcomes ? `${route.guards.length} checks / ${route.outcomes.length} weighted outcomes` : undefined;
+  const summary = route.outcomes ? `${(route.guards ?? []).length} checks / ${route.outcomes.length} weighted outcomes` : undefined;
   const paths = machineRoutePaths(scene, route);
   const hasDestination = paths.some(path => !isMachineLocalActionPath(path));
-  const showOutput = hasDestination || paths.some(path => route.guards.length > 0 || path.actions.length > 0);
+  const showOutput = hasDestination || paths.some(path => (route.guards ?? []).length > 0 || path.actions.length > 0);
   return <MachineActionConnections onSelect={select} layoutKey={JSON.stringify([route, info.detail, info.scope])}
     className={`machine-map-handler ${elapsed ? "elapsed" : info.kind === "Schedule" ? "schedule" : "event"} ${data.compact ? "compact" : ""}`}>
     <span className="machine-map-card-grip" title="Drag card"><GripVertical size={18} /></span>
@@ -171,7 +187,7 @@ export function MachineSharedHandler({ data }: { data: HandlerData }) {
       {showOutput && <Handle className="machine-map-time-output" id="timer-out" type="source" position={Position.Right} isConnectable={false} />}
     </div> : info.kind === "Schedule" ? <TimerCard selected={selected} data={{
       timer: { id: route.route_id, bindingId: route.event_ref, eventType: info.eventType,
-        label: info.label, detail: info.detail, guardCount: route.guards.length, actionCount: route.actions?.length ?? 0, x: 0, y: 0 },
+        label: info.label, detail: info.detail, guardCount: (route.guards ?? []).length, actionCount: route.actions?.length ?? 0, x: 0, y: 0 },
       showOutput, summary, onSelect: select,
     }} /> : <div className={`machine-map-event-card ${selected ? "selected" : ""}`}>
       <Network size={22} aria-hidden="true" />
@@ -181,9 +197,9 @@ export function MachineSharedHandler({ data }: { data: HandlerData }) {
     <small className="machine-map-handler-scope" title={`Handled in: ${info.stateNames}. Route: ${route.route_id}`}>{info.scope}</small>
     <div className="machine-map-local-actions">
       {paths.filter(isMachineLocalActionPath).map(path => {
-        const tokens = transitionActionTokens(route.guards, path.actions, {
+        const tokens = transitionActionTokens((route.guards ?? []), path.actions, {
           actionDescriptions: path.actions.map(action => machineActionDescription(scene, action)),
-          guardDescriptions: route.guards.map(guard => `${guard.variable_scope ?? "scene"}: ${stateGuardDescription(guard)}`),
+          guardDescriptions: (route.guards ?? []).map(guard => `${guard.variable_scope ?? "scene"}: ${stateGuardDescription(guard)}`),
         });
         return <div className="machine-map-local-action-row" key={path.id}>
           {path.weight !== undefined && <small>{path.weight}%</small>}
@@ -257,12 +273,21 @@ function DecisionPointNode({ id, data }: NodeProps<DecisionNode>) {
   useEffect(() => updateNodeInternals(id), [id, data.decision, updateNodeInternals]);
   return <MachineDecisionPoint data={data} />;
 }
-const nodeTypes = { stateCard: StateCardNode, machineGroup: MachineGroupNode, sharedHandler: SharedHandlerNode, sceneDestination: SceneDestinationNode, decisionPoint: DecisionPointNode, checkSketch: CheckSketchNode, triggerDefinition: TriggerDefinitionNode, actionTail: ActionTail };
+const nodeTypes = { stateCard: StateCardNode, machineGroup: MachineGroupNode, sharedHandler: SharedHandlerNode, sceneDestination: SceneDestinationNode, decisionPoint: DecisionPointNode, checkSketch: CheckSketchNode, triggerDefinition: TriggerDefinitionNode, actionTail: ActionTail, eventResponse: ResponseGraphNodeView };
 export const MACHINE_MAP_EDGE_TYPES = { stateTransition: StateTransitionEdge };
 
 export function machineMapEdges(scene: SceneDocument, selection: SceneSelection, onSelect: (selection: SceneSelection) => void,
   compact: boolean, focus: string | null = null, cards: Record<string, CardPresentation> = {}): Edge[] {
-  return machineTransitionPaths(scene).filter(path => !isMachineLocalActionPath(path) && (focus === null || path.route.machine_ref === focus)).flatMap(path => {
+  const responses: Edge[] = (scene.machine_logic?.routes ?? []).filter(route => route.response && (focus === null || focus === route.machine_ref)).flatMap(route => [
+    ...route.from_states.map(state => ({ id: `response-entry:${route.route_id}:${state}`, source: `state:${state}`, sourceHandle: route.route_id,
+      target: `response:${route.route_id}`, targetHandle: "response-in", type: "smoothstep", markerEnd: { type: MarkerType.ArrowClosed, color: "#3599de" }, style: { stroke: "#3599de", strokeWidth: 2.5, strokeDasharray: "7 5" },
+      data: { routeId: route.route_id }, onClick: () => onSelect({ kind: "machineRoute", id: route.route_id }) })),
+    ...route.response!.nodes.filter(node => node.kind === "return" && node.target_state).map(node => ({
+      id: `response-end:${route.route_id}:${node.node_id}`, source: `response:${route.route_id}`, sourceHandle: `end:${node.node_id}`,
+      target: `state:${node.kind === "return" ? node.target_state : ""}`, targetHandle: stateEntryPortId("entry-top-left", "left"), type: "smoothstep", markerEnd: { type: MarkerType.ArrowClosed, color: "#3599de" },
+      style: { stroke: "#3599de", strokeWidth: 2.5, strokeDasharray: "7 5" }, data: { routeId: route.route_id } })),
+  ]);
+  return [...responses, ...machineTransitionPaths(scene).filter(path => !isMachineLocalActionPath(path) && (focus === null || path.route.machine_ref === focus)).flatMap(path => {
     const actionOnly = !path.targetState && !path.targetScene && !path.decision;
     const selected = selection.kind === "machineRoute" && selection.id === path.route.route_id;
     const returnStates = machinePathReturnStates(path);
@@ -275,13 +300,13 @@ export function machineMapEdges(scene: SceneDocument, selection: SceneSelection,
     const targetHandle = side === "left" ? "entry-top-left" : side === "bottom" ? "entry-bottom-right" : "entry-top-right";
     const data: StateTransitionEdgeData & { routeId: string; continuation: boolean } = {
       routeId: path.route.route_id, route_id: path.route.route_id, source_state: path.source.state,
-      guards: path.route.guards, actions: path.decision ? path.actions.slice(0, -1) : path.actions, compact, numberedActions: true,
+      guards: (path.route.guards ?? []), actions: path.decision ? path.actions.slice(0, -1) : path.actions, compact, numberedActions: true,
       continuation: returnStates.length > 0,
-      orderedEventLane: self && sourceSide === "right" && !path.route.guards.length && path.actions.length > 1 && path.actions.every(a => a.kind === "send_event" || a.kind === "emit_output"),
+      orderedEventLane: self && sourceSide === "right" && !(path.route.guards ?? []).length && path.actions.length > 1 && path.actions.every(a => a.kind === "send_event" || a.kind === "emit_output"),
       hideArrow: actionOnly && !returnStates.length,
-      loopClearance: self ? Math.max(100, (path.actions.length + (path.route.guards.length ? 1 : 0)) * 40) : undefined,
+      loopClearance: self ? Math.max(100, (path.actions.length + ((path.route.guards ?? []).length ? 1 : 0)) * 40) : undefined,
       actionDescriptions: path.actions.map(action => machineActionDescription(scene, action)),
-      guardDescriptions: path.route.guards.map(guard => describeWorldCheck(guard as unknown as Record<string, unknown>, scene) ?? `${guard.variable_scope ?? "scene"}: ${stateGuardDescription(guard)}`),
+      guardDescriptions: (path.route.guards ?? []).map(guard => describeWorldCheck(guard as unknown as Record<string, unknown>, scene) ?? `${guard.variable_scope ?? "scene"}: ${stateGuardDescription(guard)}`),
       pathLabel: path.weight === undefined ? undefined : `${path.weight}%`,
       targetHandle: visualState ? targetHandle : undefined, targetSide: side,
       canEdit: false, onSelect: () => onSelect({ kind: "machineRoute", id: path.route.route_id }),
@@ -301,7 +326,7 @@ export function machineMapEdges(scene: SceneDocument, selection: SceneSelection,
         // Labels live at the decision socket, not as overlapping text on the wire.
         onSelect: () => onSelect({ kind: "machineRoute", id: outcome.route.route_id }) },
     }))];
-  });
+  })];
 }
 const EMPTY_CARDS: Record<string, CardPresentation> = {};
 const EMPTY_INPUTS: string[] = [];
@@ -333,6 +358,9 @@ export type MachineMapProps = {
 };
 
 export function MachineMap(props: MachineMapProps) {
+  return <WorkspaceErrorBoundary resetKey={props.scene}><MachineMapContent {...props} /></WorkspaceErrorBoundary>;
+}
+function MachineMapContent(props: MachineMapProps) {
   const { scene, document, preview, selection, onSelect, children,
     cards = EMPTY_CARDS, inputs = EMPTY_INPUTS, viewport, onViewport, focusRequest, onAddTrigger,
     layout = EMPTY_MAP_LAYOUT, canEditLayout = false, onApplyLayout } = props;
@@ -387,6 +415,7 @@ export function MachineMap(props: MachineMapProps) {
     const savedExtras = [...bounds.handlers.map(h => ({ id: `handler:${h.route.route_id}`, ...machineSharedCardSize(scene, h.route) })),
       ...bounds.ends.map(e => ({ id: `end:${e.path.id}`, width: 110, height: 70 })),
       ...bounds.decisions.map(item => ({ id: decisionNodeId(item.path.id), ...decisionNodeSize(item.path.decision!) })),
+      ...bounds.responses.map(item => ({ id: `response:${item.route.route_id}`, width: item.width, height: item.height })),
       ...Object.entries(layout.triggers ?? {}).filter(([, draft]) => draft.machine === machine.machine_id).map(([id]) => ({ id: `trigger:${id}`, width: 300, height: 160 }))]
       .flatMap(item => layout.nodes[item.id] ? [{ ...layout.nodes[item.id], width: item.width, height: item.height }] : []);
     const savedSize = layout.frames?.[`machine:${machine.machine_id}`];
@@ -399,7 +428,7 @@ export function MachineMap(props: MachineMapProps) {
     for (const machine of logic.machines) {
       const origin = positions.machines[machine.machine_id]!;
       const hidden = focus !== null && focus !== machine.machine_id;
-      const { width, height, handlers, ends, decisions } = groupBounds.get(machine.machine_id)!;
+      const { width, height, handlers, ends, decisions, responses } = groupBounds.get(machine.machine_id)!;
       builtNodes.push({ id: `machine:${machine.machine_id}`, type: "machineGroup", position: origin,
         data: { name: machine.display_name, count: machine.states.length, editable: canEditLayout && !saving,
           onResize: (id, edge, event) => resizeGesture.current(id, edge, event) }, hidden,
@@ -419,6 +448,12 @@ export function MachineMap(props: MachineMapProps) {
           draggable: canEditLayout && !saving, style: machineSharedCardSize(scene, handler.route),
           data: { scene, route: handler.route, compact: false, selection, onSelect } });
       }
+      for (const item of responses) {
+        const id = `response:${item.route.route_id}`;
+        builtNodes.push({ id, type: "eventResponse", parentId: `machine:${machine.machine_id}`, hidden, selectable: false,
+          position: relativeMapPoint(id, item.position, origin, layout), draggable: canEditLayout && !saving,
+          style: { width: item.width, height: item.height }, data: { scene, route: item.route, selection, preview, onSelect, onOpenChart: props.onOpenChart } });
+      }
       for (const end of ends) {
         builtNodes.push({ id: `end:${end.path.id}`, type: "sceneDestination", parentId: `machine:${machine.machine_id}`,
           position: relativeMapPoint(`end:${end.path.id}`, end.position, origin, layout), hidden, selectable: false,
@@ -437,7 +472,7 @@ export function MachineMap(props: MachineMapProps) {
     }
     for (const [id, check] of Object.entries(layout.checks ?? {}).filter(([, check]) => !check.definitionOnly && !check.routeId)) builtNodes.push({ id: `sketch:${id}`, type: "checkSketch", position: layout.nodes[`sketch:${id}`] ?? { x: 40, y: 40 }, draggable: canEditLayout && !saving,
       data: { name: check.chart.display_name, open: () => props.onOpenChart?.(id), select: () => onSelect({ kind: "flowchart", id }) } });
-    for (const path of machineTransitionPaths(scene).filter(path => path.source.state && !machinePathReturnStates(path).length && !path.targetState && !path.targetScene && !path.decision && (path.actions.length || path.route.guards.length))) {
+    for (const path of machineTransitionPaths(scene).filter(path => path.source.state && !machinePathReturnStates(path).length && !path.targetState && !path.targetScene && !path.decision && (path.actions.length || (path.route.guards ?? []).length))) {
       const point = positions.states[path.source.state!]!, origin = positions.machines[path.route.machine_ref!]!;
       builtNodes.push({ id: `actions:${path.id}`, type: "actionTail", parentId: `machine:${path.route.machine_ref}`, hidden: !!focus && path.route.machine_ref !== focus,
         position: { x: point.x - origin.x + CARD_WIDTH + 100 + path.actions.length * 52, y: point.y - origin.y + 80 }, draggable: false, selectable: false, data: {} });
@@ -452,7 +487,7 @@ export function MachineMap(props: MachineMapProps) {
         draggable: canEditLayout && !saving, data: { draft: current, select: () => onSelect({ kind: "triggerDefinition", id }) } });
     }
     return builtNodes;
-  }, [scene, positions, groupBounds, focus, canEditLayout, saving, active, cards, selection, inputs, onSelect, onAdd, layout, frontMachine, canWire, eventKinds, props.onConnectCheck, props.onOpenChart]);
+  }, [scene, positions, groupBounds, focus, canEditLayout, saving, active, cards, selection, inputs, onSelect, onAdd, layout, frontMachine, canWire, eventKinds, props.onConnectCheck, props.onOpenChart, preview]);
   const [nodes, setNodes] = useState<MapNode[]>(builtNodes);
   const nodesRef = useRef(nodes); nodesRef.current = nodes;
   const dragging = useRef(false);
@@ -462,7 +497,7 @@ export function MachineMap(props: MachineMapProps) {
   useEffect(() => { if (!dragging.current && !saving) setNodes(current => refreshMapNodes(current, builtNodes)); }, [builtNodes, saving]);
   const baseEdges = useMemo(() => machineMapEdges(scene, selection, onSelect, false, focus, cards).map(edge => {
     const route = logic.routes.find(item => item.route_id === edge.data?.routeId);
-    if (!route || saving) return edge;
+    if (!route || route.response || saving) return edge;
     const id = `route-actions:${route.route_id}`, draft = layout.checks?.[id];
     const actions = draft?.chart.nodes[0].actions;
     return { ...edge, data: { ...edge.data, routeId: route.route_id,
@@ -628,6 +663,8 @@ export function MachineMap(props: MachineMapProps) {
       <strong>{focus ? logic.machines.find(machine => machine.machine_id === focus)?.display_name : "All machines"}</strong>
       {focus && <button onClick={returnToMap}>Return to map</button>}
       <button onClick={() => void flow?.fitView({ padding: 0.15, maxZoom: 1 })}>Fit visible</button>
+      {selection.kind === "machineRoute" && logic.routes.some(route => route.route_id === selection.id && route.response) && <button
+        onClick={() => void flow?.fitView({ nodes: [{ id: `response:${selection.id}` }], padding: 0.12, maxZoom: 1 })}>Fit response</button>}
       <button disabled={!canEditLayout || saving || !!focus} onClick={() => void arrange()}
         title={focus ? "Return to the map to arrange all machines" : "Reset this Scene's arrangement and manual connection bends. One undo restores the previous layout. Preview keeps running."}>Arrange map</button>
       <span>Blue paths: checks → transition actions → State / return · green: active State</span>

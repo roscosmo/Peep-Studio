@@ -1,13 +1,19 @@
 import { useState } from "react";
 import { BehaviorEventFields } from "./BehaviorEventFields";
 import { SharedRuleFields } from "./SharedRuleFields";
+import { EventResponseInspector } from "./EventResponseView";
+import { sharedScene } from "./sharedBehavior";
+import { WorkspaceErrorBoundary } from "./WorkspaceErrorBoundary";
 import { AuthoredRecord } from "./DungeonExplorer";
 import { addSharedEvent, addSharedRoute, addSharedState, type SharedDefinition } from "./sharedBehavior";
 import type { ProjectDocument, SceneDocument, SceneMachineLogic } from "./types";
 import type { AuthoringCapability } from "./worldAuthoring";
 import { SharedInstanceFields, sharedV3Editing } from "./SharedInstanceFields";
 import type { SceneSelection } from "./SceneInspection";
-export function SharedBehaviorInspector({ scene, definition, selection, onSelect, disabled, onApply, instanceId, document, capability, onApplyLogic }: {
+export function SharedBehaviorInspector(props: Parameters<typeof SharedBehaviorInspectorContent>[0]) {
+  return <WorkspaceErrorBoundary resetKey={props.definition}><SharedBehaviorInspectorContent {...props} /></WorkspaceErrorBoundary>;
+}
+function SharedBehaviorInspectorContent({ scene, definition, selection, onSelect, disabled, onApply, instanceId, document, capability, onApplyLogic }: {
   document?: ProjectDocument; capability?: AuthoringCapability; onApplyLogic: (logic: SceneMachineLogic) => Promise<boolean>;
   scene: SceneDocument; definition: SharedDefinition; selection: SceneSelection; onSelect: (s: SceneSelection) => void;
   disabled: boolean; onApply: (next: SharedDefinition) => Promise<boolean>; instanceId?: string;
@@ -16,6 +22,8 @@ export function SharedBehaviorInspector({ scene, definition, selection, onSelect
   const route = selection.kind === "machineRoute" ? definition.machine_logic.routes.find(r => r.route_id === selection.id) : undefined;
   const state = selection.kind === "state" ? definition.states.find(s => s.state_id === selection.id) : undefined;
   const instances = scene.machine_logic?.instance_behaviors?.instances.filter(i => i.behavior_ref === definition.behavior_id && (!instanceId || i.instance_id === instanceId));
+  if (route?.response) return <><SharedInstanceFields scene={scene} definition={definition} document={document} instanceId={instanceId} capability={capability} disabled={disabled} onApply={onApplyLogic} />
+    <EventResponseInspector scene={sharedScene(scene, definition, instanceId)} route={route} selection={selection} onSelect={onSelect} /></>;
   return <section className="inspector-section"><h3>Shared definition · {definition.behavior_id}</h3>
     <p>One definition; independent State and property values for each instance. Changes here affect all its instances in this Scene.</p>
     <SharedInstanceFields scene={scene} definition={definition} document={document} instanceId={instanceId} capability={capability} disabled={disabled} onApply={onApplyLogic} />
@@ -35,14 +43,14 @@ export function SharedBehaviorInspector({ scene, definition, selection, onSelect
     <small>No destination or actions are added automatically.</small>
     <h4>Ordered transitions</h4>{definition.machine_logic.routes.map((r, index) => <button key={r.route_id} onClick={() => onSelect({ kind: "machineRoute", id: r.route_id })}>{index + 1}. {r.route_id}</button>)}
     {route && <SharedRuleFields definition={definition} route={route} disabled={disabled || !sharedV3Editing(capability)} onChange={onApply} />}
-    {route && <><h4>{route.route_id}</h4>{route.guards.map((guard, index) => {
+    {route && <><h4>{route.route_id}</h4>{(route.guards ?? []).map((guard, index) => {
       const g = guard as unknown as Record<string, unknown>;
       if (g.kind !== "adjacency.compare") return null;
       const queries = (definition.adjacency_queries ?? []) as Array<Record<string, unknown>>;
       const query = queries.find(q => q.query_id === g.query_ref);
       const advertised = capability?.adjacency_queries as { guard?: string; semantics?: string } | undefined;
       const canEdit = !disabled && sharedV3Editing(capability) && advertised?.guard === "adjacency.compare" && advertised.semantics === "one_cardinal_cell";
-      const change = (next: Record<string, unknown>) => void onApply({ ...definition, machine_logic: { ...definition.machine_logic, routes: definition.machine_logic.routes.map(r => r.route_id === route.route_id ? { ...r, guards: r.guards.map((item, n) => n === index ? next as unknown as typeof guard : item) } : r) } });
+      const change = (next: Record<string, unknown>) => void onApply({ ...definition, machine_logic: { ...definition.machine_logic, routes: definition.machine_logic.routes.map(r => r.route_id === route.route_id ? { ...r, guards: (r.guards ?? []).map((item, n) => n === index ? next as unknown as typeof guard : item) } : r) } });
       return <fieldset key={index}><legend>Self beside Target?</legend>
         <select aria-label="Adjacency query" disabled={!canEdit} value={String(g.query_ref)} onChange={e => change({ ...g, query_ref: e.target.value })}>{queries.map(q => <option key={String(q.query_id)} value={String(q.query_id)}>{String(q.query_id)}</option>)}</select>
         <select aria-label="Adjacency required result" disabled={!canEdit} value={String(g.operator === "eq" ? g.value : !g.value)} onChange={e => change({ ...g, operator: "eq", value: e.target.value === "true" })}><option value="true">Yes — adjacent</option><option value="false">No — not adjacent</option></select>

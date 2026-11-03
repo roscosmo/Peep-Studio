@@ -18,7 +18,7 @@ export function EventConnectionsInspector({ scene, scope, selection, onNavigate,
       const routeId = selection.kind === "flowchart" && selection.id.startsWith("route-actions:") ? selection.id.slice("route-actions:".length) : null;
       return address.kind === (routeId ? "machineRoute" : selection.kind) && address.id === (routeId ?? selection.id)
         && (selection.actionIndex === undefined || address.actionIndex === selection.actionIndex)
-        && (selection.kind !== "flowchart" || !selection.nodeId || address.nodeId === selection.nodeId);
+        && (!selection.nodeId || address.nodeId === selection.nodeId);
     }
     if (selection.kind === "machine" || selection.kind === "state") {
       const logic = scope ? (scene.machine_logic?.instance_behaviors?.behaviors.find(d => d.behavior_id === scope)?.machine_logic as SceneDocument["machine_logic"]) : scene.machine_logic;
@@ -31,7 +31,7 @@ export function EventConnectionsInspector({ scene, scope, selection, onNavigate,
   if (!relevant.length) return null;
   return <section className="inspector-section event-selection-trace" aria-label="Selected event routes">
     <h3>Selected connections</h3><small>Event delivery, not a State transition. Authored links—not live execution.</small>
-    {groupEventDeliveries(relevant, selection.kind === "machineRoute").map(({ link, alternatives }, index) => {
+    {groupEventDeliveries(relevant, selection.kind === "machineRoute" && !selection.nodeId && selection.actionIndex === undefined).map(({ link, alternatives }, index) => {
       const binding = link.destination?.binding;
       const shared = scene.machine_logic!.instance_behaviors;
       const record = binding ? shared?.[binding.kind]?.[binding.index] : undefined;

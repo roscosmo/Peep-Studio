@@ -32,6 +32,7 @@ export function arrangedMachineMapLayout(scene: SceneDocument, cards: Record<str
     for (const item of bounds.handlers) nodes[`handler:${item.route.route_id}`] = { x: origin.x + item.position.x, y: origin.y + item.position.y };
     for (const item of bounds.ends) nodes[`end:${item.path.id}`] = { x: origin.x + item.position.x, y: origin.y + item.position.y };
     for (const item of bounds.decisions) nodes[decisionNodeId(item.path.id)] = { x: origin.x + item.position.x, y: origin.y + item.position.y };
+    for (const item of bounds.responses) nodes[`response:${item.route.route_id}`] = { x: origin.x + item.position.x, y: origin.y + item.position.y };
   }
   return { nodes, paths: {} };
 }

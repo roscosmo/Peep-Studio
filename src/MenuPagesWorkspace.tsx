@@ -34,7 +34,7 @@ export function MenuPagesWorkspace({ value, scene, capability, disabled, selecti
         const machine = scene.machine_logic?.machines.find(m => m.machine_id === route.machine_ref);
         const states = route.from_states.map(id => scene.states?.find(s => s.state_id === id)?.display_name ?? id).join(", ");
         return <button key={route.route_id} onClick={() => onLocateOpening?.(route.route_id)} disabled={!onLocateOpening}>
-          {machine?.display_name ?? route.machine_ref} · {states} · {input ? menuInputLabel(input) : route.event_ref}{route.guards.length ? " · checks" : ""}
+          {machine?.display_name ?? route.machine_ref} · {states} · {input ? menuInputLabel(input) : route.event_ref}{(route.guards ?? []).length ? " · checks" : ""}
         </button>;
       }) : <span>{value.open ? "the saved legacy input binding" : "an Open Menu action — not connected yet"}</span>}
     </div>

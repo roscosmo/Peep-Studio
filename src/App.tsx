@@ -10483,11 +10483,11 @@ export default function App() {
             onNavigate={target => {
               if (target.scope) {
                 setSharedScope({ project: projectPath, scene: selectedSceneDocument.scene_id, behavior: target.scope, instance: target.instanceId });
-                setSharedSelection({ kind: target.kind, id: target.id, actionIndex: target.actionIndex, ...(target.kind === "flowchart" ? { nodeId: target.nodeId } : {}) }); setWorkspaceMode(target.kind === "flowchart" ? "flowcharts" : "logic");
+                setSharedSelection({ kind: target.kind, id: target.id, actionIndex: target.actionIndex, nodeId: target.nodeId }); setWorkspaceMode(target.kind === "flowchart" ? "flowcharts" : "logic");
               } else {
                 setSharedScope(null);
                 if (target.kind === "flowchart") { openFlowchartWorkspace(target.id); setSceneSelection({ kind: "flowchart", id: target.id, nodeId: target.nodeId, actionIndex: target.actionIndex }); }
-                else { setWorkspaceMode("logic"); setSceneSelection({ kind: "machineRoute", id: target.id, actionIndex: target.actionIndex });
+                else { setWorkspaceMode("logic"); setSceneSelection({ kind: "machineRoute", id: target.id, actionIndex: target.actionIndex, nodeId: target.nodeId });
                   const route = selectedSceneDocument.machine_logic!.routes.find(r => r.route_id === target.id);
                   setMachineMapFocus(current => ({ scene: selectedSceneDocument.scene_id, machine: route?.machine_ref ?? null, serial: (current?.serial ?? 0) + 1 }));
                 }

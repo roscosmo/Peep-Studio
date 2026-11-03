@@ -304,7 +304,8 @@ export type SceneMachineRoute = {
   machine_ref: string | null;
   event_ref: string;
   from_states: string[];
-  guards: StateGuard[];
+  guards?: StateGuard[];
+  response?: import("./eventResponse").EventResponse;
   actions?: StateAction[];
   outcomes?: SceneMachineOutcome[];
   target_state?: string;

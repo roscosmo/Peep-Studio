@@ -1,6 +1,7 @@
 import type { SceneDocument, StateAction } from "./types";
 export type EventDestination = { scope: string | null; instanceId?: string; machine: string; event: string; label: string; candidate: boolean; binding?: { kind: "bridges" | "outgoing"; index: number } };
 const contexts = new WeakMap<SceneDocument, { scene: SceneDocument; scope: string; instanceId?: string }>();
+export const eventContext = (scene: SceneDocument) => contexts.get(scene);
 export function bindEventContext(projected: SceneDocument, scene: SceneDocument, scope: string, instanceId?: string) {
   contexts.set(projected, { scene, scope, instanceId }); return projected;
 }

@@ -139,7 +139,7 @@ export type SceneSelection =
   | { kind: "timerDraft"; eventType: string; stateId?: string }
   | { kind: "route"; id: string; sourceState?: string }
   | { kind: "machine"; id: string }
-  | { kind: "machineRoute"; id: string; actionIndex?: number }
+  | { kind: "machineRoute"; id: string; nodeId?: string; actionIndex?: number }
   | { kind: "triggerDefinition"; id: string }
   | { kind: "flowchart"; id: string; nodeId?: string; actionIndex?: number }
   | { kind: "render"; id: string }

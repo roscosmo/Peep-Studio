@@ -16,8 +16,20 @@ machine. It creates no input routes or gameplay. Missing artwork/placement or
 map roles stay saveable drafts, including before a Scene has its first machine.
 World placement coordinates and diagram layout remain separate. See
 `DUNGEON_AUTHORING_GUIDE.md` for the tested slice and remaining integration scope.
-Do not infer API110 response-graph, Menu v2, inventory or prefab GUI support from
-older API94 integration notes below.
+The 2026-11-04 response-inspection repair displays saved ordinary/shared
+`routes[].response` graphs in States, with labelled decisions, ordered action
+nodules and explicit endings. Selection uses route + node + action identities;
+observed highlights require an applied `selected_response` for the correct
+instance. These graphs are inspectable, not editable through the legacy route
+forms. Do not silently convert them to guarded routes or add empty guards to
+the saved source. New response-graph construction/editing remains a separate
+authoring slice. Actor-output response editing also remains outstanding.
+
+Do not infer Menu v2, inventory, prefab or API112 map-export UI support from
+backend load/build success or the older API94 integration notes below. Map
+painting and Player placement are the tested construction slice. A renderer
+check against the current loaded canonical source is required before calling
+a reference refresh inspectable; backend validation alone cannot prove this.
 
 The 2026-10-29 Pause Menu handoff adds public scope preview adapter v1. Keep menu
 machines, lifecycle actions and explicit input/Confirm bindings in ordinary

@@ -8,7 +8,10 @@ export function sharedPreview(scene: SceneDocument, definition: SharedDefinition
   if (!binding || !instance) return null;
   return { ...preview, scene: { ...preview.scene, scene_id: sharedScene(scene, definition).scene_id, state_id: instance.state_id },
     machines: definition.machine_logic.machines.filter(m => m.states.includes(instance.state_id)).map(m => ({ machine_id: m.machine_id, display_name: m.display_name, state_id: instance.state_id, activation: 0, elapsed_ms: 0 })),
-    machine_execution: undefined, flowchart_execution: undefined };
+    machine_execution: preview.machine_execution ? { ...preview.machine_execution, trace: preview.machine_execution.trace.filter(record => {
+      const selected = record.selected_response as { behavior_ref?: string; instance_ref?: string } | undefined;
+      return selected?.behavior_ref === definition.behavior_id && selected.instance_ref === instanceId;
+    }) } : undefined, flowchart_execution: undefined };
 }
 export type SharedDefinition = { behavior_id: string; interface?: { inputs: string[]; outputs: string[] }; states: NonNullable<SceneDocument["states"]>; machine_logic: SceneMachineLogic; [key: string]: unknown };
 export function sharedDefinitions(scene: SceneDocument): SharedDefinition[] {

@@ -3,6 +3,8 @@ import { GitBranch, Plus, Save, Trash2 } from "lucide-react";
 import { FlowchartActions, WriteOwnership } from "./FlowchartFields";
 import { MachineSchedules } from "./MachineSchedules";
 import { menuActionKinds } from "./menuAuthoring";
+import { EventResponseInspector } from "./EventResponseView";
+import { WorkspaceErrorBoundary } from "./WorkspaceErrorBoundary";
 import { componentMenuActionKinds, type MenuComponentCapability } from "./menuComponent";
 import { incompatibleTimerActions, machineFeatureControls, type MachineFeatureControls } from "./machineFeatures";
 import { addSceneActivation, canExitMachineRoute, machineLifetimeControls, type MachineLifetimeControls } from "./machineLifetime";
@@ -61,7 +63,10 @@ function ActionRows({ actions, logic, disabled, onChange }: {
   </div>;
 }
 
-export function SceneMachinesInspector({ scene, document, capability, menuCapability, selection, disabled, onApply, onClear, canCallCharts = false, lifetime = machineLifetimeControls(null), features = machineFeatureControls(), onSelect, onCreateExit, onCreateRestart, onSetPreviewLocalTime }: {
+export function SceneMachinesInspector(props: Parameters<typeof SceneMachinesInspectorContent>[0]) {
+  return <WorkspaceErrorBoundary resetKey={props.scene}><SceneMachinesInspectorContent {...props} /></WorkspaceErrorBoundary>;
+}
+function SceneMachinesInspectorContent({ scene, document, capability, menuCapability, selection, disabled, onApply, onClear, canCallCharts = false, lifetime = machineLifetimeControls(null), features = machineFeatureControls(), onSelect, onCreateExit, onCreateRestart, onSetPreviewLocalTime }: {
   onCreateRestart?: () => Promise<void>;
   menuCapability?: MenuComponentCapability;
   onSetPreviewLocalTime?: (value: string) => Promise<boolean>;
@@ -100,6 +105,7 @@ export function SceneMachinesInspector({ scene, document, capability, menuCapabi
     ...draft.events.map(event => ({ id: event.event_id, name: event.display_name })),
   ], [draft.events, bindings, scene.input_actions]);
 
+  if (selectedRoute?.response) return <EventResponseInspector scene={scene} route={selectedRoute} selection={selection} onSelect={onSelect} />;
   return <section className="inspector-section machine-inspector">
     <h3><GitBranch size={14} /> Behavior machines</h3>
     <p className="audio-import-warning">{capability.export && capability.export_profile

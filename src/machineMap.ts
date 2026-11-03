@@ -3,6 +3,7 @@ import { PHYSICAL_TRIGGER_EXITS, stateCardHeight, stateActionDescription, timerB
 import { machineDecisionModel, decisionNodeSize, type MachineDecision } from "./machineDecisions";
 import { resolvedSendLabel } from "./eventRouting";
 import { spatialDescription } from "./spatialAuthoring";
+import { responseGeometry } from "./eventResponse";
 
 export const CARD_WIDTH = 300;
 export type CardPresentation = "basic" | "inputs";
@@ -106,9 +107,16 @@ export function machineMapGroupBounds(scene: SceneDocument, machineId: string, p
     decisionOffsets.set(path.source.node, offset + decisionNodeSize(path.decision!).height + 40);
     return { path, position: { x: source.x + CARD_WIDTH + 180, y: source.y + offset } };
   });
-  return { handlers, ends, decisions, laneX,
-    width: Math.max(stateRight + (eventLaneCount ? 440 : 30), ...handlers.map(item => item.position.x + laneStep - 40), ...ends.map(end => end.position.x + 140), ...decisions.map(item => item.position.x + 290)),
-    height: Math.max(stateBottom + (eventLaneCount ? eventLaneCount * 70 + 90 : 30), ...handlers.map(item => item.position.y + machineSharedCardSize(scene, item.route).height + 30), ...ends.map(end => end.position.y + 70), ...decisions.map(item => item.position.y + decisionNodeSize(item.path.decision!).height + 30)) };
+  let responseY = 80;
+  const responses = scene.machine_logic!.routes.filter(route => route.machine_ref === machineId && route.response).map(route => {
+    const geometry = responseGeometry(route.response!);
+    const item = { route, position: { x: stateRight + 110, y: responseY }, width: geometry.width, height: geometry.height };
+    responseY += geometry.height + 90;
+    return item;
+  });
+  return { handlers, ends, decisions, responses, laneX,
+    width: Math.max(stateRight + (eventLaneCount ? 440 : 30), ...responses.map(item => item.position.x + item.width + 30), ...handlers.map(item => item.position.x + laneStep - 40), ...ends.map(end => end.position.x + 140), ...decisions.map(item => item.position.x + 290)),
+    height: Math.max(stateBottom + (eventLaneCount ? eventLaneCount * 70 + 90 : 30), ...responses.map(item => item.position.y + item.height + 30), ...handlers.map(item => item.position.y + machineSharedCardSize(scene, item.route).height + 30), ...ends.map(end => end.position.y + 70), ...decisions.map(item => item.position.y + decisionNodeSize(item.path.decision!).height + 30)) };
 }
 
 export type MachineTransitionPath = {
@@ -129,6 +137,7 @@ export function machineTransitionPaths(scene: SceneDocument): MachineTransitionP
 }
 
 export function machineRoutePaths(scene: SceneDocument, route: SceneMachineRoute): MachineTransitionPath[] {
+  if (route.response) return []; // Render the saved response DAG, never an invented empty legacy path.
   return machineRouteSources(scene, route).flatMap(source => (route.outcomes
       ? route.outcomes.map(outcome => ({ actions: outcome.actions, targetState: outcome.target_state, weight: outcome.weight }))
       : [{ actions: route.actions ?? [], targetState: route.target_state,
@@ -146,7 +155,7 @@ export function machineSharedCardSize(scene: SceneDocument, route: SceneMachineR
   if (decision) return { width: 780, height: Math.max(310, decisionNodeSize(decision).height + 70) };
   const local = machineRoutePaths(scene, route).filter(isMachineLocalActionPath);
   return {
-    width: Math.max(300, ...local.map(path => 328 + (path.actions.length + (route.guards.length ? 1 : 0)) * 52 + (path.weight === undefined ? 0 : 100))),
+    width: Math.max(300, ...local.map(path => 328 + (path.actions.length + ((route.guards ?? []).length ? 1 : 0)) * 52 + (path.weight === undefined ? 0 : 100))),
     height: Math.max(310, 80 + local.length * 65),
   };
 }
