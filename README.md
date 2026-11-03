@@ -9,14 +9,50 @@ New agents: read [NEW_AGENT_ALIGNMENT.md](NEW_AGENT_ALIGNMENT.md) before plannin
 changes. It captures the agreed editor/runtime boundary and GUI design intent;
 the sections below describe current implementation status.
 
+## Current dungeon reference — API112, 2026-11-04
+
+**Open → Dungeon (working copy)** makes a fresh editable copy of the current
+PeepOS `examples/authoring/dungeon.peepproj`. The persistent Studio reference at
+`authoring/Dungeon authoring.peepproj` has also been replaced with that complete
+source; the previous copy was backed up outside the repository. Reopen the
+project to load the replacement, and restart Studio to refresh its backend.
+
+This is the completed reference for inspection. **Dungeon authoring progress**
+still opens the separate `authoring/Dungeon progress.peepproj` reconstruction
+project; refreshing the reference does not change it.
+
+The refreshed reference loads through public API112 with no validation or build
+issues, and `project.build_package` produces its two-Scene package using
+`hw6_authored_maps_v1`. Studio's export-readiness UI integration is separate work;
+the historical limitations below do not describe API112's current capabilities.
+
+### Response inspection repair — 2026-11-04
+
+States now renders the current ordinary/shared response graphs directly. Select
+an event, decision or action to inspect it; **Fit response** frames the selected
+response. Branch labels, action order, callable flow references and State/Scene
+endings come from saved source. Event tracing uses the selected node/action and
+keeps each instance's observed response separate. Rendering errors are contained
+so the workspace can recover instead of leaving a blank application.
+
+This is inspection support. Creating/editing these graphs, actor-output response
+tools, Menu v2, inventory, templates, map base colour and map export controls
+remain separate work. The legacy route forms cannot rewrite response handlers.
+
+Checks: `npm run typecheck`, the TypeScript unit suite, and
+`node tests/response-rendering-backend-check.cjs` after compiling
+`tsconfig.test.json`. The latter loads a temporary copy of the current canonical
+dungeon, renders both rooms and their shared behaviors, then checks public
+response edit/undo/redo/save/reopen. Interactive layout acceptance is manual.
+
 ## Direct event authoring (API93 discovery)
 
 ### Menu workspace and explicit opening — API94, 2026-10-30
 
 Restart Studio and use **Open canonical dungeon** again to load the updated room
 sources. Previously opened/edited copies are preserved; backend restart does not
-replace their source. The prepared `Dungeon authoring.peepproj` copy from the
-previous pass predates this migration and is no longer the current reference.
+replace their source. See the API112 reference instructions above for the current
+prepared working copy.
 
 The **Menus** header workspace shows pages and ordered entries together. Select
 a page or entry to edit its properties in the inspector; choose **Menu settings**

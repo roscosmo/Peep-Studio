@@ -1,8 +1,38 @@
 # Dungeon authoring reference
 
+## Current reference — API112, 2026-11-04
+
+Use **Open → Dungeon (working copy)** to inspect a fresh editable copy of the
+current PeepOS canonical dungeon. The persistent
+`authoring/Dungeon authoring.peepproj` reference has also been refreshed from that
+source, with the previous copy backed up outside the repository. Restart Studio
+for the updated backend and reopen the project; an already loaded document is
+not replaced in memory.
+
+The two-room reference loads without validation or build issues and builds
+through public `project.build_package` under `hw6_authored_maps_v1`. Studio's
+export-readiness UI still needs integration with that profile.
+
+**Open → Dungeon authoring progress** remains the separate from-empty project.
+Its map, artwork and unfinished gameplay are preserved. Use the complete
+reference as the target, and the progress project to test constructing it.
+
+The States workspace now supports inspection of the current response graphs.
+Select a Player input, use **Fit response**, and follow Clear/Blocked through
+its action nodules to the ending. Click an action to inspect its authored fields;
+double-click a callable-flow action to open that flowchart. Select a send action
+to reveal its receiver in the selected instance's context. Shared Patrol
+responses use the same renderer. Nothing is inferred as executing in authoring
+mode; observed branch highlights require a successful backend trace record.
+
+This pass does not add response-graph editing or the remaining Menu v2,
+inventory/pickup, actor-output/template and export controls. Do not use the old
+transition forms to replace a response. The two-room renderer and source
+round-trip checks pass; the visual layout still needs interactive acceptance.
+
 ## API110 integration: first construction slice (2026-10-31)
 
-The current OS authoring audit is API110, commit `1b8d26d`. The older API94
+This construction slice began with the API110 audit, commit `1b8d26d`. The older API94
 walkthrough below is historical; its Menu/flowchart details do not establish
 support for the current response graphs or graphic Menu v2. Those integrations
 are separate work.
@@ -125,8 +155,8 @@ the user.
 Use **Open canonical dungeon** for the inspection/rebuild exercise. The shortcut
 opens an editable copy of the current PeepOS source. The canonical rooms were
 rebuilt from public creation operations on 2026-10-30 (API94); reopen them after restarting
-Studio. Existing loaded/edited projects are not silently replaced. The separately
-prepared `authoring/Dungeon authoring.peepproj` from the preceding pass is older.
+Studio. Existing loaded/edited projects are not silently replaced. The persistent
+reference was subsequently refreshed for API112 as described above.
 
 This is a reference for developing the ordinary authoring tools. It is not yet
 proof that every part can be recreated from a blank project through the GUI.
