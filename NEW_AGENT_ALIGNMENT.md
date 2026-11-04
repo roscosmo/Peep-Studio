@@ -25,11 +25,37 @@ forms. Do not silently convert them to guarded routes or add empty guards to
 the saved source. New response-graph construction/editing remains a separate
 authoring slice. Actor-output response editing also remains outstanding.
 
-Do not infer Menu v2, inventory, prefab or API112 map-export UI support from
-backend load/build success or the older API94 integration notes below. Map
-painting and Player placement are the tested construction slice. A renderer
+Do not infer prefab or general response-authoring support from backend load/build
+success. The 2026-11-04 graphical Menu pass adds V2 object pages, inventory bindings
+and public map readiness; see the README for its acceptance scope. Map
+painting and Player placement remain the first reconstruction slice. A renderer
 check against the current loaded canonical source is required before calling
 a reference refresh inspectable; backend validation alone cannot prove this.
+
+Menu V2 design is graphical. Page hierarchy is navigation metadata, not its
+rendered appearance. Use ordinary Scene sprites/animations/shapes/optional text
+on a device-sized canvas and explicit public Menu scope/page/entry bindings.
+Decoration need not be selectable; entry names never force text onto the screen.
+Focused means cursor location, chosen means pending draft, applied means confirmed
+gameplay value. Moving artwork must never infer or change directional neighbors.
+Keep legacy list menus separate; do not silently convert either representation.
+
+Inventory menus are bounded authored catalogs. Availability, authored graphics,
+quantity text and activation are separate bindings. Counts bind directly to a
+named inventory item; do not create count-copy variables, forwarding events,
+runtime rows or copied pickup artwork. Pickups reference the same item and their
+explicit quantity/collector. Open Menu belongs in a real gameplay input response;
+show and navigate its actual handlers, or an actionable Not connected state.
+Pause/input lifecycle is the component's responsibility. An explicit Apply owner
+may claim unclaimed choice variables; never silently take another writer's data.
+
+The graphical Menu test constructs its exercise from empty public authoring
+operations, then checks ordinary preview and readiness/export. Canonical rendering
+is a separate read-only compatibility test. Headless success does not establish
+interactive design quality or audible acceptance. Design-canvas text remains
+approximate until a public arbitrary-page rendering operation exists; Live device
+uses the actual backend framebuffer. Do not implement a second Menu runtime or
+modify private source to close presentation/editor API gaps.
 
 The 2026-10-29 Pause Menu handoff adds public scope preview adapter v1. Keep menu
 machines, lifecycle actions and explicit input/Confirm bindings in ordinary

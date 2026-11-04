@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { MenuPagesWorkspace } from "./MenuPagesWorkspace";
-import type { ProjectDocument, SceneDocument } from "./types";
+import { GraphicalMenuWorkspace } from "./GraphicalMenuWorkspace";
+import { menuPageSetupCommands } from "./graphicalMenu";
+import type { ProjectDocument, SceneDocument, RuntimeTextProfile, ObjectInversionCapability, PreviewSnapshot } from "./types";
 import type { SceneLayout } from "../electron/studioLayout";
 import type { AutomaticEditorContext, AutomaticSaveResult } from "./automaticEditorQueue";
 import { useAutomaticEditor } from "./useAutomaticEditor";
@@ -11,17 +13,23 @@ import { MenuConditionFields } from "./MenuConditionFields";
 import { newMenuComponent, newMenuPage, newMenuEntry, changeMenuEntryKind, moveMenuEntry, menuId, menuInputLabel, sceneMenuComponent,
   type MenuComponent, type MenuComponentCapability, type MenuComponentSnapshot, type MenuPage, type MenuEntry, type MenuSelection } from "./menuComponent";
 
-export function MenuComponentInspector({ scene, document, layout, capability, disabled, saveContext, onSave, onDirty, preview, workspace = false, inspectorTarget, onLocateOpening }: {
+export function MenuComponentInspector({ scene, document, layout, capability, disabled, saveContext, onSave, onDirty, preview, workspace = false, inspectorTarget, onLocateOpening, onApply, supports, runtimeTextProfile, inversion, onLocateObject, runtimePreview }: {
   scene: SceneDocument; document: ProjectDocument; layout: SceneLayout; capability?: MenuComponentCapability; disabled: boolean;
   saveContext: AutomaticEditorContext; onSave: (layout: SceneLayout) => Promise<AutomaticSaveResult>; onDirty: (pending: boolean) => void;
   preview?: MenuComponentSnapshot | null;
-  workspace?: boolean; inspectorTarget?: HTMLElement | null; onLocateOpening?: (routeId: string) => void;
+  workspace?: boolean; inspectorTarget?: HTMLElement | null; onLocateOpening?: (routeId?: string) => void;
+  onApply?: (commands: Record<string, unknown>[], menuDraft?: MenuComponent) => Promise<boolean>; supports?: (kind: string) => boolean;
+  runtimeTextProfile?: RuntimeTextProfile | null; inversion?: ObjectInversionCapability; onLocateObject?: (scene: string, object: string) => void;
+  runtimePreview?: PreviewSnapshot | null;
 }) {
   const source = sceneMenuComponent(scene, layout.menuDraft);
-  const { value, edit, error } = useAutomaticEditor(source, next => onSave({ ...layout, menuDraft: { value: next } }), saveContext, onDirty);
-  const allowed = !!capability && capability.source_version === 1 && capability.host_editing;
+  const { value, edit, error, pending } = useAutomaticEditor(source, next => onSave({ ...layout, menuDraft: { value: next } }), saveContext, onDirty);
+  const allowed = !!capability && [1, 2].includes(capability.source_version) && capability.host_editing;
   const [selection, setSelection] = useState<MenuSelection>({ kind: "menu" });
-  const add = () => { const menu = newMenuComponent(); if (!capability?.opening) menu.open = { action_ref: "" }; edit(menu); };
+  const add = async () => { const menu = newMenuComponent(capability?.source_versions?.includes(2) || capability?.source_version === 2 ? 2 : 1);
+    const setup = menu.version === 2 ? menuPageSetupCommands(scene) : [];
+    if (setup.length && (!onApply || !await onApply(setup))) return;
+    if (!capability?.opening) menu.open = { action_ref: "" }; edit(menu); setSelection({ kind: "page", pageId: menu.root_page }); };
   const fields = <section className="inspector-section menu-component-editor" id="menu-component-inspector">
     <h3>{value?.pages.find(p => p.page_id === value.root_page)?.title || "Menu"} · Menu component</h3>
     {!value ? <button disabled={disabled || !allowed || !!scene.machine_logic?.execution_scopes} onClick={add}>Add Menu component</button>
@@ -31,6 +39,10 @@ export function MenuComponentInspector({ scene, document, layout, capability, di
     {error && <p role="alert">Edit not stored: {error}</p>}
   </section>;
   if (!workspace) return fields;
+  if (value?.version === 2 && value.presentation.kind === "objects" && onApply && supports) return <GraphicalMenuWorkspace
+    value={value} scene={scene} document={document} selection={selection} onSelect={setSelection} onChange={edit} disabled={disabled || !allowed || pending}
+    onApply={onApply} supports={supports} runtimeTextProfile={runtimeTextProfile} inversion={inversion} inspectorTarget={inspectorTarget} fields={fields}
+    onLocateOpening={onLocateOpening} onLocateObject={onLocateObject} runtimePreview={runtimePreview} />;
   return <section className="menu-workspace">
     {value ? <MenuPagesWorkspace value={value} scene={scene} capability={capability} disabled={disabled || !allowed}
       selection={selection} onSelect={setSelection} onChange={edit} preview={preview} onLocateOpening={onLocateOpening} />
@@ -49,6 +61,7 @@ export function MenuComponentFields({ value, scene, document, capability, disabl
   const pageId = selected.kind === "menu" ? value.root_page : selected.pageId, entryId = selected.kind === "entry" ? selected.entryId : "";
   const page = value.pages.find(p => p.page_id === pageId) ?? value.pages[0];
   const entry = page?.entries.find(e => e.entry_id === entryId);
+  const listPresentation = value.presentation.kind === "objects" ? null : value.presentation;
   const variables = presentationVariables(document, scene), inputs = scene.input_actions ?? [];
   const editPage = (next: MenuPage) => onChange({ ...value, pages: value.pages.map(p => p.page_id === next.page_id ? next : p) });
   const editEntry = (next: MenuEntry) => editPage({ ...page, entries: page.entries.map(e => e.entry_id === next.entry_id ? next : e) });
@@ -75,8 +88,8 @@ export function MenuComponentFields({ value, scene, document, capability, disabl
         </li>)}</ol>
         <div className="flow-inline-tools"><button disabled={full} onClick={() => addEntry("choice")}>Add choice</button><button disabled={full} onClick={() => addEntry("submenu")}>Add submenu entry</button><button disabled={full} onClick={() => addEntry("action")}>Add Confirm/Cancel entry</button></div></>}
         {entry && <fieldset className="menu-entry-editor"><legend>{entry.label || "New entry"}</legend>
-          <label>Label<input value={entry.label} onChange={e => editEntry({ ...entry, label: e.target.value })} /></label>
-          <label>Item type<select value={entry.kind} onChange={e => editEntry(changeMenuEntryKind(entry, e.target.value as MenuEntry["kind"]))}>{(capability?.entry_kinds ?? [entry.kind]).map(k => <option key={k} value={k}>{k === "action" ? "Confirm / Cancel" : k === "submenu" ? "Submenu" : "Choice"}</option>)}</select></label>
+          <label>{listPresentation ? "Label" : "Entry name (editor only)"}<input value={entry.label} onChange={e => editEntry({ ...entry, label: e.target.value })} /></label>
+          <label>Item type<select value={entry.kind} onChange={e => editEntry(changeMenuEntryKind(entry, e.target.value as MenuEntry["kind"]))}>{(capability?.entry_kinds_by_version?.[value.version] ?? capability?.entry_kinds ?? [entry.kind]).map(k => <option key={k} value={k}>{k === "action" ? "Apply / Cancel" : k === "submenu" ? "Submenu" : k === "event" ? "Custom event" : k === "inventory" ? "Inventory item" : "Equipment choice"}</option>)}</select></label>
           {entry.kind === "submenu" && <label>Destination page<ActionDraftSelect aria-label="Submenu page" value={entry.page_ref} onChange={e => editEntry({ ...entry, page_ref: e.target.value })}>{pageOptions}</ActionDraftSelect></label>}
           {entry.kind === "choice" && <>
             <label>Staged selection<ActionDraftSelect aria-label="Choice binding" value={entry.draft_ref} onChange={e => editEntry({ ...entry, draft_ref: e.target.value, value: draftVariable(e.target.value)?.value_type === "int32" ? 0 : false })}>{value.drafts.map(d => <option key={d.draft_id} value={d.draft_id}>{d.draft_id} → {d.source.variable_ref || "(unbound)"}</option>)}</ActionDraftSelect></label>
@@ -86,9 +99,25 @@ export function MenuComponentFields({ value, scene, document, capability, disabl
             </details>
           </>}
           {entry.kind === "action" && <label>On Activate<select value={entry.operation} onChange={e => editEntry({ ...entry, operation: e.target.value as "confirm" | "cancel" })}>{(capability?.action_operations ?? [entry.operation]).map(op => <option key={op} value={op}>{op === "confirm" ? "Confirm all choices and close" : "Cancel changes and close"}</option>)}</select></label>}
+          {entry.kind === "event" && <fieldset><legend>Custom activation</legend>
+            <ActionDraftSelect aria-label="Menu-owned machine" value={entry.machine_ref} onChange={e => editEntry({ ...entry, machine_ref: e.target.value })}>{scene.machine_logic?.machines.filter(m => value.scope?.machines.includes(m.machine_id)).map(m => <option key={m.machine_id} value={m.machine_id}>{m.display_name}</option>)}</ActionDraftSelect>
+            <ActionDraftSelect aria-label="Activation event" value={entry.event_ref} onChange={e => editEntry({ ...entry, event_ref: e.target.value })}>{scene.machine_logic?.events.map(e => <option key={e.event_id} value={e.event_id}>{e.display_name}</option>)}</ActionDraftSelect>
+          </fieldset>}
+          {value.version === 2 && (entry.kind === "choice" || entry.kind === "inventory") && <fieldset><legend>Inventory availability</legend>
+            <label>Inventory item<select value={entry.inventory_item_ref ?? ""} onChange={e => { const next = { ...entry }; if (e.target.value || entry.kind === "inventory") next.inventory_item_ref = e.target.value; else delete next.inventory_item_ref; editEntry(next); }}>
+              <option value="">No inventory restriction</option>{document.project?.inventory?.items.map(item => <option key={item.item_id} value={item.item_id}>{item.display_name}</option>)}
+            </select></label><small>Hidden while this item's count is zero. Graphics and activation are configured separately; additional conditions can restrict visibility or selection.</small>
+            {entry.kind === "inventory" && <p>This catalog entry displays inventory; Activate has no authored operation.</p>}
+          </fieldset>}
           <details><summary>Visibility and availability</summary>{(["visible_when", "enabled_when"] as const).map(key => <fieldset key={key}><legend>{key === "visible_when" ? "Visible when" : "Enabled when"}</legend><MenuConditionFields value={entry[key] ?? true} scene={scene} document={document} onChange={condition => { const next = { ...entry }; if (condition === true) delete next[key]; else next[key] = condition; editEntry(next); }} /></fieldset>)}
             <label>Disabled reason<input value={entry.disabled_reason ?? ""} onChange={e => { const next = { ...entry }; if (e.target.value) next.disabled_reason = e.target.value; else delete next.disabled_reason; editEntry(next); }} /></label>
           </details>
+          {value.version === 2 && <details><summary>Directional neighbors</summary><p>These connections are independent of graphic positions.</p>
+            {(["left", "right", "up", "down"] as const).map(direction => <label key={direction}>{direction}<select value={page.neighbors?.[entry.entry_id]?.[direction] ?? ""} onChange={e => {
+              const neighbors = structuredClone(page.neighbors ?? {}), edges = { ...neighbors[entry.entry_id] };
+              if (e.target.value) edges[direction] = e.target.value; else delete edges[direction]; neighbors[entry.entry_id] = edges; editPage({ ...page, neighbors });
+            }}><option value="">Default navigation policy</option>{page.entries.map(e => <option key={e.entry_id} value={e.entry_id}>{e.label}</option>)}</select></label>)}
+          </details>}
           <button onClick={() => { editPage({ ...page, entries: page.entries.filter(e => e.entry_id !== entry.entry_id) }); select({ kind: "page", pageId: page.page_id }); }}>Remove entry</button>
         </fieldset>}
         {(!propertiesOnly || selected.kind === "page") && <>
@@ -120,12 +149,12 @@ export function MenuComponentFields({ value, scene, document, capability, disabl
           <button onClick={() => onChange({ ...value, drafts: value.drafts.filter((_, n) => n !== i) })}>Remove choice binding</button>
         </fieldset>)}
         <button disabled={!!limit && value.drafts.length >= limit.drafts} onClick={() => onChange({ ...value, drafts: [...value.drafts, { draft_id: menuId("selection", value.drafts.map(d => d.draft_id)), source: { variable_scope: "package", variable_ref: "" } }] })}>Add staged choice binding</button>
-        <label>Variable owner<ActionDraftSelect aria-label="Apply owner" value={value.apply_owner ?? ""} onChange={e => { const { apply_owner, ...rest } = value; onChange(e.target.value ? { ...rest, apply_owner: e.target.value } : rest); }}><option value="">No owner</option>{scene.machine_logic?.machines.map(m => <option key={m.machine_id} value={m.machine_id}>{m.display_name}</option>)}</ActionDraftSelect></label>
+        <label>Variable owner<ActionDraftSelect aria-label="Apply owner" value={value.apply_owner ?? ""} onChange={e => { const { apply_owner, ...rest } = value; onChange(e.target.value ? { ...rest, apply_owner: e.target.value } : rest); }}><option value="">No owner</option>{scene.machine_logic?.machines.filter(m => !value.scope?.machines.includes(m.machine_id)).map(m => <option key={m.machine_id} value={m.machine_id}>{m.display_name}</option>)}</ActionDraftSelect></label>
         <p>The owner authorizes variable writes. Confirm applies staged values; Cancel keeps the originals. This binding does not send an event.</p>
       </details>
-      <details><summary>List presentation and feedback</summary>
-        <div className="menu-geometry">{(["x", "y", "width", "height", "row_height", "visible_rows"] as const).map(key => <label key={key}>{key.replaceAll("_", " ")}<input type="number" step={1} value={value.presentation[key]} onChange={e => { if (e.target.value && Number.isInteger(Number(e.target.value))) onChange({ ...value, presentation: { ...value.presentation, [key]: Number(e.target.value) } }); }} /></label>)}</div>
-        <label>Font<select value={value.presentation.font_id} onChange={e => onChange({ ...value, presentation: { ...value.presentation, font_id: e.target.value } })}><option value="peepshow.system.8x8.basic.v1">System 8 × 8</option></select></label>
+      <details><summary>{listPresentation ? "Legacy list presentation and feedback" : "Navigation feedback"}</summary>
+        {listPresentation && <><div className="menu-geometry">{(["x", "y", "width", "height", "row_height", "visible_rows"] as const).map(key => <label key={key}>{key.replaceAll("_", " ")}<input type="number" step={1} value={listPresentation[key]} onChange={e => { if (e.target.value && Number.isInteger(Number(e.target.value))) onChange({ ...value, presentation: { ...listPresentation, [key]: Number(e.target.value) } }); }} /></label>)}</div>
+        <label>Font<select value={listPresentation.font_id} onChange={e => onChange({ ...value, presentation: { ...listPresentation, font_id: e.target.value } })}><option value="peepshow.system.8x8.basic.v1">System 8 × 8</option></select></label></>}
         <label>Navigation sound<select disabled={!capability?.preview_adapter?.navigation_sfx} value={value.navigation_sfx ?? ""} onChange={e => { const { navigation_sfx, ...rest } = value; onChange(e.target.value ? { ...rest, navigation_sfx: e.target.value } : rest); }}><option value="">None</option>{document.audio_cues?.map(c => <option key={c.cue_id} value={c.cue_id}>{c.display_name || c.cue_id}</option>)}</select></label>
         <small>Plays on successful selection or page changes. An unchanged selection at a clamped end is silent.</small>
       </details>

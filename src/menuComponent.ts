@@ -1,21 +1,34 @@
 import type { InputAction, SceneCapabilities, ServiceHello, SceneDocument, SceneMachineRoute } from "./types";
+import { automaticVariableOwnership } from "./automaticVariableOwnership";
 
 export type MenuPredicate = { machine_ref: string; state_ref: string }
+  | { kind: "inventory.compare"; item_ref: string; operator: string; value: number }
   | { variable_scope: "scene" | "package"; variable_ref: string; operator: string; value: boolean | number }
   | { all: MenuPredicate[] } | { any: MenuPredicate[] } | { not: MenuPredicate };
 export type MenuCondition = boolean | MenuPredicate;
-export type MenuEntry = { entry_id: string; label: string; visible_when?: MenuCondition; enabled_when?: MenuCondition; disabled_reason?: string }
-  & ({ kind: "submenu"; page_ref: string } | { kind: "choice"; draft_ref: string; value: boolean | number } | { kind: "action"; operation: "confirm" | "cancel" });
+export type MenuEntry = { entry_id: string; label: string; visible_when?: MenuCondition; enabled_when?: MenuCondition; disabled_reason?: string; inventory_item_ref?: string }
+  & ({ kind: "submenu"; page_ref: string } | { kind: "choice"; draft_ref: string; value: boolean | number } | { kind: "action"; operation: "confirm" | "cancel" }
+    | { kind: "event"; machine_ref: string; event_ref: string } | { kind: "inventory"; inventory_item_ref: string });
+export type MenuAppearance = { visible?: boolean; inverted?: boolean; x?: number; y?: number };
+export type MenuObjectBinding = { object_ref: string; page_ref: string; entry_ref?: string; quantity_item_ref?: string;
+  when_selected?: MenuAppearance; when_chosen?: MenuAppearance; when_disabled?: MenuAppearance };
+export type MenuObjectPresentation = { kind: "objects"; bindings: MenuObjectBinding[] };
+export type MenuListPresentation = { kind?: never; x: number; y: number; width: number; height: number; row_height: number; visible_rows: number; font_id: string };
 export type MenuPage = { page_id: string; title: string; entries: MenuEntry[]; initial_entry?: string; initial_draft?: string;
-  choice_mode?: "highlight" | "stage_on_navigation"; choice_result?: "stay" | "back" | "confirm" };
+  choice_mode?: "highlight" | "stage_on_navigation"; choice_result?: "stay" | "back" | "confirm";
+  neighbors?: Record<string, Partial<Record<"left" | "right" | "up" | "down", string>>> };
 export type MenuComponent = {
-  version: 1; menu_id: string; mode: "pause"; root_page: string;
+  version: 1 | 2; menu_id: string; mode: "pause"; root_page: string;
   open?: { action_ref: string; when?: MenuCondition }; input_map: Record<"previous" | "next" | "activate" | "back", string[]>;
   hide_world: boolean; wrap: boolean; root_back: "cancel"; apply_owner?: string; navigation_sfx?: string;
-  presentation: { x: number; y: number; width: number; height: number; row_height: number; visible_rows: number; font_id: string };
+  presentation: MenuListPresentation | MenuObjectPresentation;
+  scope?: { machines: string[]; objects: string[] };
   drafts: Array<{ draft_id: string; source: { variable_scope: "scene" | "package"; variable_ref: string } }>; pages: MenuPage[];
 };
 export type MenuComponentCapability = {
+  source_versions?: number[];
+  entry_kinds_by_version?: Record<string, string[]>;
+  object_editing?: { commands: string[]; source_version: number };
   source_version: number; status: string; host_editing: boolean; host_preview: boolean; export: boolean; commands: string[];
   entry_kinds: string[]; action_operations: string[]; choice_modes: string[]; choice_results: string[];
   source_limits: { pages: number; entries: number; entries_per_page: number; depth: number; drafts: number; label_characters: number; visible_rows: number };
@@ -35,22 +48,23 @@ export function menuTitle(menu: MenuComponent | null) { return menu?.pages.find(
 
 export function menuCommandSupported(service: ServiceHello | null, local: SceneCapabilities | undefined, command: string) {
   return service?.operations.includes("project.apply_commands") === true
-    && [service.menu_component, local?.menu_component].every(c => c?.source_version === 1 && c.host_editing && c.commands.includes(command));
+    && [service.menu_component, local?.menu_component].every(c => c && [1, 2].includes(c.source_version) && c.host_editing && c.commands.includes(command));
 }
 export function menuInputLabel(input: InputAction) {
   return `${input.logical_source.replace(/^BUTTON_/, "").replace(/^JOY_/, "").toLowerCase().replace(/^./, c => c.toUpperCase())}${input.event_kind && input.event_kind !== "press" ? ` · ${input.event_kind}` : ""}`;
 }
-export function newMenuComponent(): MenuComponent {
-  return { version: 1, menu_id: "menu", mode: "pause", root_page: "root",
+export function newMenuComponent(version: 1 | 2 = 1): MenuComponent {
+  return { version, menu_id: "menu", mode: "pause", root_page: "root",
     input_map: { previous: [], next: [], activate: [], back: [] }, hide_world: true, wrap: false, root_back: "cancel",
-    presentation: { x: 0, y: 0, width: 168, height: 144, row_height: 24, visible_rows: 4, font_id: "peepshow.system.8x8.basic.v1" },
+    presentation: version === 2 ? { kind: "objects", bindings: [] } : { x: 0, y: 0, width: 168, height: 144, row_height: 24, visible_rows: 4, font_id: "peepshow.system.8x8.basic.v1" },
+    ...(version === 2 ? { scope: { machines: [], objects: [] } } : {}),
     drafts: [], pages: [{ page_id: "root", title: "Menu", entries: [] }] };
 }
 // Placement discovery controls the picker, while the backend remains the validator.
 // Leave incomplete and previously authored actions intact when they cannot run here.
 export function componentMenuActionKinds(capability: MenuComponentCapability | undefined, scene: SceneDocument, route?: SceneMachineRoute): string[] {
   const opening = capability?.opening;
-  return capability?.source_version === 1 && capability.host_editing && opening?.action_kind === "menu.open" && opening.target_field === "menu_ref"
+  return capability && [1, 2].includes(capability.source_version) && capability.host_editing && opening?.action_kind === "menu.open" && opening.target_field === "menu_ref"
     && opening.placement === "ordinary_machine_root_route" && !scene.machine_logic?.execution_scopes
     && route?.machine_ref && !route.outcomes && !route.target_state && !route.target_scene && !route.scene_exit_ref
     && scene.input_actions?.some(input => input.action_id === route.event_ref)
@@ -62,10 +76,14 @@ export function menuId(prefix: string, ids: string[]) { let n = 1; while (ids.in
 export function newMenuPage(menu: MenuComponent): MenuPage { return { page_id: menuId("page", menu.pages.map(p => p.page_id)), title: "New page", entries: [] }; }
 export function newMenuEntry(page: MenuPage, kind: MenuEntry["kind"]): MenuEntry {
   const base = { entry_id: menuId("entry", page.entries.map(e => e.entry_id)), label: kind === "submenu" ? "New submenu" : kind === "choice" ? "New choice" : "Cancel" };
+  if (kind === "event") return { ...base, label: "Custom action", kind, machine_ref: "", event_ref: "" };
+  if (kind === "inventory") return { ...base, label: "Inventory item", kind, inventory_item_ref: "" };
   return kind === "submenu" ? { ...base, kind, page_ref: "" } : kind === "choice" ? { ...base, kind, draft_ref: "", value: false } : { ...base, kind, operation: "cancel" };
 }
 export function changeMenuEntryKind(entry: MenuEntry, kind: MenuEntry["kind"]): MenuEntry {
-  const { page_ref, draft_ref, value, operation, ...base } = entry as MenuEntry & { page_ref?: string; draft_ref?: string; value?: boolean | number; operation?: string };
+  const { page_ref, draft_ref, value, operation, machine_ref, event_ref, ...base } = entry as MenuEntry & { page_ref?: string; draft_ref?: string; value?: boolean | number; operation?: string; machine_ref?: string; event_ref?: string };
+  if (kind === "event") return { ...base, kind, machine_ref: "", event_ref: "" };
+  if (kind === "inventory") return { ...base, kind, inventory_item_ref: entry.inventory_item_ref ?? "" };
   return kind === "submenu" ? { ...base, kind, page_ref: "" } : kind === "choice" ? { ...base, kind, draft_ref: "", value: false } : { ...base, kind, operation: "cancel" };
 }
 export function moveMenuEntry(page: MenuPage, id: string, offset: number): MenuPage {
@@ -75,8 +93,30 @@ export function moveMenuEntry(page: MenuPage, id: string, offset: number): MenuP
   return { ...page, entries };
 }
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+// Choosing an Apply owner explicitly authorizes its unclaimed draft variables.
+// Reuse ordinary ownership conflict checks; never transfer another writer's data.
+export function menuAuthoringCommands(scene: SceneDocument, next: MenuComponent | null): Record<string, unknown>[] {
+  const commands = menuEditCommands(scene.scene_id, scene.menu_component, next);
+  if (next?.version === 2 && next.apply_owner && scene.machine_logic?.machines.some(m => m.machine_id === next.apply_owner)) {
+    const owned = automaticVariableOwnership(scene, next.apply_owner, next.drafts.map(d => ({ kind: "set_variable", variable_scope: d.source.variable_scope, variable_ref: d.source.variable_ref })));
+    if (!same(owned.machine_logic, scene.machine_logic)) commands.unshift({ kind: "scene.machines.set", scene_id: scene.scene_id, machine_logic: owned.machine_logic });
+  }
+  return commands;
+}
 // Edit source through public operations. This never constructs navigation logic.
 export function menuEditCommands(sceneId: string, before: MenuComponent | undefined, next: MenuComponent | null): Record<string, unknown>[] {
+  if (before?.version === 2 && next?.version === 2 && before.presentation.kind === "objects" && next.presentation.kind === "objects") {
+    const commands = menuBaseEditCommands(sceneId, before, { ...next, scope: before.scope, presentation: before.presentation });
+    if (!same(before.scope, next.scope)) commands.push({ kind: "scene.menu.scope.set", scene_id: sceneId, scope: next.scope });
+    for (const binding of before.presentation.bindings) if (!next.presentation.bindings.some(b => b.object_ref === binding.object_ref))
+      commands.push({ kind: "scene.menu.binding.remove", scene_id: sceneId, object_ref: binding.object_ref });
+    for (const binding of next.presentation.bindings) if (!same(binding, before.presentation.bindings.find(b => b.object_ref === binding.object_ref)))
+      commands.push({ kind: "scene.menu.binding.upsert", scene_id: sceneId, binding });
+    return commands;
+  }
+  return menuBaseEditCommands(sceneId, before, next);
+}
+function menuBaseEditCommands(sceneId: string, before: MenuComponent | undefined, next: MenuComponent | null): Record<string, unknown>[] {
   const command = (kind: string, fields: Record<string, unknown> = {}) => ({ kind, scene_id: sceneId, ...fields });
   if (same(before ?? null, next)) return [];
   if (!next) return [command("scene.menu.clear")];

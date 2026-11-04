@@ -126,6 +126,7 @@ import { serviceClient, ServiceRequestError, subscribeCommittedPreview } from ".
 import { MenuAuthoringInspector } from "./MenuAuthoringInspector";
 import { SceneComponentsInspector } from "./SceneComponentsInspector";
 import { MenuComponentInspector } from "./MenuComponentInspector";
+import "./graphicalMenu.css";
 import { menuCommandSupported, sceneMenuComponent, menuTitle, componentMenuActionKinds } from "./menuComponent";
 import { MenuNavigationContext } from "./MenuNavigationContext";
 import { menuActionKinds } from "./menuAuthoring";
@@ -8520,10 +8521,37 @@ export default function App() {
     onLocate={entity => { const binding = selectedSceneDocument.machine_logic?.world_positions?.find(p => p.entity_ref === entity); if (binding) void openHierarchyPlacementTarget(selectedSceneDocument, null, binding.object_ref); }} />}
     {(selectedSceneDocument.menu_component || checkLayout.menuDraft || (!selectedSceneDocument.machine_logic?.execution_scopes && menuCommandSupported(service, selectedSceneCapability, "scene.menu.set"))) && <section className="inspector-section"><h3>{menuTitle(sceneMenuComponent(selectedSceneDocument, checkLayout.menuDraft))} · Menu component</h3><button onClick={() => locateDraftProblem(selectedSceneDocument.scene_id, "menu-component")}>Open Menu workspace</button></section>}
   </>;
+  const applyMenuAuthoringCommands = async (commands: Record<string, unknown>[], menuDraft?: import("./menuComponent").MenuComponent) => {
+    if (!bridge || !project?.document || (busy !== null && busy !== "Storing authoring edits") || !commands.length) return false;
+    const unsupported = commands.find(command => {
+      const kind = String(command.kind);
+      if (kind.startsWith("project.inventory.")) return !service?.inventory?.host_editing || !Object.hasOwn(service.inventory.commands, kind);
+      const sceneId = String(command.scene_id);
+      return !project.document!.scenes?.some(s => s.scene_id === sceneId) || !supportsObjectCommand(service, project.scene_capabilities?.[sceneId], kind);
+    });
+    if (unsupported) { setMessage(`This backend does not expose ${String(unsupported.kind)} for this authoring target.`); return false; }
+    setBusy("Updating Menu authoring"); setPlaying(false); stopAudioPlayback();
+    try {
+      await layoutSaveChain.current;
+      const result = await bridge.serviceRequest<ProjectCommandResult>("project.apply_commands", {
+        project_revision: projectRevisionRef.current ?? project.project_revision, commands,
+        ...(menuDraft && selectedSceneDocument ? { studio_layout_edit: { scene_id: selectedSceneDocument.scene_id, layout_revision: project.studio_layout_revision,
+          layout: { ...(project.studio_layout?.scenes[selectedSceneDocument.scene_id] ?? { nodes: {}, paths: {} }), menuDraft: { value: menuDraft } } } } : {}),
+      });
+      applyProjectResult(result, { preserveDerivedViews: true });
+      setMessage("Menu authoring updated. Save writes the project; Run checks the complete design.");
+      return true;
+    } catch (error) { setMessage(errorText(error)); return false; }
+    finally { setBusy(null); }
+  };
   const renderMenuWorkspace = () => selectedSceneDocument && project?.document ? <MenuComponentInspector
       key={`${projectPath}:${selectedSceneDocument.scene_id}:menu-component`} scene={selectedSceneDocument} document={project.document} layout={checkLayout}
-      workspace inspectorTarget={menuInspectorTarget} onLocateOpening={id => { setSharedScope(null); setWorkspaceMode("logic"); setSceneSelection({ kind: "machineRoute", id }); const route = selectedSceneDocument.machine_logic?.routes.find(r => r.route_id === id); setMachineMapFocus(current => ({ scene: selectedSceneDocument.scene_id, machine: route?.machine_ref ?? null, serial: (current?.serial ?? 0) + 1 })); }}
+      workspace inspectorTarget={menuInspectorTarget} onLocateOpening={id => { setSharedScope(null); setWorkspaceMode("logic"); setSceneSelection(id ? { kind: "machineRoute", id } : { kind: "scene" }); const route = selectedSceneDocument.machine_logic?.routes.find(r => r.route_id === id); setMachineMapFocus(current => ({ scene: selectedSceneDocument.scene_id, machine: route?.machine_ref ?? null, serial: (current?.serial ?? 0) + 1 })); }}
       capability={selectedSceneCapability?.menu_component} disabled={(busy !== null && busy !== "Storing authoring edits") || !menuCommandSupported(service, selectedSceneCapability, "scene.menu.set")}
+      onApply={applyMenuAuthoringCommands} supports={kind => supportsObjectCommand(service, selectedSceneCapability, kind)}
+      runtimeTextProfile={selectedSceneCapability?.runtime_text_profile} inversion={canonicalControls(service?.scene_object_authoring, selectedSceneCapability).inversion}
+      runtimePreview={playing && preview?.scene.scene_id === selectedSceneDocument.scene_id ? preview : null}
+      onLocateObject={(sceneId, objectId) => { setSelectedScene(sceneId); setWorkspaceMode("placement"); setSelectedPlacementElement(objectId); setSceneSelection({ kind: "project" }); }}
       saveContext={{ revision: authoringRevision(project), ready: busy === null }} onSave={storeMachineMapLayout} onDirty={setMenuDirty}
       preview={playing && preview?.scene.scene_id === selectedSceneDocument.scene_id ? preview.menu_component : null} /> : <section className="state-graph-pane"><p>Select a Scene to author its Menu.</p></section>;
   const openHierarchyState = (

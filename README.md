@@ -23,8 +23,67 @@ project; refreshing the reference does not change it.
 
 The refreshed reference loads through public API112 with no validation or build
 issues, and `project.build_package` produces its two-Scene package using
-`hw6_authored_maps_v1`. Studio's export-readiness UI integration is separate work;
-the historical limitations below do not describe API112's current capabilities.
+`hw6_authored_maps_v1`. Studio now uses the advertised map profile and whole-project
+readiness for its Build/Export controls. The historical limitations below do not
+describe API112's current capabilities.
+
+### Graphical Menu authoring — API112, 2026-11-04
+
+The Menus workspace opens V2 object pages on a 168 × 144 canvas. A compact page
+tree describes navigation; it is not rendered menu artwork. Use the ordinary
+sprite, animation, text and shape palette, then select a graphic to associate it
+with a page decoration or an entry. Several objects can belong to one entry.
+Entry names are editor metadata and never create visible labels. Existing list
+menus remain separate and are not converted when opened or saved.
+
+Select an entry to highlight its graphics. Select a graphic to edit its binding
+and ordinary Scene-object properties. Appearance audition distinguishes Normal,
+Focused, Chosen (pending) and Unavailable. Visibility, inversion and position
+overrides use the discovered Menu schema. Moving a graphic never changes its
+directional neighbors. During Run, **Live device** displays the backend framebuffer
+and the status strip distinguishes focused entry, chosen draft and applied value.
+
+**Menu settings** contains controls, staged-choice variables and their declared
+gameplay owner. Selecting that owner declares previously unclaimed choice writes
+in the same public transaction; another writer's ownership is never taken. **Opened
+by** links to actual gameplay handlers. **Connect Open Menu action** chooses an
+existing empty handler or explicitly creates one for the chosen machine, State
+and input. An empty ordinary input response also offers Open Menu in States.
+Opening is the sole root action, with no invented relay, transition or global hook.
+
+The inspector's inventory catalog creates/edits named items, starting counts and
+capacities. Entries can depend on those items; an inventory association hides the
+entry at count zero, and authored conditions can further restrict availability.
+A text object's quantity binding reads that item's count directly. Related pickups
+show quantity and collector, can be located, and can be bound from already placed
+world objects. These are predefined entries/graphics, not generated rows or a
+runtime layout system.
+
+Placement and deletion include page ownership/bindings in one undo transaction.
+Unfinished pages use the existing saved Menu draft mechanism; missing references
+remain inspectable and fixable, and Run reports their authored diagnostics. Public
+`scene.menu.scope.set` and `scene.menu.binding.*` operations preserve source identity.
+Creating a Menu makes an omitted map visibility default explicit for the pause
+host; it does not add gameplay handlers. The existing input/audio consumer remains
+responsible for generations, held snapshots and stop acknowledgements.
+
+Acceptance checks: `npm run typecheck`; compile `tsconfig.test.json`, then
+`node tests/run-unit-tests.cjs` and `node tests/graphical-menu-backend-check.cjs`.
+The latter creates a temporary project from empty through public commands: page
+decoration, Sword/Shield graphics, focus/chosen markers, animation, collected Shield
+availability, Potion quantity text, explicit Playing/B opening, Caught/B restart,
+Apply/Cancel, reopening, interruption, undo/redo, save/reopen and public egg export.
+It separately renders all six current canonical pages/inspectors headlessly.
+No completed fixture supplies the constructed exercise. Interactive visual/input
+and audible acceptance remains manual; the protocol test uses a simulated audio owner.
+
+Public gaps at page-design step 2: discovery has no operation to render an arbitrary
+unconnected Menu page/appearance, so design text is an explicitly labelled
+approximation; Live device is exact. Existing primitive width/height also has no
+advertised public edit operation: sizes can be drawn on creation, but not resized
+afterward. Neither gap is bypassed by rewriting private source or executing Menu
+logic in Studio. GUI reload loads this editor; no new backend restart is required
+when already running the discovered API112 service.
 
 ### Response inspection repair — 2026-11-04
 
@@ -35,9 +94,10 @@ endings come from saved source. Event tracing uses the selected node/action and
 keeps each instance's observed response separate. Rendering errors are contained
 so the workspace can recover instead of leaving a blank application.
 
-This is inspection support. Creating/editing these graphs, actor-output response
-tools, Menu v2, inventory, templates, map base colour and map export controls
-remain separate work. The legacy route forms cannot rewrite response handlers.
+This is inspection support. General response-graph editing, actor-output response
+tools, templates and map base colour remain separate work. Menu V2 and inventory
+integration is described above; Open Menu can be added to an eligible empty input
+response. Legacy route forms cannot rewrite other response handlers.
 
 Checks: `npm run typecheck`, the TypeScript unit suite, and
 `node tests/response-rendering-backend-check.cjs` after compiling

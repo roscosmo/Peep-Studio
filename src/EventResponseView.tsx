@@ -1,4 +1,6 @@
-import { useId } from "react";
+import { useId, useContext } from "react";
+import { canSetMenuOpening } from "./graphicalMenu";
+import { MenuNavigationContext } from "./MenuNavigationContext";
 import { TransitionActionIcon, type SceneSelection } from "./SceneInspection";
 import { machineActionDescription, machineEventName } from "./machineMap";
 import { observedResponse, responseConditionLabel, responseEndingLabel, responseGeometry, responseNodeSummary } from "./eventResponse";
@@ -63,15 +65,20 @@ export function EventResponseCanvas({ scene, route, selection, onSelect, preview
   </section>;
 }
 
-export function EventResponseInspector({ scene, route, selection, onSelect }: {
+export function EventResponseInspector({ scene, route, selection, onSelect, onOpenMenu, disabled }: {
   scene: SceneDocument; route: SceneMachineRoute; selection: SceneSelection; onSelect?: (selection: SceneSelection) => void;
+  onOpenMenu?: (menuId: string) => Promise<boolean>; disabled?: boolean;
 }) {
+  const navigateMenu = useContext(MenuNavigationContext);
   const node = route.response!.nodes.find(n => selection.kind === "machineRoute" && n.node_id === selection.nodeId);
   const select = (nodeId: string) => onSelect?.({ kind: "machineRoute", id: route.route_id, nodeId });
   const nodes = node ? [node] : route.response!.nodes;
   return <section className="inspector-section event-response-inspector"><h3>{machineEventName(scene, route.event_ref)}</h3>
     <p>While in {route.from_states.map(id => scene.states?.find(s => s.state_id === id)?.display_name ?? id).join(" or ")}</p>
-    <p>Response inspection. Editing this response graph is not available in this pass.</p>
+    {onOpenMenu && canSetMenuOpening(scene, route) ? <label>Response action<select aria-label="Response action" disabled={disabled || !scene.menu_component}
+      value={route.response?.nodes.some(n => n.kind === "actions" && n.actions.some(a => a.kind === "menu.open")) ? scene.menu_component?.menu_id ?? "" : ""}
+      onChange={e => { if (e.target.value) void onOpenMenu(e.target.value); }}><option value="">Add action…</option>{scene.menu_component && <option value={scene.menu_component.menu_id}>Open menu → {scene.menu_component.pages.find(p => p.page_id === scene.menu_component!.root_page)?.title ?? scene.menu_component.menu_id}</option>}</select>
+      {!scene.menu_component && <button onClick={() => navigateMenu?.()}>Create Menu component</button>}</label> : <p>Response inspection. Other response graph edits are not available here yet.</p>}
     {nodes.map(n => <section key={n.node_id} className="response-inspector-node">
       <h4><button onClick={() => select(n.node_id)}>{responseNodeSummary(scene, n)}</button></h4>
       {n.kind === "decision" && <><p>{responseConditionLabel(scene, n.condition)}</p>

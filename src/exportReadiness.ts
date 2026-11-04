@@ -6,8 +6,19 @@ import { worldReadiness } from "./worldAuthoring";
 
 export function canBuildProject(service: ServiceHello | null, project: ProjectLoadResult | null): boolean {
   if (!project?.valid || !service?.operations.includes("project.build_package")) return false;
-  if (worldReadiness(project.document, service, "export").length) return false;
   const scenes = project.document?.scenes ?? [];
+  if (scenes.some(scene => scene.machine_logic?.map_scene)) {
+    const profile = service.package_export?.map_profile;
+    return !!profile && profile.export && profile.status === "development_restricted"
+      && profile.build_operation === "project.build_package" && profile.readiness_operation === "project.validate" && profile.readiness_field === "build_issues"
+      && service.package_export?.container_versions.includes(profile.container_version) === true
+      && Array.isArray(project.build_issues) && project.build_issues.length === 0
+      && scenes.every(scene => { const capability = project.scene_capabilities?.[scene.scene_id];
+        return !!scene.machine_logic?.map_scene && capability?.execution_model === profile.execution_model && capability.egg_export === true
+          && capability.export_ready === true && capability.export_readiness_scope === "whole_project" && capability.export_profile_id === profile.profile_id;
+      });
+  }
+  if (worldReadiness(project.document, service, "export").length) return false;
   if (scenes.some(scene => scene.machine_logic !== undefined)) {
     const machines = service.scene_machines;
     const profile = machines?.export_profile;

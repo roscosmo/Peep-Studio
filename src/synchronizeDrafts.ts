@@ -3,7 +3,7 @@ import type { SceneLayout } from "../electron/studioLayout";
 import { automaticAuthoring } from "./automaticAuthoring";
 import { automaticVariableOwnership } from "./automaticVariableOwnership";
 import { triggerCommands } from "./triggerSketch";
-import { menuEditCommands, sceneMenuComponent } from "./menuComponent";
+import { menuAuthoringCommands, sceneMenuComponent } from "./menuComponent";
 import { mapSetup, validateMapAttachment, worldSetupCommands, type WorldSetup } from "./mapSetup";
 
 export type AuthoringSnapshot = ProjectLoadResult | ProjectCommandResult | ProjectHistoryResult;
@@ -32,7 +32,7 @@ export async function synchronizeDrafts(initial: AuthoringSnapshot, sceneId: str
     try {
       const scene = snapshot.document!.scenes!.find(item => item.scene_id === sceneId)!;
       const { menuDraft, ...candidate } = layout;
-      const commands = menuEditCommands(sceneId, scene.menu_component, sceneMenuComponent(scene, draft));
+      const commands = menuAuthoringCommands(scene, sceneMenuComponent(scene, draft));
       if (commands.length) await submit(commands, candidate); else layout = candidate;
     } catch (error) {
       if (storageFailure) throw error;

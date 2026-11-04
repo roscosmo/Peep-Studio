@@ -4,6 +4,7 @@ import { FlowchartActions, WriteOwnership } from "./FlowchartFields";
 import { MachineSchedules } from "./MachineSchedules";
 import { menuActionKinds } from "./menuAuthoring";
 import { EventResponseInspector } from "./EventResponseView";
+import { withMenuOpening } from "./graphicalMenu";
 import { WorkspaceErrorBoundary } from "./WorkspaceErrorBoundary";
 import { componentMenuActionKinds, type MenuComponentCapability } from "./menuComponent";
 import { incompatibleTimerActions, machineFeatureControls, type MachineFeatureControls } from "./machineFeatures";
@@ -105,7 +106,8 @@ function SceneMachinesInspectorContent({ scene, document, capability, menuCapabi
     ...draft.events.map(event => ({ id: event.event_id, name: event.display_name })),
   ], [draft.events, bindings, scene.input_actions]);
 
-  if (selectedRoute?.response) return <EventResponseInspector scene={scene} route={selectedRoute} selection={selection} onSelect={onSelect} />;
+  if (selectedRoute?.response) return <EventResponseInspector scene={scene} route={selectedRoute} selection={selection} onSelect={onSelect} disabled={disabled}
+    onOpenMenu={menuCapability?.opening?.action_kind === "menu.open" && menuCapability.host_editing ? id => onApply({ ...source, routes: source.routes.map(r => r.route_id === selectedRoute.route_id ? withMenuOpening(scene, r, id) : r) }) : undefined} />;
   return <section className="inspector-section machine-inspector">
     <h3><GitBranch size={14} /> Behavior machines</h3>
     <p className="audio-import-warning">{capability.export && capability.export_profile

@@ -153,6 +153,7 @@ export type RuntimeTextProfile = {
 };
 
 export type SceneDocument = {
+  pickups?: Array<{ pickup_id: string; object_ref: string; collector_ref: string; item_ref: string; quantity: number }>;
   menu_component?: import("./menuComponent").MenuComponent;
   schema_version?: number;
   objects?: SceneObject[];
@@ -734,6 +735,8 @@ export type ProjectDocument = {
   map_assets?: import("./worldAuthoring").MapAsset[];
   animations?: AuthoredClip[];
   project?: {
+    inventory?: { version: 1; inventory_id: string; reset_on_restart: boolean; reset_variables: string[];
+      items: Array<{ item_id: string; display_name: string; initial_count: number; max_count: number }> };
     editor?: ProjectEditorData;
     settings?: ProjectSettings;
     variable_model?: "scoped_v1";
@@ -989,6 +992,7 @@ export type TimerHandlerLayoutCapability = {
 };
 
 export type ServiceHello = {
+  inventory?: { host_editing: boolean; commands: Record<string, string[]> };
   asset_library?: { maximum_frames_per_asset: number; package_selection: "authored_references"; preserves_unused_source: boolean };
   menu_component?: import("./menuComponent").MenuComponentCapability;
   tiled_import?: import("./worldAuthoring").TiledCapability;
@@ -1027,6 +1031,8 @@ export type ServiceHello = {
     };
   };
   package_export?: {
+    map_profile?: { profile_id: string; profile_revision: number; status: string; export: boolean; execution_model: string;
+      container_version: number; build_operation: string; readiness_operation: string; readiness_field: string };
     admission_diagnostics?: { report_operation: string; machine_failed_export_analysis: boolean };
     machine_profile?: MachineExportProfile;
     operation: string;
