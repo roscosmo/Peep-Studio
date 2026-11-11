@@ -1,0 +1,231 @@
+import { BrowserRuntime, fromBase64 } from "./runtime";
+import type { DocumentResult } from "./model";
+export type Preview = {
+  project_revision: number;
+  preview_revision: number;
+  next_update_ms?: number;
+  machines?: { machine_id: string; state_id: string }[];
+  framebuffer?: {
+    width: number;
+    height: number;
+    row_stride_bytes: number;
+    data_base64: string;
+  };
+  scope_input?: { generation: number };
+  scope_audio?: {
+    pending_stop?: { token: number; scopes: string[] };
+    admission?: Record<string, boolean>;
+    epochs?: Record<string, number>;
+  };
+  scope_menu?: { pending?: { token: number } };
+  audio_commands?: {
+    cue_id: string;
+    audio_sequence: number;
+    audio_scope: string;
+    audio_epoch: number;
+    volume: number;
+  }[];
+};
+export class PreviewHost {
+  snapshot: Preview | null = null;
+  paused = false;
+  held = new Set<string>();
+  private audio: AudioContext | null = null;
+  private buffers = new Map<string, AudioBuffer>();
+  private voices = new Map<
+    AudioBufferSourceNode,
+    { scope: string; ended: Promise<void>; stopping?: boolean }
+  >();
+  private sequence = 0;
+  constructor(private runtime: BrowserRuntime) {}
+  unlock() {
+    this.audio ??= new AudioContext();
+    return this.audio.resume();
+  }
+  private async stopAudio(scopes?: string[]) {
+    const endings: Promise<void>[] = [];
+    for (const [source, voice] of this.voices)
+      if (!scopes || scopes.includes(voice.scope)) {
+        if (!voice.stopping) {
+          source.stop();
+          voice.stopping = true;
+        }
+        endings.push(voice.ended);
+      }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        Promise.all(endings),
+        new Promise((_, reject) => {
+          timer = setTimeout(
+            () => reject(Error("Audio did not acknowledge stopping.")),
+            3000,
+          );
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  private async raw(operation: string, params: Record<string, unknown> = {}) {
+    if (!this.snapshot)
+      throw Error("Run the project before sending preview input.");
+    this.snapshot = await this.runtime.rpc<Preview>(operation, {
+      project_revision: this.snapshot.project_revision,
+      preview_revision: this.snapshot.preview_revision,
+      ...params,
+    });
+    return this.snapshot;
+  }
+  private async settle(suspended = false) {
+    if (!this.snapshot?.scope_input) return this.snapshot;
+    const pending = this.snapshot.scope_audio?.pending_stop;
+    if (pending) {
+      let success = false;
+      try {
+        await this.stopAudio(pending.scopes);
+        success = true;
+      } finally {
+        await this.raw("project.preview_audio_stop_complete", {
+          audio_token: pending.token,
+          success,
+        });
+      }
+      if (!success) throw Error("Audio stop failed.");
+    }
+    if (suspended) return this.snapshot;
+    await this.raw("project.preview_input_snapshot", {
+      focus_generation: this.snapshot.scope_input!.generation,
+      held_sources: [...this.held],
+    });
+    const menu = this.snapshot!.scope_menu?.pending;
+    if (menu)
+      await this.raw("project.preview_menu_finish", {
+        menu_token: menu.token,
+        focus_generation: this.snapshot!.scope_input!.generation,
+        held_sources: [...this.held],
+      });
+    const taken = await this.raw("project.preview_audio_take");
+    for (const command of taken.audio_commands ?? []) {
+      if (command.audio_sequence <= this.sequence) continue;
+      this.sequence = command.audio_sequence;
+      if (
+        !taken.scope_audio?.admission?.[command.audio_scope] ||
+        taken.scope_audio.epochs?.[command.audio_scope] !== command.audio_epoch
+      )
+        continue;
+      const buffer = this.buffers.get(command.cue_id);
+      if (!buffer) throw Error(`Sound ${command.cue_id} was not prepared.`);
+      const source = this.audio!.createBufferSource(),
+        gain = this.audio!.createGain();
+      source.buffer = buffer;
+      gain.gain.value = command.volume / 255;
+      source.connect(gain).connect(this.audio!.destination);
+      const ended = new Promise<void>((resolve) => {
+        source.onended = () => {
+          this.voices.delete(source);
+          source.disconnect();
+          gain.disconnect();
+          resolve();
+        };
+      });
+      this.voices.set(source, { scope: command.audio_scope, ended });
+      source.start();
+    }
+    return this.snapshot;
+  }
+  async start(document: DocumentResult, sceneId: string) {
+    await this.stop();
+    this.buffers.clear();
+    this.sequence = 0;
+    for (const cue of document.document.audio_cues ?? []) {
+      const r = await this.runtime.rpc("project.audio_audition", {
+        project_revision: document.project_revision,
+        cue_id: cue.cue_id,
+        scope_host: { version: 1 },
+      });
+      this.buffers.set(
+        cue.cue_id,
+        await this.audio!.decodeAudioData(
+          fromBase64(r.audio.wav_base64).buffer,
+        ),
+      );
+    }
+    this.snapshot = await this.runtime.rpc("project.preview_reset", {
+      project_revision: document.project_revision,
+      scene_id: sceneId,
+      scope_host: { version: 1 },
+    });
+    return this.settle();
+  }
+  acceptEdit(document: DocumentResult) {
+    if (!this.snapshot) return;
+    if (document.preview_update !== "preserved")
+      throw Error("Preview requires restarting after this edit.");
+    this.snapshot = {
+      ...this.snapshot,
+      project_revision: document.project_revision,
+      preview_revision: document.preview_revision,
+    };
+  }
+  async pause() {
+    if (!this.snapshot || this.paused) return this.snapshot;
+    await this.raw("project.preview_suspend");
+    await this.settle(true);
+    await this.stopAudio();
+    this.held.clear();
+    this.paused = true;
+    return this.snapshot;
+  }
+  async resume() {
+    if (!this.snapshot || !this.paused) return this.snapshot;
+    const scope = this.snapshot.scope_input;
+    await this.raw(
+      "project.preview_resume",
+      scope
+        ? { focus_generation: scope.generation, held_sources: [...this.held] }
+        : {},
+    );
+    this.paused = false;
+    return this.settle();
+  }
+  capture(source: string, down: boolean) {
+    if (down) this.held.add(source);
+    else this.held.delete(source);
+    return this.snapshot?.scope_input?.generation;
+  }
+  async input(source: string, down: boolean, generation: number | undefined) {
+    if (!this.snapshot || this.paused) return this.snapshot;
+    if (generation !== this.snapshot.scope_input?.generation)
+      return this.settle();
+    await this.raw("project.preview_input", {
+      logical_source: source,
+      event_kind: down ? "press" : "release",
+      ...(generation === undefined ? {} : { focus_generation: generation }),
+    });
+    return this.settle();
+  }
+  async advance(elapsed: number) {
+    if (this.paused) return this.snapshot;
+    await this.raw("project.preview_advance", {
+      elapsed_ms: Math.min(600000, Math.max(0, Math.round(elapsed))),
+    });
+    return this.settle();
+  }
+  async stop() {
+    try {
+      if (this.snapshot && !this.paused) {
+        await this.raw("project.preview_suspend");
+        await this.settle(true);
+      }
+    } finally {
+      try {
+        await this.stopAudio();
+      } finally {
+        this.snapshot = null;
+        this.paused = false;
+        this.held.clear();
+      }
+    }
+  }
+}

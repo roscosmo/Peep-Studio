@@ -5,6 +5,11 @@
   "description": "Desktop authoring shell for PeepShow projects and .egg packages",
   "main": "dist-electron/main.js",
   "scripts": {
+    "browser:runtime": "node scripts/install-browser-runtime.cjs",
+    "browser:verify": "node scripts/install-browser-runtime.cjs --verify",
+    "browser:dev": "npm run browser:verify && vite --config browser/vite.config.mts",
+    "browser:build": "npm run browser:verify && tsc -p browser/tsconfig.json && vite build --config browser/vite.config.mts",
+    "test:browser": "node tests/run-browser-tests.cjs",
     "contracts:sync": "node scripts/sync-peepos-contract.cjs",
     "contracts:verify": "node scripts/sync-peepos-contract.cjs --verify",
     "test:contracts": "node --test tests/contract-sync.test.cjs",

@@ -6,7 +6,7 @@ clone. It contains exactly the manifest-listed files, the original manifest, and
 Studio-generated `_snapshot.json` recording the remote, full commit, manifest
 version, every imported path, byte count, Git blob ID and SHA-256 hash.
 
-The current import is `3c36b4ccbb513de943e85906623e8d5904952447`, whose discovery
+The current import is `81112f9667da4683d0271e25fe984895aaf6095a`, whose discovery
 declarations describe service API140 and protocol 1. The baseline
 `dad638688a23cda304adf8205d6543ab9bc14f30` predates the manifest and is refused.
 
@@ -17,7 +17,7 @@ No npm dependencies need installing for these commands. Run in Studio:
 
 ```powershell
 Set-Location 'C:\Peepshow\Peep Studio'
-node scripts/sync-peepos-contract.cjs --revision 3c36b4ccbb513de943e85906623e8d5904952447
+node scripts/sync-peepos-contract.cjs --revision 81112f9667da4683d0271e25fe984895aaf6095a
 node scripts/sync-peepos-contract.cjs --verify
 node --test tests/contract-sync.test.cjs
 ```
@@ -73,8 +73,10 @@ offline copy with only the snapshot files present.
 ## Backend compatibility is a separate check
 
 Importing contracts does **not** update Studio's browser worker or select a runtime.
-The current Studio browser-backend distribution still needs separate integration;
-this sync does not claim it has been installed or qualified.
+The separate browser entry installs the matching published runtime through
+`npm run browser:runtime`. See [BROWSER_STUDIO.md](BROWSER_STUDIO.md) for launch,
+deployment and the specific authoring workflow tested. Contract sync alone still
+does not install or qualify a runtime.
 
 For a selected backend, obtain its fresh public `service.hello` response and save
 it inside Studio (for example `dist-test/backend-hello.json`). Then:
@@ -97,12 +99,12 @@ not enable authoring or export features.
 
 The maintainer commits the sync code, tests, usage instructions, original snapshot
 and generated metadata together. The agent does not commit or stage changes.
-Review unrelated existing changes to `AGENTS.md` before staging that file in full:
+Review unrelated existing changes before staging files in full. Use explicit,
+noninteractive file lists; do not use interactive patch staging:
 
 ```powershell
 git diff -- AGENTS.md
 git add -- .gitignore .gitattributes package.json PEEPOS_CONTRACT_SYNC.md scripts/peepos-contract-source.cjs scripts/sync-peepos-contract.cjs tests/contract-sync.test.cjs vendor/peepos-contract
-git add -p -- AGENTS.md
 git diff --cached --stat
 git commit -m "Add pinned PeepOS contract snapshot synchronization"
 git status

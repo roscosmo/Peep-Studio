@@ -34,6 +34,13 @@ fresh service discovery against it; authoring/save, preview, device export and
 hardware qualification are separate. Historical handoffs and plans grant no
 capabilities.
 
+The new browser application lives in `browser/`. Start at
+[BROWSER_STUDIO.md](BROWSER_STUDIO.md) for its deliberately limited first slice,
+runtime pin, tests and launch commands. It has its own Vite configuration and uses
+only the bundled browser worker. Do not carry desktop filesystem/local-PeepOS
+dependencies into it. Browser Save is explicit; do not add autosave or implicit
+connections. Backend headless tests do not prove Studio's mouse/touch usability.
+
 Incomplete/non-executable work is normal authoring state: preserve and save it.
 Never invent wiring, Entry selections or execution order to satisfy validation.
 Report unfinished work at build/export; never silently omit it or export stale logic.

@@ -6,6 +6,10 @@ The [general backend handoff](../docs/11%20Development%20Tools/Peep_Studio_Curre
 contains chronological API increments: older unsupported statements are historical,
 not overrides of a newer, specifically qualified contract.
 
+For the runnable browser distribution and its separate file transport, read the
+[browser backend integration guide](../tools/authoring/browser_runtime/README.md).
+The contract snapshot itself still does not contain the runtime binaries.
+
 PeepOS owns these files. Studio imports a read-only-in-practice reference snapshot
 at one full Git commit SHA; edits originate here and are explicitly reimported.
 A snapshot is not a permission boundary by itself: Studio agent tools must have no

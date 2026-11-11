@@ -1,0 +1,1251 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ReactFlowProvider } from "@xyflow/react";
+import {
+  MousePointer2,
+  Workflow,
+  Square,
+  Plus,
+  FolderOpen,
+  Save,
+  Download,
+  Undo2,
+  Redo2,
+  Play,
+  Square as StopIcon,
+  Trash2,
+  ChevronRight,
+  PanelRightClose,
+  PanelRightOpen,
+  AlertCircle,
+} from "lucide-react";
+import { BrowserRuntime, fromBase64, toBase64 } from "./runtime";
+import { PreviewHost, type Preview } from "./preview";
+import { savedProjects, saveProject, type SavedProject } from "./storage";
+import { LogicCanvas, type Selection, type Tool } from "./LogicCanvas";
+import {
+  addTrigger,
+  connectRoute,
+  disconnectRoute,
+  routeDestination,
+  isSimpleRoute,
+  type Command,
+  type DocumentResult,
+  type Scene,
+} from "./model";
+
+function NameField({
+  value,
+  change,
+}: {
+  value: string;
+  change: (value: string) => void;
+}) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  return (
+    <label>
+      Name
+      <input
+        value={draft}
+        maxLength={96}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => {
+          if (draft.trim() && draft !== value) change(draft.trim());
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.currentTarget.blur();
+        }}
+      />
+    </label>
+  );
+}
+function Frame({ preview }: { preview: Preview | null }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const f = preview?.framebuffer;
+    if (!f || !canvas.current) return;
+    const context = canvas.current.getContext("2d")!;
+    canvas.current.width = f.width;
+    canvas.current.height = f.height;
+    const bytes = fromBase64(f.data_base64),
+      pixels = context.createImageData(f.width, f.height);
+    for (let y = 0; y < f.height; y++)
+      for (let x = 0; x < f.width; x++) {
+        const n = (y * f.width + x) * 4,
+          black = bytes[y * f.row_stride_bytes + (x >> 3)] & (128 >> x % 8);
+        pixels.data[n] =
+          pixels.data[n + 1] =
+          pixels.data[n + 2] =
+            black ? 15 : 245;
+        pixels.data[n + 3] = 255;
+      }
+    context.putImageData(pixels, 0, 0);
+  }, [preview]);
+  return (
+    <canvas
+      ref={canvas}
+      className="preview-frame"
+      aria-label="Device preview"
+    />
+  );
+}
+export default function App() {
+  const runtime = useRef<BrowserRuntime | null>(null),
+    host = useRef<PreviewHost | null>(null),
+    current = useRef<DocumentResult | null>(null),
+    queue = useRef(Promise.resolve()),
+    pending = useRef(0),
+    running = useRef(false),
+    nameDirty = useRef(false),
+    lastTick = useRef(0);
+  const [ready, setReady] = useState(false),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState(""),
+    [status, setStatus] = useState("Loading browser runtime…");
+  const [doc, setDoc] = useState<DocumentResult | null>(null),
+    [sceneId, setSceneId] = useState("main"),
+    [root, setRoot] = useState(""),
+    [name, setName] = useState("Untitled project"),
+    [unsaved, setUnsaved] = useState(false);
+  const [selection, setSelection] = useState<Selection>({
+      kind: "scene",
+      id: "main",
+    }),
+    [tool, setTool] = useState<Tool>("select"),
+    [inspector, setInspector] = useState(true),
+    [showProblems, setShowProblems] = useState(false),
+    [preview, setPreview] = useState<Preview | null>(null),
+    [isRunning, setRunning] = useState(false);
+  const [previewStatus, setPreviewStatus] = useState<{
+    mode: "idle" | "running" | "paused" | "stopped" | "error";
+    reason: string;
+  }>({ mode: "idle", reason: "" });
+  const [recent, setRecent] = useState<SavedProject[]>([]),
+    [showOpen, setShowOpen] = useState(false),
+    [replacement, setReplacement] = useState<(() => void) | null>(null);
+  const [triggerState, setTriggerState] = useState<string | null>(null),
+    [input, setInput] = useState("BUTTON_A"),
+    [eventKind, setEventKind] = useState("press");
+  const file = useRef<HTMLInputElement>(null);
+  function adopt(result: DocumentResult) {
+    current.current = result;
+    setDoc(result);
+    setUnsaved(result.dirty || nameDirty.current);
+  }
+  const perform = useCallback((work: () => Promise<void>, quiet = false) => {
+    if (!quiet) {
+      pending.current++;
+      setBusy(true);
+      setError("");
+    }
+    const job = queue.current
+      .then(work)
+      .catch(async (cause) => {
+        setError(cause instanceof Error ? cause.message : String(cause));
+        if (current.current?.execution_issues?.length) setShowProblems(true);
+        if (host.current?.snapshot) {
+          running.current = false;
+          setRunning(false);
+          let reason = cause instanceof Error ? cause.message : String(cause);
+          try {
+            await host.current.stop();
+          } catch (stopError) {
+            reason += ` · Could not finish stopping: ${String(stopError)}`;
+          }
+          setPreviewStatus({
+            mode: "error",
+            reason: `Preview stopped: ${reason}`,
+          });
+          setInspector(true);
+        }
+      })
+      .finally(() => {
+        if (!quiet) {
+          pending.current--;
+          setBusy(pending.current > 0);
+        }
+      });
+    queue.current = job;
+    return job;
+  }, []);
+  useEffect(() => {
+    const backend = new BrowserRuntime();
+    runtime.current = backend;
+    host.current = new PreviewHost(backend);
+    let live = true;
+    backend
+      .initialize()
+      .then(() => {
+        if (live) {
+          setReady(true);
+          setStatus("API 140 · Ready");
+        }
+      })
+      .catch((e) => {
+        if (live) setError(String(e));
+      });
+    savedProjects()
+      .then(setRecent)
+      .catch((e) =>
+        setError(
+          `Browser storage unavailable: ${e.message}. You can still download projects.`,
+        ),
+      );
+    return () => {
+      live = false;
+      backend.close();
+    };
+  }, []);
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (unsaved) {
+        event.preventDefault();
+        event.returnValue = "";
+      }
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [unsaved]);
+  async function stop(reason = "Stopped by you.") {
+    const hadPreview = !!host.current?.snapshot;
+    running.current = false;
+    setRunning(false);
+    try {
+      await host.current?.stop();
+    } catch (error) {
+      setPreviewStatus({
+        mode: "error",
+        reason: `Preview stop failed: ${String(error)}`,
+      });
+      throw error;
+    }
+    if (hadPreview) {
+      setPreviewStatus({ mode: "stopped", reason });
+      setStatus(`Preview stopped · ${reason}`);
+    }
+  }
+  useEffect(() => {
+    const blur = () => {
+      if (running.current) {
+        running.current = false;
+        setRunning(false);
+        void perform(async () => {
+          if (!host.current?.snapshot) return;
+          setPreview(await host.current.pause());
+          setPreviewStatus({
+            mode: "paused",
+            reason:
+              "Paused because Studio lost focus. Resume continues from here.",
+          });
+          setStatus(
+            "Preview paused · Studio lost focus. Resume continues from here.",
+          );
+        });
+      }
+    };
+    const hidden = () => {
+      if (document.hidden) blur();
+    };
+    window.addEventListener("blur", blur);
+    document.addEventListener("visibilitychange", hidden);
+    return () => {
+      window.removeEventListener("blur", blur);
+      document.removeEventListener("visibilitychange", hidden);
+    };
+  }, [perform]);
+  useEffect(() => {
+    if (!isRunning) return;
+    let cancelled = false,
+      timer: ReturnType<typeof setTimeout>;
+    const schedule = () => {
+      timer = setTimeout(
+        () => {
+          void perform(async () => {
+            if (cancelled || !running.current) return;
+            const now = performance.now();
+            setPreview(await host.current!.advance(now - lastTick.current));
+            lastTick.current = now;
+            if (!cancelled && running.current) schedule();
+          }, true);
+        },
+        Math.max(
+          16,
+          (host.current?.snapshot?.next_update_ms ?? 250) -
+            (performance.now() - lastTick.current),
+        ),
+      );
+    };
+    schedule();
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [isRunning, perform]);
+  const scene =
+    doc?.document.scenes.find((s) => s.scene_id === sceneId) ??
+    doc?.document.scenes[0];
+  function selected(s: Selection) {
+    setTool("select");
+    setSelection(s);
+    setTriggerState(null);
+    setInspector(true);
+  }
+  function edit(
+    build: (scene: Scene, document: DocumentResult) => Command[],
+    after?: () => void,
+    layoutOnly: boolean | string = false,
+  ) {
+    void perform(async () => {
+      const document = current.current!;
+      if (document.document.project.execution_semantics !== "terminal_order_v1")
+        throw Error(
+          "This first browser editor preserves older projects without editing them.",
+        );
+      const latest = document.document.scenes.find(
+        (s) => s.scene_id === sceneId,
+      )!;
+      const commands = build(latest, document);
+      if (layoutOnly !== true)
+        await stop(
+          typeof layoutOnly === "string"
+            ? layoutOnly
+            : "Stopped because gameplay logic changed. Run starts the updated version.",
+        );
+      const result = await runtime.current!.rpc<DocumentResult>(
+        "project.apply_commands",
+        { project_revision: document.project_revision, commands },
+      );
+      adopt(result);
+      if (layoutOnly === true && host.current?.snapshot) {
+        host.current.acceptEdit(result);
+        setPreview(host.current.snapshot);
+      }
+      after?.();
+      setStatus("Edited · not saved");
+    });
+  }
+  function replace(action: () => void) {
+    if (unsaved) setReplacement(() => action);
+    else action();
+  }
+  function newProject() {
+    replace(
+      () =>
+        void perform(async () => {
+          await stop();
+          setPreview(null);
+          setPreviewStatus({ mode: "idle", reason: "" });
+          const allocated =
+            await runtime.current!.transport("project.allocate");
+          const created = await runtime.current!.rpc<DocumentResult>(
+            "project.create",
+            { path: allocated.root, execution_semantics: "terminal_order_v1" },
+          );
+          setRoot(allocated.root);
+          setName("Untitled project");
+          nameDirty.current = false;
+          adopt(created);
+          setUnsaved(true);
+          setSceneId(created.document.project.entry_scene);
+          setSelection({
+            kind: "scene",
+            id: created.document.project.entry_scene,
+          });
+          setTool("select");
+          setShowOpen(false);
+          setStatus("New project · not saved");
+        }),
+    );
+  }
+  async function openArchive(archive: string, label: string) {
+    await stop();
+    setPreview(null);
+    setPreviewStatus({ mode: "idle", reason: "" });
+    const imported = await runtime.current!.transport("project.import", {
+      data_base64: archive,
+    });
+    const loaded = await runtime.current!.rpc<DocumentResult>("project.load", {
+      path: imported.root,
+    });
+    setRoot(imported.root);
+    setName(label);
+    nameDirty.current = false;
+    adopt(loaded);
+    setSceneId(loaded.document.project.entry_scene);
+    setSelection({ kind: "scene", id: loaded.document.project.entry_scene });
+    setTool("select");
+    setShowOpen(false);
+    setStatus("Opened saved project");
+  }
+  function save(download = false) {
+    void perform(async () => {
+      const saved = await runtime.current!.rpc<DocumentResult>("project.save", {
+        project_revision: current.current!.project_revision,
+      });
+      const exported = await runtime.current!.transport("project.export", {
+        root,
+      });
+      if (download) {
+        const blob = new Blob([fromBase64(exported.data_base64)], {
+            type: "application/zip",
+          }),
+          url = URL.createObjectURL(blob),
+          a = document.createElement("a");
+        a.href = url;
+        a.download = `${name.replace(/[<>:"/\\|?*]/g, "_") || "Project"}.peepproj.zip`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } else {
+        await saveProject({
+          id: saved.document.project.project_id,
+          name,
+          archive: exported.data_base64,
+          savedAt: Date.now(),
+        });
+        setRecent(await savedProjects());
+      }
+      nameDirty.current = false;
+      adopt(saved);
+      setUnsaved(false);
+      setStatus(download ? "Project downloaded" : "Saved in this browser");
+    });
+  }
+  function history(operation: "undo" | "redo") {
+    void perform(async () => {
+      await stop(`Stopped for ${operation}. Run starts the restored version.`);
+      adopt(
+        await runtime.current!.rpc<DocumentResult>(`project.${operation}`, {
+          project_revision: current.current!.project_revision,
+        }),
+      );
+      setStatus(
+        operation === "undo" ? "Undone · not saved" : "Redone · not saved",
+      );
+    });
+  }
+  function run() {
+    setInspector(true);
+    const unlock = host.current!.unlock();
+    // Attach a rejection handler immediately, while the serialized job waits.
+    void unlock.catch(() => undefined);
+    void perform(async () => {
+      try {
+        await unlock;
+        const snapshot = host.current!.paused
+          ? await host.current!.resume()
+          : await host.current!.start(current.current!, scene!.scene_id);
+        setPreview(snapshot);
+        running.current = true;
+        setRunning(true);
+        setPreviewStatus({ mode: "running", reason: "Running" });
+        lastTick.current = performance.now();
+        setStatus("Preview running");
+        if (document.hidden || !document.hasFocus()) {
+          running.current = false;
+          setRunning(false);
+          setPreview(await host.current!.pause());
+          setPreviewStatus({
+            mode: "paused",
+            reason:
+              "Paused because Studio lost focus. Resume continues from here.",
+          });
+        }
+      } catch (error) {
+        setPreviewStatus({
+          mode: "error",
+          reason: `Could not run preview: ${String(error)}`,
+        });
+        throw error;
+      }
+    });
+  }
+  function sendInput(source: string, down: boolean) {
+    if (!running.current) return;
+    const generation = host.current?.capture(source, down);
+    void perform(async () => {
+      if (!running.current) return;
+      const now = performance.now();
+      await host.current!.advance(now - lastTick.current);
+      lastTick.current = now;
+      setPreview(await host.current!.input(source, down, generation));
+    }, true);
+  }
+  function deleteSelected() {
+    if (!scene) return;
+    if (selection.kind === "state")
+      edit(
+        (s) => [
+          {
+            kind: "state.delete",
+            scene_id: s.scene_id,
+            state_id: selection.id,
+          },
+        ],
+        () => selected({ kind: "scene", id: scene.scene_id }),
+      );
+    else if (selection.kind === "machine")
+      edit(
+        (s) => [
+          {
+            kind: "scene.machine.remove",
+            scene_id: s.scene_id,
+            machine_id: selection.id,
+          },
+        ],
+        () => selected({ kind: "scene", id: scene.scene_id }),
+      );
+    else if (selection.kind === "route")
+      edit(
+        (s) => [
+          {
+            kind: "scene.response.remove",
+            scene_id: s.scene_id,
+            route_id: selection.id,
+          },
+        ],
+        () => selected({ kind: "scene", id: scene.scene_id }),
+      );
+    else if (selection.kind === "entry")
+      edit((s) => [
+        {
+          kind: "scene.machine.set_entry",
+          scene_id: s.scene_id,
+          machine_id: selection.id,
+          state_id: null,
+        },
+      ]);
+  }
+  const machine = scene?.machine_logic?.machines.find(
+      (m) => m.machine_id === selection.id,
+    ),
+    state = scene?.states.find((s) => s.state_id === selection.id),
+    route = scene?.machine_logic?.routes.find(
+      (r) => r.route_id === selection.id,
+    );
+  const owner = scene?.machine_logic?.machines.find((m) =>
+    selection.kind === "entry"
+      ? m.machine_id === selection.id
+      : m.states.includes(selection.id),
+  );
+  const issues = [...(doc?.issues ?? []), ...(doc?.execution_issues ?? [])];
+  const newModel =
+    doc?.document.project.execution_semantics === "terminal_order_v1";
+  return (
+    <div className={`studio ${inspector ? "" : "inspector-closed"}`}>
+      <header className="app-bar">
+        <a className="brand" href="#" onClick={(e) => e.preventDefault()}>
+          <span className="brand-mark">p</span>
+          <span>
+            peep<span className="brand-light"> studio</span>
+            <small>Browser · authoring preview</small>
+          </span>
+        </a>
+        <div className="document-title">
+          <input
+            aria-label="Project name"
+            value={name}
+            disabled={!doc}
+            onChange={(e) => {
+              setName(e.target.value);
+              nameDirty.current = true;
+              setUnsaved(true);
+            }}
+          />
+          {doc && (
+            <span className={unsaved ? "unsaved" : ""}>
+              {unsaved ? "Unsaved" : "Saved"}
+            </span>
+          )}
+        </div>
+        <div className="file-actions">
+          <button onClick={newProject} disabled={!ready || busy}>
+            <Plus size={17} />
+            New
+          </button>
+          <button
+            onClick={() => setShowOpen(!showOpen)}
+            disabled={!ready || busy}
+          >
+            <FolderOpen size={17} />
+            Open
+          </button>
+          <button onClick={() => save()} disabled={!doc || busy}>
+            <Save size={17} />
+            Save
+          </button>
+          <button onClick={() => save(true)} disabled={!doc || busy}>
+            <Download size={17} />
+            <span className="wide-label">Download</span>
+          </button>
+        </div>
+      </header>
+      <aside className="hierarchy">
+        <div className="section-title">PROJECT</div>
+        {doc ? (
+          <>
+            <div className="egg-entry">
+              Egg entry <ArrowLabel />
+              {
+                doc.document.scenes.find(
+                  (s) => s.scene_id === doc.document.project.entry_scene,
+                )?.display_name
+              }
+            </div>
+            {doc.document.scenes.map((s) => (
+              <div key={s.scene_id}>
+                <button
+                  className={`tree-scene ${scene?.scene_id === s.scene_id ? "current" : ""}`}
+                  onClick={() => {
+                    setSceneId(s.scene_id);
+                    selected({ kind: "scene", id: s.scene_id });
+                  }}
+                >
+                  <ChevronRight size={15} />
+                  {s.display_name}
+                </button>
+                {s.scene_id === scene?.scene_id &&
+                  (s.machine_logic?.machines ?? []).map((m) => (
+                    <div className="tree-machine" key={m.machine_id}>
+                      <button
+                        className={
+                          selection.kind === "machine" &&
+                          selection.id === m.machine_id
+                            ? "tree-selected"
+                            : ""
+                        }
+                        onClick={() =>
+                          selected({ kind: "machine", id: m.machine_id })
+                        }
+                      >
+                        <Workflow size={15} />
+                        {m.display_name}
+                      </button>
+                      {m.states.map((id) => (
+                        <button
+                          className={`tree-state ${selection.kind === "state" && selection.id === id ? "tree-selected" : ""}`}
+                          key={id}
+                          onClick={() => selected({ kind: "state", id })}
+                        >
+                          <Square size={12} />
+                          {s.states.find((st) => st.state_id === id)
+                            ?.display_name ?? id}
+                        </button>
+                      ))}
+                    </div>
+                  ))}
+              </div>
+            ))}
+            <div className="hierarchy-footer">
+              Scenes hold objects and logic.
+              <br />
+              Assets remain independent.
+            </div>
+          </>
+        ) : (
+          <p className="muted">Create or open a project.</p>
+        )}
+      </aside>
+      <main className="workspace">
+        <div className="workspace-bar">
+          <strong>Logic</strong>
+          <span>{scene?.display_name ?? "New project"}</span>
+          <div className="spacer" />
+          <button
+            aria-label="Undo"
+            title="Undo"
+            disabled={!doc?.can_undo || busy}
+            onClick={() => history("undo")}
+          >
+            <Undo2 size={18} />
+          </button>
+          <button
+            aria-label="Redo"
+            title="Redo"
+            disabled={!doc?.can_redo || busy}
+            onClick={() => history("redo")}
+          >
+            <Redo2 size={18} />
+          </button>
+          <button
+            className={issues.length ? "issues-button" : ""}
+            onClick={() => setShowProblems(!showProblems)}
+            disabled={!doc}
+          >
+            <AlertCircle size={16} />
+            {issues.length ? `${issues.length} to resolve` : "Problems"}
+          </button>
+          <button
+            className="run-button"
+            disabled={!doc || !ready || busy || !newModel}
+            onClick={() => (isRunning ? void perform(() => stop()) : run())}
+          >
+            {isRunning ? <StopIcon size={15} /> : <Play size={16} />}{" "}
+            {isRunning
+              ? "Stop"
+              : previewStatus.mode === "paused"
+                ? "Resume"
+                : "Run"}
+          </button>
+          <button
+            onClick={() => setInspector(!inspector)}
+            aria-label="Toggle inspector"
+          >
+            {inspector ? (
+              <PanelRightClose size={18} />
+            ) : (
+              <PanelRightOpen size={18} />
+            )}
+          </button>
+        </div>
+        {showOpen ? (
+          <div className="open-panel">
+            <h2>Open a project</h2>
+            <p>
+              Saved projects stay in this browser. Download a copy to keep or
+              move elsewhere.
+            </p>
+            <button onClick={() => file.current?.click()}>
+              <FolderOpen size={18} />
+              Open project file
+            </button>
+            <div className="saved-list">
+              {recent.map((project) => (
+                <button
+                  key={project.id}
+                  onClick={() =>
+                    replace(
+                      () =>
+                        void perform(() =>
+                          openArchive(project.archive, project.name),
+                        ),
+                    )
+                  }
+                >
+                  <strong>{project.name}</strong>
+                  <small>{new Date(project.savedAt).toLocaleString()}</small>
+                </button>
+              ))}
+            </div>
+            <button onClick={() => setShowOpen(false)}>Back to canvas</button>
+          </div>
+        ) : doc && scene?.machine_logic ? (
+          <ReactFlowProvider>
+            <div className="canvas">
+              <nav className="palette" aria-label="Logic tools">
+                {(
+                  [
+                    { id: "select", label: "Select", Icon: MousePointer2 },
+                    { id: "machine", label: "Machine", Icon: Workflow },
+                    { id: "state", label: "State", Icon: Square },
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.id}
+                    className={tool === item.id ? "chosen" : ""}
+                    onClick={() => setTool(item.id)}
+                    disabled={!newModel}
+                  >
+                    <item.Icon size={23} />
+                    <span>{item.label}</span>
+                  </button>
+                ))}
+              </nav>
+              <LogicCanvas
+                document={doc}
+                scene={scene}
+                selection={selection}
+                tool={newModel ? tool : "select"}
+                key={doc.document.project.project_id + scene.scene_id}
+                preview={
+                  isRunning || previewStatus.mode === "paused" ? preview : null
+                }
+                paused={previewStatus.mode === "paused"}
+                setTool={setTool}
+                select={selected}
+                addTrigger={(id) => {
+                  selected({ kind: "state", id });
+                  setTriggerState(id);
+                }}
+                apply={edit}
+              />
+            </div>
+          </ReactFlowProvider>
+        ) : (
+          <div className="welcome">
+            <span className="welcome-eyebrow">
+              MAKE SOMETHING SMALL. BUILD FROM THERE.
+            </span>
+            <h1>
+              Your game starts
+              <br />
+              with one State.
+            </h1>
+            <p>
+              A Scene, a machine, and a place to begin.
+              <br />
+              Everything else is yours to connect.
+            </p>
+            <button
+              className="primary"
+              disabled={!ready || busy}
+              onClick={newProject}
+            >
+              <Plus size={19} />
+              New project
+            </button>
+            <span className="muted">
+              {ready ? "Runs in your browser. No companion app." : status}
+            </span>
+          </div>
+        )}
+        {replacement && (
+          <div className="inline-confirm">
+            <strong>This project has unsaved changes.</strong>
+            <span>
+              Save or download it before replacing it, or explicitly discard
+              them.
+            </span>
+            <button onClick={() => setReplacement(null)}>Keep editing</button>
+            <button
+              onClick={() => {
+                const action = replacement;
+                setReplacement(null);
+                action();
+              }}
+            >
+              Discard and continue
+            </button>
+          </div>
+        )}
+        {showProblems && (
+          <section className="problems">
+            <header>
+              <strong>Project problems</strong>
+              <button onClick={() => setShowProblems(false)}>Close</button>
+            </header>
+            {issues.length ? (
+              issues.map((issue, i) => (
+                <button
+                  key={i}
+                  onClick={() => {
+                    const location = `${issue.path ?? ""} ${issue.message}`;
+                    const affected =
+                      doc?.document.scenes.find(
+                        (s) =>
+                          location.includes(`scene[${s.scene_id}]`) ||
+                          location.includes(`scenes[${s.scene_id}]`),
+                      ) ?? scene;
+                    if (!affected) return;
+                    setSceneId(affected.scene_id);
+                    const found = affected.machine_logic?.routes.find((r) =>
+                      location.includes(`routes[${r.route_id}]`),
+                    );
+                    if (found) selected({ kind: "route", id: found.route_id });
+                    else selected({ kind: "scene", id: affected.scene_id });
+                  }}
+                >
+                  <strong>{issue.message}</strong>
+                  <small>
+                    {issue.code} · {issue.path}
+                  </small>
+                </button>
+              ))
+            ) : (
+              <p>No authoring or execution issues reported.</p>
+            )}
+            <details>
+              <summary>
+                Device export diagnostics ({doc?.build_issues?.length ?? 0})
+              </summary>
+              {doc?.build_issues?.map((issue, i) => (
+                <p key={i}>
+                  {issue.message}
+                  <small>{issue.path}</small>
+                </p>
+              ))}
+            </details>
+          </section>
+        )}
+      </main>
+      {inspector && (
+        <aside className="inspector">
+          <div className="section-title">INSPECTOR</div>
+          {scene && newModel ? (
+            <>
+              {triggerState ? (
+                <>
+                  <h2>Add trigger</h2>
+                  <p>
+                    Choose the input for this State. Then connect its output on
+                    the canvas.
+                  </p>
+                  <label>
+                    Input
+                    <select
+                      value={input}
+                      onChange={(e) => setInput(e.target.value)}
+                    >
+                      {[
+                        "BUTTON_A",
+                        "BUTTON_B",
+                        "BUTTON_L",
+                        "BUTTON_R",
+                        "BUTTON_START",
+                        "JOY_UP",
+                        "JOY_DOWN",
+                        "JOY_LEFT",
+                        "JOY_RIGHT",
+                      ].map((v) => (
+                        <option key={v} value={v}>
+                          {v.replace("BUTTON_", "").replace("JOY_", "")}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    When
+                    <select
+                      value={eventKind}
+                      onChange={(e) => setEventKind(e.target.value)}
+                    >
+                      <option value="press">Pressed</option>
+                      <option value="release">Released</option>
+                    </select>
+                  </label>
+                  <button
+                    className="primary"
+                    disabled={busy}
+                    onClick={() =>
+                      edit(
+                        (s) => {
+                          const result = addTrigger(
+                            s,
+                            triggerState,
+                            input,
+                            eventKind,
+                          );
+                          return result.commands;
+                        },
+                        () => setTriggerState(null),
+                      )
+                    }
+                  >
+                    Add trigger
+                  </button>
+                  <button onClick={() => setTriggerState(null)}>Cancel</button>
+                </>
+              ) : selection.kind === "machine" && machine ? (
+                <>
+                  <h2>Machine</h2>
+                  <NameField
+                    value={machine.display_name}
+                    change={(value) =>
+                      edit((s) => [
+                        {
+                          kind: "scene.machine.set",
+                          scene_id: s.scene_id,
+                          machine: {
+                            ...s.machine_logic.machines.find(
+                              (m) => m.machine_id === machine.machine_id,
+                            )!,
+                            display_name: value,
+                          },
+                        },
+                      ])
+                    }
+                  />
+                  <p>
+                    {machine.states.length} States ·{" "}
+                    {machine.entry_state
+                      ? "Participates when this Scene starts"
+                      : "Inactive until an initial State is connected"}
+                  </p>
+                  <p>
+                    Choose State in the palette, then click inside this machine.
+                  </p>
+                </>
+              ) : selection.kind === "state" && state ? (
+                <>
+                  <h2>State</h2>
+                  <NameField
+                    value={state.display_name}
+                    change={(value) =>
+                      edit((s) => [
+                        {
+                          kind: "state.rename",
+                          scene_id: s.scene_id,
+                          state_id: state.state_id,
+                          display_name: value,
+                        },
+                      ])
+                    }
+                  />
+                  <label>
+                    Machine<span>{owner?.display_name ?? "Unassigned"}</span>
+                  </label>
+                  <button onClick={() => setTriggerState(state.state_id)}>
+                    <Plus size={16} />
+                    Add trigger
+                  </button>
+                </>
+              ) : selection.kind === "entry" && owner ? (
+                <>
+                  <h2>Initial State</h2>
+                  <p>
+                    This connection starts {owner.display_name}. Disconnecting
+                    it makes the machine inactive.
+                  </p>
+                  <label>
+                    Start in
+                    <select
+                      value={owner.entry_state ?? ""}
+                      onChange={(e) =>
+                        edit((s) => [
+                          {
+                            kind: "scene.machine.set_entry",
+                            scene_id: s.scene_id,
+                            machine_id: owner.machine_id,
+                            state_id: e.target.value || null,
+                          },
+                        ])
+                      }
+                    >
+                      <option value="">Not connected</option>
+                      {owner.states.map((id) => (
+                        <option key={id} value={id}>
+                          {scene.states.find((st) => st.state_id === id)
+                            ?.display_name ?? id}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </>
+              ) : selection.kind === "route" && route ? (
+                <>
+                  <h2>Trigger response</h2>
+                  <p>
+                    {scene.input_actions
+                      .find((a) => a.action_id === route.event_ref)
+                      ?.logical_source.replace("BUTTON_", "") ??
+                      route.event_ref}
+                  </p>
+                  {!isSimpleRoute(route) ? (
+                    <p>
+                      This response has checks or actions. They are preserved;
+                      their editor comes in a later slice.
+                    </p>
+                  ) : (
+                    <label>
+                      Destination
+                      <select
+                        value={
+                          routeDestination(route) === undefined
+                            ? "unconnected"
+                            : (routeDestination(route) ?? "stay")
+                        }
+                        onChange={(e) =>
+                          edit((s) => [
+                            e.target.value === "unconnected"
+                              ? disconnectRoute(s, route.route_id)
+                              : connectRoute(
+                                  s,
+                                  route.route_id,
+                                  e.target.value === "stay"
+                                    ? null
+                                    : e.target.value,
+                                ),
+                          ])
+                        }
+                      >
+                        <option value="unconnected">Not connected</option>
+                        <option value="stay">Stay in current State</option>
+                        {scene.machine_logic.machines
+                          .find((m) => m.machine_id === route.machine_ref)
+                          ?.states.map((id) => (
+                            <option key={id} value={id}>
+                              {scene.states.find((st) => st.state_id === id)
+                                ?.display_name ?? id}
+                            </option>
+                          ))}
+                      </select>
+                    </label>
+                  )}
+                  <p>
+                    Drag this trigger’s blue output to a State’s input to
+                    connect it.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <h2>{scene.display_name}</h2>
+                  <span className="property-badge">Scene</span>
+                  <p>
+                    {scene.machine_logic.machines.length} machines ·{" "}
+                    {scene.states.length} States
+                  </p>
+                  <p>
+                    Select something on the canvas or in the hierarchy to edit
+                    it.
+                  </p>
+                </>
+              )}
+              {selection.kind !== "scene" && !triggerState && (
+                <button
+                  className="delete-button"
+                  disabled={busy}
+                  onClick={deleteSelected}
+                >
+                  <Trash2 size={15} />
+                  {selection.kind === "entry"
+                    ? "Disconnect entry"
+                    : selection.kind === "machine"
+                      ? `Delete machine and its ${machine?.states.length ?? 0} States`
+                      : `Delete ${selection.kind === "route" ? "trigger" : selection.kind}`}
+                </button>
+              )}
+            </>
+          ) : doc ? (
+            <p>
+              This project uses an older execution model. It is preserved; this
+              browser slice edits new terminal-order projects.
+            </p>
+          ) : (
+            <p className="muted">Select something to see its properties.</p>
+          )}
+          {previewStatus.mode !== "idle" && (
+            <section
+              className="preview-status"
+              data-mode={previewStatus.mode}
+              role="status"
+            >
+              <strong>
+                {previewStatus.mode === "error"
+                  ? "Preview error"
+                  : previewStatus.mode === "paused"
+                    ? "Preview paused"
+                    : previewStatus.mode === "stopped"
+                      ? "Preview stopped"
+                      : "Preview running"}
+              </strong>
+              <p>{previewStatus.reason}</p>
+              {previewStatus.mode === "paused" && (
+                <>
+                  <button disabled={busy} onClick={run}>
+                    Resume
+                  </button>
+                  <button
+                    disabled={busy}
+                    onClick={() => void perform(() => stop())}
+                  >
+                    Stop
+                  </button>
+                </>
+              )}
+            </section>
+          )}
+          {preview && (
+            <section className="preview-panel">
+              <h3>
+                {isRunning
+                  ? "Preview"
+                  : previewStatus.mode === "paused"
+                    ? "Paused preview"
+                    : "Last preview frame"}
+              </h3>
+              <Frame preview={preview} />
+              <div className="preview-controls">
+                {[
+                  "JOY_UP",
+                  "JOY_LEFT",
+                  "JOY_DOWN",
+                  "JOY_RIGHT",
+                  "BUTTON_A",
+                  "BUTTON_B",
+                ].map((source) => (
+                  <button
+                    key={source}
+                    disabled={!isRunning}
+                    onPointerDown={(e) => {
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                      sendInput(source, true);
+                    }}
+                    onPointerUp={() => sendInput(source, false)}
+                    onPointerCancel={() => sendInput(source, false)}
+                    onLostPointerCapture={() => {
+                      if (host.current?.held.has(source))
+                        sendInput(source, false);
+                    }}
+                    onKeyDown={(e) => {
+                      if ((e.key === " " || e.key === "Enter") && !e.repeat)
+                        sendInput(source, true);
+                    }}
+                    onKeyUp={(e) => {
+                      if (e.key === " " || e.key === "Enter")
+                        sendInput(source, false);
+                    }}
+                  >
+                    {(
+                      {
+                        JOY_UP: "↑",
+                        JOY_LEFT: "←",
+                        JOY_DOWN: "↓",
+                        JOY_RIGHT: "→",
+                      } as Record<string, string>
+                    )[source] ?? source.replace("BUTTON_", "")}
+                  </button>
+                ))}
+              </div>
+              {preview.machines?.map((m) => (
+                <p key={m.machine_id}>
+                  <strong>
+                    {scene?.machine_logic.machines.find(
+                      (x) => x.machine_id === m.machine_id,
+                    )?.display_name ?? m.machine_id}
+                  </strong>
+                  <br />
+                  {scene?.states.find((x) => x.state_id === m.state_id)
+                    ?.display_name ?? m.state_id}
+                </p>
+              ))}
+            </section>
+          )}
+        </aside>
+      )}
+      <footer className="statusbar">
+        <span className={error ? "error" : ""}>
+          {error || (busy ? "Updating…" : status)}
+        </span>
+        {error && <button onClick={() => setError("")}>Dismiss</button>}
+        <span className="spacer" />
+        <span>API 140 · Local browser execution</span>
+      </footer>
+      <input
+        type="file"
+        ref={file}
+        hidden
+        accept=".zip"
+        onChange={(e) => {
+          const picked = e.target.files?.[0];
+          e.target.value = "";
+          if (!picked) return;
+          if (picked.size > 64 * 1024 * 1024) {
+            setError("Project archive exceeds 64 MiB.");
+            return;
+          }
+          replace(
+            () =>
+              void perform(async () =>
+                openArchive(
+                  toBase64(new Uint8Array(await picked.arrayBuffer())),
+                  picked.name.replace(/\.peepproj\.zip$|\.zip$/i, ""),
+                ),
+              ),
+          );
+        }}
+      />
+    </div>
+  );
+}
+function ArrowLabel() {
+  return <span aria-hidden="true">→</span>;
+}

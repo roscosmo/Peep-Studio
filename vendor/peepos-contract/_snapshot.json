@@ -1,7 +1,7 @@
 {
   "snapshot_format": 1,
   "source_repository": "https://github.com/roscosmo/PeepOS.git",
-  "resolved_commit": "3c36b4ccbb513de943e85906623e8d5904952447",
+  "resolved_commit": "81112f9667da4683d0271e25fe984895aaf6095a",
   "manifest_version": 1,
   "read_first": "contracts/README.md",
   "purpose": "Reference material only; not a backend distribution or capability grant.",
@@ -9,16 +9,16 @@
   "files": [
     {
       "path": "contracts/README.md",
-      "bytes": 4671,
-      "sha256": "3972f0c747fed5d521387cb019b01fed2f35699a5724e9efef729bd4bf6b41a4",
-      "git_blob": "ec4fb0a5b628f1c42e0ef6f4119a8799bef6fb0e",
+      "bytes": 4909,
+      "sha256": "bd37e1859bb910d44e7489cbbb831be01ddf7922a17b4047260486149b95674c",
+      "git_blob": "83587f146d3c003fb33623d804785e9e60658c4e",
       "git_mode": "100644"
     },
     {
       "path": "contracts/export-manifest.json",
-      "bytes": 24546,
-      "sha256": "6c0e83ee328d987fc93ac2588e8c74c494c5ef7b8a1c388b871cfdda76ae2ae6",
-      "git_blob": "785c43e424da45aab3720f5254cf06375e1bdff8",
+      "bytes": 24755,
+      "sha256": "98947d721ff2cbaa00b3b1bac9031b4ce9d6fa36f068bfdc59573bc16e08b2a6",
+      "git_blob": "f950e16d4ec7b67b2c56183570ae252eef4057c8",
       "git_mode": "100644"
     },
     {
@@ -2511,6 +2511,34 @@
       "bytes": 14391,
       "sha256": "ecff3342a8c00a8ac05ed5dfa17b3701dede1179f05aba9bfe78a4ac3bc84282",
       "git_blob": "d9300f1f01afcb5483d9faa6b293357532fd0b86",
+      "git_mode": "100644"
+    },
+    {
+      "path": "tools/authoring/browser_runtime/README.md",
+      "bytes": 8149,
+      "sha256": "d601c70f249d8cdab4e660dc67deb415b42750fb0ddbac12b9bc03bd15e48956",
+      "git_blob": "44835b1dd87e9561b4422065cb1898248fbd823c",
+      "git_mode": "100644"
+    },
+    {
+      "path": "tools/authoring/browser_runtime/bridge.py",
+      "bytes": 6069,
+      "sha256": "8070671ee0f2d21c4f499a1862834b60ef6e2951ab6e7f8d5349a67ded798f88",
+      "git_blob": "d9af2b97655dc443f187280cae6c374099aa5f3b",
+      "git_mode": "100644"
+    },
+    {
+      "path": "tools/authoring/browser_runtime/dependencies.lock.json",
+      "bytes": 4295,
+      "sha256": "597b0d393dc22065f63643857a9713132cba2b44f740bcb8b0f5460a66001d77",
+      "git_blob": "16506ffa875dcc215bfd1c06783a53f807b8f2c2",
+      "git_mode": "100644"
+    },
+    {
+      "path": "tools/authoring/browser_runtime/worker.js",
+      "bytes": 3484,
+      "sha256": "6e078d23a84242c4e6b741f692bd6ad526664af9e66bbe3b4253d0a6d4b5befb",
+      "git_blob": "4db791dd3528f38ca2a5d86ff5742f14c5976407",
       "git_mode": "100644"
     },
     {
