@@ -13,6 +13,8 @@ import {
   useNodesState,
   useNodesInitialized,
   useReactFlow,
+  useViewport,
+  useUpdateNodeInternals,
   type Node,
   type NodeProps,
   type Connection,
@@ -20,6 +22,15 @@ import {
 } from "@xyflow/react";
 import { triggerLabel, unfinishedConnection } from "./authoringFeedback";
 import { moveActions, moveLabel } from "./visualAuthoring";
+import {
+  addCondition,
+  attachFlow,
+  conditionLabel,
+  definitionFor,
+  editableFlow,
+  placeFlow,
+  uses,
+} from "./flowAuthoring";
 import { Plus, ArrowRight } from "lucide-react";
 import type { DocumentResult, Scene, Point, Command } from "./model";
 import {
@@ -28,12 +39,14 @@ import {
   routeDestination,
   connectRoute,
   isSimpleRoute,
+  linearResponse,
 } from "./model";
 import type { Preview } from "./preview";
 import {
   statePositions,
   machineFrame,
   placeMachine,
+  moveItem,
   type Layout,
 } from "./layout";
 export type Selection = {
@@ -45,12 +58,19 @@ export type Selection = {
     | "entry"
     | "asset"
     | "object"
+    | "flow"
     | "action";
   nodeId?: string;
   index?: number;
   id: string;
 };
-export type Tool = "select" | "machine" | "state" | "action";
+export type Tool =
+  | "select"
+  | "machine"
+  | "state"
+  | "action"
+  | "flow"
+  | "condition";
 type Data = {
   label: string;
   routes?: { id: string; label: string; status: string; unfinished: boolean }[];
@@ -143,7 +163,76 @@ function EntryNode() {
     </div>
   );
 }
-const nodeTypes = { machine: MachineNode, state: StateNode, entry: EntryNode };
+function FlowNode({ id, data, selected }: NodeProps<CanvasNode>) {
+  const { zoom } = useViewport();
+  const detailed = selected && zoom >= 0.85;
+  const update = useUpdateNodeInternals();
+  useEffect(() => {
+    update(id);
+  }, [detailed, data.label, data.hasCheck, id, update]);
+  return (
+    <div
+      className={`flow-card ${selected ? "selected" : ""} ${detailed ? "detailed" : ""}`}
+    >
+      <Handle
+        type="target"
+        position={Position.Left}
+        id="in"
+        aria-label={`${data.label} input`}
+      />
+      <header>
+        <span className="node-kind">
+          Flowchart · {data.hasCheck ? "condition" : "blank"}
+        </span>
+        <strong>{data.label}</strong>
+      </header>
+      {detailed ? (
+        <div className="flow-inside">
+          <span className="flow-in-arrow">→</span>
+          <button
+            className="flow-check nodrag nopan"
+            onClick={(e) => {
+              e.stopPropagation();
+              (data.editCheck as () => void)?.();
+            }}
+          >
+            {data.hasCheck ? String(data.checkLabel) : "Add condition"}
+          </button>
+          {!!data.hasCheck && (
+            <>
+              <span className="flow-true">True →</span>
+              <div className="flow-false">↓ False</div>
+              <div className="flow-blocked">
+                Blocked <small>No State change</small>
+              </div>
+            </>
+          )}
+        </div>
+      ) : (
+        <small className="flow-summary">{String(data.checkLabel)}</small>
+      )}
+      <span className="flow-out-label">{data.hasCheck ? "Pass" : "Out"}</span>
+      <Handle
+        type="source"
+        position={Position.Right}
+        id="out"
+        aria-label={`${data.label} ${data.hasCheck ? "Pass" : "Out"} output`}
+      />
+      {!detailed && !!data.hasCheck && (
+        <div className="flow-blocked compact">False → Blocked</div>
+      )}
+      {!data.wired && (
+        <small className="flow-unwired">Input not connected</small>
+      )}
+    </div>
+  );
+}
+const nodeTypes = {
+  machine: MachineNode,
+  state: StateNode,
+  entry: EntryNode,
+  flow: FlowNode,
+};
 type ActionEdgeData = {
   actions: { label: string; selected: boolean; select: () => void }[];
   self: boolean;
@@ -229,8 +318,8 @@ export function LogicCanvas({
   addAction: (routeId: string) => void;
   layout: Layout;
   busy: boolean;
-  focusConnection: { routeId: string; token: number } | null;
-  move: (kind: "state" | "machine", id: string, point: Point) => void;
+  focusConnection: { routeId: string; flowId?: string; token: number } | null;
+  move: (kind: "state" | "machine" | "flow", id: string, point: Point) => void;
   apply: (
     build: (scene: Scene, document: DocumentResult) => Command[],
     after?: () => void,
@@ -253,8 +342,12 @@ export function LogicCanvas({
       (r) => r.route_id === focusConnection.routeId,
     );
     if (!route) return;
-    const targets = route.from_states
-      .map((id) => flow.getNode("s:" + id))
+    const targets = (
+      focusConnection.flowId
+        ? ["f:" + focusConnection.flowId]
+        : route.from_states.map((id) => "s:" + id)
+    )
+      .map((id) => flow.getNode(id))
       .filter((n): n is Node => !!n);
     if (!targets.length) return;
     const frame = requestAnimationFrame(() => {
@@ -344,6 +437,31 @@ export function LogicCanvas({
         });
       }
     });
+    (scene.machine_logic.flowchart_links ?? []).forEach((link, i) => {
+      const def = definitionFor(document, scene, link.flowchart_id);
+      const instance = uses(scene, link.flowchart_id)[0];
+      next.push({
+        id: "f:" + link.flowchart_id,
+        type: "flow",
+        position: layout.scenes[scene.scene_id]?.flows?.[link.flowchart_id] ?? {
+          x: 760 + i * 380,
+          y: 240,
+        },
+        data: {
+          label: def?.display_name ?? "Missing flowchart",
+          hasCheck: !!def?.parameters.length,
+          checkLabel: conditionLabel(def, instance?.call),
+          wired: !!instance,
+          editCheck: () => {
+            select({ kind: "flow", id: link.flowchart_id });
+            if (def && editableFlow(def) && !def.parameters.length)
+              apply((_s, d) => addCondition(d, def.flowchart_id));
+          },
+        },
+        selected:
+          selection.kind === "flow" && selection.id === link.flowchart_id,
+      });
+    });
     setNodes(next);
   }, [document, tool, layout]);
   useEffect(() => {
@@ -376,7 +494,7 @@ export function LogicCanvas({
         },
         selected:
           node.id ===
-          `${selection.kind === "machine" ? "m" : selection.kind === "state" ? "s" : selection.kind === "entry" ? "e" : "?"}:${selection.id}`,
+          `${selection.kind === "machine" ? "m" : selection.kind === "state" ? "s" : selection.kind === "entry" ? "e" : selection.kind === "flow" ? "f" : "?"}:${selection.id}`,
       })),
     );
   }, [selection, setNodes]);
@@ -401,21 +519,41 @@ export function LogicCanvas({
   });
   scene.machine_logic.routes.forEach((r) => {
     const target = routeDestination(r);
+    const call = linearResponse(r)?.calls[0];
+    const alias = call?.flowchart_ref as string | undefined;
+    const shownFlow =
+      alias &&
+      scene.machine_logic.flowchart_links?.some(
+        (l) => l.flowchart_id === alias,
+      );
+    if (shownFlow)
+      r.from_states.forEach((source) =>
+        edges.push({
+          id: `flow-in:${r.route_id}:${source}`,
+          source: "s:" + source,
+          sourceHandle: r.route_id,
+          target: "f:" + alias,
+          targetHandle: "in",
+          type: "smoothstep",
+          style: { stroke: "#4c9ce5", strokeWidth: 2.5 },
+          markerEnd: { type: MarkerType.ArrowClosed, color: "#4c9ce5" },
+        }),
+      );
     if (
       target === undefined ||
       (target && !scene.states.some((s) => s.state_id === target))
     )
       return;
-    r.from_states.forEach((source) =>
+    (shownFlow ? r.from_states.slice(0, 1) : r.from_states).forEach((source) =>
       edges.push({
         id: `route:${r.route_id}:${source}`,
-        source: `s:${source}`,
-        sourceHandle: r.route_id,
+        source: shownFlow ? "f:" + alias : `s:${source}`,
+        sourceHandle: shownFlow ? "out" : r.route_id,
         target: `s:${target ?? source}`,
         targetHandle: "in",
         type: "actions",
         data: {
-          self: target === null || target === source,
+          self: !shownFlow && (target === null || target === source),
           actions: moveActions(r).map((a) => ({
             label: moveLabel(a.action, scene),
             selected:
@@ -447,7 +585,9 @@ export function LogicCanvas({
       x: event.clientX,
       y: event.clientY,
     });
-    if (tool === "machine") {
+    if (tool === "flow") {
+      placeNewFlow(point);
+    } else if (tool === "machine") {
       setTool("select");
       let id = "";
       apply(
@@ -472,7 +612,47 @@ export function LogicCanvas({
       );
     } else select({ kind: "scene", id: scene.scene_id });
   }
+  function placeNewFlow(point: Point, routeId?: string) {
+    setTool("select");
+    let id = "";
+    apply(
+      (s, d) => {
+        const added = placeFlow(d, s);
+        id = added.id;
+        return [
+          ...added.commands,
+          ...(routeId ? attachFlow(s, id, added.definition, routeId) : []),
+        ];
+      },
+      () => select({ kind: "flow", id }),
+      (l, d) =>
+        moveItem(
+          l,
+          d,
+          d.document.scenes.find((s) => s.scene_id === scene.scene_id)!,
+          "flow",
+          id,
+          point,
+        ),
+    );
+  }
   function connect(connection: Connection) {
+    if (
+      connection.target?.startsWith("f:") &&
+      connection.source?.startsWith("s:") &&
+      connection.sourceHandle
+    ) {
+      const alias = connection.target.slice(2);
+      apply((s, d) =>
+        attachFlow(
+          s,
+          alias,
+          definitionFor(d, s, alias)!,
+          connection.sourceHandle!,
+        ),
+      );
+      return;
+    }
     if (!connection.target?.startsWith("s:")) return;
     const target = connection.target.slice(2);
     if (connection.source?.startsWith("e:"))
@@ -484,7 +664,14 @@ export function LogicCanvas({
           state_id: target,
         },
       ]);
-    else if (connection.sourceHandle)
+    else if (connection.source?.startsWith("f:")) {
+      apply((s) => {
+        const instance = uses(s, connection.source!.slice(2))[0];
+        if (!instance)
+          throw Error("Connect a trigger to this flowchart input first.");
+        return [connectRoute(s, instance.route.route_id, target)];
+      });
+    } else if (connection.sourceHandle)
       apply((s) => [connectRoute(s, connection.sourceHandle!, target)]);
   }
   return (
@@ -495,6 +682,17 @@ export function LogicCanvas({
       edgeTypes={edgeTypes}
       onNodesChange={onNodesChange}
       onConnect={connect}
+      isValidConnection={(c) =>
+        !!c.target &&
+        !!c.source &&
+        (c.target.startsWith("s:")
+          ? c.source.startsWith("s:") ||
+            c.source.startsWith("e:") ||
+            c.source.startsWith("f:")
+          : c.target.startsWith("f:") &&
+            c.source.startsWith("s:") &&
+            uses(scene, c.target.slice(2)).length === 0)
+      }
       deleteKeyCode={null}
       minZoom={0.25}
       maxZoom={2.5}
@@ -507,24 +705,38 @@ export function LogicCanvas({
       onNodeClick={(event, node) => {
         if (
           node.type === "machine" &&
-          tool === "state" &&
+          (tool === "state" || tool === "flow") &&
           !(event.target as Element).closest(".machine-handle")
         )
           place(event, node.id.slice(2));
-        else
+        else if (node.type === "flow" && tool === "condition") {
+          const alias = node.id.slice(2);
+          select({ kind: "flow", id: alias });
+          if (!definitionFor(document, scene, alias)?.parameters.length)
+            apply((s, d) =>
+              addCondition(d, definitionFor(d, s, alias)!.flowchart_id),
+            );
+        } else
           select({
             kind:
               node.type === "state"
                 ? "state"
                 : node.type === "entry"
                   ? "entry"
-                  : "machine",
+                  : node.type === "flow"
+                    ? "flow"
+                    : "machine",
             id: node.id.slice(2),
           });
       }}
-      onEdgeClick={(_, edge) => {
+      onEdgeClick={(event, edge) => {
         const id = edge.id.split(":")[1];
-        if (tool === "action" && edge.id.startsWith("route:")) {
+        if (tool === "flow" && edge.id.startsWith("route:")) {
+          placeNewFlow(
+            flow.screenToFlowPosition({ x: event.clientX, y: event.clientY }),
+            id,
+          );
+        } else if (tool === "action" && edge.id.startsWith("route:")) {
           setTool("select");
           addAction(id);
         } else
@@ -536,7 +748,12 @@ export function LogicCanvas({
       onNodeDragStart={(_, node) => {
         dragStart.current = { ...node.position };
         select({
-          kind: node.type === "machine" ? "machine" : "state",
+          kind:
+            node.type === "machine"
+              ? "machine"
+              : node.type === "flow"
+                ? "flow"
+                : "state",
           id: node.id.slice(2),
         });
       }}
@@ -557,6 +774,8 @@ export function LogicCanvas({
           });
         } else if (node.type === "machine")
           move("machine", node.id.slice(2), node.position);
+        else if (node.type === "flow")
+          move("flow", node.id.slice(2), node.position);
         dragStart.current = null;
       }}
       onPaneContextMenu={(event) => event.preventDefault()}
@@ -564,13 +783,17 @@ export function LogicCanvas({
       <Background color="#c8d5cc" gap={22} />
       <Controls showInteractive={false} />
       <div className="canvas-hint">
-        {tool === "action"
-          ? "Click a transition line to place an action"
-          : tool === "state"
-            ? "Click inside a machine to place a State"
-            : tool === "machine"
-              ? "Click the canvas to place a machine"
-              : "Drag an output to an input · drag the background to pan"}
+        {tool === "flow"
+          ? "Click empty space for an unwired flowchart, or a transition to insert before its actions"
+          : tool === "condition"
+            ? "Click a blank flowchart to add its first condition"
+            : tool === "action"
+              ? "Click a transition line to place an action"
+              : tool === "state"
+                ? "Click inside a machine to place a State"
+                : tool === "machine"
+                  ? "Click the canvas to place a machine"
+                  : "Drag an output to an input · drag the background to pan"}
       </div>
       <button
         className="fit-button"

@@ -105,7 +105,79 @@ Importing and placing artwork creates no machines, input handlers or actions.
 All gameplay edits use public transactions; the public browser file transport
 only stages PNG files. Nothing is written to the user's original project.
 
+## Add a check before movement
+
+1. In **Logic**, select **Flowchart** in the palette and click the existing A
+   transition line. This deliberately inserts a blank flowchart before its
+   actions; it keeps those actions and the destination. Clicking empty canvas
+   instead places an unwired flowchart. Drag a trigger output to its input, or
+   choose the trigger in its inspector, when ready to connect it.
+2. Select the flowchart. Its inspector chooses a shared project definition or
+   **Use preset: Variable check**, which creates a new editable project copy.
+   Alternatively use **Add condition** on the blank flowchart, or select its
+   contextual **Condition** palette tool and click the blank flowchart.
+3. Choose/create a number variable and set the comparison and value. A variable
+   is created only on the explicit **Create variable and use it** action. Its
+   initial value is under its variable details. It is a project variable and is
+   retained across Scene changes; starting a new Run uses its initial value.
+4. At normal/close zoom the selected flowchart shows its check inside its boundary:
+   green True leads to Pass, red False leads to **Blocked — No State change**.
+   At distant zoom it is compact. Selection sets editing context; zoom never
+   changes connections or selects a different item. **Logic tools** returns the
+   main palette. Dragging a flowchart only moves its Studio layout.
+5. The numbered move diamond stays on the Pass connection. Run with a false
+   comparison: neither movement nor a State change should happen. Make the
+   comparison true, Run again and press A: the existing movement/destination run.
+   For example, `steps` initially 0 compared with 1 using Equals blocks; compared
+   with 0 it passes. This is a public worker check, not a GUI simulation.
+6. Place another flowchart and select the existing definition to share its check.
+   Its variable/value and wiring are independent. Editing the comparison or name
+   changes every placement of that definition. A preset makes a separate copy.
+7. A missing variable is shown in Problems with **Show flowchart**. Unfinished and
+   unwired work can be saved. An unused definition does not invent a handler or
+   activate logic. **Remove from transition** explicitly bypasses the check while
+   retaining the original actions/destination. **Delete placement** instead leaves
+   the response disconnected, retaining its actions and the project definition.
+   Undo restores the previous wiring.
+
+This slice supports one number-variable comparison flowchart before the actions
+of a response, with Pass and Blocked outcomes. It is not yet a general multi-node
+flowchart editor: additional decision branches, arbitrary flow actions, nested
+calls, other parameter types and custom output wiring still need controls.
+Existing more complex definitions are preserved. No backend bundle change is
+needed; save before refreshing the browser to load Studio changes.
+
 ## Persistence and preview
+
+- **Reload guidance:** ordinary interface Fast Refresh needs no manual reload.
+  The page owns one worker, one initialization and one preview consumer; React
+  cleanup/rebinding does not destroy them. The live project, backend history,
+  preview input generations and audio consumer stay with that session. This is
+  memory retention, not autosave or source reconstruction.
+- Changes to the browser backend client/preview consumer or bundled runtime need
+  **Save/Download, browser refresh, then reopen the saved project** to start the
+  new implementation. Vite/server configuration changes additionally need a
+  dev-server restart. Changes that force a full React component remount also
+  need an explicit Save/refresh/reopen, with notice before applying those changes.
+  A full browser refresh discards unsaved session state.
+  The initial session-lifetime repair itself needs one refresh/reopen; it cannot
+  recover a worker already destroyed by the old code.
+- The project session has explicit empty, editing, choosing, loading and recovery
+  states. Only editing displays the hierarchy, workspace tools, canvas and
+  inspector. Open another project is a separate screen: Cancel returns to the
+  current document and selection without loading or saving it. Choosing a project
+  pauses a running preview; Resume continues after returning.
+- Failed operations display their actual error. Only a Run-readiness refusal
+  automatically opens Problems. `PROJECT_NOT_LOADED` removes stale editing
+  controls and shows persistent recovery; dismissing the error cannot restore the
+  stale canvas. Worker failure is observed even without an edit and requires a
+  refresh/reopen. A failed dispatched load/create also leaves recovery visible
+  because Studio cannot assume the previous backend project survived. Archive
+  decoding/import errors before dispatch retain the existing project.
+- Queued edits are bound to the project session that accepted them. Losing or
+  replacing that session invalidates them. No automatic load, project replay,
+  replacement or hidden Save is performed. Unfinished logic remains editable and
+  saveable; it is not a lost session.
 
 - There is **no autosave**. Edits remain in the browser session until explicit Save
   or Download. Replacing dirty work requires a visible discard choice. Closing the
@@ -200,10 +272,11 @@ These results do **not** establish mouse/touch usability, Android support, physi
 audio or hardware qualification. The visible workflow above is the user's next
 acceptance exercise.
 
-Terminal-order machine/State/input responses and linear move/set-position actions
-are editable in this slice. Branching responses remain preserved and identified
-as response graphs; connection editing refuses to overwrite them. Older execution
-models are not migrated. Maps, flowcharts, reusable behaviors, groups,
+Terminal-order machine/State/input responses, move/set-position actions and the
+single-comparison typed flowchart described above are editable in this slice.
+Broader branching responses remain preserved and identified as response graphs;
+connection editing refuses to overwrite them. Older execution
+models are not migrated. Maps, broader flowcharts, reusable behaviors, groups,
 combat, inventory and graphical menus still need their authoring controls. There
 is no device Export control yet; authoring or Run success is not export readiness.
 

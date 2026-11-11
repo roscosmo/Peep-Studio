@@ -17,6 +17,7 @@ export class BrowserRuntime {
   private tail: Promise<unknown> = Promise.resolve();
   private worker: Worker;
   private failure: Error | null = null;
+  private failureListeners = new Set<(error: Error) => void>();
   constructor() {
     this.worker = new Worker(
       new URL(`${import.meta.env.BASE_URL}peepos/worker.js`, location.href),
@@ -31,14 +32,33 @@ export class BrowserRuntime {
         : pending.resolve(data.result);
     };
     this.worker.onerror = (event) =>
-      this.fail(new Error(`Browser backend stopped: ${event.message}`));
+      this.fail(
+        new PublicError(
+          "BROWSER_BACKEND_UNAVAILABLE",
+          `Browser backend stopped: ${event.message}`,
+        ),
+      );
     this.worker.onmessageerror = () =>
-      this.fail(new Error("Browser backend returned an unreadable message."));
+      this.fail(
+        new PublicError(
+          "BROWSER_BACKEND_UNAVAILABLE",
+          "Browser backend returned an unreadable message.",
+        ),
+      );
   }
   private fail(error: Error) {
+    if (this.failure) return;
     this.failure = error;
     for (const p of this.pending.values()) p.reject(error);
     this.pending.clear();
+    for (const listener of this.failureListeners) listener(error);
+  }
+  onFailure(listener: (error: Error) => void): () => void {
+    this.failureListeners.add(listener);
+    if (this.failure) listener(this.failure);
+    return () => {
+      this.failureListeners.delete(listener);
+    };
   }
   private send(kind: string, request?: unknown): Promise<any> {
     const job = this.tail.then(
@@ -93,7 +113,9 @@ export class BrowserRuntime {
   }
   close() {
     this.worker.terminate();
-    this.fail(new Error("Browser backend closed."));
+    this.fail(
+      new PublicError("BROWSER_BACKEND_UNAVAILABLE", "Browser backend closed."),
+    );
   }
 }
 export function fromBase64(data: string) {

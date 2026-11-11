@@ -1,12 +1,121 @@
 # Peep Studio new agent alignment
 
+## Non-negotiable repository boundary
+
+NEVER WORK OUTSIDE `C:\Peepshow\Peep Studio`. This applies to reading, writing,
+patching, deleting, and running development work, including tests or helpers
+that target external files. PeepOS and all sibling repositories are OUT OF SCOPE.
+Do not use temporary directories or external project copies as a workaround.
+Check command targets and side effects, not just the working directory.
+
+"Fix it", "proceed", and similar instructions authorize Studio work only.
+Available tools or granted filesystem permissions do not expand that scope.
+Existing public backend API use does not authorize backend source inspection or
+modification. When an external change is necessary, stop that part, explain the
+dependency, and leave implementation to its owner. Never silently cross the
+boundary to complete a task. Only the user's direct, explicit revision of this
+rule can change it. This rule supersedes contrary guidance elsewhere in these
+documents.
+
 Read this before planning or changing Studio. It records the user's agreed
 design intent and working boundaries so a new agent does not restart settled
 discussions or mistake implementation limitations for product requirements.
 Use the README for current implementation status and verify the relevant code.
 Update this document when the user agrees to a change in direction.
 
+## Authoring interface ownership
+
+Studio facilitates game authoring; it is not a raw OS API viewer. Do not propose
+OS work unless investigation establishes a specific missing backend capability.
+Editor presentation belongs to Studio. In particular, map display names are
+Studio project metadata, keyed by stable asset IDs, with normal undo/redo and
+explicit Save. Creation and renaming must not rename IDs, rewrite attachments,
+change runtime semantics, or require an OS naming operation. Use display names
+throughout the GUI, falling back to the asset ID for older unnamed maps.
+
+Animation creation is an undoable animation.upsert transaction, not an invisible
+local draft that Undo skips over to remove its source import. Frame selection does
+not consume or rewrite the spritesheet. Unapplied animation inspector edits and
+mixed-size normalization preparation use local undo/redo before committed project
+history, through both the header buttons and keyboard (including animation fields).
+Applying a clip creates one backend history step; Save remains explicit. Cancelling
+preparation or undoing animation creation must preserve the imported source asset.
+
 ## Dungeon integration boundary
+
+Ordinary New Project is the authoring baseline: incremental_v1, one empty V2 Main
+Scene and an egg entry connected to Main. No States, objects, machines, maps or
+gameplay bindings are generated; preview does not start. Independent assets do
+not mean a zero-Scene default. The Dungeon authoring progress Open shortcut is
+removed. The user now tests their own projects through New Project, Open Project
+and Reopen saved project. Never inspect or modify those projects without their
+request; use disposable test projects. Save remains explicit.
+Native map source is the OS catalog snapshot;
+API116 base_colour belongs to the map asset (missing means white). Expose it
+before Scene attachment and render empty/transparent cells over that colour.
+Use map.base_colour.set for colour-only edits, not tile-array replacement.
+Attachments inherit unless a saved legacy override exists. Preserve both world.map
+and machine_logic.map_scene overrides on load/save; display effective colours and
+map_colour_issues without treating those warnings as readiness failures. Removing
+all overrides for an asset requires the author's explicit Adopt shared colour
+choice, then one inherit_attachments:true transaction. Cancellation changes nothing.
+never write its virtual source_path or use reimport for native paint edits.
+Use public map.create/map.paint/map.tilesets.set and API115 map.update for resizing.
+Resize submits every tile layer, preserves coordinates, pads with zero, and rejects
+painted cropping. Discover cell/request limits before allocation/submission. Tile
+pixel dimensions stay fixed; Scene entities must never be clamped to fit a shrink.
+Scene attachment belongs to the project hierarchy, not Map properties. Independent
+maps appear under Unattached maps; drag one onto a Scene to attach it. Attached
+maps appear beneath each Scene using them, with a Shared indicator for multiple
+references to one asset. Selecting a map opens its canvas/properties. Dragging an
+existing reference onto another Scene adds a reference; it never steals the first.
+Confirm replacement of an existing Scene attachment. The hierarchy's Detach action
+removes only that reference, using scene.map.detach; the map returns to Unattached
+maps when no Scene uses it. Detach is not asset deletion. Submit scene.map.attach
+with discovered native layer roles, or explicit imported-layer choices at the target
+Scene. New attachments inherit asset base colour, have empty occupancy and a manual
+camera, and create no objects, States, machines or gameplay. No implicit Save or
+preview. Existing attachment settings are preserved when replacing its asset
+reference. Independent objects are placed explicitly with the Objects palette tool
+on a Scene's attached map. A click creates only scene.entity.add: a named object
+at grid coordinates, without artwork, a writer, occupancy, a machine, or a setup draft.
+The Objects editing layer is a view of that Scene's world.entities, never a layer
+written to the shared map asset. Select/move/delete uses scene.entity.set/remove;
+Map properties and other Scenes remain independent. Optional artwork creates an
+ordinary Scene sprite and explicitly binds visual_ref in the same undoable transaction.
+Removing an entity preserves its visual source and gameplay references, as required
+by the public operation. Save remains explicit. Incremental machine creation is
+explicit scene.machine.set with an empty State list; it does not adopt existing
+States, add a Start State or require an object-free Scene. Show unassigned States
+on the same logic canvas as machines. Incremental Scenes use the machine canvas
+and the same hierarchy categories from the beginning, before machine_logic exists.
+Empty rendering defaults are view-only, never source to submit or save. Machine
+creation is palette selection then canvas placement (or drag/drop), with its name
+edited in the inspector. State placement chooses its owner by the machine box
+clicked; it does not select entry automatically. Do not put configuration forms
+inside the palette or replace the workspace after the first machine is created.
+Machine position and creation form one undoable edit; Save remains explicit.
+Show unassigned States
+in the hierarchy, with explicit machine membership in the inspector. Machine
+entry can be assigned/cleared there. Delete machines through scene.machine.remove,
+including the last machine, preserving the independent world. API117 discovery
+authoring_foundation.state_editing enables state.delete for the last/entry State
+and state.set_entry with null for Scene entry disconnection. Use those public
+transactions without client-side membership/route cleanup; refresh the returned
+document. Preserve Egg-to-Scene entry and display AUTHORING_STATE_UNRESOLVED
+paths for repair. Empty source remains editable/saveable. Keep legacy rules.
+Legacy paths
+below describe older projects and must not be applied to incremental projects.
+For these projects, valid/issues means structurally saveable; execution_issues
+and build_issues determine readiness. No gameplay drafts belong in layout data.
+An opened project with zero Scenes must still be editable, not treated as closed;
+this is supported recovery behavior, not the New Project default.
+Keep the Scenes canvas and New scene palette available. Explicit scene.add creates
+only an empty V2 Scene; do not select package entry, attach a map, add gameplay,
+save, or start preview as a side effect. Incremental Scene selection does not
+start runtime preview either. Scene-dependent workspaces distinguish no project,
+no Scenes, and no selected Scene; Assets, Map assets and package Variables remain
+available without a Scene. Do not request runtime thumbnails for incomplete source.
 
 Current authoring baseline: PeepOS API110 (`1b8d26d` audit). The approved first
 construction slice is Scene map attachment and a Scene-local Player, through
@@ -97,6 +206,50 @@ missing. The first Studio exploration view is read-only and reuses State-map
 geometry; it is not completion of the corresponding authoring tools.
 
 ## Fundamental: incomplete projects are normal
+
+Project Save is explicit. The Dungeon authoring progress shortcut must never
+call project.save, including when that project is already open. Re-selecting the
+shortcut keeps the live unsaved document; switching from another dirty project
+requires an explicit discard choice or cancellation. Automatic inspector updates
+are in-session edits, not permission to save the project to disk.
+
+Object placement is immediate authoring, never a "setup" mode. Store any number
+of incomplete objects independently; they remain selectable, movable, deletable
+and saveable without artwork or a controlling machine. Missing runtime bindings
+are Run/build diagnostics, not editing locks. Never default a placed Player to
+creating a machine. Machine creation is an explicit author choice. Preserve
+authored machines when deleting objects, while removing the deleted object's
+position/facing/occupancy bindings. Queue deletion with object edits so an older
+save cannot recreate the deleted object. The design-time map projection is only
+for rendering incomplete source; never submit its placeholder objects as runtime
+logic. Old single-object drafts migrate to independent records, with implicit
+"new machine" defaults cleared. Selecting Move/select activates Objects editing;
+background-layer selection must not intercept object clicks in that mode.
+
+Machine deletion must target the selected machine and preserve unrelated Scene
+source. Never expose `scene.machines.clear` as a machine-delete control: it removes
+the entire `machine_logic` block, including map bindings and object positions.
+Keep the independent map attachment after its runtime binding is accepted; an
+attachment matching the source is not an unfinished edit. Delete a removable
+machine and its States in one public transaction with normal undo/redo. The
+current backend requires a machine and assigned States, and rejects dangling
+writers/references. Until public authoring supports those incomplete cases,
+report the dependency and leave source untouched. Do not erase world data,
+invent a replacement machine, or claim last-machine deletion is implemented.
+
+Map authoring uses **Objects**, not Actors, as its visible category. Player is
+an object type, not the category: doors, chests and custom objects belong here too.
+Use assets/object.png for the Objects palette tool. Keep backend actor identifiers
+unchanged. The existing placement implementation still supplies the Player setup;
+clicking Objects directly arms placement of a generic object, without a popup.
+The selected object's inspector contains its Type dropdown (Custom, Player and
+saved Scene custom types). Custom types currently retain artwork/base setup,
+not gameplay graphs or live shared behavior. Grid column/row are zero-based and
+convert to backend pixel coordinates using each axis's cell size. Custom placement has
+no facing reference, occupancy or generated input routes; its author explicitly
+chooses a controlling machine for position writes. Types are not inferred from
+the object's name. An unfinished placement must remain accessible from
+the Objects tool so its artwork and properties can be configured.
 
 Project artwork and packaged content are separate (2026-11-02). Importing a
 tilesheet into Assets retains the complete source sheet for authoring; it does
@@ -541,6 +694,24 @@ The agent programs and runs headless tests. The user verifies the desktop app.
 Explicitly tell the user when a change requires restarting the GUI. Electron
 main/preload changes do not hot-reload with the renderer; distinguish a full
 Studio restart from renderer-only updates when handing off changes.
+For browser Studio, explicitly state whether each delivery needs **no reload**,
+a **browser refresh and saved-project reopen**, or a **dev-server restart**.
+Ordinary interface Fast Refresh must retain the same page-owned browser worker
+and preview consumer. React effect cleanup is not permission to close/recreate
+the backend while keeping the old document visible. Backend/client/runtime-pin
+changes require an explicit save/download and browser refresh; do not silently
+replace the running session or replay source to reconstruct it. A full refresh
+does not preserve unsaved work. Changes to React hook structure or application
+bootstrap can force a full component remount: give the save/reload notice before
+making those changes, rather than assuming Fast Refresh will preserve the UI.
+Session/operation failures must be visible in
+the workspace, not disguised as unrelated unfinished-connection diagnostics.
+The browser hierarchy, canvas, inspector and edit controls must agree on project
+availability. A retained document alone is not proof of a loaded backend session.
+Open another project must have a clear Cancel path; a lost session must show
+persistent recovery without stale editing controls. Dismissing an error must not
+restore those controls. Preserve unfinished logic as editable source, and never
+replay queued edits against a replacement project.
 Do not use computer or browser automation to operate the app unless the user
 explicitly changes that arrangement. Distinguish implemented code, passing
 tests, user-observed GUI behavior and hardware evidence.

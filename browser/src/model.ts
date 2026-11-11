@@ -1,4 +1,25 @@
 export type Point = { x: number; y: number };
+export type FlowDefinition = {
+  flowchart_id: string;
+  display_name: string;
+  parameters: {
+    parameter_id: string;
+    type: string;
+    access?: string;
+    value_type?: string;
+  }[];
+  outputs: { output_id: string; label?: string }[];
+  root: string;
+  nodes: NonNullable<Route["response"]>["nodes"];
+  [key: string]: unknown;
+};
+export type Variable = {
+  variable_id: string;
+  value_type: "int32" | "bool";
+  initial: number | boolean;
+  minimum?: number;
+  maximum?: number;
+};
 export type State = {
   state_id: string;
   display_name: string;
@@ -38,6 +59,8 @@ export type Logic = {
   events: unknown[];
   input_receivers: Record<string, string>;
   timer_receivers: Record<string, string>;
+  flowchart_links?: { flowchart_id: string; definition_ref: string }[];
+  flowcharts?: FlowDefinition[];
   layout?: Record<string, Point>;
   [key: string]: unknown;
 };
@@ -72,6 +95,9 @@ export type DocumentResult = {
       project_name: string;
       execution_semantics: string;
       entry_scene: string;
+      flowchart_definitions?: FlowDefinition[];
+      variable_model?: string;
+      package_variables?: Variable[];
       editor?: {
         state_graph?: {
           scenes?: Record<string, { nodes?: Record<string, Point> }>;
@@ -209,6 +235,7 @@ export function linearResponse(route: Route) {
   if (!response) return null;
   const visited = new Set<string>();
   const actions: typeof response.nodes = [];
+  const calls: typeof response.nodes = [];
   let id = response.root;
   while (!visited.has(id)) {
     if (id === "unconnected") {
@@ -217,7 +244,7 @@ export function linearResponse(route: Route) {
         !terminal.target_scene &&
         !terminal.scene_exit_ref &&
         visited.size + 1 === response.nodes.length
-        ? { actions, terminal, connected: false }
+        ? { actions, calls, terminal, connected: false }
         : null;
     }
     visited.add(id);
@@ -227,8 +254,35 @@ export function linearResponse(route: Route) {
       return !node.target_scene &&
         !node.scene_exit_ref &&
         visited.size === response.nodes.length
-        ? { actions, terminal: node, connected: true }
+        ? { actions, calls, terminal: node, connected: true }
         : null;
+    // The first flow slice admits an explicit Pass path and optional Blocked
+    // terminal. Arbitrary branching calls remain preserved, never flattened.
+    if (node.kind === "call" && calls.length === 0 && actions.length === 0) {
+      const exits = node.continuations as Record<string, string> | undefined;
+      if (
+        !exits ||
+        typeof exits.out !== "string" ||
+        Object.keys(exits).some((k) => k !== "out" && k !== "blocked")
+      )
+        return null;
+      if (exits.blocked) {
+        const blocked = response.nodes.find((n) => n.node_id === exits.blocked);
+        if (
+          !blocked ||
+          blocked.kind !== "return" ||
+          blocked.target_state ||
+          blocked.target_scene ||
+          blocked.scene_exit_ref ||
+          exits.blocked === exits.out
+        )
+          return null;
+        visited.add(blocked.node_id);
+      }
+      calls.push(node);
+      id = exits.out;
+      continue;
+    }
     if (
       node.kind !== "actions" ||
       !Array.isArray(node.actions) ||
@@ -349,6 +403,11 @@ export function connectRoute(
   if (response.root === "unconnected") response.root = terminal.node_id;
   response.nodes.forEach((n) => {
     if (n.next === "unconnected") n.next = terminal.node_id;
+    if (
+      n.kind === "call" &&
+      (n.continuations as Record<string, string>).out === "unconnected"
+    )
+      (n.continuations as Record<string, string>).out = terminal.node_id;
   });
   return {
     kind: "scene.response.set",
@@ -370,6 +429,11 @@ export function disconnectRoute(scene: Scene, id: string): Command {
   if (last)
     response.nodes.find((n) => n.node_id === last.node_id)!.next =
       "unconnected";
+  else if (chain.calls.length)
+    (
+      response.nodes.find((n) => n.node_id === chain.calls[0].node_id)!
+        .continuations as Record<string, string>
+    ).out = "unconnected";
   else response.root = "unconnected";
   return {
     kind: "scene.response.set",

@@ -20,7 +20,10 @@ import {
   Image,
   Box,
   Diamond,
+  GitBranch,
 } from "lucide-react";
+import { FlowInspector } from "./FlowInspector";
+import { definitionFor, removePlacement } from "./flowAuthoring";
 import {
   AssetsWorkspace,
   PlacementWorkspace,
@@ -45,6 +48,15 @@ import {
 } from "./authoringFeedback";
 import { BrowserRuntime, fromBase64, toBase64 } from "./runtime";
 import { PreviewHost, type Preview } from "./preview";
+import { getBrowserSession } from "./browserSession";
+import { operationError } from "./operationErrors";
+import {
+  canRunProjectOperation,
+  projectSessionTransition,
+  sessionDocument,
+  type ProjectSession,
+  type ProjectSessionEvent,
+} from "./projectSession";
 import { savedProjects, saveProject, type SavedProject } from "./storage";
 import { LogicCanvas, type Selection, type Tool } from "./LogicCanvas";
 import {
@@ -144,8 +156,26 @@ export default function App() {
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [status, setStatus] = useState("Loading browser runtime…");
-  const [doc, setDoc] = useState<DocumentResult | null>(null),
-    [sceneId, setSceneId] = useState("main"),
+  const sessionRef = useRef<ProjectSession<DocumentResult>>({ phase: "empty" });
+  const sessionGeneration = useRef(0);
+  const [projectSession, setProjectSession] = useState(sessionRef.current);
+  const doc = sessionDocument(projectSession);
+  const editingProject = projectSession.phase === "editing";
+  function sessionEvent(event: ProjectSessionEvent<DocumentResult>) {
+    sessionRef.current = projectSessionTransition(sessionRef.current, event);
+    current.current = sessionDocument(sessionRef.current);
+    if (event.type === "loading" || event.type === "lost") {
+      sessionGeneration.current++;
+      setShowProblems(false);
+      setTriggerState(null);
+      setFocusConnection(null);
+      setTool("select");
+      setPlacementTool("select");
+      setReplacement(null);
+    }
+    setProjectSession(sessionRef.current);
+  }
+  const [sceneId, setSceneId] = useState("main"),
     [root, setRoot] = useState(""),
     [name, setName] = useState("Untitled project"),
     [unsaved, setUnsaved] = useState(false);
@@ -163,7 +193,6 @@ export default function App() {
     reason: string;
   }>({ mode: "idle", reason: "" });
   const [recent, setRecent] = useState<SavedProject[]>([]),
-    [showOpen, setShowOpen] = useState(false),
     [replacement, setReplacement] = useState<(() => void) | null>(null);
   const [triggerState, setTriggerState] = useState<string | null>(null),
     [input, setInput] = useState("BUTTON_A"),
@@ -178,20 +207,30 @@ export default function App() {
   const [focusConnection, setFocusConnection] = useState<{
     sceneId: string;
     routeId: string;
+    flowId?: string;
     token: number;
   } | null>(null);
   const focusSequence = useRef(0);
-  function showConnection(sceneId: string, routeId?: string) {
+  function showConnection(sceneId: string, routeId?: string, flowId?: string) {
     setSceneId(sceneId);
     switchWorkspace("logic");
-    setShowOpen(false);
+    sessionEvent({ type: "return" });
     setShowProblems(false);
-    selected({ kind: routeId ? "route" : "scene", id: routeId ?? sceneId });
+    selected({
+      kind: flowId ? "flow" : routeId ? "route" : "scene",
+      id: flowId ?? routeId ?? sceneId,
+    });
     if (routeId)
-      setFocusConnection({ sceneId, routeId, token: ++focusSequence.current });
+      setFocusConnection({
+        sceneId,
+        routeId,
+        flowId,
+        token: ++focusSequence.current,
+      });
   }
   const file = useRef<HTMLInputElement>(null);
   function switchWorkspace(value: "logic" | "scene" | "assets") {
+    sessionEvent({ type: "return" });
     setWorkspace(value);
     setTool("select");
     setPlacementTool("select");
@@ -253,58 +292,119 @@ export default function App() {
     );
   }
 
-  function adopt(result: DocumentResult) {
-    current.current = result;
-    setDoc(result);
+  function adopt(result: DocumentResult, opened = false) {
+    sessionEvent({ type: opened ? "loaded" : "updated", document: result });
     setUnsaved(result.dirty || nameDirty.current || journal.current.dirty);
   }
-  const perform = useCallback((work: () => Promise<void>, quiet = false) => {
-    if (!quiet) {
-      pending.current++;
-      setBusy(true);
-      setError("");
-    }
-    const job = queue.current
-      .then(work)
-      .catch(async (cause) => {
-        setError(cause instanceof Error ? cause.message : String(cause));
-        if (current.current?.execution_issues?.length) setShowProblems(true);
-        if (host.current?.snapshot) {
-          running.current = false;
-          setRunning(false);
-          let reason = cause instanceof Error ? cause.message : String(cause);
-          try {
-            await host.current.stop();
-          } catch (stopError) {
-            reason += ` · Could not finish stopping: ${String(stopError)}`;
+  const perform = useCallback(
+    (work: () => Promise<void>, quiet = false, requiresProject = true) => {
+      const generation = sessionGeneration.current;
+      if (!quiet) {
+        pending.current++;
+        setBusy(true);
+        setError("");
+      }
+      const job = queue.current
+        .then(() => {
+          // An operation queued for a lost/replaced project must never run against
+          // a different project, or resurrect the old document in the interface.
+          if (
+            requiresProject &&
+            !canRunProjectOperation(
+              sessionRef.current,
+              generation,
+              sessionGeneration.current,
+            )
+          )
+            return;
+          return work();
+        })
+        .catch(async (cause) => {
+          const failure = operationError(cause);
+          setError(failure.message);
+          setShowProblems(failure.showProblems);
+          if (failure.sessionLost || sessionRef.current.phase === "loading") {
+            sessionEvent({
+              type: "lost",
+              reason: failure.backendUnavailable
+                ? "The browser backend stopped. Refresh this page, then reopen a saved project. Unsaved backend edits are no longer available."
+                : failure.sessionLost
+                  ? "The backend no longer has this project loaded. Reopen a saved copy to continue. Unsaved backend edits cannot be recovered from the displayed document."
+                  : "The project could not be opened. Studio cannot confirm which project is loaded, so editing is unavailable. Choose a saved project or create a new one.",
+            });
+            running.current = false;
+            setRunning(false);
+            setPreview(null);
+            if (failure.backendUnavailable) setReady(false);
+            setStatus(
+              failure.backendUnavailable
+                ? "Backend unavailable · refresh and reopen"
+                : "No editable project · reopen a saved project",
+            );
           }
-          setPreviewStatus({
-            mode: "error",
-            reason: `Preview stopped: ${reason}`,
-          });
-          setInspector(true);
-        }
-      })
-      .finally(() => {
-        if (!quiet) {
-          pending.current--;
-          setBusy(pending.current > 0);
-        }
-      });
-    queue.current = job;
-    return job;
-  }, []);
+          if (host.current?.snapshot) {
+            running.current = false;
+            setRunning(false);
+            let reason = cause instanceof Error ? cause.message : String(cause);
+            try {
+              await host.current.stop();
+            } catch (stopError) {
+              reason += ` · Could not finish stopping: ${String(stopError)}`;
+            }
+            setPreviewStatus({
+              mode: "error",
+              reason: `Preview stopped: ${reason}`,
+            });
+            setInspector(true);
+          }
+        })
+        .finally(() => {
+          if (!quiet) {
+            pending.current--;
+            setBusy(pending.current > 0);
+          }
+        });
+      queue.current = job;
+      return job;
+    },
+    [],
+  );
   useEffect(() => {
-    const backend = new BrowserRuntime();
-    runtime.current = backend;
-    host.current = new PreviewHost(backend);
     let live = true;
-    backend
-      .initialize()
+    let failed = false;
+    let detachFailure: (() => void) | undefined;
+    // Rebinding the interface must not replace its live authoring session.
+    const initialize = async () => {
+      const session = getBrowserSession();
+      runtime.current = session.runtime;
+      host.current = session.preview;
+      detachFailure = session.runtime.onFailure((cause) => {
+        if (!live) return;
+        failed = true;
+        setReady(false);
+        running.current = false;
+        setRunning(false);
+        setPreview(null);
+        sessionEvent({
+          type: "lost",
+          reason:
+            "The browser backend stopped. Refresh this page, then reopen a saved project. Unsaved backend edits are no longer available.",
+        });
+        setError(cause.message);
+        setStatus("Backend unavailable · refresh and reopen");
+        void session.preview.stop().catch(() => undefined);
+      });
+      await session.ready;
+    };
+    initialize()
       .then(() => {
-        if (live) {
+        if (live && !failed) {
           setReady(true);
-          setStatus("API 140 · Ready");
+          setStatus((previous) =>
+            previous === "Loading browser runtime…"
+              ? "Backend ready · create or open a project"
+              : previous,
+          );
         }
       })
       .catch((e) => {
@@ -319,12 +419,14 @@ export default function App() {
       );
     return () => {
       live = false;
-      backend.close();
+      detachFailure?.();
+      // The browser releases the dedicated worker when this page is destroyed.
+      // React cleanup also runs during hot reload, so it must not close it.
     };
   }, []);
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
-      if (unsaved) {
+      if (unsaved && current.current) {
         event.preventDefault();
         event.returnValue = "";
       }
@@ -411,6 +513,7 @@ export default function App() {
     doc?.document.scenes.find((s) => s.scene_id === sceneId) ??
     doc?.document.scenes[0];
   function selected(s: Selection) {
+    sessionEvent({ type: "return" });
     setFocusConnection(null);
     setTool("select");
     setPlacementTool("select");
@@ -455,7 +558,7 @@ export default function App() {
     });
   }
   function move(
-    kind: "state" | "machine",
+    kind: "state" | "machine" | "flow",
     id: string,
     point: { x: number; y: number },
   ) {
@@ -466,7 +569,11 @@ export default function App() {
     if (
       kind === "machine"
         ? !target.machine_logic.machines.some((m) => m.machine_id === id)
-        : !target.states.some((s) => s.state_id === id)
+        : kind === "flow"
+          ? !target.machine_logic.flowchart_links?.some(
+              (l) => l.flowchart_id === id,
+            )
+          : !target.states.some((s) => s.state_id === id)
     )
       return;
     journal.current.record(
@@ -477,41 +584,65 @@ export default function App() {
     setStatus("Layout edited · not saved");
   }
   function replace(action: () => void) {
-    if (unsaved) setReplacement(() => action);
+    if (current.current && unsaved) setReplacement(() => action);
     else action();
+  }
+  function chooseProject() {
+    if (!current.current) return;
+    void perform(async () => {
+      if (running.current) {
+        running.current = false;
+        setRunning(false);
+        setPreview(await host.current!.pause());
+        setPreviewStatus({
+          mode: "paused",
+          reason:
+            "Paused while choosing a project. Resume continues from here.",
+        });
+      }
+      setShowProblems(false);
+      sessionEvent({ type: "choose" });
+    });
   }
   function newProject() {
     replace(
       () =>
-        void perform(async () => {
-          await stop();
-          setPreview(null);
-          setPreviewStatus({ mode: "idle", reason: "" });
-          const allocated =
-            await runtime.current!.transport("project.allocate");
-          const created = await runtime.current!.rpc<DocumentResult>(
-            "project.create",
-            { path: allocated.root, execution_semantics: "terminal_order_v1" },
-          );
-          setFocusConnection(null);
-          setRoot(allocated.root);
-          setName("Untitled project");
-          setPlacementFrame("");
-          setPlacementTool("select");
-          nameDirty.current = false;
-          journal.current.reset(initializeLayout(emptyLayout(), created));
-          publishLayout();
-          adopt(created);
-          setUnsaved(true);
-          setSceneId(created.document.project.entry_scene);
-          setSelection({
-            kind: "scene",
-            id: created.document.project.entry_scene,
-          });
-          setTool("select");
-          setShowOpen(false);
-          setStatus("New project · not saved");
-        }),
+        void perform(
+          async () => {
+            await stop();
+            setPreview(null);
+            setPreviewStatus({ mode: "idle", reason: "" });
+            const allocated =
+              await runtime.current!.transport("project.allocate");
+            sessionEvent({ type: "loading", label: "Creating project…" });
+            const created = await runtime.current!.rpc<DocumentResult>(
+              "project.create",
+              {
+                path: allocated.root,
+                execution_semantics: "terminal_order_v1",
+              },
+            );
+            setFocusConnection(null);
+            setRoot(allocated.root);
+            setName("Untitled project");
+            setPlacementFrame("");
+            setPlacementTool("select");
+            nameDirty.current = false;
+            journal.current.reset(initializeLayout(emptyLayout(), created));
+            publishLayout();
+            adopt(created, true);
+            setUnsaved(true);
+            setSceneId(created.document.project.entry_scene);
+            setSelection({
+              kind: "scene",
+              id: created.document.project.entry_scene,
+            });
+            setTool("select");
+            setStatus("New project · not saved");
+          },
+          false,
+          false,
+        ),
     );
   }
   async function openArchive(archive: string, label: string) {
@@ -522,6 +653,7 @@ export default function App() {
     const imported = await runtime.current!.transport("project.import", {
       data_base64: toBase64(unpacked.archive),
     });
+    sessionEvent({ type: "loading", label: `Opening ${label}…` });
     const loaded = await runtime.current!.rpc<DocumentResult>("project.load", {
       path: imported.root,
     });
@@ -533,11 +665,10 @@ export default function App() {
     nameDirty.current = false;
     journal.current.reset(initializeLayout(unpacked.layout, loaded));
     publishLayout();
-    adopt(loaded);
+    adopt(loaded, true);
     setSceneId(loaded.document.project.entry_scene);
     setSelection({ kind: "scene", id: loaded.document.project.entry_scene });
     setTool("select");
-    setShowOpen(false);
     setStatus("Opened saved project");
   }
   function save(download = false) {
@@ -651,7 +782,12 @@ export default function App() {
   }
   function deleteSelected() {
     if (!scene) return;
-    if (selection.kind === "object")
+    if (selection.kind === "flow")
+      edit(
+        (s) => removePlacement(s, selection.id),
+        () => selected({ kind: "scene", id: scene!.scene_id }),
+      );
+    else if (selection.kind === "object")
       edit(
         (s) => [
           {
@@ -756,7 +892,9 @@ export default function App() {
   const newModel =
     doc?.document.project.execution_semantics === "terminal_order_v1";
   return (
-    <div className={`studio ${inspector ? "" : "inspector-closed"}`}>
+    <div
+      className={`studio ${inspector ? "" : "inspector-closed"} ${editingProject ? "" : "project-screen"}`}
+    >
       <header className="app-bar">
         <a className="brand" href="#" onClick={(e) => e.preventDefault()}>
           <span className="brand-mark">p</span>
@@ -768,8 +906,14 @@ export default function App() {
         <div className="document-title">
           <input
             aria-label="Project name"
-            value={name}
-            disabled={!doc}
+            value={
+              doc
+                ? name
+                : projectSession.phase === "lost"
+                  ? "Project unavailable"
+                  : "No project open"
+            }
+            disabled={!editingProject || busy}
             onChange={(e) => {
               setName(e.target.value);
               nameDirty.current = true;
@@ -787,221 +931,289 @@ export default function App() {
             <Plus size={17} />
             New
           </button>
-          <button
-            onClick={() => setShowOpen(!showOpen)}
-            disabled={!ready || busy}
-          >
+          <button onClick={chooseProject} disabled={!ready || busy}>
             <FolderOpen size={17} />
             Open
           </button>
-          <button onClick={() => save()} disabled={!doc || busy}>
+          <button onClick={() => save()} disabled={!editingProject || busy}>
             <Save size={17} />
             Save
           </button>
-          <button onClick={() => save(true)} disabled={!doc || busy}>
+          <button onClick={() => save(true)} disabled={!editingProject || busy}>
             <Download size={17} />
             <span className="wide-label">Download</span>
           </button>
         </div>
       </header>
-      <aside className="hierarchy">
-        <div className="section-title">PROJECT</div>
-        {doc ? (
-          <>
-            <div className="egg-entry">
-              Egg entry <ArrowLabel />
-              {
-                doc.document.scenes.find(
-                  (s) => s.scene_id === doc.document.project.entry_scene,
-                )?.display_name
-              }
-            </div>
-            {doc.document.scenes.map((s) => (
-              <div key={s.scene_id}>
-                <button
-                  className={`tree-scene ${scene?.scene_id === s.scene_id ? "current" : ""}`}
-                  onClick={() => {
-                    setSceneId(s.scene_id);
-                    selected({ kind: "scene", id: s.scene_id });
-                  }}
-                >
-                  <ChevronRight size={15} />
-                  {s.display_name}
-                </button>
-                {s.scene_id === scene?.scene_id &&
-                  (s.machine_logic?.machines ?? []).map((m) => (
-                    <div className="tree-machine" key={m.machine_id}>
+      {editingProject && (
+        <aside className="hierarchy">
+          <div className="section-title">PROJECT</div>
+          {doc ? (
+            <>
+              <div className="egg-entry">
+                Egg entry <ArrowLabel />
+                {
+                  doc.document.scenes.find(
+                    (s) => s.scene_id === doc.document.project.entry_scene,
+                  )?.display_name
+                }
+              </div>
+              {doc.document.scenes.map((s) => (
+                <div key={s.scene_id}>
+                  <button
+                    className={`tree-scene ${scene?.scene_id === s.scene_id ? "current" : ""}`}
+                    onClick={() => {
+                      setSceneId(s.scene_id);
+                      selected({ kind: "scene", id: s.scene_id });
+                    }}
+                  >
+                    <ChevronRight size={15} />
+                    {s.display_name}
+                  </button>
+                  {s.scene_id === scene?.scene_id &&
+                    (s.machine_logic?.machines ?? []).map((m) => (
+                      <div className="tree-machine" key={m.machine_id}>
+                        <button
+                          className={
+                            selection.kind === "machine" &&
+                            selection.id === m.machine_id
+                              ? "tree-selected"
+                              : ""
+                          }
+                          onClick={() =>
+                            selected({ kind: "machine", id: m.machine_id })
+                          }
+                        >
+                          <Workflow size={15} />
+                          {m.display_name}
+                        </button>
+                        {m.states.map((id) => (
+                          <button
+                            className={`tree-state ${selection.kind === "state" && selection.id === id ? "tree-selected" : ""}`}
+                            key={id}
+                            onClick={() => selected({ kind: "state", id })}
+                          >
+                            <Square size={12} />
+                            {s.states.find((st) => st.state_id === id)
+                              ?.display_name ?? id}
+                          </button>
+                        ))}
+                      </div>
+                    ))}
+                </div>
+              ))}
+              {scene && (
+                <div className="tree-machine">
+                  <small>OBJECTS</small>
+                  {(scene.objects ?? []).map((o) => (
+                    <button
+                      key={o.object_id}
+                      className={
+                        selection.kind === "object" &&
+                        selection.id === o.object_id
+                          ? "tree-selected"
+                          : ""
+                      }
+                      onClick={() =>
+                        selected({ kind: "object", id: o.object_id })
+                      }
+                    >
+                      <Box size={14} />
+                      {o.display_name ?? o.object_id}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="hierarchy-footer">
+                {scene && (
+                  <div className="tree-machine">
+                    <small>FLOWCHARTS</small>
+                    {(scene.machine_logic.flowchart_links ?? []).map((link) => (
                       <button
+                        key={link.flowchart_id}
                         className={
-                          selection.kind === "machine" &&
-                          selection.id === m.machine_id
+                          selection.kind === "flow" &&
+                          selection.id === link.flowchart_id
                             ? "tree-selected"
                             : ""
                         }
                         onClick={() =>
-                          selected({ kind: "machine", id: m.machine_id })
+                          selected({ kind: "flow", id: link.flowchart_id })
                         }
                       >
-                        <Workflow size={15} />
-                        {m.display_name}
+                        <GitBranch size={14} />
+                        {definitionFor(doc, scene, link.flowchart_id)
+                          ?.display_name ?? "Missing flowchart"}
                       </button>
-                      {m.states.map((id) => (
-                        <button
-                          className={`tree-state ${selection.kind === "state" && selection.id === id ? "tree-selected" : ""}`}
-                          key={id}
-                          onClick={() => selected({ kind: "state", id })}
-                        >
-                          <Square size={12} />
-                          {s.states.find((st) => st.state_id === id)
-                            ?.display_name ?? id}
-                        </button>
-                      ))}
-                    </div>
-                  ))}
+                    ))}
+                  </div>
+                )}
+                Scenes hold objects and logic.
+                <br />
+                Assets remain independent.
               </div>
-            ))}
-            {scene && (
-              <div className="tree-machine">
-                <small>OBJECTS</small>
-                {(scene.objects ?? []).map((o) => (
-                  <button
-                    key={o.object_id}
-                    className={
-                      selection.kind === "object" &&
-                      selection.id === o.object_id
-                        ? "tree-selected"
-                        : ""
-                    }
-                    onClick={() =>
-                      selected({ kind: "object", id: o.object_id })
-                    }
-                  >
-                    <Box size={14} />
-                    {o.display_name ?? o.object_id}
-                  </button>
-                ))}
-              </div>
-            )}
-            <div className="hierarchy-footer">
-              Scenes hold objects and logic.
-              <br />
-              Assets remain independent.
-            </div>
-          </>
-        ) : (
-          <p className="muted">Create or open a project.</p>
-        )}
-      </aside>
+            </>
+          ) : (
+            <p className="muted">Create or open a project.</p>
+          )}
+        </aside>
+      )}
       <main className="workspace">
-        <div className="workspace-bar">
-          <nav className="workspace-tabs" aria-label="Workspace">
+        {editingProject && (
+          <div className="workspace-bar">
+            <nav className="workspace-tabs" aria-label="Workspace">
+              <button
+                className={workspace === "scene" ? "chosen" : ""}
+                onClick={() => switchWorkspace("scene")}
+              >
+                <Box size={16} />
+                Scene
+              </button>
+              <button
+                className={workspace === "logic" ? "chosen" : ""}
+                onClick={() => switchWorkspace("logic")}
+              >
+                <Workflow size={16} />
+                Logic
+              </button>
+              <button
+                className={workspace === "assets" ? "chosen" : ""}
+                onClick={() => switchWorkspace("assets")}
+              >
+                <Image size={16} />
+                Assets
+              </button>
+            </nav>
+            <span>{scene?.display_name ?? "New project"}</span>
+            <div className="spacer" />
             <button
-              className={workspace === "scene" ? "chosen" : ""}
-              onClick={() => switchWorkspace("scene")}
+              aria-label="Undo"
+              title="Undo"
+              disabled={!journal.current.canUndo || busy}
+              onClick={() => history("undo")}
             >
-              <Box size={16} />
-              Scene
+              <Undo2 size={18} />
             </button>
             <button
-              className={workspace === "logic" ? "chosen" : ""}
-              onClick={() => switchWorkspace("logic")}
+              aria-label="Redo"
+              title="Redo"
+              disabled={!journal.current.canRedo || busy}
+              onClick={() => history("redo")}
             >
-              <Workflow size={16} />
-              Logic
+              <Redo2 size={18} />
             </button>
             <button
-              className={workspace === "assets" ? "chosen" : ""}
-              onClick={() => switchWorkspace("assets")}
+              className={
+                feedback.errors.length
+                  ? "errors-button"
+                  : feedback.unfinished.length
+                    ? "issues-button"
+                    : ""
+              }
+              onClick={() => setShowProblems(!showProblems)}
+              disabled={!doc}
             >
-              <Image size={16} />
-              Assets
+              <AlertCircle size={16} />
+              {feedbackLabel}
             </button>
-          </nav>
-          <span>{scene?.display_name ?? "New project"}</span>
-          <div className="spacer" />
-          <button
-            aria-label="Undo"
-            title="Undo"
-            disabled={!journal.current.canUndo || busy}
-            onClick={() => history("undo")}
-          >
-            <Undo2 size={18} />
-          </button>
-          <button
-            aria-label="Redo"
-            title="Redo"
-            disabled={!journal.current.canRedo || busy}
-            onClick={() => history("redo")}
-          >
-            <Redo2 size={18} />
-          </button>
-          <button
-            className={
-              feedback.errors.length
-                ? "errors-button"
-                : feedback.unfinished.length
-                  ? "issues-button"
-                  : ""
-            }
-            onClick={() => setShowProblems(!showProblems)}
-            disabled={!doc}
-          >
-            <AlertCircle size={16} />
-            {feedbackLabel}
-          </button>
-          <button
-            className="run-button"
-            disabled={!doc || !ready || busy || !newModel}
-            onClick={() => (isRunning ? void perform(() => stop()) : run())}
-          >
-            {isRunning ? <StopIcon size={15} /> : <Play size={16} />}{" "}
-            {isRunning
-              ? "Stop"
-              : previewStatus.mode === "paused"
-                ? "Resume"
-                : "Run"}
-          </button>
-          <button
-            onClick={() => setInspector(!inspector)}
-            aria-label="Toggle inspector"
-          >
-            {inspector ? (
-              <PanelRightClose size={18} />
-            ) : (
-              <PanelRightOpen size={18} />
-            )}
-          </button>
-        </div>
-        {showOpen ? (
+            <button
+              className="run-button"
+              disabled={!doc || !ready || busy || !newModel}
+              onClick={() => (isRunning ? void perform(() => stop()) : run())}
+            >
+              {isRunning ? <StopIcon size={15} /> : <Play size={16} />}{" "}
+              {isRunning
+                ? "Stop"
+                : previewStatus.mode === "paused"
+                  ? "Resume"
+                  : "Run"}
+            </button>
+            <button
+              onClick={() => setInspector(!inspector)}
+              aria-label="Toggle inspector"
+            >
+              {inspector ? (
+                <PanelRightClose size={18} />
+              ) : (
+                <PanelRightOpen size={18} />
+              )}
+            </button>
+          </div>
+        )}
+        {!editingProject ? (
           <div className="open-panel">
-            <h2>Open a project</h2>
-            <p>
-              Saved projects stay in this browser. Download a copy to keep or
-              move elsewhere.
-            </p>
-            <button onClick={() => file.current?.click()}>
-              <FolderOpen size={18} />
-              Open project file
-            </button>
-            <div className="saved-list">
-              {recent.map((project) => (
+            <h2>
+              {projectSession.phase === "loading"
+                ? projectSession.label
+                : projectSession.phase === "lost"
+                  ? "Reopen your project"
+                  : doc
+                    ? "Open another project"
+                    : "Create or open a project"}
+            </h2>
+            {projectSession.phase === "lost" && (
+              <p role="alert">{projectSession.reason}</p>
+            )}
+            {doc && (
+              <p>
+                <strong>{name}</strong> is still open
+                {unsaved ? " with unsaved changes" : ""}. Cancel to return to
+                your workspace.
+              </p>
+            )}
+            {projectSession.phase !== "loading" && (
+              <>
+                <p>
+                  Saved projects stay in this browser. Download a copy to keep
+                  or move elsewhere.
+                </p>
                 <button
-                  key={project.id}
-                  onClick={() =>
-                    replace(
-                      () =>
-                        void perform(() =>
-                          openArchive(project.archive, project.name),
-                        ),
-                    )
-                  }
+                  disabled={!ready || busy}
+                  onClick={() => file.current?.click()}
                 >
-                  <strong>{project.name}</strong>
-                  <small>{new Date(project.savedAt).toLocaleString()}</small>
+                  <FolderOpen size={18} />
+                  Open project file
                 </button>
-              ))}
-            </div>
-            <button onClick={() => setShowOpen(false)}>Back to canvas</button>
+                <div className="saved-list">
+                  {recent.map((project) => (
+                    <button
+                      key={project.id}
+                      disabled={!ready || busy}
+                      onClick={() =>
+                        replace(
+                          () =>
+                            void perform(
+                              () => openArchive(project.archive, project.name),
+                              false,
+                              false,
+                            ),
+                        )
+                      }
+                    >
+                      <strong>{project.name}</strong>
+                      <small>
+                        {new Date(project.savedAt).toLocaleString()}
+                      </small>
+                    </button>
+                  ))}
+                </div>
+                {!recent.length && (
+                  <p>No projects have been saved in this browser yet.</p>
+                )}
+                {doc ? (
+                  <button
+                    disabled={busy}
+                    onClick={() => sessionEvent({ type: "return" })}
+                  >
+                    Cancel · return to {name}
+                  </button>
+                ) : (
+                  <button disabled={!ready || busy} onClick={newProject}>
+                    New project
+                  </button>
+                )}
+              </>
+            )}
           </div>
         ) : doc && workspace === "assets" ? (
           <AssetsWorkspace
@@ -1057,19 +1269,38 @@ export default function App() {
           <ReactFlowProvider>
             <div className="canvas">
               <nav className="palette" aria-label="Logic tools">
-                {(
-                  [
-                    { id: "select", label: "Select", Icon: MousePointer2 },
-                    { id: "machine", label: "Machine", Icon: Workflow },
-                    { id: "state", label: "State", Icon: Square },
-                    { id: "action", label: "Action", Icon: Diamond },
-                  ] as const
+                {selection.kind === "flow" && (
+                  <button
+                    onClick={() =>
+                      selected({ kind: "scene", id: scene.scene_id })
+                    }
+                  >
+                    ← Logic tools
+                  </button>
+                )}
+                {(selection.kind === "flow"
+                  ? ([
+                      { id: "select", label: "Select", Icon: MousePointer2 },
+                      { id: "condition", label: "Condition", Icon: GitBranch },
+                    ] as const)
+                  : ([
+                      { id: "select", label: "Select", Icon: MousePointer2 },
+                      { id: "machine", label: "Machine", Icon: Workflow },
+                      { id: "state", label: "State", Icon: Square },
+                      { id: "action", label: "Action", Icon: Diamond },
+                      { id: "flow", label: "Flowchart", Icon: GitBranch },
+                    ] as const)
                 ).map((item) => (
                   <button
                     key={item.id}
                     className={tool === item.id ? "chosen" : ""}
                     onClick={() => setTool(item.id)}
-                    disabled={!newModel}
+                    disabled={
+                      !newModel ||
+                      (item.id === "condition" &&
+                        !!definitionFor(doc, scene, selection.id)?.parameters
+                          .length)
+                    }
                   >
                     <item.Icon size={23} />
                     <span>{item.label}</span>
@@ -1107,30 +1338,10 @@ export default function App() {
           </ReactFlowProvider>
         ) : (
           <div className="welcome">
-            <span className="welcome-eyebrow">
-              MAKE SOMETHING SMALL. BUILD FROM THERE.
-            </span>
-            <h1>
-              Your game starts
-              <br />
-              with one State.
-            </h1>
+            <h2>No logic canvas for this Scene</h2>
             <p>
-              A Scene, a machine, and a place to begin.
-              <br />
-              Everything else is yours to connect.
+              Your project is open. Use Scene or Assets to inspect its content.
             </p>
-            <button
-              className="primary"
-              disabled={!ready || busy}
-              onClick={newProject}
-            >
-              <Plus size={19} />
-              New project
-            </button>
-            <span className="muted">
-              {ready ? "Runs in your browser. No companion app." : status}
-            </span>
           </div>
         )}
         {replacement && (
@@ -1140,7 +1351,14 @@ export default function App() {
               Save or download it before replacing it, or explicitly discard
               them.
             </span>
-            <button onClick={() => setReplacement(null)}>Keep editing</button>
+            <button
+              onClick={() => {
+                setReplacement(null);
+                sessionEvent({ type: "return" });
+              }}
+            >
+              Keep editing
+            </button>
             <button
               onClick={() => {
                 const action = replacement;
@@ -1152,7 +1370,24 @@ export default function App() {
             </button>
           </div>
         )}
-        {showProblems && (
+        {error && (
+          <section className="operation-error" role="alert">
+            <div>
+              <strong>{operationError(error).title}</strong>
+              {operationError(error).guidance && (
+                <p>{operationError(error).guidance}</p>
+              )}
+              <p className="operation-error-detail">{error}</p>
+            </div>
+            <button
+              aria-label="Dismiss operation error"
+              onClick={() => setError("")}
+            >
+              Dismiss
+            </button>
+          </section>
+        )}
+        {editingProject && showProblems && (
           <section className="problems">
             <header>
               <strong>Project problems</strong>
@@ -1167,16 +1402,20 @@ export default function App() {
                 </p>
                 {feedback.unfinished.map((item) => (
                   <article
-                    key={item.sceneId + ":" + item.routeId}
+                    key={item.sceneId + ":" + item.routeId + ":" + item.title}
                     className="unfinished-card"
                   >
                     <small>{item.location}</small>
                     <strong>{item.title}</strong>
                     <p>{item.guidance}</p>
                     <button
-                      onClick={() => showConnection(item.sceneId, item.routeId)}
+                      onClick={() =>
+                        showConnection(item.sceneId, item.routeId, item.flowId)
+                      }
                     >
-                      Show output to connect →
+                      {item.flowId
+                        ? "Show flowchart →"
+                        : "Show output to connect →"}
                     </button>
                     {!!item.technical.length && (
                       <details>
@@ -1237,13 +1476,22 @@ export default function App() {
           </section>
         )}
       </main>
-      {inspector && (
+      {editingProject && inspector && (
         <aside className="inspector">
           <div className="section-title">INSPECTOR</div>
           {scene && newModel ? (
             <>
-              {selection.kind === "object" &&
-              scene.objects?.some((o) => o.object_id === selection.id) ? (
+              {selection.kind === "flow" ? (
+                <FlowInspector
+                  key={selection.id}
+                  document={doc}
+                  scene={scene}
+                  alias={selection.id}
+                  busy={busy}
+                  edit={edit}
+                />
+              ) : selection.kind === "object" &&
+                scene.objects?.some((o) => o.object_id === selection.id) ? (
                 <>
                   <ObjectInspector
                     doc={doc!}
@@ -1555,9 +1803,11 @@ export default function App() {
                   <Trash2 size={15} />
                   {selection.kind === "entry"
                     ? "Disconnect entry"
-                    : selection.kind === "machine"
-                      ? `Delete machine and its ${machine?.states.length ?? 0} States`
-                      : `Delete ${selection.kind === "route" ? "trigger" : selection.kind === "asset" ? "sprite" : selection.kind}`}
+                    : selection.kind === "flow"
+                      ? "Delete placement · disconnect response"
+                      : selection.kind === "machine"
+                        ? `Delete machine and its ${machine?.states.length ?? 0} States`
+                        : `Delete ${selection.kind === "route" ? "trigger" : selection.kind === "asset" ? "sprite" : selection.kind}`}
                 </button>
               )}
             </>
@@ -1691,11 +1941,14 @@ export default function App() {
           }
           replace(
             () =>
-              void perform(async () =>
-                openArchive(
-                  toBase64(new Uint8Array(await picked.arrayBuffer())),
-                  picked.name.replace(/\.peepproj\.zip$|\.zip$/i, ""),
-                ),
+              void perform(
+                async () =>
+                  openArchive(
+                    toBase64(new Uint8Array(await picked.arrayBuffer())),
+                    picked.name.replace(/\.peepproj\.zip$|\.zip$/i, ""),
+                  ),
+                false,
+                false,
               ),
           );
         }}

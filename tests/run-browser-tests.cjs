@@ -31,8 +31,11 @@ function run(executable, args) {
     "browser/src/model.ts",
     "browser/src/authoringFeedback.ts",
     "browser/src/visualAuthoring.ts",
+    "browser/src/flowAuthoring.ts",
     "browser/src/layout.ts",
     "browser/src/projectArchive.ts",
+    "browser/src/operationErrors.ts",
+    "browser/src/projectSession.ts",
     "--target",
     "ES2022",
     "--module",
@@ -45,8 +48,10 @@ function run(executable, args) {
     "--test",
     "tests/browser-model.test.cjs",
     "tests/browser-feedback.test.cjs",
+    "tests/browser-flow.test.cjs",
     "tests/browser-layout.test.cjs",
     "tests/browser-runtime-installer.test.cjs",
+    "tests/browser-session.test.cjs",
   ]);
   const { build } = await import("vite");
   await build({

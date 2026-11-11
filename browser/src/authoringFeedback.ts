@@ -5,10 +5,12 @@ import {
   type Route,
   type Scene,
 } from "./model";
+import { definitionFor, editableFlow } from "./flowAuthoring";
 
 export type UnfinishedConnection = {
   sceneId: string;
   routeId: string;
+  flowId?: string;
   stateIds: string[];
   location: string;
   trigger: string;
@@ -58,10 +60,15 @@ export function unfinishedConnection(
       machine?.display_name ?? route.machine_ref,
       states.join(", ") || "Any State",
     ].join(" / "),
-    title: `${trigger} has no destination yet`,
-    guidance: chain.actions.length
-      ? "Choose a destination State or Stay in the inspector. Your actions are still on this response."
-      : "Drag the highlighted output to a State in this machine, or choose a destination in the inspector. Choose Stay explicitly if it should remain in the current State.",
+    flowId: chain.calls[0]?.flowchart_ref as string | undefined,
+    title: chain.calls.length
+      ? `${trigger}: the flowchart's Pass output has no destination yet`
+      : `${trigger} has no destination yet`,
+    guidance: chain.calls.length
+      ? "Drag the flowchart’s Pass output to a State, or choose a destination or Stay in the trigger inspector. Existing actions are retained."
+      : chain.actions.length
+        ? "Choose a destination State or Stay in the inspector. Your actions are still on this response."
+        : "Drag the highlighted output to a State in this machine, or choose a destination in the inspector. Choose Stay explicitly if it should remain in the current State.",
     technical: [],
   };
 }
@@ -86,6 +93,28 @@ export function authoringFeedback(document: DocumentResult | null) {
     for (const route of scene.machine_logic?.routes ?? []) {
       const item = unfinishedConnection(scene, route);
       if (item) unfinished.push(item);
+      for (const call of linearResponse(route)?.calls ?? []) {
+        const def = definitionFor(document, scene, String(call.flowchart_ref));
+        const args = call.arguments as Record<string, unknown>;
+        if (
+          !editableFlow(def) ||
+          !def?.parameters.length ||
+          args?.value !== undefined
+        )
+          continue;
+        unfinished.push({
+          sceneId: scene.scene_id,
+          routeId: route.route_id,
+          flowId: String(call.flowchart_ref),
+          stateIds: route.from_states,
+          location: `${scene.display_name} / ${def.display_name}`,
+          trigger: triggerLabel(scene, route),
+          title: `${def.display_name} needs a variable`,
+          guidance:
+            "Choose the variable to check in the flowchart inspector, or create one there. The check and its connections are kept while you configure it.",
+          technical: [],
+        });
+      }
     }
   }
   const seen = new Set<string>();
@@ -97,17 +126,27 @@ export function authoringFeedback(document: DocumentResult | null) {
     if (seen.has(key)) continue;
     seen.add(key);
     const target = issueTarget(document, issue);
+    const missingBinding =
+      /Arguments must bind each declared parameter exactly once/i.test(
+        issue.message,
+      );
     const item = unfinished.find(
-      (u) => u.sceneId === target?.sceneId && u.routeId === target.routeId,
+      (u) =>
+        u.sceneId === target?.sceneId &&
+        u.routeId === target.routeId &&
+        (missingBinding
+          ? u.title.endsWith("needs a variable")
+          : !u.title.endsWith("needs a variable")),
     );
     // Translate only the known missing-link diagnostic. Other failures on the
     // same response stay visible, even when that response is also unfinished.
     if (
       item &&
       issue.code === "TERMINAL_ORDER_UNAVAILABLE" &&
-      /: unknown root$|: unknown edge destination 'unconnected'$/i.test(
-        issue.message,
-      )
+      (missingBinding ||
+        /: unknown root$|: unknown edge destination 'unconnected'$|Output continuation must name a caller node$/i.test(
+          issue.message,
+        ))
     )
       item.technical.push(issue);
     else errors.push(issue);

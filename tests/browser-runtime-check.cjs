@@ -26,7 +26,7 @@ app
           res.end("<!doctype html><title>Public worker acceptance</title>");
           return;
         }
-        if (req.url === "/test-host.mjs") {
+        if (req.url.split("?")[0] === "/test-host.mjs") {
           res.setHeader("Content-Type", "text/javascript");
           res.end(
             await fs.readFile(
@@ -569,6 +569,207 @@ app
     document = await rpc("project.undo", {
       project_revision: document.project_revision,
     });
+    const flows = require("../dist-test/browser-model/flowAuthoring.js");
+    const placedFlow = flows.placeFlow(document, scene());
+    await apply(placedFlow.commands);
+    assert.equal(
+      scene().machine_logic.routes[0].response.nodes.some(
+        (n) => n.kind === "call",
+      ),
+      false,
+      "Blank placement never connects itself",
+    );
+    await rpc("project.preview_reset", {
+      project_revision: document.project_revision,
+      scene_id: "main",
+    });
+    await apply(
+      flows.attachFlow(scene(), placedFlow.id, placedFlow.definition, input.id),
+    );
+    await apply(
+      flows.addCondition(document, placedFlow.definition.flowchart_id),
+    );
+    const flowFeedback = authoringFeedback(document);
+    assert.ok(
+      flowFeedback.unfinished.some(
+        (i) =>
+          i.flowId === placedFlow.id && i.title.endsWith("needs a variable"),
+      ),
+      "Unbound check points to its flowchart, not a raw compiler error",
+    );
+    await rpc("project.save", { project_revision: document.project_revision });
+    await assert.rejects(
+      rpc("project.preview_reset", {
+        project_revision: document.project_revision,
+        scene_id: "main",
+      }),
+      /argument|binding|parameter|preview|flow/i,
+    );
+    const variable = flows.createVariable(document, "steps", 0);
+    await apply([
+      ...variable.commands,
+      ...flows.setArguments(scene(), placedFlow.id, {
+        value: { variable_scope: "package", variable_ref: variable.id },
+        limit: 1,
+      }),
+    ]);
+    const blockedStart = await rpc("project.preview_reset", {
+      project_revision: document.project_revision,
+      scene_id: "main",
+    });
+    const blockedResult = await rpc("project.preview_input", {
+      project_revision: document.project_revision,
+      preview_revision: blockedStart.preview_revision,
+      logical_source: "BUTTON_A",
+      event_kind: "press",
+    });
+    assert.equal(
+      blockedResult.machines.find((m) => m.machine_id === "main").state_id,
+      blockedStart.machines.find((m) => m.machine_id === "main").state_id,
+      "Failed check keeps original State",
+    );
+    assert.equal(
+      blockedResult.framebuffer.data_base64,
+      blockedStart.framebuffer.data_base64,
+      "Failed check never runs move action",
+    );
+    await apply(flows.setArguments(scene(), placedFlow.id, { limit: 0 }));
+    const passStart = await rpc("project.preview_reset", {
+      project_revision: document.project_revision,
+      scene_id: "main",
+    });
+    const passResult = await rpc("project.preview_input", {
+      project_revision: document.project_revision,
+      preview_revision: passStart.preview_revision,
+      logical_source: "BUTTON_A",
+      event_kind: "press",
+    });
+    assert.equal(
+      passResult.machines.find((m) => m.machine_id === "main").state_id,
+      second.id,
+      "Passing check reaches existing destination",
+    );
+    assert.ok(
+      !black(passResult, 24, 32) && black(passResult, 32, 32),
+      "Passing check runs existing move action",
+    );
+    const placedSecond = flows.placeFlow(document, scene());
+    await apply(placedSecond.commands);
+    await apply(
+      flows.chooseDefinition(
+        document,
+        scene(),
+        placedSecond.id,
+        placedFlow.definition.flowchart_id,
+      ),
+    );
+    assert.equal(
+      flows.definitionFor(document, scene(), placedSecond.id).flowchart_id,
+      placedFlow.definition.flowchart_id,
+    );
+    const otherInput = model.addTrigger(scene(), "start", "BUTTON_B", "press");
+    await apply(otherInput.commands);
+    await apply([model.connectRoute(scene(), otherInput.id, second.id)]);
+    await apply(
+      flows.attachFlow(
+        scene(),
+        placedSecond.id,
+        flows.definitionFor(document, scene(), placedSecond.id),
+        otherInput.id,
+      ),
+    );
+    await apply(
+      flows.setArguments(scene(), placedSecond.id, {
+        value: { variable_scope: "package", variable_ref: variable.id },
+        limit: 5,
+      }),
+    );
+    assert.equal(
+      flows.uses(scene(), placedFlow.id)[0].call.arguments.limit,
+      0,
+      "First instance keeps its own value",
+    );
+    const secondStart = await rpc("project.preview_reset", {
+      project_revision: document.project_revision,
+      scene_id: "main",
+    });
+    const secondResult = await rpc("project.preview_input", {
+      project_revision: document.project_revision,
+      preview_revision: secondStart.preview_revision,
+      logical_source: "BUTTON_B",
+      event_kind: "press",
+    });
+    assert.equal(
+      secondResult.machines.find((m) => m.machine_id === "main").state_id,
+      "start",
+      "Shared definition with different instance arguments rejects B",
+    );
+    const shared = structuredClone(
+      flows.definitionFor(document, scene(), placedFlow.id),
+    );
+    shared.nodes.find((n) => n.kind === "decision").condition.operator = "ge";
+    await apply([{ kind: "project.flowchart.set", definition: shared }]);
+    assert.deepEqual(
+      flows.definitionFor(document, scene(), placedSecond.id),
+      flows.definitionFor(document, scene(), placedFlow.id),
+      "Shared definition edit is visible in both placements",
+    );
+    await apply(flows.createCheckPreset(document, scene(), placedSecond.id));
+    assert.notEqual(
+      flows.definitionFor(document, scene(), placedSecond.id).flowchart_id,
+      placedFlow.definition.flowchart_id,
+      "Preset creates an independent project copy",
+    );
+    document = await rpc("project.undo", {
+      project_revision: document.project_revision,
+    });
+    assert.equal(
+      flows.definitionFor(document, scene(), placedSecond.id).flowchart_id,
+      placedFlow.definition.flowchart_id,
+    );
+    document = await rpc("project.redo", {
+      project_revision: document.project_revision,
+    });
+    assert.notEqual(
+      flows.definitionFor(document, scene(), placedSecond.id).flowchart_id,
+      placedFlow.definition.flowchart_id,
+    );
+    await apply(
+      flows.setArguments(scene(), placedSecond.id, {
+        value: { variable_scope: "package", variable_ref: variable.id },
+        limit: 5,
+      }),
+    );
+    await apply(flows.removePlacement(scene(), placedFlow.id));
+    assert.equal(
+      model.routeDestination(
+        scene().machine_logic.routes.find((r) => r.route_id === input.id),
+      ),
+      undefined,
+      "Deleting flow placement leaves an explicit unfinished response",
+    );
+    assert.equal(
+      visual.moveActions(
+        scene().machine_logic.routes.find((r) => r.route_id === input.id),
+      ).length,
+      1,
+    );
+    document = await rpc("project.undo", {
+      project_revision: document.project_revision,
+    });
+    assert.equal(
+      flows.uses(scene(), placedFlow.id).length,
+      1,
+      "Undo restores flow placement and its original input/output wiring",
+    );
+    await fs.writeFile(
+      path.join(output, "flow-preview.json"),
+      JSON.stringify(
+        { blockedStart, blockedResult, passStart, passResult },
+        null,
+        2,
+      ),
+    );
     await rpc("project.save", { project_revision: document.project_revision });
     const mediaArchive = await win.webContents.executeJavaScript(
       "testSend({kind:'transport',request:{operation:'project.export',root:visualRoot}})",
@@ -578,6 +779,20 @@ app
       try{await runtime.initialize();const imported=await runtime.transport('project.import',{data_base64:${JSON.stringify(mediaArchive.data_base64)}});return await runtime.rpc('project.load',{path:imported.root});}finally{runtime.close();}
     })()`);
     assert.deepEqual(reopened.document.assets, document.document.assets);
+    assert.deepEqual(
+      reopened.document.project.flowchart_definitions,
+      document.document.project.flowchart_definitions,
+    );
+    assert.ok(
+      reopened.document.project.flowchart_definitions.every((f) =>
+        flows.editableFlow(f),
+      ),
+      "Reopened flows remain editable",
+    );
+    assert.deepEqual(
+      reopened.document.project.package_variables,
+      document.document.project.package_variables,
+    );
     assert.deepEqual(reopened.document.scenes[0].objects, scene().objects);
     assert.deepEqual(
       reopened.document.scenes[0].machine_logic,
@@ -590,6 +805,10 @@ app
     console.log(
       "PASS: PNG import, independent placement, unfinished object/action Save, A moves actual framebuffer, action deletion preserves destination, undo/redo, fresh-worker archive reopen.",
     );
+    console.log(
+      "PASS: blank/unwired flow, unfinished check Save, false blocks movement/State change, true moves pixels, shared definitions, independent preset, undo/redo and fresh-worker archive reopen.",
+    );
+    await require("./browser-session-check.cjs")(win, model);
     assert.deepEqual(
       externalRequests,
       [],

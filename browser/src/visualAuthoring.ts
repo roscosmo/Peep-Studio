@@ -133,7 +133,8 @@ export type MoveAction = {
   y?: number;
 };
 type ResponseNode = NonNullable<Route["response"]>["nodes"][number];
-// Only edit a linear action chain ending in a local terminal. Branches/calls remain intact.
+// Edit the primary action path (optionally after one Pass/Blocked flow).
+// Other branching graphs remain intact.
 export function actionChain(
   route: Route,
 ): { nodes: ResponseNode[]; terminal: ResponseNode } | null {
@@ -169,7 +170,12 @@ export function addMoveAction(scene: Scene, routeId: string) {
   const response = structuredClone(route.response!);
   const last = chain.nodes.at(-1);
   if (last) response.nodes.find((n) => n.node_id === last.node_id)!.next = id;
-  else response.root = id;
+  else if (linearResponse(route)!.calls.length) {
+    const call = response.nodes.find(
+      (n) => n.node_id === linearResponse(route)!.calls[0].node_id,
+    )!;
+    (call.continuations as Record<string, string>).out = id;
+  } else response.root = id;
   response.nodes.push({
     node_id: id,
     kind: "actions",
@@ -265,6 +271,14 @@ export function removeMoveAction(
     if (response.root === nodeId) response.root = node.next as string;
     response.nodes.forEach((n) => {
       if (n.next === nodeId) n.next = node.next;
+      if (n.kind === "call")
+        for (const [key, value] of Object.entries(
+          n.continuations as Record<string, string>,
+        )) {
+          if (value === nodeId)
+            (n.continuations as Record<string, string>)[key] =
+              node.next as string;
+        }
     });
     response.nodes = response.nodes.filter((n) => n.node_id !== nodeId);
   }

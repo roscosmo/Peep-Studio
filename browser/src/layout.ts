@@ -4,7 +4,11 @@ export type Layout = {
   version: 1;
   scenes: Record<
     string,
-    { machines: Record<string, Point>; states: Record<string, Point> }
+    {
+      machines: Record<string, Point>;
+      states: Record<string, Point>;
+      flows?: Record<string, Point>;
+    }
   >;
 };
 export const emptyLayout = (): Layout => ({ version: 1, scenes: {} });
@@ -25,8 +29,11 @@ export function readLayout(value: unknown): Layout {
     const copy: {
       machines: Record<string, Point>;
       states: Record<string, Point>;
+      flows?: Record<string, Point>;
     } = { machines: {}, states: {} };
-    for (const kind of ["machines", "states"] as const) {
+    for (const kind of ["machines", "states", "flows"] as const) {
+      if (kind === "flows" && !scene.flows) continue;
+      if (kind === "flows") copy.flows = {};
       const entries = scene?.[kind];
       if (!entries || typeof entries !== "object" || Array.isArray(entries))
         throw Error("Invalid layout positions.");
@@ -41,7 +48,7 @@ export function readLayout(value: unknown): Layout {
           Math.abs(p.y) > 1e7
         )
           throw Error("Invalid layout position.");
-        copy[kind][key] = { x: p.x, y: p.y };
+        copy[kind]![key] = { x: p.x, y: p.y };
       }
     }
     scenes[id] = copy;
@@ -131,7 +138,7 @@ export function moveItem(
   layout: Layout,
   document: DocumentResult,
   scene: Scene,
-  kind: "state" | "machine",
+  kind: "state" | "machine" | "flow",
   id: string,
   point: Point,
 ): Layout {
@@ -139,7 +146,8 @@ export function moveItem(
   copy.scenes[scene.scene_id] ??= { machines: {}, states: {} };
   const result = copy.scenes[scene.scene_id];
   const next = { x: Math.round(point.x), y: Math.round(point.y) };
-  if (kind === "state") result.states[id] = next;
+  if (kind === "flow") (result.flows ??= {})[id] = next;
+  else if (kind === "state") result.states[id] = next;
   else {
     const frame = machineFrame(document, scene, layout, id),
       positions = statePositions(document, scene, layout);
@@ -160,6 +168,17 @@ export function pruneLayout(layout: Layout, document: DocumentResult): Layout {
     const old = layout.scenes[scene.scene_id];
     if (!old) continue;
     copy.scenes[scene.scene_id] = {
+      ...(old.flows
+        ? {
+            flows: Object.fromEntries(
+              Object.entries(old.flows).filter(([id]) =>
+                scene.machine_logic.flowchart_links?.some(
+                  (l) => l.flowchart_id === id,
+                ),
+              ),
+            ),
+          }
+        : {}),
       machines: Object.fromEntries(
         Object.entries(old.machines).filter(([id]) =>
           scene.machine_logic?.machines.some((m) => m.machine_id === id),
