@@ -1,0 +1,332 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/event-response-v1.schema.json",
+  "title": "Common event response graph for ordinary machines",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "root",
+    "nodes"
+  ],
+  "properties": {
+    "root": {
+      "$ref": "#/$defs/name"
+    },
+    "nodes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "items": {
+        "oneOf": [
+          {"$ref": "probability-v1.schema.json"},
+          {"$ref": "group-aggregate-v1.schema.json"},
+          {"$ref": "targeted-input-v1.schema.json#/$defs/apply"},
+          {"$ref": "targeted-input-v1.schema.json#/$defs/target"},
+          {"$ref": "targeted-input-v1.schema.json#/$defs/send"},
+          {"$ref": "gameplay-groups-v1.schema.json#/$defs/node"},
+          {"$ref": "callable-flow-v1.schema.json#/$defs/call"},
+          {
+            "$ref": "#/$defs/decision"
+          },
+          {
+            "$ref": "#/$defs/actions"
+          },
+          {
+            "$ref": "#/$defs/return"
+          }
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "edge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "next"
+      ],
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "next": {
+          "$ref": "#/$defs/name"
+        }
+      }
+    },
+    "decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "node_id",
+        "kind",
+        "label",
+        "condition",
+        "when_true",
+        "when_false"
+      ],
+      "properties": {
+        "node_id": {
+          "$ref": "#/$defs/name"
+        },
+        "kind": {
+          "const": "decision"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "condition": {
+          "oneOf": [
+            {"$ref": "inventory-condition-v1.schema.json"},
+            {
+              "type": "object", "additionalProperties": false,
+              "required": ["machine_ref", "state_ref"],
+              "properties": {"machine_ref": {"$ref": "#/$defs/name"}, "state_ref": {"$ref": "#/$defs/name"}}
+            },
+            {
+              "type": "object", "additionalProperties": false,
+              "required": ["time_available"], "properties": {"time_available": {"const": true}}
+            },
+            {
+              "type": "object", "additionalProperties": false,
+              "required": ["time_of_day_range"], "properties": {"time_of_day_range": {
+                "type": "object", "additionalProperties": false,
+                "required": ["start_seconds", "end_seconds"],
+                "properties": {
+                  "start_seconds": {"type": "integer", "minimum": 0, "maximum": 86399},
+                  "end_seconds": {"type": "integer", "minimum": 0, "maximum": 86399}
+                }
+              }}
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "variable_ref",
+                "operator",
+                "value"
+              ],
+              "properties": {
+                "variable_ref": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "variable_scope": {
+                  "enum": [
+                    "scene",
+                    "package"
+                  ]
+                },
+                "operator": {
+                  "enum": [
+                    "eq",
+                    "ne",
+                    "lt",
+                    "le",
+                    "gt",
+                    "ge"
+                  ]
+                },
+                "value": {
+                  "type": [
+                    "integer",
+                    "boolean"
+                  ]
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "reference_ref",
+                "operator",
+                "value"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "world.compare"
+                },
+                "reference_ref": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "operator": {
+                  "enum": [
+                    "eq",
+                    "ne",
+                    "lt",
+                    "le",
+                    "gt",
+                    "ge"
+                  ]
+                },
+                "value": {
+                  "type": [
+                    "integer",
+                    "boolean"
+                  ]
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "query_ref",
+                "operator",
+                "value"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "collision.compare"
+                },
+                "query_ref": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "operator": {
+                  "enum": [
+                    "eq",
+                    "ne"
+                  ]
+                },
+                "value": {
+                  "type": "boolean"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "reference_ref",
+                "operator",
+                "direction"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "facing.compare"
+                },
+                "reference_ref": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "operator": {
+                  "enum": [
+                    "eq",
+                    "ne"
+                  ]
+                },
+                "direction": {
+                  "enum": [
+                    "left",
+                    "right",
+                    "up",
+                    "down"
+                  ]
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "destination_ref"
+              ],
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "destination.clear",
+                    "destination.blocked"
+                  ]
+                },
+                "destination_ref": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          ]
+        },
+        "when_true": {
+          "$ref": "#/$defs/edge"
+        },
+        "when_false": {
+          "$ref": "#/$defs/edge"
+        }
+      }
+    },
+    "actions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "node_id",
+        "kind",
+        "actions",
+        "next"
+      ],
+      "properties": {
+        "node_id": {
+          "$ref": "#/$defs/name"
+        },
+        "kind": {
+          "const": "actions"
+        },
+        "actions": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object"
+          }
+        },
+        "next": {
+          "$ref": "#/$defs/name"
+        }
+      }
+    },
+    "return": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "node_id",
+        "kind"
+      ],
+      "properties": {
+        "node_id": {
+          "$ref": "#/$defs/name"
+        },
+        "kind": {
+          "const": "return"
+        },
+        "target_state": {
+          "$ref": "#/$defs/name"
+        },
+        "scene_exit_ref": {
+          "$ref": "#/$defs/name"
+        },
+        "target_scene": {
+          "$ref": "#/$defs/name"
+        }
+      },
+      "oneOf": [
+        {"not": {"anyOf": [{"required": ["target_state"]}, {"required": ["scene_exit_ref"]}, {"required": ["target_scene"]}]}},
+        {"required": ["target_state"], "not": {"anyOf": [{"required": ["scene_exit_ref"]}, {"required": ["target_scene"]}]}},
+        {"required": ["scene_exit_ref", "target_scene"], "not": {"required": ["target_state"]}}
+      ]
+    }
+  }
+}

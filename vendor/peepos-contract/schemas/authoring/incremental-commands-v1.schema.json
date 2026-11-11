@@ -1,0 +1,574 @@
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "map.update"
+        },
+        "asset_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "layers": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 128,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "layer_id": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              },
+              "data": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 1048576,
+                "items": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 268435455
+                }
+              }
+            },
+            "required": [
+              "layer_id",
+              "data"
+            ]
+          }
+        },
+        "command_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "asset_id",
+        "width",
+        "height",
+        "layers"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "scene.map.attach"
+        },
+        "scene_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        },
+        "map": {
+          "$ref": "incremental-world-v1.schema.json#/$defs/map"
+        },
+        "command_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "scene_id",
+        "map"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "scene.map.detach"
+        },
+        "scene_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        },
+        "command_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "scene_id"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "scene.entity.add"
+        },
+        "scene_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        },
+        "entity_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        },
+        "display_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96
+        },
+        "position": {
+          "$ref": "incremental-world-v1.schema.json#/properties/entities/items/properties/position"
+        },
+        "command_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "scene_id",
+        "entity_id",
+        "display_name",
+        "position"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "scene.entity.set"
+        },
+        "scene_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        },
+        "entity_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        },
+        "changes": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "local_id": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            },
+            "display_name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "position": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "x": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "y": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                }
+              },
+              "required": [
+                "x",
+                "y"
+              ]
+            },
+            "visual_ref": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "position_writer": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "properties": {
+              "type": "array",
+              "maxItems": 64,
+              "items": {
+                "$ref": "scene-map-entity-v1.schema.json#/properties/properties/items"
+              }
+            },
+            "visual_bindings": {
+              "$ref": "incremental-world-v1.schema.json#/properties/entities/items/properties/visual_bindings"
+            }
+          },
+          "required": [],
+          "minProperties": 1
+        },
+        "command_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "scene_id",
+        "entity_id",
+        "changes"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "scene.entity.remove"
+        },
+        "scene_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        },
+        "entity_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        },
+        "command_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "scene_id",
+        "entity_id"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "scene.machine.set"
+        },
+        "scene_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        },
+        "machine": {
+          "$ref": "incremental-world-v1.schema.json#/$defs/machine"
+        },
+        "command_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "scene_id",
+        "machine"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "scene.machine.remove"
+        },
+        "scene_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        },
+        "machine_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        },
+        "command_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "scene_id",
+        "machine_id"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "map.create"
+        },
+        "asset_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "tile_width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256
+        },
+        "tile_height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256
+        },
+        "command_id": {
+          "type": "string"
+        },
+        "base_colour": {
+          "type": "string",
+          "enum": [
+            "white",
+            "black"
+          ],
+          "default": "white"
+        }
+      },
+      "required": [
+        "kind",
+        "asset_id",
+        "width",
+        "height",
+        "tile_width",
+        "tile_height"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "map.paint"
+        },
+        "asset_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        },
+        "layer_id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "cells": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 65536,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "x": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 65534
+              },
+              "y": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 65534
+              },
+              "tile": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 268435455
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "tile"
+            ]
+          }
+        },
+        "command_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "asset_id",
+        "layer_id",
+        "cells"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "map.tilesets.set"
+        },
+        "asset_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        },
+        "tilesets": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "type": "object"
+          }
+        },
+        "command_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "asset_id",
+        "tilesets"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "scene_id",
+        "group"
+      ],
+      "properties": {
+        "kind": {
+          "const": "scene.visibility.group.set"
+        },
+        "scene_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        },
+        "command_id": {
+          "type": "string"
+        },
+        "group": {
+          "$ref": "incremental-world-v1.schema.json#/$defs/visibility_group"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "scene_id",
+        "group_id"
+      ],
+      "properties": {
+        "kind": {
+          "const": "scene.visibility.group.remove"
+        },
+        "scene_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        },
+        "command_id": {
+          "type": "string"
+        },
+        "group_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "map.base_colour.set"
+        },
+        "asset_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        },
+        "base_colour": {
+          "type": "string",
+          "enum": [
+            "white",
+            "black"
+          ]
+        },
+        "inherit_attachments": {
+          "type": "boolean",
+          "default": false
+        },
+        "command_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "asset_id",
+        "base_colour"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "scene_id",
+        "machine_id",
+        "state_id"
+      ],
+      "properties": {
+        "kind": {
+          "const": "scene.machine.set_entry"
+        },
+        "scene_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        },
+        "machine_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        },
+        "state_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "command_id": {
+          "type": "string"
+        }
+      }
+    }
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/incremental-commands-v1.schema.json",
+  "title": "Incremental authoring public transactions"
+}

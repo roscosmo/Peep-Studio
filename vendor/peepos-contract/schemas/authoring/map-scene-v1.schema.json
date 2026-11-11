@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/map-scene-v1.schema.json",
+  "title": "Editable layered map Scene bindings",
+  "description": "Final project validation checks layer identity/type, grid dimensions, entity/world references, conditional solidity and camera ownership. Choose legacy initial_camera with authored writes or the opt-in camera component; no implicit migration. Device support is negotiated through public export readiness.",
+  "type": "object", "additionalProperties": false,
+  "required": ["version", "asset_ref", "background_layers", "object_layer", "collision_layer", "cell_width", "cell_height", "occupancy"],
+  "oneOf": [{"required": ["initial_camera"]}, {"required": ["camera"]}],
+  "properties": {
+    "version": {"const": 1}, "asset_ref": {"type": "string", "minLength": 1},
+    "base_colour": {"type": "string", "enum": ["white", "black"], "default": "white", "description": "Legacy explicit attachment override. New attachments omit this field and inherit map_assets[].base_colour. Migrate explicitly with map.base_colour.set inherit_attachments=true.", "deprecated": true},
+    "camera": {"$ref": "map-camera-v1.schema.json"},
+    "visibility": {"$ref": "map-visibility-v1.schema.json"},
+    "local_entities": {"type": "array", "maxItems": 64, "items": {"$ref": "scene-map-entity-v1.schema.json"}},
+    "background_layers": {"type": "array", "minItems": 2, "maxItems": 2, "uniqueItems": true, "items": {"type": "integer", "minimum": 1}},
+    "object_layer": {"type": "integer", "minimum": 1}, "collision_layer": {"type": "integer", "minimum": 1},
+    "cell_width": {"type": "integer", "minimum": 1}, "cell_height": {"type": "integer", "minimum": 1},
+    "initial_camera": {"type": "object", "additionalProperties": false, "required": ["x", "y"],
+      "properties": {"x": {"type": "integer", "minimum": 0}, "y": {"type": "integer", "minimum": 0}}},
+    "occupancy": {"type": "array", "items": {
+      "type": "object", "additionalProperties": false, "required": ["entity_ref", "x_ref", "y_ref"],
+      "properties": {
+        "entity_ref": {"type": "string", "minLength": 1}, "x_ref": {"type": "string", "minLength": 1}, "y_ref": {"type": "string", "minLength": 1},
+        "solid_when": {"type": "object", "additionalProperties": false, "required": ["reference_ref", "equals"],
+          "properties": {"reference_ref": {"type": "string", "minLength": 1}, "equals": {"type": "boolean"}}}
+      }
+    }}
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/visibility-group-command-v1.schema.json",
+  "oneOf": [
+    {"type": "object", "additionalProperties": false, "required": ["kind", "scene_id", "group"], "properties": {
+      "kind": {"const": "scene.visibility.group.set"}, "scene_id": {"type": "string"}, "command_id": {"type": "string"},
+      "group": {"$ref": "map-visibility-v1.schema.json#/$defs/group"}
+    }},
+    {"type": "object", "additionalProperties": false, "required": ["kind", "scene_id", "group_id"], "properties": {
+      "kind": {"const": "scene.visibility.group.remove"}, "scene_id": {"type": "string"}, "command_id": {"type": "string"},
+      "group_id": {"type": "string", "minLength": 1}
+    }}
+  ]
+}

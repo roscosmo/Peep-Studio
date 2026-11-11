@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/execution-semantics-v1.schema.json",
+  "title": "Implemented project execution semantics",
+  "description": "Explicit execution contract. Missing preserves api120_v1. New startup and terminal-order contracts are host-only; authoring_v2 remains planned.",
+  "enum": [
+    "api120_v1",
+    "machine_startup_v1",
+    "terminal_order_v1"
+  ]
+}

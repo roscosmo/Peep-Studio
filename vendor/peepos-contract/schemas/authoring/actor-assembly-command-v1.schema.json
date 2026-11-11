@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/actor-assembly-command-v1.schema.json",
+  "title": "Duplicate, edit or remove a complete placed actor",
+  "oneOf": [
+    {"type": "object", "additionalProperties": false,
+     "required": ["kind", "scene_id", "instance_ref", "event_ref", "response"],
+     "properties": {"kind": {"const": "scene.actor.output_response.set"}, "scene_id": {"$ref": "#/$defs/id"},
+       "command_id": {"type": "string"}, "instance_ref": {"$ref": "#/$defs/id"},
+       "event_ref": {"type": "string", "minLength": 1},
+       "response": {"$ref": "actor-output-response-v1.schema.json#/properties/response"}}},
+    {"type": "object", "additionalProperties": false,
+     "required": ["kind", "scene_id", "instance_ref", "event_ref"],
+     "properties": {"kind": {"const": "scene.actor.output_response.remove"}, "scene_id": {"$ref": "#/$defs/id"},
+       "command_id": {"type": "string"}, "instance_ref": {"$ref": "#/$defs/id"},
+       "event_ref": {"type": "string", "minLength": 1}}},
+    {"type": "object", "additionalProperties": false,
+     "required": ["kind", "scene_id", "source_instance_ref", "instance_id", "position", "copy_connections"],
+     "properties": {"kind": {"const": "scene.actor.duplicate"}, "scene_id": {"$ref": "#/$defs/id"},
+       "command_id": {"type": "string"}, "source_instance_ref": {"$ref": "#/$defs/id"},
+       "instance_id": {"$ref": "#/$defs/id"}, "position": {"$ref": "#/$defs/position"},
+       "copy_connections": {"type": "boolean"}, "bindings": {"$ref": "#/$defs/bindings"}}},
+    {"type": "object", "additionalProperties": false,
+     "required": ["kind", "scene_id", "instance_ref", "position"],
+     "properties": {"kind": {"const": "scene.actor.set_position"}, "scene_id": {"$ref": "#/$defs/id"},
+       "command_id": {"type": "string"}, "instance_ref": {"$ref": "#/$defs/id"}, "position": {"$ref": "#/$defs/position"}}},
+    {"type": "object", "additionalProperties": false,
+     "required": ["kind", "scene_id", "instance_ref", "bindings"],
+     "properties": {"kind": {"const": "scene.actor.set_bindings"}, "scene_id": {"$ref": "#/$defs/id"},
+       "command_id": {"type": "string"}, "instance_ref": {"$ref": "#/$defs/id"}, "bindings": {"$ref": "#/$defs/bindings"}}},
+    {"type": "object", "additionalProperties": false,
+     "required": ["kind", "scene_id", "instance_ref", "remove_connections"],
+     "properties": {"kind": {"const": "scene.actor.remove"}, "scene_id": {"$ref": "#/$defs/id"},
+       "command_id": {"type": "string"}, "instance_ref": {"$ref": "#/$defs/id"}, "remove_connections": {"type": "boolean"}}}
+  ],
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9_.-]{0,63}$"},
+    "position": {"type": "object", "additionalProperties": false, "required": ["column", "row"],
+      "properties": {"column": {"type": "integer", "minimum": 0}, "row": {"type": "integer", "minimum": 0}}},
+    "bindings": {"type": "object", "additionalProperties": false, "properties": {
+      "solid_when": {"oneOf": [{"type": "null"}, {"type": "object", "additionalProperties": false,
+        "required": ["reference_ref", "equals"], "properties": {
+          "reference_ref": {"$ref": "#/$defs/id"}, "equals": {"type": "boolean"}}}]},
+      "target_machine_ref": {"type": ["string", "null"]},
+      "target_entity_ref": {"type": ["string", "null"]},
+      "outputs": {"type": "array", "items": {"type": "object", "additionalProperties": false,
+        "required": ["event_ref", "machine_ref", "target_event_ref"],
+        "properties": {"event_ref": {"$ref": "#/$defs/id"}, "machine_ref": {"$ref": "#/$defs/id"},
+          "target_event_ref": {"$ref": "#/$defs/id"}}}}
+    }}
+  }
+}

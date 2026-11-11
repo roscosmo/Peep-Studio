@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/flow-library-v1.schema.json",
+  "title": "Project typed flow definitions and explicit graph links",
+  "$defs": {
+    "definitions": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "$ref": "callable-flow-v1.schema.json"
+      }
+    },
+    "links": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "flowchart_id",
+          "definition_ref"
+        ],
+        "properties": {
+          "flowchart_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+          },
+          "definition_ref": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+          }
+        }
+      }
+    }
+  }
+}

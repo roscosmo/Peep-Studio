@@ -1,0 +1,100 @@
+"""Conditional device capabilities, separate from the broader editing grammar."""
+from copy import deepcopy
+from .map_export import PROFILE_ID, public_profile
+
+
+def annotate(machine, menu, inventory):
+    machine, menu, inventory = deepcopy((machine, menu, inventory))
+
+    def device(row, **subset):
+        row.update(runtime=True, export=True, device_export=True, status='development_restricted',
+            export_profile_id=PROFILE_ID, export_requires_project_readiness=True,
+            device_support='subset', device_subset=subset,
+            hardware_validation='reference_dungeon_tested_edited_projects_require_testing')
+
+    device(machine['map_scene'], all_scenes_map_bound=True, background_layers=2,
+           base_colours=['white', 'black'])
+    device(machine['instance_behaviors'], source_versions=[1, 2, 3], independent_state=True)
+    device(machine['event_responses'], ordinary=True, shared=True)
+    device(machine['event_addressing'], queued=True)
+    device(machine['facing'], cardinal=True)
+    device(machine['destinations'], cell_kinds=['adjacent'],
+           directions=['left', 'right', 'up', 'down'], facing_relative=False)
+    device(machine['instance_behaviors']['destinations'], cell_kinds=['adjacent'],
+           directions=['left', 'right', 'up', 'down'], facing_relative=False)
+    device(machine['instance_behaviors']['event_responses'], shared=True)
+    device(machine['instance_behaviors']['event_addressing'], queued=True)
+    device(machine['instance_behaviors']['interfaces'], named_outputs=True)
+    device(machine['instance_behaviors']['facing'], cardinal=True)
+    device(machine['interactions'], approach_sides=True, no_target='no_op')
+    device(machine['camera'], modes=['manual', 'follow'], action_kinds=[])
+    machine['map_scene']['camera_component'] = deepcopy(machine['camera'])
+    device(machine['world_properties'], existing_world_operands=True)
+    device(machine['collision_queries'], terrain=True, bounds=True, occupancy=True)
+    device(machine['actor_assembly'], expanded_source_admitted=True)
+    device(menu, source_versions=[2], presentation=['scene_objects', 'list'], modes=['pause'],
+           all_scenes_require_component=True, inventory=True)
+    menu['hardware_validation']='object_dungeon_tested_list_combat_hardware_pending'
+    menu['device_subset']['list_quantity_text']=False
+    menu['requires_for_execution'] = ['project_build_readiness', 'device_exact_admission']
+    for key in ('navigation_wrapper', 'object_editing'):
+        device(menu[key], source_versions=[2],
+            presentation=['scene_objects', 'list'] if key=='navigation_wrapper' else ['scene_objects'])
+        if key=='navigation_wrapper':menu[key]['hardware_validation']=menu['hardware_validation']
+    device(inventory, requires='v2_menu_in_all_scenes', persistence='between_scenes',
+           collection='accepted_position_change')
+    machine['map_export_profile'] = public_profile()
+    return machine, menu, inventory
+
+
+TERMINAL_SUBSETS = {
+    'gameplay_groups': dict(context='ordinary_response', continuation='stay_terminal',
+        member_order='authored', descendants_before_next_member=True, whole_root_rollback=True),
+    'group_aggregation': dict(context='ordinary_response', modes=['all'],
+        predicate='member_state_equals', includes_ineligible_members=True),
+    'targeted_inputs': dict(query_context='ordinary_response', capture='response_local',
+        send_contexts=['ordinary_machine','shared_behavior'],
+        recipients=['machine','instance','bound_target','captured_target'],
+        receiver_operation='input.apply', ownership_checked=True),
+    'probability': dict(contexts=['ordinary_machine','shared_behavior'],
+        chance='literal_integer_percent_0_to_100', streams='ordinary_and_independent_instances',
+        rollback=True),
+}
+
+
+def terminal_device(row, **subset):
+    row.update(runtime=True, export=True, device_export=True, status='development_restricted',
+        export_profile_id=PROFILE_ID, export_requires_project_readiness=True,
+        device_support='subset', device_subset=subset,
+        hardware_validation='native_installed_qualified_combat_hardware_pending')
+
+
+def terminal_contract(contract):
+    contract=deepcopy(contract)
+    contract.update(status='installed_map_subset', device_export='map_profile_subset_and_readiness',
+        export_profile_id=PROFILE_ID, export_requires_project_readiness=True,
+        hardware_validation='native_installed_qualified_combat_hardware_pending')
+    for name,subset in TERMINAL_SUBSETS.items():
+        terminal_device(contract[name], **subset)
+    return contract
+
+
+def terminal_facilities(facilities, contract):
+    # Start with the conservative terminal grammar. Restore only independently
+    # admitted installed paths, leaving debugger/typed calls/visibility false.
+    for key in ('map_scene','instance_behaviors','event_addressing','facing',
+                'world_properties','collision_queries','actor_assembly','interactions','camera','destinations'):
+        row=facilities[key]
+        terminal_device(row, **row.get('device_subset', {}))
+    for row in (facilities['event_responses'], facilities['instance_behaviors']['event_responses']):
+        terminal_device(row, execution_semantics='terminal_order_v1', maximum_nodes_per_response=32,
+            operation_order='authored_diagram_order', state_change='at_response_terminal',
+            typed_flow_calls=False, nested_calls=False)
+    for name in TERMINAL_SUBSETS:
+        facilities[name]=deepcopy(contract[name])
+    behavior=facilities['instance_behaviors']
+    behavior['interfaces']['typed_inputs']=deepcopy(contract['targeted_inputs'])
+    for key in ('event_addressing','interfaces','facing','destinations'):
+        terminal_device(behavior[key], **behavior[key].get('device_subset', {}))
+    facilities['map_scene']['camera_component']=deepcopy(facilities['camera'])
+    return facilities

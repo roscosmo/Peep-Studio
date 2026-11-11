@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/scene-map-entity-v1.schema.json",
+  "title": "Scene-local map placement",
+  "type": "object", "additionalProperties": false,
+  "required": ["id", "name", "x", "y", "width", "height", "properties"],
+  "properties": {
+    "id": {"type": "integer", "minimum": 1, "maximum": 2147483647}, "name": {"type": "string"},
+    "x": {"type": "integer", "minimum": 0}, "y": {"type": "integer", "minimum": 0},
+    "width": {"type": "integer", "minimum": 0}, "height": {"type": "integer", "minimum": 0},
+    "properties": {"type": "array", "items": {
+      "type": "object", "additionalProperties": false, "required": ["name", "type", "value"],
+      "properties": {"name": {"type": "string", "minLength": 1, "maxLength": 128}, "type": {"enum": ["bool", "int", "string"]},
+        "value": {"type": ["boolean", "integer", "string"]}},
+      "oneOf": [
+        {"properties": {"type": {"const": "bool"}, "value": {"type": "boolean"}}},
+        {"properties": {"type": {"const": "int"}, "value": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647}}},
+        {"properties": {"type": {"const": "string"}, "value": {"type": "string", "maxLength": 4096}}}
+      ]
+    }}
+  }
+}

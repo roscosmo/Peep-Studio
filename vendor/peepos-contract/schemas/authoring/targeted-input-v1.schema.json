@@ -1,0 +1,260 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/targeted-input-v1.schema.json",
+  "$defs": {
+    "arguments": {
+      "type": "object",
+      "maxProperties": 8,
+      "additionalProperties": {
+        "enum": [
+          "int32",
+          "boolean"
+        ]
+      },
+      "propertyNames": {
+        "minLength": 1
+      }
+    },
+    "inputs": {
+      "type": "object",
+      "maxProperties": 16,
+      "additionalProperties": {
+        "$ref": "targeted-input-v1.schema.json#/$defs/arguments"
+      },
+      "propertyNames": {
+        "minLength": 1
+      }
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "node_id",
+        "kind",
+        "group_ref",
+        "actor_ref",
+        "facing_ref",
+        "target_id",
+        "when_found",
+        "when_missing"
+      ],
+      "properties": {
+        "node_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "const": "target"
+        },
+        "group_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "actor_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "facing_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "target_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "when_found": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "label",
+            "next"
+          ],
+          "properties": {
+            "label": {
+              "type": "string",
+              "minLength": 1
+            },
+            "next": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "when_missing": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "label",
+            "next"
+          ],
+          "properties": {
+            "label": {
+              "type": "string",
+              "minLength": 1
+            },
+            "next": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    },
+    "send": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "node_id",
+        "kind",
+        "event_ref",
+        "arguments",
+        "next"
+      ],
+      "properties": {
+        "node_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "const": "send_input"
+        },
+        "target_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "instance_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "event_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "arguments": {
+          "type": "object",
+          "maxProperties": 8,
+          "additionalProperties": {
+            "type": [
+              "integer",
+              "boolean"
+            ]
+          }
+        },
+        "next": {
+          "type": "string",
+          "minLength": 1
+        },
+        "machine_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "bound_target": {
+          "const": true
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "instance_ref"
+          ]
+        },
+        {
+          "required": [
+            "target_ref"
+          ]
+        },
+        {
+          "required": [
+            "machine_ref"
+          ]
+        },
+        {
+          "required": [
+            "bound_target"
+          ]
+        }
+      ]
+    },
+    "apply": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "node_id",
+        "kind",
+        "argument_ref",
+        "operation",
+        "next"
+      ],
+      "properties": {
+        "node_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "const": "input.apply"
+        },
+        "argument_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "property_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "operation": {
+          "enum": [
+            "set",
+            "add",
+            "subtract"
+          ]
+        },
+        "next": {
+          "type": "string",
+          "minLength": 1
+        },
+        "variable_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "variable_scope": {
+          "enum": [
+            "scene",
+            "package"
+          ]
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "property_ref"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "variable_ref"
+                ]
+              },
+              {
+                "required": [
+                  "variable_scope"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "required": [
+            "variable_ref",
+            "variable_scope"
+          ],
+          "not": {
+            "required": [
+              "property_ref"
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

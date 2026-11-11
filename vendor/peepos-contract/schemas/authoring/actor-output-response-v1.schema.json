@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/actor-output-response-v1.schema.json",
+  "title": "Placed actor output response",
+  "type": "object", "additionalProperties": false,
+  "required": ["event_ref", "response"],
+  "properties": {
+    "event_ref": {"type": "string", "minLength": 1},
+    "response": {"allOf": [
+      {"$ref": "event-response-v1.schema.json"},
+      {"properties": {"nodes": {"items": {"allOf": [
+        {"if": {"properties": {"kind": {"const": "decision"}}},
+         "then": {"properties": {"condition": {"anyOf": [{"required": ["kind"]}, {"required": ["variable_ref"]}], "properties": {"kind": {
+           "enum": ["world.compare", "facing.compare", "collision.compare"]
+         }}}}}},
+        {"if": {"properties": {"kind": {"const": "return"}}},
+         "then": {"maxProperties": 2}},
+        {"if": {"properties": {"kind": {"const": "actions"}}},
+         "then": {"properties": {"actions": {"items": {"properties": {"kind": {
+           "enum": ["object.play_clip", "object.cancel_clip", "object.play_effect", "object.set_visibility", "play_sfx", "send_event"]
+         }}}}}}}
+      ]}}}}
+    ]}
+  }
+}

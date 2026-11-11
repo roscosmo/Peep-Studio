@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/event-response-command-v1.schema.json",
+  "title": "Edit one ordinary or shared machine event response",
+  "$comment": "Submit through project.apply_commands. Full graph validation is atomic at the batch boundary. Referenced machines, States and events must exist. No automatic migration or creation.",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "scene_id", "route"],
+      "properties": {
+        "kind": {"const": "scene.response.set"},
+        "scene_id": {"$ref": "#/$defs/id"},
+        "command_id": {"type": "string"},
+        "behavior_ref": {"$ref": "#/$defs/id"},
+        "replace_legacy": {"type": "boolean"},
+        "route": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["route_id", "machine_ref", "event_ref", "from_states", "response"],
+          "properties": {
+            "route_id": {"$ref": "#/$defs/id"},
+            "machine_ref": {"$ref": "#/$defs/id"},
+            "event_ref": {"$ref": "#/$defs/id"},
+            "trigger_scope": {"$ref": "shared-trigger-v1.schema.json"},
+            "from_states": {"type": "array", "minItems": 0, "uniqueItems": true, "items": {"$ref": "#/$defs/id"}},
+            "response": {"type": "object"}
+          }
+        }
+      },
+      "if": {"required": ["behavior_ref"]},
+      "then": {"properties": {"route": {"properties": {"response": {"$ref": "behavior-response-v1.schema.json"}}}}},
+      "else": {"properties": {"route": {"properties": {"response": {"$ref": "event-response-v1.schema.json"}}}}}
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "scene_id", "route_id"],
+      "properties": {
+        "kind": {"const": "scene.response.remove"},
+        "scene_id": {"$ref": "#/$defs/id"},
+        "command_id": {"type": "string"},
+        "behavior_ref": {"$ref": "#/$defs/id"},
+        "route_id": {"$ref": "#/$defs/id"}
+      }
+    }
+  ],
+  "$defs": {"id": {"type": "string", "minLength": 1}}
+}

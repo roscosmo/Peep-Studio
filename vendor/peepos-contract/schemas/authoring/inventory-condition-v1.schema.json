@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/inventory-condition-v1.schema.json",
+  "title": "Read-only inventory count comparison",
+  "description": "Named item count in ordinary event responses, callable flows and menu predicates. Host preview only; shared behaviors and presentation selectors are not supported.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["kind", "item_ref", "operator", "value"],
+  "properties": {
+    "kind": {"const": "inventory.compare"},
+    "item_ref": {"type": "string", "minLength": 1},
+    "operator": {"enum": ["eq", "ne", "lt", "le", "gt", "ge"]},
+    "value": {"type": "integer", "minimum": 0, "maximum": 65535}
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/world-reference-v1.schema.json",
+  "title": "Typed world reference (integration groundwork)",
+  "description": "Not a service capability. Shared validation also checks the accepted map snapshot, target existence and exact primitive type. No runtime name lookup.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["asset_id", "field", "owner_id", "value_type"],
+  "properties": {
+    "asset_id": {"type": "string", "minLength": 1},
+    "field": {"enum": ["property", "camera_x", "camera_y", "entity_x", "entity_y"]},
+    "owner_id": {"type": "string"},
+    "property_id": {"type": "string", "minLength": 1},
+    "value_type": {"enum": ["bool", "int32"]}
+  },
+  "oneOf": [
+    {
+      "properties": {"field": {"const": "property"}, "owner_id": {"pattern": "^(map|(layer|object):[1-9][0-9]*)$"}},
+      "required": ["property_id"]
+    },
+    {
+      "properties": {"field": {"enum": ["camera_x", "camera_y"]}, "owner_id": {"const": "map"}, "value_type": {"const": "int32"}},
+      "not": {"required": ["property_id"]}
+    },
+    {
+      "properties": {"field": {"enum": ["entity_x", "entity_y"]}, "owner_id": {"pattern": "^object:[1-9][0-9]*$"}, "value_type": {"const": "int32"}},
+      "not": {"required": ["property_id"]}
+    }
+  ]
+}

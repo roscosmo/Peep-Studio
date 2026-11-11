@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/interaction-v1.schema.json",
+  "title": "Declared interaction targets and queued Interact ahead",
+  "description": "Host editing/preview only. Targets are stationary behavior instances; approach sides describe the player's position relative to the target. Visibility does not affect eligibility. Full project admission validates bindings, overlaps and event work bounds.",
+  "type": "array", "maxItems": 128, "items": {"$ref": "#/$defs/target"},
+  "$defs": {
+    "name": {"type": "string", "minLength": 1},
+    "sides": {"type": "array", "minItems": 1, "maxItems": 4, "uniqueItems": true,
+      "items": {"enum": ["above", "below", "left", "right"]}},
+    "target": {
+      "type": "object", "additionalProperties": false,
+      "required": ["instance_ref", "input_event_ref", "approach_sides"],
+      "properties": {
+        "instance_ref": {"$ref": "#/$defs/name"}, "input_event_ref": {"$ref": "#/$defs/name"},
+        "approach_sides": {"$ref": "#/$defs/sides"},
+        "enabled_when": {
+          "type": "object", "additionalProperties": false, "required": ["reference_ref", "equals"],
+          "properties": {"reference_ref": {"$ref": "#/$defs/name"}, "equals": {"type": "boolean"}}
+        }
+      }
+    },
+    "endpoint": {
+      "type": "object", "additionalProperties": false, "required": ["machine_ref", "event_ref"],
+      "properties": {"machine_ref": {"$ref": "#/$defs/name"}, "event_ref": {"$ref": "#/$defs/name"}}
+    },
+    "action": {
+      "type": "object", "additionalProperties": false, "required": ["kind", "entity_ref", "facing_ref"],
+      "properties": {
+        "kind": {"const": "interact_ahead"}, "entity_ref": {"$ref": "#/$defs/name"},
+        "facing_ref": {"$ref": "#/$defs/name"}, "no_target": {"$ref": "#/$defs/endpoint"}
+      }
+    },
+    "loweredTarget": {
+      "type": "object", "additionalProperties": false,
+      "required": ["instance_ref", "input_event_ref", "approach_sides"],
+      "properties": {
+        "instance_ref": {"$ref": "#/$defs/name"}, "input_event_ref": {"$ref": "#/$defs/name"},
+        "approach_sides": {"$ref": "#/$defs/sides"},
+        "enabled_when": {
+          "type": "object", "additionalProperties": false, "required": ["reference", "equals"],
+          "properties": {"reference": {"$ref": "world-reference-v1.schema.json"}, "equals": {"type": "boolean"}}
+        }
+      }
+    },
+    "query": {
+      "description": "Compiler bridge representation, available only in v3. Ordinary authors use interact_ahead, not these addresses.",
+      "type": "object", "additionalProperties": false,
+      "required": ["actor", "facing", "facings", "eligible", "cell_width", "cell_height", "interaction_targets"],
+      "properties": {
+        "actor": {"$ref": "world-reference-v1.schema.json"}, "facing": {"$ref": "world-reference-v1.schema.json"},
+        "facings": {"$ref": "instance-behaviors-v1.schema.json#/$defs/query/properties/facings"},
+        "eligible": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/name"}},
+        "cell_width": {"type": "integer", "minimum": 1}, "cell_height": {"type": "integer", "minimum": 1},
+        "interaction_targets": {"type": "array", "maxItems": 128, "items": {"$ref": "#/$defs/loweredTarget"}},
+        "no_target": {"$ref": "#/$defs/endpoint"}
+      }
+    },
+    "bridge": {
+      "type": "object", "additionalProperties": false,
+      "required": ["machine_ref", "event_ref", "target_event_ref", "query"],
+      "properties": {
+        "machine_ref": {"$ref": "#/$defs/name"}, "event_ref": {"$ref": "#/$defs/name"},
+        "target_event_ref": {"$ref": "#/$defs/name"}, "query": {"$ref": "#/$defs/query"}
+      }
+    }
+  }
+}

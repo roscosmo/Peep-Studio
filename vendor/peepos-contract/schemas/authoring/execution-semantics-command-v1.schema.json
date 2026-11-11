@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/execution-semantics-command-v1.schema.json",
+  "title": "Pin existing execution semantics without migration",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "execution_semantics"
+  ],
+  "properties": {
+    "kind": {
+      "const": "project.execution_semantics.pin"
+    },
+    "execution_semantics": {
+      "const": "api120_v1"
+    },
+    "command_id": {
+      "type": "string"
+    }
+  }
+}

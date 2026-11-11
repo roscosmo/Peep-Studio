@@ -1,0 +1,558 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/preview-debug-command-v1.schema.json",
+  "title": "Resumable host debugger operations (API132 startup additions)",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "command",
+        "mode"
+      ],
+      "properties": {
+        "command": {
+          "const": "start"
+        },
+        "mode": {
+          "enum": [
+            "logic",
+            "state",
+            "run"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "command",
+        "debug_revision",
+        "logical_source"
+      ],
+      "properties": {
+        "command": {
+          "const": "input"
+        },
+        "debug_revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "logical_source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "event_kind": {
+          "enum": [
+            "press",
+            "release",
+            "hold",
+            "repeat"
+          ]
+        },
+        "focus_generation": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "command",
+        "debug_revision",
+        "mode"
+      ],
+      "properties": {
+        "command": {
+          "const": "step"
+        },
+        "debug_revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "mode": {
+          "enum": [
+            "logic",
+            "state",
+            "run"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "command",
+        "debug_revision"
+      ],
+      "properties": {
+        "command": {
+          "const": "continue"
+        },
+        "debug_revision": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "command",
+        "debug_revision"
+      ],
+      "properties": {
+        "command": {
+          "const": "inspect"
+        },
+        "debug_revision": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "command",
+        "debug_revision"
+      ],
+      "properties": {
+        "command": {
+          "const": "abort"
+        },
+        "debug_revision": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "command",
+        "debug_revision"
+      ],
+      "properties": {
+        "command": {
+          "const": "stop"
+        },
+        "debug_revision": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "command",
+        "debug_revision",
+        "breakpoints"
+      ],
+      "properties": {
+        "command": {
+          "const": "breakpoints"
+        },
+        "debug_revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "breakpoints": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "scene_id",
+              "kind"
+            ],
+            "properties": {
+              "scene_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "route_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "kind": {
+                "enum": [
+                  "group",
+                  "handler",
+                  "decision",
+                  "action",
+                  "call",
+                  "flow_return",
+                  "terminal",
+                  "time",
+                  "timer",
+                  "lifecycle",
+                  "target"
+                ]
+              },
+              "node_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "action_index": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 7
+              },
+              "instance_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "behavior_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "operation": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "kind": {
+                      "not": {
+                        "enum": [
+                          "time",
+                          "timer",
+                          "lifecycle"
+                        ]
+                      }
+                    }
+                  }
+                },
+                "then": {
+                  "required": [
+                    "route_id"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "command",
+        "debug_revision",
+        "mode"
+      ],
+      "properties": {
+        "command": {
+          "const": "mode"
+        },
+        "debug_revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "mode": {
+          "enum": [
+            "logic",
+            "state",
+            "run"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "command",
+        "debug_revision",
+        "elapsed_ms"
+      ],
+      "properties": {
+        "command": {
+          "const": "advance"
+        },
+        "debug_revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "elapsed_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 600000
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "command",
+        "debug_revision"
+      ],
+      "properties": {
+        "command": {
+          "const": "suspend"
+        },
+        "debug_revision": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "command",
+        "debug_revision"
+      ],
+      "properties": {
+        "command": {
+          "const": "resume"
+        },
+        "debug_revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "focus_generation": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "held_sources": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 12
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "command",
+        "debug_revision",
+        "host_operation",
+        "params"
+      ],
+      "properties": {
+        "command": {
+          "const": "host"
+        },
+        "debug_revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "focus_generation",
+            "held_sources"
+          ],
+          "properties": {
+            "focus_generation": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "held_sources": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 12
+            }
+          }
+        },
+        "host_operation": {
+          "const": "input_snapshot"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "command",
+        "debug_revision",
+        "host_operation",
+        "params"
+      ],
+      "properties": {
+        "command": {
+          "const": "host"
+        },
+        "debug_revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [],
+          "properties": {}
+        },
+        "host_operation": {
+          "const": "audio_take"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "command",
+        "debug_revision",
+        "host_operation",
+        "params"
+      ],
+      "properties": {
+        "command": {
+          "const": "host"
+        },
+        "debug_revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "audio_token",
+            "success"
+          ],
+          "properties": {
+            "audio_token": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "success": {
+              "type": "boolean"
+            }
+          }
+        },
+        "host_operation": {
+          "const": "audio_stop_complete"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "command",
+        "debug_revision",
+        "host_operation",
+        "params"
+      ],
+      "properties": {
+        "command": {
+          "const": "host"
+        },
+        "debug_revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "menu_token",
+            "focus_generation",
+            "held_sources"
+          ],
+          "properties": {
+            "menu_token": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "focus_generation": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "held_sources": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 12
+            }
+          }
+        },
+        "host_operation": {
+          "const": "menu_finish"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "command",
+        "debug_revision",
+        "host_operation",
+        "params"
+      ],
+      "properties": {
+        "command": {
+          "const": "host"
+        },
+        "debug_revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "menu_token"
+          ],
+          "properties": {
+            "menu_token": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "host_operation": {
+          "const": "menu_cancel"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "command",
+        "debug_revision"
+      ],
+      "properties": {
+        "command": {
+          "const": "startup"
+        },
+        "debug_revision": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  ]
+}

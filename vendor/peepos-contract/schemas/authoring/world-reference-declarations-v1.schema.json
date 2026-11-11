@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/world-reference-declarations-v1.schema.json",
+  "title": "Scene machine world-reference declarations",
+  "description": "Authoring-only machine_logic.world_references. Shared project validation enforces unique reference IDs and typed targets in the accepted map snapshots. No runtime actions or export capability are granted.",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["reference_id", "target"],
+    "properties": {
+      "reference_id": {"$ref": "scene-object-model-v2.schema.json#/$defs/id"},
+      "target": {"$ref": "world-reference-v1.schema.json"},
+      "semantic": {"const": "facing", "description": "Opt-in cardinal semantics; requires an actor int32 property and cardinal initial value. Use named facing actions/checks, not numeric arithmetic."},
+      "writer": {
+        "oneOf": [
+          {"type": "null"},
+          {"type": "object", "additionalProperties": false, "required": ["kind", "id"],
+           "properties": {"kind": {"enum": ["machine", "flow"]}, "id": {"$ref": "scene-object-model-v2.schema.json#/$defs/id"}}}
+        ]
+      }
+    }
+  }
+}

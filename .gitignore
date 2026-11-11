@@ -3,4 +3,5 @@ dist/
 dist-electron/
 dist-test/
 *.log
+.peepos-contract-sync/
 authoring/Dungeon authoring.peepproj/

@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/world-operand-source-v1.schema.json",
+  "title": "World guard/action source (staged integration)",
+  "description": "Shared validation checks reference type, writer, bounds and combined budgets. API91 adds integer copy/min/max; API92 adds checked reference subtraction. Public preview requires the discovered map profile; this fragment does not grant device export.",
+  "oneOf": [{"$ref": "#/$defs/guard"}, {"$ref": "#/$defs/action"}, {"$ref": "#/$defs/copy"}],
+  "$defs": {
+    "value": {"oneOf": [{"type": "boolean"}, {"type": "integer", "minimum": -2147483648, "maximum": 2147483647}]},
+    "guard": {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "reference_ref", "operator", "value"],
+      "properties": {
+        "kind": {"const": "world.compare"},
+        "reference_ref": {"$ref": "scene-object-model-v2.schema.json#/$defs/id"},
+        "operator": {"enum": ["eq", "ne", "lt", "le", "gt", "ge"]},
+        "value": {"$ref": "#/$defs/value"}
+      }
+    },
+    "action": {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "reference_ref", "value"],
+      "properties": {
+        "kind": {"enum": ["world.set", "world.add", "world.min", "world.max"]},
+        "reference_ref": {"$ref": "scene-object-model-v2.schema.json#/$defs/id"},
+        "value": {"$ref": "#/$defs/value"}
+      }
+    },
+    "copy": {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "reference_ref", "source_ref"],
+      "properties": {
+        "kind": {"enum": ["world.copy", "world.subtract"]},
+        "reference_ref": {"$ref": "scene-object-model-v2.schema.json#/$defs/id"},
+        "source_ref": {"$ref": "scene-object-model-v2.schema.json#/$defs/id"}
+      }
+    }
+  }
+}

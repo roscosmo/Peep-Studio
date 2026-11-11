@@ -1,0 +1,305 @@
+"""Typed, transaction-local targeting over the existing response/event executor."""
+from copy import deepcopy
+from dataclasses import dataclass, replace
+
+CAPABILITY = dict(version=2, schema='schemas/authoring/targeted-input-v1.schema.json',
+    authoring_save=True, preview=True, device_export=False, browser_qualified=False,
+    execution_semantics='terminal_order_v1', query_node='target', send_node='send_input',
+    receiver_node='input.apply', input_declarations='behavior.interface.input_arguments', ordinary_input_declarations='machine.input_arguments',
+    query_contexts=['ordinary_response'], send_contexts=['ordinary_response','ordinary_callable_flow','shared_behavior_response','shared_callable_flow'],
+    apply_contexts=['shared_behavior_response','ordinary_response'],
+    types=['int32','boolean'], query='group_cell_ahead', ambiguity='reject_root_transaction',
+    no_target='when_missing', selected_identity='response_local_captured_receiver',
+    delivery='existing_fifo_after_sender_terminal', writes='receiver_owned_self_property_or_declared_variable',
+    commands=['scene.response.set','scene.machines.set','scene.machine.set','scene.actor.set_bindings'], maximum_arguments=8,
+    callable_target_parameters=True, ordinary_typed_receivers=True,
+    shared_sender=True, shared_target_receiver='ordinary_machine', target_binding='instance.target_machine_ref', literal_arguments=True)
+KINDS = ('target','send_input','input.apply')
+
+@dataclass(frozen=True)
+class InputDelivery:
+    index: int
+    arguments: tuple
+
+
+@dataclass(frozen=True)
+class MachineInputDelivery:
+    machine_ref: str
+    arguments: tuple
+
+
+def valid_value(kind, value):
+    return type(value) is bool if kind=='boolean' else type(value) is int and -2**31 <= value < 2**31
+
+
+def prepare(bundle, programs=None, *, installed=False):
+    from .project import ValidationIssue
+    scenes=deepcopy(list(bundle.scenes));issues=list(bundle.issues)
+    for scene in scenes:
+        authored_scene=deepcopy(scene) if installed else None
+        graph=scene.get('machine_logic',{})
+        source=graph.get('instance_behaviors',{})
+        behaviors={b['behavior_id']:b for b in source.get('behaviors',[])}
+        instances={i['instance_id']:i for i in source.get('instances',[])}
+        entities={e['entity_id']:e for e in scene.get('world',{}).get('entities',[])}
+        groups={g['group_id']:g for g in scene.get('gameplay_groups',{}).get('groups',[])}
+        signatures={b:deepcopy(v.get('interface',{}).get('input_arguments',{})) for b,v in behaviors.items()}
+        original_graph=deepcopy(graph)
+        authored_instances=deepcopy(instances)
+        machines={m['machine_id']:m for m in graph.get('machines',[])}
+        machine_signatures={mid:deepcopy(m.get('input_arguments',{})) for mid,m in machines.items()}
+        variables={('scene',v['variable_id']):v for v in scene.get('variables',[])}
+        variables.update({('package',v['variable_id']):v for v in bundle.project.get('package_variables',[])})
+        records=[]
+        path='scenes['+scene['scene_id']+'].machine_logic'
+        def fail(where,message):issues.append(ValidationIssue('TARGETED_INPUT_INVALID',path+where,message))
+        for mid,machine in machines.items():
+            sig=machine_signatures[mid]
+            if sig and bundle.project.get('execution_semantics')!='terminal_order_v1':fail('.machines['+mid+']','Typed inputs require terminal_order_v1')
+            for event in sig:
+                if event not in {e['event_id'] for e in graph.get('events',[])}:fail('.machines['+mid+'].input_arguments','Typed input must be a declared named event')
+            machine.pop('input_arguments',None)
+        for inst in instances.values():
+            target_machine=inst.pop('target_machine_ref',None)
+            if target_machine is not None:
+                target=inst.get('target') or {}
+                if target_machine not in machines:fail('.instance_behaviors.instances['+inst['instance_id']+'].target_machine_ref','Unknown Target machine')
+                if target.get('owner_id') not in entities or target.get('asset_id')!=inst['entity']['asset_id']:
+                    fail('.instance_behaviors.instances['+inst['instance_id']+'].target','Target must be an existing entity on the same map')
+                # Event-only Target use does not need synthetic X/Y properties.
+                if not any(p.get('owner')=='target' for p in behaviors.get(inst['behavior_ref'],{}).get('properties',[])):
+                    inst['target']=None
+        for bid,behavior in behaviors.items():
+            interface=behavior.get('interface',{})
+            if signatures[bid] and bundle.project.get('execution_semantics')!='terminal_order_v1':
+                fail('.instance_behaviors.behaviors['+bid+'].interface.input_arguments','Typed inputs require terminal_order_v1')
+            for event,signature in signatures[bid].items():
+                if event not in interface.get('inputs',[]):fail('.instance_behaviors.behaviors['+bid+'].interface.input_arguments','Typed input must be a declared behavior input')
+            interface.pop('input_arguments',None)
+        refs={r['reference_id']:r for r in graph.get('world_references',[])}
+        graphs=[(None,graph)]+[(bid,b['machine_logic']) for bid,b in behaviors.items()]
+        for bid,g in graphs:
+            for route in g.get('routes',[]):
+                nodes=route.get('response',{}).get('nodes',[])
+                specials=[n for n in nodes if n.get('kind') in KINDS]
+                if not specials:continue
+                where=('.instance_behaviors.behaviors['+bid+']' if bid else '')+'.routes['+route['route_id']+'].response'
+                if bundle.project.get('execution_semantics')!='terminal_order_v1':fail(where,'Requires terminal_order_v1 without automatic conversion')
+                targets={n['target_id']:deepcopy(n) for n in specials if n['kind']=='target'}
+                if len(targets)!=sum(n['kind']=='target' for n in specials):fail(where,'Duplicate response target identity')
+                # Prove selected references on every incoming path, never on No target.
+                byid={n['node_id']:n for n in nodes};pending=[(route['response']['root'],frozenset(),frozenset())];work=0
+                while pending:
+                    nid,bound,visited=pending.pop();work+=1
+                    if nid not in byid or nid in visited or work>1024:
+                        fail(where,'Missing edge, cycle or excessive response path work');break
+                    n=byid[nid];seen=visited|{nid};kind=n['kind']
+                    if kind=='target':
+                        pending.extend([(n['when_found']['next'],bound|{n['target_id']},seen),(n['when_missing']['next'],bound-{n['target_id']},seen)])
+                    elif kind in ('decision','probability','group.aggregate'):pending.extend((n[p]['next'],bound,seen) for p in ('when_true','when_false'))
+                    elif 'next' in n:
+                        if kind=='send_input' and 'target_ref' in n and n['target_ref'] not in bound:fail(where+'.nodes['+nid+']','Selected target requires a dominating Found branch')
+                        pending.append((n['next'],bound,seen))
+                for n in specials:
+                    original=deepcopy(n);kind=n['kind'];at=where+'.nodes['+n['node_id']+']'
+                    records.append((bid,route['route_id'],original))
+                    if kind=='target':
+                        actor=entities.get(n['actor_ref']);facing=refs.get(n['facing_ref'])
+                        if bid is not None:fail(at,'Target queries currently require an ordinary response')
+                        if n['group_ref'] not in groups:fail(at+'.group_ref','Unknown gameplay group')
+                        if actor is None:fail(at+'.actor_ref','Unknown Scene entity')
+                        if facing is None or facing.get('semantic')!='facing' or facing.get('target',{}).get('owner_id')!=n['actor_ref']:
+                            fail(at+'.facing_ref','Facing must be a named facing reference owned by the queried actor')
+                        coordinate=next((r['reference_id'] for r in refs.values() if r.get('target',{}).get('owner_id')==original['actor_ref'] and r['target'].get('field')=='entity_x'),original['actor_ref']+'.x')
+                        n.clear();n.update(node_id=original['node_id'],kind='decision',label='Target found',condition=dict(kind='world.compare',reference_ref=coordinate,operator='eq',value=0),when_true=original['when_found'],when_false=original['when_missing'])
+                    elif kind=='send_input':
+                        actions=[]
+                        if bid is not None:
+                            if not n.get('bound_target'):fail(at,'Shared sends require bound_target and an explicit instance Target machine binding')
+                            # Private proof edges let the existing mixed-event admission
+                            # see the real causal receiver. They never enter saved source.
+                            event='typed.'+str(len(records))
+                            used={e['event_id'] for e in g.get('events',[])}
+                            while event in used:event+='x'
+                            if not installed:
+                                g.setdefault('events',[]).append(dict(event_id=event,display_name=event))
+                                behaviors[bid].setdefault('interface',dict(inputs=[],outputs=[])).setdefault('outputs',[]).append(event)
+                            for iid,inst in authored_instances.items():
+                                if inst['behavior_ref']!=bid:continue
+                                mid=inst.get('target_machine_ref')
+                                if not inst.get('target') or mid not in machines:
+                                    fail(at,'Instance '+iid+' requires its Target entity and target_machine_ref');continue
+                                signature=machine_signatures[mid].get(n['event_ref'])
+                                if signature is None or set(signature)!=set(n['arguments']) or any(not valid_value(t,n['arguments'].get(k)) for k,t in (signature or {}).items()):fail(at+'.arguments','Target receiver arguments must exactly match the declared names and primitive types')
+                                if not installed:
+                                    source.setdefault('outgoing',[]).append(dict(instance_ref=iid,event_ref=event,machine_ref=mid,target_event_ref=n['event_ref']))
+                            actions=[dict(kind='emit_output',event_ref=event)]
+                        elif 'machine_ref' in n:
+                            mid=n['machine_ref'];signature=machine_signatures.get(mid,{}).get(n['event_ref'])
+                            if signature is None or set(signature)!=set(n['arguments']) or any(not valid_value(t,n['arguments'].get(k)) for k,t in (signature or {}).items()):fail(at+'.arguments','Receiver arguments must exactly match the declared names and primitive types')
+                            actions=[dict(kind='send_event',machine_ref=mid,event_ref=n['event_ref'])]
+                        else:
+                            if n.get('bound_target'):fail(at,'bound_target requires a shared behavior')
+                            members=([dict(instance_ref=n['instance_ref'])] if 'instance_ref' in n else groups.get(targets.get(n.get('target_ref'),{}).get('group_ref'),{}).get('members',[]))
+                            for member in members:
+                                inst=instances.get(member['instance_ref']);signature=signatures.get((inst or {}).get('behavior_ref'),{}).get(n['event_ref'])
+                                if signature is None:fail(at,'Receiver lacks a typed declaration for '+n['event_ref']);continue
+                                if set(signature)!=set(n['arguments']) or any(not valid_value(t,n['arguments'].get(k)) for k,t in signature.items()):fail(at+'.arguments','Arguments must exactly match the declared names and primitive types')
+                            actions=[dict(kind='send_event',instance_ref=m['instance_ref'],event_ref=original['event_ref']) for m in members]
+                        n.clear();n.update(node_id=original['node_id'],kind='actions',actions=[] if installed else actions,next=original['next'])
+                    elif bid is None:
+                        key=(n.get('variable_scope'),n.get('variable_ref'));variable=variables.get(key)
+                        machine=machines.get(route['machine_ref'],{})
+                        typ=machine_signatures.get(route['machine_ref'],{}).get(route['event_ref'],{}).get(n['argument_ref'])
+                        expected='boolean' if (variable or {}).get('value_type')=='bool' else 'int32'
+                        owned=dict(scope=key[0],variable_ref=key[1]) in machine.get('variable_writes',[])
+                        if variable is None or not owned:fail(at,'Typed application requires a variable declared writable by the receiving machine')
+                        if typ!=expected or typ=='boolean' and n['operation']!='set':fail(at,'Input argument/variable type or arithmetic mismatch')
+                        n.clear();n.update(node_id=original['node_id'],kind='actions',actions=[dict(kind='set_variable',variable_scope=key[0] or 'scene',variable_ref=key[1] or 'missing',operation='assign',value=(variable or {}).get('initial',0))],next=original['next'])
+                    else:
+                        prop=next((p for p in behaviors.get(bid,{}).get('properties',[]) if p['name']==n.get('property_ref')),None)
+                        typ=signatures.get(bid,{}).get(route['event_ref'],{}).get(n['argument_ref'])
+                        if prop is None or prop.get('owner')!='self' or not prop.get('writable') or prop.get('field')!='property' or prop.get('semantic'):
+                            fail(at,'Typed application requires an ordinary writable Self property')
+                        expected='boolean' if (prop or {}).get('value_type')=='bool' else 'int32'
+                        if typ!=expected or typ=='boolean' and n['operation']!='set':fail(at,'Input argument/property type or arithmetic mismatch')
+                        n.clear();n.update(node_id=original['node_id'],kind='actions',actions=[dict(kind='property.set' if installed or original['operation']=='set' else 'property.add',property_ref=original.get('property_ref','missing'),value=False if typ=='boolean' else 0)],next=original['next'])
+        # Reject untyped delivery to required typed inputs. The generated proof sends
+        # are excluded; they are not editable authoring source.
+        original_graphs=[original_graph]+[b['machine_logic'] for b in original_graph.get('instance_behaviors',{}).get('behaviors',[])]
+        for g in original_graphs:
+            for route in g.get('routes',[]):
+                stack=[route]
+                while stack:
+                    v=stack.pop()
+                    if isinstance(v,list):stack.extend(v)
+                    elif isinstance(v,dict):
+                        if v.get('kind')=='send_event':
+                            inst=instances.get(v.get('instance_ref'),{})
+                            if v.get('event_ref') in signatures.get(inst.get('behavior_ref'),{}) or v.get('event_ref') in machine_signatures.get(v.get('machine_ref'),{}):fail('.routes['+route['route_id']+']','Typed inputs require send_input arguments')
+                        stack.extend(v.values())
+        for group in groups.values():
+            for member in group['members']:
+                inst=instances.get(member['instance_ref'],{})
+                if group['input_ref'] in signatures.get(inst.get('behavior_ref'),{}):
+                    fail('.gameplay_groups['+group['group_id']+']','Group turn inputs cannot require arguments')
+        for bridge in source.get('bridges',[]):
+            inst=instances.get(bridge.get('instance_ref'),{})
+            if bridge.get('target_event_ref') in signatures.get(inst.get('behavior_ref'),{}):
+                fail('.instance_behaviors.bridges','Use typed delivery instead of an untyped bridge')
+        for outgoing in original_graph.get('instance_behaviors',{}).get('outgoing',[]):
+            if outgoing['target_event_ref'] in machine_signatures.get(outgoing['machine_ref'],{}):fail('.instance_behaviors.outgoing','Typed inputs require send_input arguments')
+        if programs is not None and (records or any(signatures.values()) or any(machine_signatures.values())):
+            programs[scene['scene_id']]=dict(records=records,signatures=signatures,instances=authored_instances,machine_signatures=machine_signatures,entities=deepcopy(entities),refs=deepcopy(refs),groups=deepcopy(groups))
+            if installed:programs[scene['scene_id']]['source']=authored_scene
+    return replace(bundle,scenes=tuple(scenes),issues=tuple(issues))
+
+
+def attach(scene, spec):
+    if spec is None:return
+    world=scene.get('_world_template')
+    if world is None and any(bid is not None for bid,_,_ in spec['records']):raise ValueError('Shared targeted inputs require a map context')
+    scene['_targeted_inputs']=deepcopy(spec)
+    if world is not None:
+        world.typed_signatures=spec['signatures']
+        world.typed_instances=spec['instances']
+        for iid,player in zip(getattr(world,'ids',[]),getattr(world,'players',[])):
+            player._scene['_typed_target_machine']=spec['instances'][iid].get('target_machine_ref')
+            player._scene['_targeted_inputs']=dict(machine_signatures=spec['machine_signatures'])
+    for bid,route,node in spec['records']:
+        players=[scene] if bid is None else [p._scene for i,p in zip(world.ids,world.players) if spec['instances'][i]['behavior_ref']==bid]
+        for target in players:
+            program=target['_terminal_programs'][route]
+            rows=program['response']['nodes'];index=next(i for i,n in enumerate(rows) if n['node_id']==node['node_id'])
+            rows[index]=deepcopy(node)
+
+
+def select(player,node):
+    from .preview import PreviewError
+    from .world_operands_wire import FACING_STEPS
+    spec=player._scene['_targeted_inputs'];world=player._world_context
+    def value(entity,field,prop=''):
+        owner='object:'+str(spec['entities'][entity]['local_id'])
+        slot=next((i for i,r in enumerate(world.sources) if r.owner_id==owner and r.field==field and r.property_id==prop),None)
+        if slot is None:raise PreviewError('target_operand_missing: '+entity+'.'+field)
+        return world.read(slot)
+    facing=spec['refs'][node['facing_ref']]['target']['property_id']
+    direction=value(node['actor_ref'],'property',facing)
+    if type(direction) is not int or not 0<=direction<4:raise PreviewError('target_facing_invalid')
+    dx,dy=FACING_STEPS[direction];spatial=world.spatial
+    x=value(node['actor_ref'],'entity_x')+dx*spatial.cell_width
+    y=value(node['actor_ref'],'entity_y')+dy*spatial.cell_height
+    if not all(-2**31<=v<2**31 for v in (x,y)):raise PreviewError('target_coordinate_overflow')
+    group=spec['groups'][node['group_ref']];matches=[];rows=[]
+    snapshots={r['instance_id']:r for r in world.instance_snapshot()}
+    for member in group['members']:
+        entity=member['entity_ref'];eligible=group.get('eligible_when');actual=None
+        if eligible:actual=snapshots[member['instance_ref']]['properties'][eligible['property_ref']]
+        allowed=eligible is None or actual==eligible['value']
+        pos=(value(entity,'entity_x'),value(entity,'entity_y'))
+        hit=allowed and pos==(x,y)
+        rows.append(dict(member,position=list(pos),eligible=allowed,eligibility_value=actual,matched=hit))
+        if hit:matches.append(deepcopy(member))
+    evidence=dict(cell_position=[x,y],members=rows,matches=matches)
+    return matches,evidence
+
+
+def iterate(player,node,trace,selected,sends):
+    from .preview import PreviewError
+    from .preview_steps import checkpoint
+    location=dict(route_id=trace['route_id'],node_id=node['node_id'])
+    if node['kind']=='target':
+        mark=checkpoint(player,'target',**location,operation='query',group_id=node['group_ref'])
+        yield mark
+        matches,evidence=select(player,node);mark.update(evidence)
+        trace.setdefault('targets',[]).append(deepcopy(evidence))
+        if len(matches)>1:raise PreviewError('target_ambiguous: '+','.join(m['entity_ref'] for m in matches))
+        selected.pop(node['target_id'],None)
+        if matches:selected[node['target_id']]=matches[0]
+        port='when_found' if matches else 'when_missing';mark['selected_port']=port
+        return node[port]['next']
+    if node['kind']=='send_input' and ('machine_ref' in node or node.get('bound_target')):
+        identity=node.get('machine_ref') or player._scene.get('_typed_target_machine')
+        args=node['arguments'];signature=player._scene['_targeted_inputs']['machine_signatures'].get(identity,{}).get(node['event_ref'])
+        if signature is None or set(args)!=set(signature) or any(not valid_value(t,args[k]) for k,t in signature.items()):raise PreviewError('typed_input_arguments_invalid')
+        yield checkpoint(player,'target',**location,operation='enqueue',machine_id=identity,event_id=node['event_ref'],arguments=deepcopy(args))
+        sends.append((MachineInputDelivery(identity,tuple(args.items())),node['event_ref']))
+        return node['next']
+    if node['kind']=='send_input':
+        world=player._world_context
+        member=selected.get(node.get('target_ref'))
+        identity=node.get('instance_ref') or (member or {}).get('instance_ref')
+        if identity is None or identity not in world.ids:raise PreviewError('target_reference_unbound')
+        index=world.ids.index(identity)
+        signature=world.typed_signatures[world.typed_instances[identity]['behavior_ref']].get(node['event_ref'])
+        args=node['arguments']
+        if signature is None or set(args)!=set(signature) or any(not valid_value(t,args[k]) for k,t in signature.items()):raise PreviewError('typed_input_arguments_invalid')
+        yield checkpoint(player,'target',**location,operation='enqueue',instance_id=identity,event_id=node['event_ref'],arguments=deepcopy(args))
+        sends.append((InputDelivery(index,tuple(args.items())),node['event_ref']))
+        return node['next']
+    world=player._world_context
+    args=getattr(player,'_input_arguments',{})
+    if node['argument_ref'] not in args:raise PreviewError('typed_input_argument_missing')
+    if 'variable_ref' in node:
+        index,definition=next(((i,player._scoped_variables[v['variable_id']]) for i,v in enumerate(player._graph['variables']) if player._scoped_variables.get(v['variable_id'],{}).get('variable_id')==node['variable_ref'] and player._scoped_variables[v['variable_id']]['scope']==node['variable_scope']), (None,None))
+        if index is None:raise PreviewError('typed_input_variable_missing')
+        value=args[node['argument_ref']]
+        if node['operation']!='set':value=player._variables[index]+(value if node['operation']=='add' else -value)
+        if not definition.get('minimum',0)<=value<=definition.get('maximum',1):raise PreviewError('typed_input_variable_range')
+        mark=checkpoint(player,'target',**location,operation='apply',argument_ref=node['argument_ref'],value=args[node['argument_ref']],variable_ref=node['variable_ref'],variable_scope=node['variable_scope'],before=player._variables[index])
+        yield mark
+        player._variables[index]=int(value)
+        if node['variable_scope']=='package':player._package_variables[node['variable_ref']]=int(value)
+        mark['after']=int(value)
+        return node['next']
+    value=args[node['argument_ref']];slot=world.debug_properties[node['property_ref']]
+    operation=node['operation'];amount=-value if operation=='subtract' else value
+    if operation!='set' and type(value) is not int:raise PreviewError('typed_input_arithmetic_type')
+    detail={};mark=checkpoint(player,'target',**location,operation='apply',argument_ref=node['argument_ref'],value=value,property_ref=node['property_ref'],spatial_write=detail)
+    yield mark
+    old=world.actions
+    try:
+        world.actions=[*old,(slot,1 if operation=='set' else 2,amount)]
+        world.write(len(old),0,evidence=detail)
+    finally:world.actions=old
+    return node['next']

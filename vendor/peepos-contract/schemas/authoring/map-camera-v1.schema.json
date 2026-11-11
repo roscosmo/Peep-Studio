@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/map-camera-v1.schema.json",
+  "title": "First-class map camera (host editing and preview)",
+  "description": "Opt-in alternative to initial_camera. Position is viewport-center focus in world pixels; Follow uses actor origin plus offset. The component exclusively owns camera coordinates. Device export is unavailable.",
+  "type": "object", "additionalProperties": false, "required": ["mode"],
+  "properties": {
+    "mode": {"enum": ["manual", "follow"]},
+    "target_ref": {"type": "string", "minLength": 1},
+    "position": {"$ref": "#/$defs/point"},
+    "offset": {"$ref": "#/$defs/point", "default": {"x": 0, "y": 0}},
+    "clamp": {"type": "boolean", "default": true}
+  },
+  "oneOf": [
+    {"properties": {"mode": {"const": "follow"}}, "required": ["target_ref"], "not": {"required": ["position"]}},
+    {"properties": {"mode": {"const": "manual"}}, "required": ["position"], "not": {"required": ["target_ref"]}}
+  ],
+  "$defs": {
+    "point": {"type": "object", "additionalProperties": false, "required": ["x", "y"], "properties": {
+      "x": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647},
+      "y": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647}
+    }},
+    "action": {"oneOf": [
+      {"type": "object", "additionalProperties": false, "required": ["kind", "target_ref"], "properties": {
+        "kind": {"const": "camera.follow"}, "target_ref": {"type": "string", "minLength": 1}, "offset": {"$ref": "#/$defs/point"}
+      }},
+      {"type": "object", "additionalProperties": false, "required": ["kind", "position"], "properties": {
+        "kind": {"const": "camera.look_at"}, "position": {"$ref": "#/$defs/point"}
+      }}
+    ]}
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/behavior-destination-v1.schema.json",
+  "title": "Checked destination for Self on the enclosing map grid",
+  "type": "object", "additionalProperties": false,
+  "required": ["destination_id", "cell", "include_actors"],
+  "properties": {
+    "destination_id": {"type": "string", "pattern": "^[a-z][a-z0-9_.-]{0,63}$"},
+    "include_actors": {"type": "boolean"},
+    "cell": {"oneOf": [
+      {"type": "object", "additionalProperties": false, "required": ["kind", "direction"], "properties": {
+        "kind": {"const": "adjacent"}, "direction": {"enum": ["up", "down", "left", "right"]}
+      }},
+      {"type": "object", "additionalProperties": false, "required": ["kind", "direction", "facing_ref"], "properties": {
+        "kind": {"const": "adjacent"}, "direction": {"const": "facing"}, "facing_ref": {"$ref": "#/$defs/name"}
+      }},
+      {"type": "object", "additionalProperties": false, "required": ["kind", "x", "y"], "properties": {
+        "kind": {"const": "cell"}, "x": {"$ref": "#/$defs/integer"}, "y": {"$ref": "#/$defs/integer"}
+      }}
+    ]}
+  },
+  "$defs": {
+    "name": {"type": "string", "minLength": 1},
+    "integer": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647},
+    "guard": {"type": "object", "additionalProperties": false, "required": ["kind", "destination_ref"], "properties": {
+      "kind": {"enum": ["destination.clear", "destination.blocked"]}, "destination_ref": {"$ref": "#/$defs/name"}
+    }},
+    "action": {"type": "object", "additionalProperties": false, "required": ["kind", "destination_ref"], "properties": {
+      "kind": {"const": "destination.move"}, "destination_ref": {"$ref": "#/$defs/name"}
+    }}
+  }
+}

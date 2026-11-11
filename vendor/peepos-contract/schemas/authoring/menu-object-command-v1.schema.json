@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/menu-object-command-v1.schema.json",
+  "title": "Edit V2 menu ownership and individual object bindings",
+  "$comment": "Use project.apply_commands. Whole-batch semantic validation checks existing objects, pages, entries and writer ownership. Binding commands require objects presentation. No automatic source conversion, object creation or ownership change.",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "scene_id", "scope"],
+      "properties": {
+        "kind": {"const": "scene.menu.scope.set"},
+        "scene_id": {"$ref": "#/$defs/id"},
+        "command_id": {"type": "string"},
+        "scope": {"$ref": "menu-component-v2.schema.json#/properties/scope"}
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "scene_id", "binding"],
+      "properties": {
+        "kind": {"const": "scene.menu.binding.upsert"},
+        "scene_id": {"$ref": "#/$defs/id"},
+        "command_id": {"type": "string"},
+        "binding": {"$ref": "menu-component-v2.schema.json#/properties/presentation/oneOf/1/properties/bindings/items"}
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "scene_id", "object_ref"],
+      "properties": {
+        "kind": {"const": "scene.menu.binding.remove"},
+        "scene_id": {"$ref": "#/$defs/id"},
+        "command_id": {"type": "string"},
+        "object_ref": {"$ref": "#/$defs/id"}
+      }
+    }
+  ],
+  "$defs": {"id": {"type": "string", "minLength": 1}}
+}

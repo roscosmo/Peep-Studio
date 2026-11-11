@@ -1,0 +1,158 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/incremental-destination-v1.schema.json",
+  "title": "Checked destinations bound to independent Scene entities",
+  "description": "A named adjacent cell or explicit zero-based map-grid cell for a registered actor. Check and move share the declaration and same-path proof; no intervening occupancy or used-facing write is allowed. Explicit cells check only the destination, not a traversed path. No scratch coordinates or cross-event proof. Host preview only; behavior-local declarations use behavior-destination-v1.schema.json.",
+  "$ref": "#/$defs/declarations",
+  "$defs": {
+    "declarations": {
+      "type": "array",
+      "maxItems": 128,
+      "items": {
+        "$ref": "#/$defs/destination"
+      }
+    },
+    "destination": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "destination_id",
+        "entity_ref",
+        "cell",
+        "include_actors"
+      ],
+      "properties": {
+        "destination_id": {
+          "$ref": "scene-object-model-v2.schema.json#/$defs/id"
+        },
+        "entity_ref": {
+          "anyOf": [
+            {
+              "$ref": "scene-object-model-v2.schema.json#/$defs/id"
+            },
+            {
+              "type": "string",
+              "pattern": "^object:[1-9][0-9]*$"
+            }
+          ]
+        },
+        "cell": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/explicit_cell"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "direction"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "adjacent"
+                },
+                "direction": {
+                  "enum": [
+                    "left",
+                    "right",
+                    "up",
+                    "down",
+                    "facing"
+                  ]
+                },
+                "facing_ref": {
+                  "$ref": "scene-object-model-v2.schema.json#/$defs/id"
+                }
+              },
+              "if": {
+                "properties": {
+                  "direction": {
+                    "const": "facing"
+                  }
+                },
+                "required": [
+                  "direction"
+                ]
+              },
+              "then": {
+                "required": [
+                  "facing_ref"
+                ]
+              },
+              "else": {
+                "not": {
+                  "required": [
+                    "facing_ref"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "include_actors": {
+          "type": "boolean"
+        }
+      }
+    },
+    "explicit_cell": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "x",
+        "y"
+      ],
+      "properties": {
+        "kind": {
+          "const": "cell"
+        },
+        "x": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        "y": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        }
+      }
+    },
+    "guard": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "destination_ref"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "destination.clear",
+            "destination.blocked"
+          ]
+        },
+        "destination_ref": {
+          "$ref": "scene-object-model-v2.schema.json#/$defs/id"
+        }
+      }
+    },
+    "action": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "destination_ref"
+      ],
+      "properties": {
+        "kind": {
+          "const": "destination.move"
+        },
+        "destination_ref": {
+          "$ref": "scene-object-model-v2.schema.json#/$defs/id"
+        }
+      }
+    }
+  }
+}

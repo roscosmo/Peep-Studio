@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/shared-trigger-v1.schema.json",
+  "title": "Explicit trigger scope (terminal_order_v1 only)",
+  "type": "string",
+  "enum": [
+    "state",
+    "selected",
+    "any"
+  ],
+  "description": "State: exactly one from_states entry. Selected: nonempty unique from_states. Any: empty from_states, covering all current and future machine States. Conflicts are execution diagnostics; legacy unannotated handlers remain unchanged."
+}

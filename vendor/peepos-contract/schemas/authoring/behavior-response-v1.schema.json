@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/behavior-response-v1.schema.json",
+  "title": "One event response with explicit decisions and State destinations",
+  "type": "object", "additionalProperties": false,
+  "required": ["root", "nodes"],
+  "properties": {
+    "root": {"$ref": "#/$defs/name"},
+    "nodes": {"type": "array", "minItems": 1, "maxItems": 32, "items": {"oneOf": [
+          {"$ref": "probability-v1.schema.json"},
+          {"$ref": "group-aggregate-v1.schema.json"},
+      {"$ref": "targeted-input-v1.schema.json#/$defs/send"},
+      {"$ref": "targeted-input-v1.schema.json#/$defs/apply"},
+      {"$ref": "callable-flow-v1.schema.json#/$defs/call"},
+      {"$ref": "#/$defs/decision"}, {"$ref": "#/$defs/actions"}, {"$ref": "#/$defs/return"}
+    ]}}
+  },
+  "$defs": {
+    "name": {"type": "string", "minLength": 1},
+    "edge": {
+      "type": "object", "additionalProperties": false, "required": ["label", "next"],
+      "properties": {"label": {"type": "string", "minLength": 1, "maxLength": 128}, "next": {"$ref": "#/$defs/name"}}
+    },
+    "decision": {
+      "type": "object", "additionalProperties": false,
+      "required": ["node_id", "kind", "label", "condition", "when_true", "when_false"],
+      "properties": {
+        "node_id": {"$ref": "#/$defs/name"}, "kind": {"const": "decision"},
+        "label": {"type": "string", "minLength": 1, "maxLength": 128},
+        "condition": {"oneOf": [
+          {"$ref": "behavior-destination-v1.schema.json#/$defs/guard"},
+          {"type": "object", "additionalProperties": false,
+           "required": ["kind", "query_ref", "operator", "value"], "properties": {
+             "kind": {"enum": ["collision.compare", "adjacency.compare"]},
+             "query_ref": {"$ref": "#/$defs/name"}, "operator": {"enum": ["eq", "ne"]}, "value": {"type": "boolean"}}},
+          {"type": "object", "additionalProperties": false,
+           "required": ["kind", "property_ref", "operator", "value"], "properties": {
+             "kind": {"const": "property.compare"}, "property_ref": {"$ref": "#/$defs/name"},
+             "operator": {"enum": ["eq", "ne", "lt", "le", "gt", "ge"]}, "value": {"type": ["boolean", "integer"]}}}
+        ]},
+        "when_true": {"$ref": "#/$defs/edge"}, "when_false": {"$ref": "#/$defs/edge"}
+      }
+    },
+    "actions": {
+      "type": "object", "additionalProperties": false, "required": ["node_id", "kind", "actions", "next"],
+      "properties": {"node_id": {"$ref": "#/$defs/name"}, "kind": {"const": "actions"},
+        "actions": {"type": "array", "maxItems": 8, "items": {"type": "object"}}, "next": {"$ref": "#/$defs/name"}}
+    },
+    "return": {
+      "type": "object", "additionalProperties": false, "required": ["node_id", "kind"],
+      "properties": {"node_id": {"$ref": "#/$defs/name"}, "kind": {"const": "return"}, "target_state": {"$ref": "#/$defs/name"}}
+    }
+  }
+}

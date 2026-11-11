@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schemas/authoring/scope-preview-host-v1.schema.json",
+  "title": "Scope preview host v1 operation payloads",
+  "description": "Operation/params payload inside the existing service envelope. Revision guards are required. Audio completions attest external owner work, never merely message receipt.",
+  "type": "object",
+  "required": ["operation", "params"],
+  "additionalProperties": false,
+  "properties": {"operation": {"type": "string"}, "params": {"type": "object"}},
+  "oneOf": [
+    {"properties": {"operation": {"const": "project.preview_reset"}, "params": {"allOf": [
+      {"$ref": "#/$defs/project"}, {"type": "object", "required": ["scene_id", "scope_host"], "properties": {
+        "scene_id": {"type": "string", "minLength": 1}, "state_id": {"type": "string", "minLength": 1},
+        "debug_mode": {"enum": ["logic", "state", "run"]},
+        "scope_host": {"$ref": "#/$defs/negotiation"}}}, {"not": {"required": ["debug_mode", "state_id"]}}], "unevaluatedProperties": false}}},
+    {"properties": {"operation": {"const": "project.preview_input"}, "params": {"allOf": [
+      {"$ref": "#/$defs/session"}, {"type": "object", "required": ["logical_source", "focus_generation"], "properties": {
+        "logical_source": {"type": "string"}, "event_kind": {"enum": ["press", "release", "hold", "repeat"]},
+        "focus_generation": {"type": "integer", "minimum": 0}}}], "unevaluatedProperties": false}}},
+    {"properties": {"operation": {"enum": ["project.preview_input_snapshot", "project.preview_resume"]}, "params": {
+      "allOf": [{"$ref": "#/$defs/session"}, {"$ref": "#/$defs/snapshot"}], "unevaluatedProperties": false}}},
+    {"properties": {"operation": {"const": "project.preview_audio_take"}, "params": {
+      "allOf": [{"$ref": "#/$defs/session"}], "unevaluatedProperties": false}}},
+    {"properties": {"operation": {"const": "project.preview_audio_stop_complete"}, "params": {"allOf": [
+      {"$ref": "#/$defs/session"}, {"type": "object", "required": ["audio_token", "success"], "properties": {
+        "audio_token": {"type": "integer", "minimum": 1}, "success": {"type": "boolean"}}}], "unevaluatedProperties": false}}},
+    {"properties": {"operation": {"const": "project.preview_menu_finish"}, "params": {"allOf": [
+      {"$ref": "#/$defs/session"}, {"$ref": "#/$defs/snapshot"}, {"$ref": "#/$defs/menuToken"}], "unevaluatedProperties": false}}},
+    {"properties": {"operation": {"const": "project.preview_menu_cancel"}, "params": {"allOf": [
+      {"$ref": "#/$defs/session"}, {"$ref": "#/$defs/menuToken"}], "unevaluatedProperties": false}}}
+  ],
+  "$defs": {
+    "negotiation": {"type": "object", "required": ["version"], "properties": {"version": {"const": 1, "type": "integer"}}, "additionalProperties": false},
+    "project": {"type": "object", "required": ["project_revision"], "properties": {"project_revision": {"type": "integer", "minimum": 0}}},
+    "session": {"allOf": [{"$ref": "#/$defs/project"}, {"type": "object", "required": ["preview_revision"], "properties": {"preview_revision": {"type": "integer", "minimum": 0}}}]},
+    "menuToken": {"type": "object", "required": ["menu_token"], "properties": {"menu_token": {"type": "integer", "minimum": 1}}},
+    "snapshot": {"type": "object", "required": ["focus_generation", "held_sources"], "properties": {
+      "focus_generation": {"type": "integer", "minimum": 0},
+      "held_sources": {"type": "array", "maxItems": 12, "uniqueItems": true, "items": {
+        "enum": ["BUTTON_A", "BUTTON_B", "BUTTON_L", "BUTTON_R", "JOY_UP", "JOY_DOWN", "JOY_LEFT", "JOY_RIGHT",
+                 "JOY_UP_LEFT", "JOY_UP_RIGHT", "JOY_DOWN_LEFT", "JOY_DOWN_RIGHT"]}}}}
+  }
+}

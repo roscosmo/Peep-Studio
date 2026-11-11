@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/behavior-interface-v1.schema.json",
+  "title": "Explicit behavior inputs and outputs",
+  "description": "Opt-in version-3 behavior interface. Names reference local named events and their display labels. Inputs and outputs are disjoint; other events remain internal. Outputs cannot have local handlers and are emitted with emit_output. Instance outgoing records bind outputs to Scene receivers; unbound outputs are no-ops.",
+  "type": "object", "additionalProperties": false,
+  "required": ["inputs", "outputs"],
+  "properties": {
+    "input_arguments": {"$ref": "targeted-input-v1.schema.json#/$defs/inputs"},
+    "inputs": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+    "outputs": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}}
+  }
+}

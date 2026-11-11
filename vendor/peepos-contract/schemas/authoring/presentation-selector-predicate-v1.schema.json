@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/presentation-selector-predicate-v1.schema.json",
+  "title": "Read-only presentation selector predicate (API83)",
+  "description": "Shape contract. Shared validation also checks declaration types, references, nesting <=8 and compiled tokens <=16.",
+  "$ref": "#/$defs/predicate",
+  "$defs": {
+    "predicate": {
+      "oneOf": [
+        {"$ref": "facing-operation-v1.schema.json", "required": ["reference_ref"], "properties": {"kind": {"const": "facing.compare"}}},
+        {
+          "type": "object", "additionalProperties": false,
+          "description": "Authoring-only world predicate; public map preview/export remain unavailable.",
+          "required": ["kind", "reference_ref", "operator", "value"],
+          "properties": {
+            "kind": {"const": "world.compare"},
+            "reference_ref": {"type": "string", "minLength": 1},
+            "operator": {"enum": ["eq", "ne", "lt", "le", "gt", "ge"]},
+            "value": {"oneOf": [{"type": "boolean"}, {"type": "integer", "minimum": -2147483648, "maximum": 2147483647}]}
+          },
+          "if": {"properties": {"value": {"type": "boolean"}}},
+          "then": {"properties": {"operator": {"enum": ["eq", "ne"]}}}
+        },
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["machine_ref", "state_ref"],
+          "properties": {
+            "machine_ref": {"type": "string", "minLength": 1},
+            "state_ref": {"type": "string", "minLength": 1}
+          }
+        },
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["variable_scope", "variable_ref", "operator", "value"],
+          "properties": {
+            "variable_scope": {"enum": ["scene", "package"]},
+            "variable_ref": {"type": "string", "minLength": 1},
+            "operator": {"enum": ["eq", "ne", "lt", "le", "gt", "ge"]},
+            "value": {"oneOf": [{"type": "boolean"}, {"type": "integer", "minimum": -2147483648, "maximum": 2147483647}]}
+          },
+          "if": {"properties": {"value": {"type": "boolean"}}},
+          "then": {"properties": {"operator": {"enum": ["eq", "ne"]}}}
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["not"],
+          "properties": {"not": {"$ref": "#/$defs/predicate"}}
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["all"],
+          "properties": {"all": {"type": "array", "minItems": 2, "maxItems": 8, "items": {"$ref": "#/$defs/predicate"}}}
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["any"],
+          "properties": {"any": {"type": "array", "minItems": 2, "maxItems": 8, "items": {"$ref": "#/$defs/predicate"}}}
+        }
+      ]
+    }
+  }
+}

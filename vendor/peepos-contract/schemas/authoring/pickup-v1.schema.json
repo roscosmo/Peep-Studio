@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/pickup-v1.schema.json",
+  "title": "Walk-on pickup attached to a world object",
+  "type": "object", "additionalProperties": false,
+  "required": ["pickup_id", "object_ref", "collector_ref", "item_ref", "quantity"],
+  "properties": {
+    "pickup_id": {"$ref": "scene-object-model-v2.schema.json#/$defs/id"},
+    "object_ref": {"$ref": "scene-object-model-v2.schema.json#/$defs/id"},
+    "collector_ref": {"$ref": "scene-object-model-v2.schema.json#/$defs/id"},
+    "item_ref": {"$ref": "scene-object-model-v2.schema.json#/$defs/id"},
+    "quantity": {"type": "integer", "minimum": 1, "maximum": 65535}
+  }
+}

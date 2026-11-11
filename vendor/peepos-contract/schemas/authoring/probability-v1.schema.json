@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/probability-v1.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "node_id",
+    "kind",
+    "label",
+    "chance_percent",
+    "when_true",
+    "when_false"
+  ],
+  "properties": {
+    "node_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "kind": {
+      "const": "probability"
+    },
+    "label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "chance_percent": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "when_true": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "next"
+      ],
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "next": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "when_false": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "next"
+      ],
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "next": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

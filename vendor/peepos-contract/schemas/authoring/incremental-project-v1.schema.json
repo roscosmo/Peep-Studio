@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_id",
+    "schema_version",
+    "project_id",
+    "project_name",
+    "package",
+    "selected_target_profile",
+    "entry_scene",
+    "scene_sources",
+    "validation",
+    "authoring_mode"
+  ],
+  "$id": "https://peepshow.dev/schema/authoring/incremental-project-v1.schema.json",
+  "title": "incremental-project-v1",
+  "properties": {
+    "behavior_definitions": {"$ref": "behavior-library-v1.schema.json#/$defs/definitions"},
+    "flowchart_definitions": {"$ref": "flow-library-v1.schema.json#/$defs/definitions"},
+    "execution_semantics": {"$ref": "execution-semantics-v1.schema.json"},
+    "actor_templates": {
+      "$ref": "peepshow-project-v1.schema.json#/properties/actor_templates"
+    },
+    "inventory": {
+      "$ref": "peepshow-project-v1.schema.json#/properties/inventory"
+    },
+    "variable_model": {
+      "$ref": "peepshow-project-v1.schema.json#/properties/variable_model"
+    },
+    "package_variables": {
+      "$ref": "peepshow-project-v1.schema.json#/properties/package_variables"
+    },
+    "settings": {
+      "$ref": "peepshow-project-v1.schema.json#/properties/settings"
+    },
+    "schema_id": {
+      "$ref": "peepshow-project-v1.schema.json#/properties/schema_id"
+    },
+    "schema_version": {
+      "$ref": "peepshow-project-v1.schema.json#/properties/schema_version"
+    },
+    "project_id": {
+      "$ref": "peepshow-project-v1.schema.json#/properties/project_id"
+    },
+    "project_name": {
+      "$ref": "peepshow-project-v1.schema.json#/properties/project_name"
+    },
+    "package": {
+      "$ref": "peepshow-project-v1.schema.json#/properties/package"
+    },
+    "selected_target_profile": {
+      "$ref": "peepshow-project-v1.schema.json#/properties/selected_target_profile"
+    },
+    "entry_scene": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "scene_sources": {
+      "type": "array",
+      "maxItems": 32,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 160
+      }
+    },
+    "validation": {
+      "$ref": "peepshow-project-v1.schema.json#/properties/validation"
+    },
+    "authoring_mode": {
+      "const": "incremental_v1"
+    },
+    "asset_sources": {
+      "type": "array",
+      "maxItems": 16,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 160
+      }
+    },
+    "editor": {
+      "type": "object"
+    }
+  }
+}

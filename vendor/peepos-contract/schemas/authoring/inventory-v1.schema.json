@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/inventory-v1.schema.json",
+  "title": "Bounded run inventory",
+  "type": "object", "additionalProperties": false,
+  "required": ["version", "inventory_id", "items", "reset_on_restart", "reset_variables"],
+  "properties": {
+    "version": {"const": 1},
+    "inventory_id": {"$ref": "scene-object-model-v2.schema.json#/$defs/id"},
+    "reset_on_restart": {"type": "boolean"},
+    "reset_variables": {"type": "array", "uniqueItems": true, "items": {"$ref": "scene-object-model-v2.schema.json#/$defs/id"}},
+    "items": {"type": "array", "maxItems": 32, "items": {
+      "type": "object", "additionalProperties": false,
+      "required": ["item_id", "display_name", "initial_count", "max_count"],
+      "properties": {
+        "item_id": {"$ref": "scene-object-model-v2.schema.json#/$defs/id"},
+        "display_name": {"type": "string", "minLength": 1, "maxLength": 96},
+        "initial_count": {"type": "integer", "minimum": 0, "maximum": 65535},
+        "max_count": {"type": "integer", "minimum": 1, "maximum": 65535}
+      }
+    }}
+  }
+}

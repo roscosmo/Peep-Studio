@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/instance-behaviors-v1.schema.json",
+  "title": "Authoring-only shared instance behaviors",
+  "description": "Structural envelope only. Shared project validation additionally compiles the existing restricted machine graph and checks map identities, exact types, exclusive writers, query ambiguity and mixed event-chain bounds. Not a runtime or export capability.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "behaviors", "instances", "bridges"],
+  "properties": {
+    "version": {"const": 1},
+    "behaviors": {"type": "array", "items": {"$ref": "#/$defs/behavior"}},
+    "instances": {"type": "array", "items": {"$ref": "#/$defs/instance"}},
+    "bridges": {"type": "array", "items": {"$ref": "#/$defs/bridge"}}
+  },
+  "$defs": {
+    "name": {"type": "string", "minLength": 1},
+    "reference": {"$ref": "world-reference-v1.schema.json"},
+    "property": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name", "value_type", "writable"],
+      "properties": {
+        "name": {"$ref": "#/$defs/name"},
+        "value_type": {"enum": ["bool", "int32"]},
+        "writable": {"type": "boolean"}
+      }
+    },
+    "behavior": {
+      "type": "object", "additionalProperties": false,
+      "required": ["behavior_id", "properties", "states", "machine_logic"],
+      "properties": {
+        "behavior_id": {"$ref": "#/$defs/name"},
+        "properties": {"type": "array", "items": {"$ref": "#/$defs/property"}},
+        "states": {"type": "array", "items": {"type": "object"}},
+        "machine_logic": {"type": "object", "description": "Existing one-role named-event graph subset, checked by the shared compiler. Local property.compare/set/add operands and self send_event only; nested instance definitions are forbidden."}
+      }
+    },
+    "instance": {
+      "type": "object", "additionalProperties": false,
+      "required": ["instance_id", "behavior_ref", "entity", "writer_ref"],
+      "properties": {
+        "instance_id": {"$ref": "#/$defs/name"},
+        "behavior_ref": {"$ref": "#/$defs/name"},
+        "entity": {"allOf": [{"$ref": "#/$defs/reference"}, {"properties": {"field": {"const": "entity_x"}}}]},
+        "writer_ref": {"$ref": "#/$defs/name"}
+      }
+    },
+    "query": {
+      "type": "object", "additionalProperties": false,
+      "required": ["actor", "facing", "facings", "eligible", "cell_width", "cell_height"],
+      "properties": {
+        "actor": {"$ref": "#/$defs/reference"},
+        "facing": {"$ref": "#/$defs/reference"},
+        "facings": {
+          "type": "object", "additionalProperties": false,
+          "required": ["left", "right", "up", "down"],
+          "properties": {
+            "left": {"type": "integer"}, "right": {"type": "integer"},
+            "up": {"type": "integer"}, "down": {"type": "integer"}
+          }
+        },
+        "eligible": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/name"}},
+        "cell_width": {"type": "integer", "minimum": 1},
+        "cell_height": {"type": "integer", "minimum": 1}
+      }
+    },
+    "bridge": {
+      "type": "object", "additionalProperties": false,
+      "required": ["machine_ref", "event_ref", "target_event_ref"],
+      "properties": {
+        "machine_ref": {"$ref": "#/$defs/name"},
+        "event_ref": {"$ref": "#/$defs/name"},
+        "target_event_ref": {"$ref": "#/$defs/name"},
+        "instance_ref": {"$ref": "#/$defs/name"},
+        "query": {"$ref": "#/$defs/query"}
+      },
+      "oneOf": [
+        {"required": ["instance_ref"], "not": {"required": ["query"]}},
+        {"required": ["query"], "not": {"required": ["instance_ref"]}}
+      ]
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/facing-operation-v1.schema.json",
+  "title": "Named cardinal facing operation",
+  "description": "Targets a declared facing semantic: reference_ref in Scene actions/guards/selectors; property_ref in restricted shared behavior routes. Runtime ownership and bounds remain validated. Named directions lower through existing typed operations, not a separate executor.",
+  "type": "object", "additionalProperties": false,
+  "required": ["kind", "direction"],
+  "properties": {
+    "kind": {"enum": ["facing.set", "facing.compare"]},
+    "direction": {"enum": ["up", "down", "left", "right"]},
+    "reference_ref": {"type": "string", "minLength": 1},
+    "property_ref": {"type": "string", "minLength": 1},
+    "operator": {"enum": ["eq", "ne"]}
+  },
+  "oneOf": [{"required": ["reference_ref"]}, {"required": ["property_ref"]}],
+  "if": {"properties": {"kind": {"const": "facing.compare"}}},
+  "then": {"required": ["operator"]},
+  "else": {"not": {"required": ["operator"]}}
+}

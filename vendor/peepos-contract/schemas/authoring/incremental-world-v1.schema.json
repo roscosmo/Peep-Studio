@@ -1,0 +1,389 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "map": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/map"
+        }
+      ]
+    },
+    "entities": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "entity_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+          },
+          "local_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535
+          },
+          "display_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "position": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "x": {
+                "type": "integer",
+                "minimum": -2147483648,
+                "maximum": 2147483647
+              },
+              "y": {
+                "type": "integer",
+                "minimum": -2147483648,
+                "maximum": 2147483647
+              }
+            },
+            "required": [
+              "x",
+              "y"
+            ]
+          },
+          "visual_ref": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "position_writer": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "properties": {
+            "type": "array",
+            "maxItems": 64,
+            "items": {
+              "$ref": "scene-map-entity-v1.schema.json#/properties/properties/items"
+            }
+          },
+          "visual_bindings": {
+            "type": "array",
+            "maxItems": 64,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "object_ref",
+                "offset_x",
+                "offset_y"
+              ],
+              "properties": {
+                "object_ref": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+                },
+                "offset_x": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "offset_y": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "entity_id",
+          "local_id",
+          "display_name",
+          "position",
+          "visual_ref",
+          "position_writer",
+          "properties"
+        ]
+      }
+    }
+  },
+  "required": [
+    "version",
+    "map",
+    "entities"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/incremental-world-v1.schema.json",
+  "title": "Independent Scene world and placement source",
+  "$defs": {
+    "map": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "asset_ref": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        },
+        "background_layers": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "uniqueItems": true,
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "collision_layer": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "cell_width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256
+        },
+        "cell_height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256
+        },
+        "occupancy": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "entity_ref"
+            ],
+            "properties": {
+              "entity_ref": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+              },
+              "solid_when": {
+                "$ref": "map-scene-v1.schema.json#/properties/occupancy/items/properties/solid_when"
+              }
+            }
+          }
+        },
+        "camera": {
+          "$ref": "map-camera-v1.schema.json"
+        },
+        "base_colour": {
+          "enum": [
+            "white",
+            "black"
+          ],
+          "deprecated": true,
+          "description": "Legacy explicit attachment override. New attachments omit this field and inherit map_assets[].base_colour. Migrate explicitly with map.base_colour.set inherit_attachments=true."
+        },
+        "visibility": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "world": {
+              "type": "boolean"
+            },
+            "layers": {
+              "$ref": "map-visibility-v1.schema.json#/properties/layers"
+            },
+            "groups": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "$ref": "#/$defs/visibility_group"
+              }
+            }
+          }
+        }
+      },
+      "required": [
+        "asset_ref",
+        "background_layers",
+        "collision_layer",
+        "cell_width",
+        "cell_height",
+        "occupancy",
+        "camera"
+      ]
+    },
+    "machine": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "machine_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        },
+        "display_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "states": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+          }
+        },
+        "entry_state": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "variable_writes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "scope": {
+                "enum": [
+                  "scene",
+                  "package"
+                ]
+              },
+              "variable_ref": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+              }
+            },
+            "required": [
+              "scope",
+              "variable_ref"
+            ]
+          }
+        },
+        "object_writes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "object_ref": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+              },
+              "properties": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "enum": [
+                    "x",
+                    "y",
+                    "visible",
+                    "visual_ref",
+                    "inverted"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "object_ref",
+              "properties"
+            ]
+          }
+        },
+        "retain_state": {
+          "type": "boolean"
+        },
+        "effect_writes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+          }
+        },
+        "scene_writes": {
+          "type": "array",
+          "items": {
+            "const": "inversion"
+          }
+        },
+        "input_arguments": {
+          "$ref": "targeted-input-v1.schema.json#/$defs/inputs"
+        }
+      },
+      "required": [
+        "machine_id",
+        "display_name",
+        "states",
+        "entry_state",
+        "variable_writes",
+        "object_writes"
+      ]
+    },
+    "visibility_group": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "group_id",
+        "members"
+      ],
+      "properties": {
+        "group_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        },
+        "display_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "visible": {
+          "type": "boolean",
+          "default": true
+        },
+        "members": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "entity_ref"
+            ],
+            "properties": {
+              "entity_ref": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

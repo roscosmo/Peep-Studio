@@ -1,0 +1,266 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/terminal-response-trace-v1.schema.json",
+  "title": "Visited response nodes on a private terminal-order transaction candidate",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "route_id",
+    "node_path",
+    "decisions"
+  ],
+  "properties": {
+    "route_id": {
+      "type": "string"
+    },
+    "node_path": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "type": "string"
+      }
+    },
+    "decisions": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "node_id",
+          "port",
+          "result"
+        ],
+        "properties": {
+          "node_id": {
+            "type": "string"
+          },
+          "port": {
+            "enum": [
+              "when_true",
+              "when_false"
+            ]
+          },
+          "result": {
+            "type": "boolean"
+          },
+          "seed_before": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295
+          },
+          "seed_after": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295
+          },
+          "sample": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 99
+          },
+          "chance_percent": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "selected_port": {
+            "enum": [
+              "when_true",
+              "when_false"
+            ]
+          }
+        }
+      }
+    },
+    "terminal": {
+      "type": "string"
+    },
+    "origin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "context",
+        "instance_ref",
+        "behavior_ref",
+        "event_ref",
+        "route_id"
+      ],
+      "properties": {
+        "context": {
+          "const": "actor_output"
+        },
+        "instance_ref": {
+          "type": "string"
+        },
+        "behavior_ref": {
+          "type": "string"
+        },
+        "event_ref": {
+          "type": "string"
+        },
+        "route_id": {
+          "type": "string"
+        }
+      }
+    },
+    "groups": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "required": [
+          "group_id",
+          "members",
+          "deliveries",
+          "completed"
+        ],
+        "properties": {
+          "group_id": {
+            "type": "string"
+          },
+          "members": {
+            "type": "array",
+            "maxItems": 8
+          },
+          "deliveries": {
+            "type": "array",
+            "maxItems": 8
+          },
+          "completed": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "targets": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "required": [
+          "cell_position",
+          "members",
+          "matches"
+        ],
+        "properties": {
+          "cell_position": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "integer"
+            }
+          },
+          "members": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "object"
+            }
+          },
+          "matches": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "aggregates": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "node_id",
+          "group_id",
+          "mode",
+          "predicate",
+          "members",
+          "count",
+          "value",
+          "result",
+          "selected_port"
+        ],
+        "properties": {
+          "node_id": {
+            "type": "string"
+          },
+          "group_id": {
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "any",
+              "all",
+              "count"
+            ]
+          },
+          "predicate": {
+            "type": "object"
+          },
+          "comparison": {
+            "type": "object"
+          },
+          "members": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "entity_ref",
+                "instance_ref",
+                "value",
+                "matched"
+              ],
+              "properties": {
+                "entity_ref": {
+                  "type": "string"
+                },
+                "instance_ref": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": [
+                    "string",
+                    "boolean",
+                    "integer"
+                  ]
+                },
+                "matched": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8
+          },
+          "value": {
+            "type": [
+              "integer",
+              "boolean"
+            ]
+          },
+          "result": {
+            "type": "boolean"
+          },
+          "selected_port": {
+            "enum": [
+              "when_true",
+              "when_false"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

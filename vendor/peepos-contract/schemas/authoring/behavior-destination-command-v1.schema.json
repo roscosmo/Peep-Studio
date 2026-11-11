@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/behavior-destination-command-v1.schema.json",
+  "oneOf": [
+    {"type": "object", "additionalProperties": false, "required": ["kind", "scene_id", "behavior_ref", "destination"], "properties": {
+      "kind": {"const": "scene.behavior.destination.set"}, "scene_id": {"type": "string"}, "behavior_ref": {"type": "string"},
+      "command_id": {"type": "string"}, "destination": {"$ref": "behavior-destination-v1.schema.json"}
+    }},
+    {"type": "object", "additionalProperties": false, "required": ["kind", "scene_id", "behavior_ref", "destination_id"], "properties": {
+      "kind": {"const": "scene.behavior.destination.remove"}, "scene_id": {"type": "string"}, "behavior_ref": {"type": "string"},
+      "command_id": {"type": "string"}, "destination_id": {"type": "string", "minLength": 1}
+    }}
+  ]
+}

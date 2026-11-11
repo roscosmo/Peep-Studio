@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/send-event-v1.schema.json",
+  "title": "Addressed event send",
+  "description": "Select exactly one actual recipient and its named input. Instance inputs are supported in Scene transition/flow actions for scoped map preview; public device export remains unavailable. Delivery uses the existing bounded queue, not a synchronous call.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["kind", "event_ref"],
+  "properties": {
+    "kind": {"const": "send_event"},
+    "machine_ref": {"type": "string", "minLength": 1},
+    "instance_ref": {"type": "string", "minLength": 1},
+    "event_ref": {"type": "string", "minLength": 1}
+  },
+  "oneOf": [{"required": ["machine_ref"]}, {"required": ["instance_ref"]}]
+}

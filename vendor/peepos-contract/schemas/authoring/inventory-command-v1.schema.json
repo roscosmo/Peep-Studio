@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/inventory-command-v1.schema.json",
+  "title": "Edit inventory configuration, individual items and placed pickups",
+  "$comment": "Use project.apply_commands. References are validated after the complete atomic batch. Configure creates an empty catalog or changes policy while preserving items; it cannot rename its identity. Upsert replaces exactly one item. No automatic rebinding or cascade deletion.",
+  "oneOf": [
+    {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "inventory"],
+      "properties": {
+        "kind": {"const": "project.inventory.set"},
+        "command_id": {"type": "string"},
+        "inventory": {"$ref": "inventory-v1.schema.json"}
+      }
+    },
+    {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "inventory_id", "reset_on_restart", "reset_variables"],
+      "properties": {
+        "kind": {"const": "project.inventory.configure"},
+        "command_id": {"type": "string"},
+        "inventory_id": {"$ref": "#/$defs/id"},
+        "reset_on_restart": {"type": "boolean"},
+        "reset_variables": {"$ref": "inventory-v1.schema.json#/properties/reset_variables"}
+      }
+    },
+    {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "item"],
+      "properties": {
+        "kind": {"const": "project.inventory.item.upsert"},
+        "command_id": {"type": "string"},
+        "item": {"$ref": "inventory-v1.schema.json#/properties/items/items"}
+      }
+    },
+    {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "item_id"],
+      "properties": {
+        "kind": {"const": "project.inventory.item.remove"},
+        "command_id": {"type": "string"},
+        "item_id": {"$ref": "#/$defs/id"}
+      }
+    },
+    {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": {"const": "project.inventory.remove"},
+        "command_id": {"type": "string"}
+      }
+    },
+    {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "scene_id", "pickup"],
+      "properties": {
+        "kind": {"const": "scene.pickup.upsert"},
+        "command_id": {"type": "string"},
+        "scene_id": {"$ref": "#/$defs/id"},
+        "pickup": {"$ref": "pickup-v1.schema.json"}
+      }
+    },
+    {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "scene_id", "pickup_id"],
+      "properties": {
+        "kind": {"const": "scene.pickup.remove"},
+        "command_id": {"type": "string"},
+        "scene_id": {"$ref": "#/$defs/id"},
+        "pickup_id": {"$ref": "#/$defs/id"}
+      }
+    }
+  ],
+  "$defs": {"id": {"$ref": "scene-object-model-v2.schema.json#/$defs/id"}}
+}

@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/instance-behaviors-v3.schema.json",
+  "title": "Spatial shared behaviors with optional interfaces and named facing",
+  "description": "Editable and previewable v3 source envelope, including opt-in input/output roles and facing semantics. Project validation additionally checks graph semantics, complete Target X/Y pairs, same-map identities, exclusive writers and bounded event routing. No general device export grant.",
+  "type": "object", "additionalProperties": false,
+  "required": ["version", "behaviors", "instances", "bridges"],
+  "properties": {
+    "version": {"const": 3},
+    "behavior_links": {"$ref": "behavior-library-v1.schema.json#/$defs/links"},
+    "behaviors": {"type": "array", "items": {"$ref": "#/$defs/behavior"}},
+    "instances": {"type": "array", "items": {"$ref": "#/$defs/instance"}},
+    "bridges": {"type": "array", "items": {"oneOf": [{"$ref": "instance-behaviors-v1.schema.json#/$defs/bridge"}, {"$ref": "interaction-v1.schema.json#/$defs/bridge"}]}},
+    "outgoing": {"type": "array", "items": {"$ref": "#/$defs/outgoing"}}
+  },
+  "$defs": {
+    "name": {"type": "string", "minLength": 1},
+    "entity": {"allOf": [{"$ref": "world-reference-v1.schema.json"},
+      {"properties": {"field": {"const": "entity_x"}, "value_type": {"const": "int32"}}}]},
+    "property": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name", "field", "value_type", "writable", "owner"],
+      "properties": {
+        "name": {"$ref": "#/$defs/name"}, "owner": {"enum": ["self", "target"]},
+        "field": {"enum": ["property", "entity_x", "entity_y"]},
+        "semantic": {"const": "facing"},
+        "value_type": {"enum": ["bool", "int32"]}, "writable": {"type": "boolean"}
+      },
+      "allOf": [
+        {"if": {"required": ["semantic"]}, "then": {"properties": {
+          "field": {"const": "property"}, "value_type": {"const": "int32"}, "owner": {"const": "self"}
+        }}},
+        {"if": {"properties": {"field": {"enum": ["entity_x", "entity_y"]}}},
+         "then": {"properties": {"value_type": {"const": "int32"}}}},
+        {"if": {"properties": {"owner": {"const": "target"}}},
+         "then": {"properties": {"field": {"enum": ["entity_x", "entity_y"]}, "writable": {"const": false}}}}
+      ]
+    },
+    "adjacencyQuery": {
+      "type": "object", "additionalProperties": false,
+      "required": ["query_id", "x", "y", "target_x", "target_y", "cell_width", "cell_height"],
+      "properties": {
+        "query_id": {"$ref": "#/$defs/name"}, "x": {"$ref": "#/$defs/name"}, "y": {"$ref": "#/$defs/name"},
+        "target_x": {"$ref": "#/$defs/name"}, "target_y": {"$ref": "#/$defs/name"},
+        "cell_width": {"type": "integer", "minimum": 1}, "cell_height": {"type": "integer", "minimum": 1}
+      }
+    },
+    "adjacencyGuard": {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "query_ref", "operator", "value"],
+      "properties": {"kind": {"const": "adjacency.compare"}, "query_ref": {"$ref": "#/$defs/name"},
+        "operator": {"enum": ["eq", "ne"]}, "value": {"type": "boolean"}}
+    },
+    "behavior": {
+      "type": "object", "additionalProperties": false,
+      "required": ["behavior_id", "properties", "collision_queries", "states", "machine_logic"],
+      "properties": {
+        "behavior_id": {"$ref": "#/$defs/name"},
+        "interface": {"$ref": "behavior-interface-v1.schema.json"},
+        "properties": {"type": "array", "items": {"$ref": "#/$defs/property"}},
+        "collision_queries": {"type": "array", "items": {"$ref": "instance-behaviors-v2.schema.json#/$defs/query"}},
+        "adjacency_queries": {"type": "array", "items": {"$ref": "#/$defs/adjacencyQuery"}},
+        "destinations": {"type": "array", "maxItems": 128, "items": {"$ref": "behavior-destination-v1.schema.json"}},
+        "states": {"type": "array", "items": {"type": "object"}},
+        "machine_logic": {"type": "object", "description": "Existing one-role named-event graph. Local property operations, named facing operations, collision/adjacency checks, internal self sends and declared emit_output. No physical input bindings, timers or presentation actions. Shared project validation enforces interface and property semantics.",
+          "properties": {"flowchart_links": {"$ref": "flow-library-v1.schema.json#/$defs/links"}, "flowcharts": {"type": "array", "maxItems": 16, "items": {"$ref": "callable-flow-v1.schema.json"}}, "routes": {"type": "array", "items": {"type": "object", "properties": {
+            "trigger_scope": {"$ref": "shared-trigger-v1.schema.json"},
+            "response": {"$ref": "behavior-response-v1.schema.json"},
+            "guards": {"type": "array", "items": {"allOf": [
+              {"if": {"required": ["kind"], "properties": {"kind": {"const": "adjacency.compare"}}}, "then": {"$ref": "#/$defs/adjacencyGuard"}},
+              {"if": {"required": ["kind"], "properties": {"kind": {"const": "facing.compare"}}}, "then": {"$ref": "facing-operation-v1.schema.json", "required": ["property_ref"]}}
+            ]}},
+            "actions": {"type": "array", "items": {"allOf": [
+              {"if": {"required": ["kind"], "properties": {"kind": {"const": "emit_output"}}}, "then": {
+                "type": "object", "additionalProperties": false, "required": ["kind", "event_ref"],
+                "properties": {"kind": {"const": "emit_output"}, "event_ref": {"type": "string", "minLength": 1}}
+              }},
+              {"if": {"required": ["kind"], "properties": {"kind": {"const": "facing.set"}}}, "then": {"$ref": "facing-operation-v1.schema.json", "required": ["property_ref"]}}
+            ]}}
+          }}}}}
+      }
+    },
+    "instance": {
+      "type": "object", "additionalProperties": false,
+      "required": ["instance_id", "behavior_ref", "entity", "writer_ref", "target"],
+      "properties": {
+        "instance_id": {"$ref": "#/$defs/name"}, "behavior_ref": {"$ref": "#/$defs/name"},
+        "entity": {"$ref": "#/$defs/entity"}, "writer_ref": {"$ref": "#/$defs/name"},
+        "target_machine_ref": {"type": ["string", "null"]},
+        "target": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/entity"}]},
+        "output_responses": {"type": "array", "maxItems": 32,
+          "items": {"$ref": "actor-output-response-v1.schema.json"}}
+      }
+    },
+    "outgoing": {
+      "type": "object", "additionalProperties": false,
+      "required": ["instance_ref", "event_ref", "machine_ref", "target_event_ref"],
+      "properties": {
+        "instance_ref": {"$ref": "#/$defs/name"}, "event_ref": {"$ref": "#/$defs/name"},
+        "machine_ref": {"$ref": "#/$defs/name"}, "target_event_ref": {"$ref": "#/$defs/name"}
+      }
+    }
+  }
+}

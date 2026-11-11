@@ -5,6 +5,9 @@
   "description": "Desktop authoring shell for PeepShow projects and .egg packages",
   "main": "dist-electron/main.js",
   "scripts": {
+    "contracts:sync": "node scripts/sync-peepos-contract.cjs",
+    "contracts:verify": "node scripts/sync-peepos-contract.cjs --verify",
+    "test:contracts": "node --test tests/contract-sync.test.cjs",
     "dev": "concurrently -k -n renderer,electron \"npm:dev:renderer\" \"npm:dev:electron\"",
     "dev:renderer": "vite --host 127.0.0.1",
     "dev:electron": "wait-on tcp:5173 && tsc -p tsconfig.electron.json && set ELECTRON_RUN_AS_NODE=&& electron .",

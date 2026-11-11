@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_id",
+    "schema_version",
+    "scene_id",
+    "display_name",
+    "scene_type",
+    "entry_state",
+    "variables",
+    "input_actions",
+    "states",
+    "routes",
+    "objects",
+    "reactive_wait_default",
+    "interaction_policy"
+  ],
+  "$id": "https://peepshow.dev/schema/authoring/incremental-scene-v1.schema.json",
+  "title": "incremental-scene-v1",
+  "properties": {
+    "gameplay_groups": {"$ref": "gameplay-groups-v1.schema.json"},
+    "pickups": {
+      "$ref": "state-scene-v2.schema.json#/properties/pickups"
+    },
+    "schema_id": {
+      "$ref": "state-scene-v2.schema.json#/properties/schema_id"
+    },
+    "schema_version": {
+      "$ref": "state-scene-v2.schema.json#/properties/schema_version"
+    },
+    "scene_id": {
+      "$ref": "state-scene-v2.schema.json#/properties/scene_id"
+    },
+    "display_name": {
+      "$ref": "state-scene-v2.schema.json#/properties/display_name"
+    },
+    "scene_type": {
+      "$ref": "state-scene-v2.schema.json#/properties/scene_type"
+    },
+    "entry_state": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "entry_graph": {
+      "$ref": "state-scene-v2.schema.json#/properties/entry_graph"
+    },
+    "machine_logic": {
+      "$ref": "incremental-machine-v1.schema.json"
+    },
+    "menu_component": {
+      "$ref": "state-scene-v2.schema.json#/properties/menu_component"
+    },
+    "objects": {
+      "$ref": "state-scene-v2.schema.json#/properties/objects"
+    },
+    "states": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "$ref": "state-scene-v2.schema.json#/properties/states/items"
+      }
+    },
+    "variables": {
+      "$ref": "state-scene-v2.schema.json#/properties/variables"
+    },
+    "input_actions": {
+      "$ref": "state-scene-v2.schema.json#/properties/input_actions"
+    },
+    "scene_exits": {
+      "$ref": "state-scene-v2.schema.json#/properties/scene_exits"
+    },
+    "event_bindings": {
+      "$ref": "state-scene-v2.schema.json#/properties/event_bindings"
+    },
+    "event_handlers": {
+      "$ref": "state-scene-v2.schema.json#/properties/event_handlers"
+    },
+    "routes": {
+      "$ref": "state-scene-v2.schema.json#/properties/routes"
+    },
+    "reactive_wait_default": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "policy_id",
+        "hold_fallback_allowed",
+        "event_interests"
+      ],
+      "properties": {
+        "policy_id": {
+          "$ref": "state-scene-v2.schema.json#/$defs/id"
+        },
+        "hold_fallback_allowed": {
+          "type": "boolean"
+        },
+        "event_interests": {
+          "type": "array",
+          "items": {
+            "$ref": "state-scene-v1.schema.json#/$defs/reactive_wait/properties/event_interests/items"
+          }
+        }
+      }
+    },
+    "interaction_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "policy_id",
+        "mode",
+        "meaningful_activity_actions"
+      ],
+      "properties": {
+        "policy_id": {
+          "$ref": "state-scene-v2.schema.json#/$defs/id"
+        },
+        "mode": {
+          "enum": [
+            "continuous",
+            "timeout"
+          ]
+        },
+        "meaningful_activity_actions": {
+          "type": "array",
+          "items": {
+            "$ref": "state-scene-v2.schema.json#/$defs/id"
+          }
+        },
+        "inactive_route": {
+          "enum": [
+            "preserve_scene",
+            "exit_to_shell"
+          ]
+        },
+        "bounded_deferrals": {
+          "type": "array",
+          "maxItems": 0
+        }
+      }
+    },
+    "joystick_policy": {
+      "$ref": "state-scene-v2.schema.json#/properties/joystick_policy"
+    },
+    "world": {
+      "$ref": "incremental-world-v1.schema.json"
+    }
+  }
+}

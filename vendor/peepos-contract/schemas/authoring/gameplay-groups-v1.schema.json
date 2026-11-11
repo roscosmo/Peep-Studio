@@ -1,0 +1,174 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/gameplay-groups-v1.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "groups": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "group_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "display_name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "input_ref": {
+            "type": "string",
+            "minLength": 1
+          },
+          "members": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "entity_ref": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "instance_ref": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "entity_ref",
+                "instance_ref"
+              ]
+            }
+          },
+          "eligible_when": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "property_ref": {
+                "type": "string",
+                "minLength": 1
+              },
+              "value": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "property_ref",
+              "value"
+            ]
+          }
+        },
+        "required": [
+          "group_id",
+          "display_name",
+          "input_ref",
+          "members"
+        ]
+      }
+    }
+  },
+  "required": [
+    "version",
+    "groups"
+  ],
+  "$defs": {
+    "group": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "group_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "display_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "input_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "members": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "entity_ref": {
+                "type": "string",
+                "minLength": 1
+              },
+              "instance_ref": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "entity_ref",
+              "instance_ref"
+            ]
+          }
+        },
+        "eligible_when": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "property_ref": {
+              "type": "string",
+              "minLength": 1
+            },
+            "value": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "property_ref",
+            "value"
+          ]
+        }
+      },
+      "required": [
+        "group_id",
+        "display_name",
+        "input_ref",
+        "members"
+      ]
+    },
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "node_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "const": "group"
+        },
+        "group_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "next": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "node_id",
+        "kind",
+        "group_ref",
+        "next"
+      ]
+    }
+  }
+}

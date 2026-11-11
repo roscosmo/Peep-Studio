@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Authoring-only Scene world position bindings",
+  "description": "machine_logic.world_positions. Shared validation checks references and exclusive position ownership. No public map preview/export grant.",
+  "type": "array",
+  "items": {
+    "type": "object", "additionalProperties": false,
+    "required": ["object_ref", "asset_id", "entity_ref", "offset_x", "offset_y"],
+    "properties": {
+      "object_ref": {"type": "string", "minLength": 1},
+      "asset_id": {"type": "string", "minLength": 1},
+      "entity_ref": {"type": "string", "pattern": "^object:[1-9][0-9]*$"},
+      "offset_x": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647},
+      "offset_y": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647}
+    }
+  }
+}

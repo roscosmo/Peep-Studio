@@ -1,7 +1,38 @@
 # Peep Studio Agent Rules
 
+## HARD BOUNDARY: PEEP STUDIO REPOSITORY ONLY
+
+The agent MUST NEVER work outside `C:\Peepshow\Peep Studio`.
+Do not read, create, edit, delete, patch, or run development work against files
+outside this repository. This includes PeepOS, firmware, sibling repositories,
+external project copies, and temporary directories. Running a command from
+Studio does not authorize it to operate outside Studio; check its targets and
+side effects, including test helpers and scripts.
+
+An instruction to fix Studio, proceed, or complete a workflow NEVER authorizes
+work in another repository. Tool access and filesystem approval are not user
+authorization to cross this boundary. Do not escalate permissions or use another
+tool, script, or agent to bypass it.
+
+Studio may consume its existing public backend API; this is not permission to
+inspect or change backend source. If a fix requires work outside Studio, STOP
+that part and explain the specific dependency. Leave external implementation
+to its owner. Only a direct, explicit change to this boundary by the user can
+authorize otherwise.
+
 Read [NEW_AGENT_ALIGNMENT.md](NEW_AGENT_ALIGNMENT.md) before planning or changing
 Studio. It records agreed editor ownership, visual semantics and working rules.
+
+For PeepOS contracts, start at
+[vendor/peepos-contract/contracts/README.md](vendor/peepos-contract/contracts/README.md).
+Use this pinned, offline snapshot instead of inspecting the local OS checkout.
+Only the explicit Studio sync tool may refresh it from the remote at a supplied
+full commit SHA. Never hand-edit vendored files. See
+[PEEPOS_CONTRACT_SYNC.md](PEEPOS_CONTRACT_SYNC.md) for updating and verification.
+The snapshot is reference material, not a browser backend distribution. Check
+fresh service discovery against it; authoring/save, preview, device export and
+hardware qualification are separate. Historical handoffs and plans grant no
+capabilities.
 
 Incomplete/non-executable work is normal authoring state: preserve and save it.
 Never invent wiring, Entry selections or execution order to satisfy validation.
@@ -21,9 +52,9 @@ Peep Studio is a client of the PeepOS firmware repository.
   PeepOS capabilities. For example, one UI tool may author an oval by
   combining existing circle and line primitives when that remains within the
   published contract.
-- When a new runtime or package capability is required, define and implement it in PeepOS first,
-  update its authoritative documentation/schema/tooling, and only then add
-  Studio support.
+- When a new runtime or package capability is required, report the confirmed
+  dependency to the user. The PeepOS owner implements it; this agent must not
+  work in PeepOS. Add Studio support only after the public capability exists.
 - Do not bypass capability validation, hardcode unsupported package fields, or
   make the GUI the source of runtime semantics.
 

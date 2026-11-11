@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/flow-library-command-v1.schema.json",
+  "title": "Project flow links and independent copies",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "definition"
+      ],
+      "properties": {
+        "kind": {
+          "const": "project.flowchart.set"
+        },
+        "command_id": {
+          "type": "string"
+        },
+        "definition": {
+          "$ref": "callable-flow-v1.schema.json"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "definition_ref"
+      ],
+      "properties": {
+        "kind": {
+          "const": "project.flowchart.remove"
+        },
+        "command_id": {
+          "type": "string"
+        },
+        "definition_ref": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "scene_id",
+        "flowchart_id",
+        "definition_ref"
+      ],
+      "properties": {
+        "kind": {
+          "const": "scene.flowchart.link"
+        },
+        "command_id": {
+          "type": "string"
+        },
+        "scene_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        },
+        "flowchart_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        },
+        "behavior_ref": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        },
+        "definition_ref": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "scene_id",
+        "flowchart_id"
+      ],
+      "properties": {
+        "kind": {
+          "const": "scene.flowchart.unlink"
+        },
+        "command_id": {
+          "type": "string"
+        },
+        "scene_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        },
+        "flowchart_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        },
+        "behavior_ref": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "scene_id",
+        "flowchart_id"
+      ],
+      "properties": {
+        "kind": {
+          "const": "scene.flowchart.make_independent"
+        },
+        "command_id": {
+          "type": "string"
+        },
+        "scene_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        },
+        "flowchart_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        },
+        "behavior_ref": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        }
+      }
+    }
+  ]
+}

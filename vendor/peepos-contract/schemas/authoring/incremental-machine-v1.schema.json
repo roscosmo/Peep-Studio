@@ -1,0 +1,229 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "model",
+    "seed",
+    "machines",
+    "events",
+    "input_receivers",
+    "timer_receivers",
+    "routes"
+  ],
+  "$id": "https://peepshow.dev/schema/authoring/incremental-machine-v1.schema.json",
+  "title": "incremental-machine-v1",
+  "properties": {
+    "flowchart_links": {"$ref": "flow-library-v1.schema.json#/$defs/links"},
+    "model": {
+      "$ref": "machine-logic-v1.schema.json#/properties/model"
+    },
+    "seed": {
+      "$ref": "machine-logic-v1.schema.json#/properties/seed"
+    },
+    "execution_scopes": {
+      "$ref": "machine-logic-v1.schema.json#/properties/execution_scopes"
+    },
+    "machines": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "$ref": "incremental-world-v1.schema.json#/$defs/machine"
+      }
+    },
+    "events": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "event_id",
+          "display_name"
+        ],
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+          },
+          "display_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        }
+      }
+    },
+    "input_receivers": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+      }
+    },
+    "timer_receivers": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+      }
+    },
+    "routes": {
+      "type": "array",
+      "items": {
+        "allOf": [
+          {
+            "$ref": "machine-logic-v1.schema.json#/properties/routes/items"
+          },
+          {
+            "type": "object",
+            "required": [
+              "route_id",
+              "machine_ref",
+              "event_ref",
+              "from_states"
+            ],
+            "properties": {
+              "route_id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+              },
+              "machine_ref": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+              },
+              "event_ref": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+              },
+              "from_states": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+                },
+                "uniqueItems": true
+              },
+              "target_state": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+              },
+              "target_scene": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+              },
+              "scene_exit_ref": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "layout": {
+      "$ref": "machine-logic-v1.schema.json#/properties/layout"
+    },
+    "flowcharts": {
+      "type": "array",
+      "items": {
+        "if": {
+          "required": [
+            "parameters"
+          ]
+        },
+        "then": {
+          "$ref": "callable-flow-v1.schema.json"
+        },
+        "else": {
+          "allOf": [
+            {
+              "$ref": "machine-logic-v1.schema.json#/properties/flowcharts/items"
+            },
+            {
+              "type": "object",
+              "required": [
+                "flowchart_id",
+                "display_name",
+                "root",
+                "nodes"
+              ],
+              "properties": {
+                "flowchart_id": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+                },
+                "display_name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "root": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+                },
+                "nodes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "node_id",
+                      "kind"
+                    ],
+                    "properties": {
+                      "node_id": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+                      },
+                      "kind": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "scene_activated": {
+      "$ref": "machine-logic-v1.schema.json#/properties/scene_activated"
+    },
+    "time_reconcile": {
+      "$ref": "machine-logic-v1.schema.json#/properties/time_reconcile"
+    },
+    "presentation_selectors": {
+      "$ref": "machine-logic-v1.schema.json#/properties/presentation_selectors"
+    },
+    "world_references": {
+      "$ref": "incremental-world-declarations-v1.schema.json"
+    },
+    "world_positions": {
+      "$ref": "machine-logic-v1.schema.json#/properties/world_positions"
+    },
+    "collision_queries": {
+      "$ref": "machine-logic-v1.schema.json#/properties/collision_queries"
+    },
+    "destinations": {
+      "$ref": "incremental-destination-v1.schema.json"
+    },
+    "interactables": {
+      "$ref": "machine-logic-v1.schema.json#/properties/interactables"
+    },
+    "instance_behaviors": {
+      "$ref": "incremental-instances-v1.schema.json"
+    },
+    "map_scene": {
+      "$ref": "machine-logic-v1.schema.json#/properties/map_scene"
+    }
+  }
+}

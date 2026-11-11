@@ -1,0 +1,157 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/callable-flow-v1.schema.json",
+  "title": "Typed callable flow under terminal_order_v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "flowchart_id",
+    "display_name",
+    "parameters",
+    "outputs",
+    "root",
+    "nodes"
+  ],
+  "properties": {
+    "flowchart_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z][a-z0-9_.-]*$"
+    },
+    "display_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "parameters": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "parameter_id",
+          "type"
+        ],
+        "properties": {
+          "parameter_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9_.-]*$"
+          },
+          "type": {
+            "enum": [
+              "int32",
+              "boolean",
+              "direction",
+              "variable",
+              "object",
+              "actor",
+              "property",
+              "destination",
+              "event",
+              "selected_target"
+            ]
+          },
+          "access": {
+            "enum": [
+              "read",
+              "write"
+            ]
+          },
+          "value_type": {
+            "enum": [
+              "int32",
+              "bool"
+            ]
+          }
+        }
+      }
+    },
+    "outputs": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "output_id"
+        ],
+        "properties": {
+          "output_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9_.-]*$"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 128
+          }
+        }
+      }
+    },
+    "root": {
+      "type": "string",
+      "minLength": 1
+    },
+    "nodes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "required": [
+          "node_id",
+          "kind"
+        ]
+      }
+    },
+    "layout": {
+      "type": "object"
+    }
+  },
+  "$defs": {
+    "call": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "node_id",
+        "kind",
+        "flowchart_ref",
+        "arguments",
+        "continuations"
+      ],
+      "properties": {
+        "node_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "const": "call"
+        },
+        "flowchart_ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_.-]*$"
+        },
+        "arguments": {
+          "type": "object",
+          "maxProperties": 8
+        },
+        "continuations": {
+          "type": "object",
+          "maxProperties": 8,
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  }
+}

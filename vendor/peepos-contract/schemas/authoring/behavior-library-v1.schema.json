@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/behavior-library-v1.schema.json",
+  "title": "Project linked shared behaviors",
+  "$defs": {
+    "definitions": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "$ref": "instance-behaviors-v3.schema.json#/$defs/behavior"
+      }
+    },
+    "links": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "behavior_id",
+          "definition_ref"
+        ],
+        "properties": {
+          "behavior_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+          },
+          "definition_ref": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/behavior-library-command-v1.schema.json",
+  "title": "Project shared behavior operations",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "definition"
+      ],
+      "properties": {
+        "kind": {
+          "const": "project.behavior.set"
+        },
+        "command_id": {
+          "type": "string"
+        },
+        "definition": {
+          "$ref": "instance-behaviors-v3.schema.json#/$defs/behavior"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "definition_ref"
+      ],
+      "properties": {
+        "kind": {
+          "const": "project.behavior.remove"
+        },
+        "command_id": {
+          "type": "string"
+        },
+        "definition_ref": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "scene_id",
+        "behavior_id",
+        "definition_ref"
+      ],
+      "properties": {
+        "kind": {
+          "const": "scene.behavior.link"
+        },
+        "command_id": {
+          "type": "string"
+        },
+        "scene_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        },
+        "behavior_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        },
+        "definition_ref": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "scene_id",
+        "behavior_id"
+      ],
+      "properties": {
+        "kind": {
+          "const": "scene.behavior.unlink"
+        },
+        "command_id": {
+          "type": "string"
+        },
+        "scene_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        },
+        "behavior_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "scene_id",
+        "behavior_id"
+      ],
+      "properties": {
+        "kind": {
+          "const": "scene.behavior.make_independent"
+        },
+        "command_id": {
+          "type": "string"
+        },
+        "scene_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        },
+        "behavior_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        }
+      }
+    }
+  ]
+}

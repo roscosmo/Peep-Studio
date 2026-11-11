@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/execution-scopes-v1.schema.json",
+  "title": "Gameplay/menu ownership (opt-in host preview)",
+  "description": "Complete disjoint ownership of Scene machines, instances and objects. Supported host preview requires explicit scope-preview-host-v1 negotiation and input/audio ownership handling. Legacy preview and device export refuse scoped execution. No automatic migration or pause is implied.",
+  "type": "object", "additionalProperties": false, "required": ["version", "gameplay", "menu"],
+  "properties": {
+    "version": {"const": 1},
+    "gameplay": {"type": "object", "additionalProperties": false, "required": ["machines", "instances", "objects"], "properties": {
+      "machines": {"$ref": "#/$defs/machines"}, "instances": {"$ref": "#/$defs/ids"}, "objects": {"$ref": "#/$defs/ids"}
+    }},
+    "menu": {"type": "object", "additionalProperties": false, "required": ["machines", "instances", "objects", "input_receivers"], "properties": {
+      "machines": {"$ref": "#/$defs/machines"}, "instances": {"$ref": "#/$defs/ids"}, "objects": {"$ref": "#/$defs/ids"},
+      "confirm_receiver": {"description": "Optional gameplay owner for atomic inventory apply on Confirm. Named event handlers may only update recipient-owned variables. Executable through negotiated host preview; device execution remains unavailable.", "$ref": "#/$defs/address"},
+      "entry_receiver": {"description": "Optional menu owner run on a new open, before publication. May initialize owned variables and explicitly select its State. Not run on shell Resume.", "$ref": "#/$defs/address"},
+      "input_receivers": {"type": "object", "additionalProperties": {
+        "type": "object", "additionalProperties": false, "required": ["machine_ref", "event_ref"], "properties": {
+          "machine_ref": {"type": "string", "minLength": 1}, "event_ref": {"type": "string", "minLength": 1}
+        }
+      }}
+    }}
+  },
+  "$defs": {
+    "action": {"description": "Lifecycle request, sole action in an ordinary deterministic route. Host execution requires scope-preview-host-v1; wait policy belongs to the host, not package actions. Device export is unavailable.", "oneOf": [
+      {"type": "object", "additionalProperties": false, "required": ["kind", "menu_ref"], "properties": {
+        "kind": {"const": "menu.open"}, "menu_ref": {"type": "string", "minLength": 1}
+      }},
+      {"type": "object", "additionalProperties": false, "required": ["kind"], "properties": {
+        "kind": {"const": "menu.open"}, "hide_world": {"type": "boolean", "default": true}
+      }},
+      {"type": "object", "additionalProperties": false, "required": ["kind", "disposition"], "properties": {
+        "kind": {"const": "menu.close"}, "disposition": {"enum": ["confirm", "cancel"]}
+      }}
+    ]},
+    "address": {"type": "object", "additionalProperties": false, "required": ["machine_ref", "event_ref"], "properties": {
+      "machine_ref": {"type": "string", "minLength": 1}, "event_ref": {"type": "string", "minLength": 1}
+    }},
+    "ids": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+    "machines": {"allOf": [{"$ref": "#/$defs/ids"}], "minItems": 1}
+  }
+}

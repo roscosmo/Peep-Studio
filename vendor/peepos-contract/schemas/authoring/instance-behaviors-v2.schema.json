@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/instance-behaviors-v2.schema.json",
+  "title": "Editable spatial instance behavior source",
+  "description": "Authoring-only. Existing graph validation additionally checks types, ownership, named-event routing and map bindings. No public execution/export grant.",
+  "type": "object", "additionalProperties": false,
+  "required": ["version", "behaviors", "instances", "bridges"],
+  "properties": {
+    "version": {"const": 2},
+    "behaviors": {"type": "array", "items": {"$ref": "#/$defs/behavior"}},
+    "instances": {"type": "array", "items": {"$ref": "instance-behaviors-v1.schema.json#/$defs/instance"}},
+    "bridges": {"type": "array", "items": {"$ref": "instance-behaviors-v1.schema.json#/$defs/bridge"}}
+  },
+  "$defs": {
+    "name": {"type": "string", "minLength": 1},
+    "property": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name", "field", "value_type", "writable"],
+      "properties": {
+        "name": {"$ref": "#/$defs/name"},
+        "field": {"enum": ["property", "entity_x", "entity_y"]},
+        "value_type": {"enum": ["bool", "int32"]}, "writable": {"type": "boolean"}
+      },
+      "if": {"properties": {"field": {"enum": ["entity_x", "entity_y"]}}},
+      "then": {"properties": {"value_type": {"const": "int32"}}}
+    },
+    "query": {
+      "type": "object", "additionalProperties": false,
+      "required": ["query_id", "x", "y", "cell_width", "cell_height", "dx", "dy", "include_actors"],
+      "properties": {
+        "query_id": {"$ref": "#/$defs/name"}, "x": {"$ref": "#/$defs/name"}, "y": {"$ref": "#/$defs/name"},
+        "cell_width": {"type": "integer", "minimum": 1}, "cell_height": {"type": "integer", "minimum": 1},
+        "dx": {"enum": [-1, 0, 1]}, "dy": {"enum": [-1, 0, 1]}, "include_actors": {"type": "boolean"}
+      },
+      "oneOf": [
+        {"properties": {"dx": {"enum": [-1, 1]}, "dy": {"const": 0}}},
+        {"properties": {"dy": {"enum": [-1, 1]}, "dx": {"const": 0}}}
+      ]
+    },
+    "collisionGuard": {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "query_ref", "operator", "value"],
+      "properties": {"kind": {"const": "collision.compare"}, "query_ref": {"$ref": "#/$defs/name"},
+        "operator": {"enum": ["eq", "ne"]}, "value": {"type": "boolean"}}
+    },
+    "behavior": {
+      "type": "object", "additionalProperties": false,
+      "required": ["behavior_id", "properties", "collision_queries", "states", "machine_logic"],
+      "properties": {
+        "behavior_id": {"$ref": "#/$defs/name"},
+        "properties": {"type": "array", "items": {"$ref": "#/$defs/property"}},
+        "collision_queries": {"type": "array", "items": {"$ref": "#/$defs/query"}},
+        "states": {"type": "array", "items": {"type": "object"}},
+        "machine_logic": {"type": "object", "description": "Existing one-role named-event graph, local property.compare/set/add and self SEND. collision.compare addresses a declared query and compares its blocked Boolean; false means clear. No direct input, timers or presentation actions in the behavior."}
+      }
+    }
+  }
+}
