@@ -50,6 +50,7 @@ function run(executable, args) {
     "tests/browser-feedback.test.cjs",
     "tests/browser-flow.test.cjs",
     "tests/browser-layout.test.cjs",
+    "tests/browser-state-connections.test.cjs",
     "tests/browser-runtime-installer.test.cjs",
     "tests/browser-session.test.cjs",
   ]);

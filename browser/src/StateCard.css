@@ -1,0 +1,204 @@
+/* Adapted from desktop StateCardNode, without desktop/runtime dependencies. */
+.peep-state {
+  position: relative;
+  width: 300px;
+  border: 2px solid #2c312e;
+  border-radius: 12px;
+  background: #e9ecef;
+  color: #27302b;
+  box-shadow: 0 4px 10px #37403b14;
+}
+.peep-state.selected {
+  box-shadow: 0 0 0 3px #175f8a;
+}
+.peep-state.runtime-active {
+  border-color: #2f9e44;
+  box-shadow: 0 0 0 3px #2f9e446b;
+}
+.peep-state.runtime-active.selected {
+  box-shadow:
+    0 0 0 3px #2f9e44,
+    0 0 0 6px #175f8a;
+}
+.peep-state-name {
+  position: absolute;
+  top: 56px;
+  left: 22px;
+  right: 22px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  text-align: center;
+  text-transform: uppercase;
+  font-size: 14px;
+}
+.peep-state-runtime {
+  position: absolute;
+  top: 76px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 9px;
+  color: #287b39;
+}
+.peep-state .state-entry-zone {
+  position: absolute;
+  z-index: 3;
+  width: 20px;
+  height: 29px;
+  border: 1.5px solid #2c312e;
+  border-radius: 999px;
+  background: #b2f2bb;
+  pointer-events: none;
+}
+.peep-state .state-entry-zone.connected {
+  background: #40c057;
+}
+.peep-state .entry-top-left {
+  left: 8px;
+  top: 9px;
+  transform: translate(-50%, -50%) rotate(30deg);
+}
+.peep-state .entry-top-right {
+  right: 8px;
+  top: 9px;
+  transform: translate(50%, -50%) rotate(-30deg);
+}
+.peep-state .entry-bottom-left {
+  left: 8px;
+  bottom: 9px;
+  transform: translate(-50%, 50%) rotate(-30deg);
+}
+.peep-state .entry-bottom-right {
+  right: 8px;
+  bottom: 9px;
+  transform: translate(50%, 50%) rotate(30deg);
+}
+.peep-state .peep-entry {
+  z-index: 7;
+  width: 24px !important;
+  height: 24px !important;
+  min-width: 24px;
+  min-height: 24px;
+  border: 0 !important;
+  background: transparent !important;
+  transform: translate(-50%, -50%);
+  right: auto;
+  bottom: auto;
+}
+.peep-state .peep-entry:hover,
+.peep-state .peep-entry.connectingto {
+  background: #40c05755 !important;
+  outline: 2px solid #267b39;
+  border-radius: 50%;
+}
+.peep-stems {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.peep-stems line {
+  stroke: #2c312e;
+  stroke-width: 1.5;
+}
+.peep-state .peep-input {
+  position: absolute;
+  z-index: 2;
+  transform: translate(-50%, -50%);
+  height: 28px;
+  min-height: 28px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  appearance: none;
+  background: transparent;
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 700;
+  color: #27302b;
+}
+.peep-input-face {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.peep-input-face rect {
+  fill: #ffd8a8;
+  stroke: #2c312e;
+  stroke-width: 1.5;
+}
+.peep-input.authored .peep-input-face rect {
+  fill: #fd7e14;
+}
+.peep-input > span {
+  position: relative;
+}
+.peep-state .peep-input.direction {
+  font-size: 18px;
+}
+.peep-state button.chosen {
+  outline: 2px solid #175f8a;
+  outline-offset: 2px;
+}
+.peep-trigger {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  width: 268px;
+  height: 38px;
+  min-height: 38px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  background: #ffca28;
+  border: 1.5px solid #675d36;
+  font-size: 12px;
+  padding: 3px 12px;
+}
+.peep-trigger small {
+  font-size: 9px;
+}
+.peep-add {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  width: 268px;
+  height: 32px;
+  min-height: 32px;
+  font-size: 10px;
+  text-transform: uppercase;
+  border: 1px dashed #817a61;
+  background: #fff3c4;
+  padding: 4px;
+}
+.peep-state .peep-output {
+  z-index: 8;
+  width: 14px !important;
+  height: 14px !important;
+  border: 1.5px solid #2c312e !important;
+  background: #ffc9c9 !important;
+  transform: translate(-50%, -50%);
+  right: auto;
+  bottom: auto;
+}
+.peep-state .peep-output::before {
+  content: "";
+  position: absolute;
+  inset: -7px;
+}
+.peep-state .peep-output.chosen {
+  outline: 3px solid #287abb;
+  outline-offset: 2px;
+}
+.peep-state .peep-output.unfinished {
+  box-shadow: 0 0 0 3px #e8b45688;
+}
+
+.peep-state .peep-output.active {
+  background: #fa5252 !important;
+}

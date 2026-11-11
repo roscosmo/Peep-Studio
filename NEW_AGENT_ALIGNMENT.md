@@ -723,6 +723,13 @@ and show/hide toggle; do not put it back into the inspector or treat hiding it a
 stopping execution. Consult the existing desktop presentation before inventing
 a different location for an established tool.
 Keep the existing illustrated Studio logo/icons and global toolbar grouping.
+Browser State cards also follow the desktop PeepShow presentation: green corner
+entries and physical-input controls with authored trigger sockets. A trigger can
+be explicitly wired back to the same State. Keep action diamonds on its loop and
+distinguish this from a blocked condition. Moving a destination arrow between
+corners of the same State is saved, undoable Studio layout; it never invokes an
+authoring transaction or stops preview. Do not generate input handlers merely to
+draw the physical controls.
 Both side panes resize independently as UI preferences; showing the emulator must
 not change the selected hierarchy width. Keep palettes dark and tools consistently
 selectable. Do not fill normal canvases, hierarchy or inspectors with unsolicited
@@ -744,3 +751,13 @@ PowerShell commands with explicit file paths for the user to stage and commit.
 Use `git diff --cached --stat` for the short summary; do not routinely ask the
 user to print the entire patch. Do not push unless separately requested, and
 provide the commands rather than executing them.
+
+
+State control exposure follows the desktop interaction: a basic State has no
+physical controls. Add trigger → Inputs reveals the whole controller (L/R,
+Start, A/B and directions) with stems and sockets. This is Studio layout only,
+persisted with explicit Save and local undo/redo. Unused controls are pale and
+unused sockets pink; authored buttons are orange and sockets red. Green corners
+are State entries. Dragging a socket to a destination creates the public response;
+unused sockets do not block Run. Existing physical responses reveal the controller
+without generating more responses. Never silently delete authored logic.

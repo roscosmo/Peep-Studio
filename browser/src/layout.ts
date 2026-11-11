@@ -1,3 +1,11 @@
+import {
+  controllerRoutes,
+  cardHeight,
+  cardRoutes,
+  STATE_WIDTH,
+  isStatePort,
+  type StatePort,
+} from "./stateConnections";
 import type { DocumentResult, Scene, Point } from "./model";
 
 export type Layout = {
@@ -8,6 +16,8 @@ export type Layout = {
       machines: Record<string, Point>;
       states: Record<string, Point>;
       flows?: Record<string, Point>;
+      exposed?: Record<string, string[]>;
+      connections?: Record<string, { target: string; port: StatePort }>;
     }
   >;
 };
@@ -30,6 +40,8 @@ export function readLayout(value: unknown): Layout {
       machines: Record<string, Point>;
       states: Record<string, Point>;
       flows?: Record<string, Point>;
+      exposed?: Record<string, string[]>;
+      connections?: Record<string, { target: string; port: StatePort }>;
     } = { machines: {}, states: {} };
     for (const kind of ["machines", "states", "flows"] as const) {
       if (kind === "flows" && !scene.flows) continue;
@@ -49,6 +61,51 @@ export function readLayout(value: unknown): Layout {
         )
           throw Error("Invalid layout position.");
         copy[kind]![key] = { x: p.x, y: p.y };
+      }
+    }
+    if (scene.connections !== undefined) {
+      if (
+        !scene.connections ||
+        typeof scene.connections !== "object" ||
+        Array.isArray(scene.connections)
+      )
+        throw Error("Invalid connection layout.");
+      copy.connections = {};
+      for (const [key, value] of Object.entries(scene.connections)) {
+        if (
+          !/^(?:entry:[a-z][a-z0-9_.-]{0,63}|route:[a-z][a-z0-9_.-]{0,63}:[a-z][a-z0-9_.-]{0,63})$/.test(
+            key,
+          ) ||
+          !value ||
+          typeof value.target !== "string" ||
+          !/^[a-z][a-z0-9_.-]{0,63}$/.test(value.target) ||
+          value.target === "__proto__" ||
+          !isStatePort(value.port)
+        )
+          throw Error("Invalid connection layout.");
+        copy.connections[key] = { target: value.target, port: value.port };
+      }
+    }
+    if (scene.exposed !== undefined) {
+      if (
+        !scene.exposed ||
+        typeof scene.exposed !== "object" ||
+        Array.isArray(scene.exposed)
+      )
+        throw Error("Invalid exposed controls.");
+      copy.exposed = {};
+      for (const [state, items] of Object.entries(scene.exposed)) {
+        if (
+          !/^[a-z][a-z0-9_.-]{0,63}$/.test(state) ||
+          !Array.isArray(items) ||
+          !items.every((v) =>
+            /^(BUTTON_[ABLR]|BUTTON_START|JOY_(UP|DOWN|LEFT|RIGHT)):(press|release)$/.test(
+              v,
+            ),
+          )
+        )
+          throw Error("Invalid exposed controls.");
+        copy.exposed[state] = [...new Set(items)];
       }
     }
     scenes[id] = copy;
@@ -73,7 +130,7 @@ export function statePositions(
       positions[id] = layout.scenes[scene.scene_id]?.states[id] ??
         stored[id] ?? {
           x: base.x + 200 + (i % 2) * 300,
-          y: base.y + 100 + Math.floor(i / 2) * 200,
+          y: base.y + 100 + Math.floor(i / 2) * 380,
         };
     });
   });
@@ -105,17 +162,20 @@ export function machineFrame(
   const y = Math.min(base.y, ...machine.states.map((s) => positions[s].y - 90));
   const right = Math.max(
     x + 610,
-    ...machine.states.map((s) => positions[s].x + 280),
+    ...machine.states.map((s) => positions[s].x + STATE_WIDTH + 50),
   );
   const bottom = Math.max(
     y + 350,
     ...machine.states.map(
       (s) =>
         positions[s].y +
-        170 +
-        scene.machine_logic.routes.filter((r) => r.from_states.includes(s))
-          .length *
-          55,
+        cardHeight(
+          controllerRoutes(
+            cardRoutes(scene, s),
+            layout.scenes[scene.scene_id]?.exposed?.[s],
+          ),
+        ) +
+        50,
     ),
   );
   return { x, y, width: right - x, height: bottom - y };
@@ -168,6 +228,34 @@ export function pruneLayout(layout: Layout, document: DocumentResult): Layout {
     const old = layout.scenes[scene.scene_id];
     if (!old) continue;
     copy.scenes[scene.scene_id] = {
+      ...(old.exposed
+        ? {
+            exposed: Object.fromEntries(
+              Object.entries(old.exposed).filter(([id]) =>
+                scene.states.some((s) => s.state_id === id),
+              ),
+            ),
+          }
+        : {}),
+      ...(old.connections
+        ? {
+            connections: Object.fromEntries(
+              Object.entries(old.connections).filter(([key, value]) => {
+                if (!scene.states.some((s) => s.state_id === value.target))
+                  return false;
+                const [kind, id, source] = key.split(":");
+                return kind === "entry"
+                  ? scene.machine_logic.machines.some(
+                      (m) => m.machine_id === id,
+                    )
+                  : scene.machine_logic.routes.some(
+                      (r) =>
+                        r.route_id === id && r.from_states.includes(source),
+                    );
+              }),
+            ),
+          }
+        : {}),
       ...(old.flows
         ? {
             flows: Object.fromEntries(
@@ -261,4 +349,17 @@ export class EditHistory {
     );
     this.cursor += direction === "undo" ? -1 : 1;
   }
+}
+
+export function setConnectionPort(
+  layout: Layout,
+  sceneId: string,
+  edgeId: string,
+  target: string,
+  port: StatePort,
+): Layout {
+  const copy = structuredClone(layout);
+  copy.scenes[sceneId] ??= { machines: {}, states: {} };
+  (copy.scenes[sceneId].connections ??= {})[edgeId] = { target, port };
+  return copy;
 }

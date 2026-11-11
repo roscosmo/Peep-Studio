@@ -69,11 +69,11 @@ import {
   initializeLayout,
   moveItem,
   pruneLayout,
+  setConnectionPort,
   type Layout,
 } from "./layout";
 import { openArchive as unpackArchive, saveArchive } from "./projectArchive";
 import {
-  addTrigger,
   connectRoute,
   disconnectRoute,
   routeDestination,
@@ -1441,14 +1441,30 @@ export default function App() {
                 paused={previewStatus.mode === "paused"}
                 setTool={setTool}
                 select={selected}
-                addTrigger={(id) => {
+                addTrigger={(id, source, event) => {
                   selected({ kind: "state", id });
                   setTriggerState(id);
+                  setInput(source ?? "");
+                  if (event) setEventKind(event);
                 }}
                 apply={edit}
                 addAction={addAction}
                 layout={layout}
                 move={move}
+                pinEntry={(edgeId, target, port) => {
+                  journal.current.record(
+                    "layout",
+                    setConnectionPort(
+                      journal.current.layout,
+                      scene.scene_id,
+                      edgeId,
+                      target,
+                      port,
+                    ),
+                  );
+                  publishLayout();
+                  setStatus("Layout edited · not saved");
+                }}
                 busy={busy}
                 focusConnection={
                   focusConnection?.sceneId === scene.scene_id
@@ -1659,59 +1675,53 @@ export default function App() {
               ) : triggerState ? (
                 <>
                   <h2>Add trigger</h2>
-
-                  <label>
-                    Input
-                    <select
-                      value={input}
-                      onChange={(e) => setInput(e.target.value)}
-                    >
-                      {[
-                        "BUTTON_A",
-                        "BUTTON_B",
+                  {input && (
+                    <label>
+                      {input.replace("BUTTON_", "").replace("JOY_", "")} input
+                      <select
+                        value={eventKind}
+                        onChange={(e) => setEventKind(e.target.value)}
+                      >
+                        <option value="press">Pressed</option>
+                        <option value="release">Released</option>
+                      </select>
+                    </label>
+                  )}
+                  <button
+                    className="primary"
+                    disabled={busy}
+                    onClick={() => {
+                      const next = structuredClone(journal.current.layout);
+                      next.scenes[scene.scene_id] ??= {
+                        machines: {},
+                        states: {},
+                      };
+                      const exposed = (next.scenes[scene.scene_id].exposed ??=
+                        {});
+                      const sources = [
                         "BUTTON_L",
                         "BUTTON_R",
                         "BUTTON_START",
+                        "BUTTON_A",
+                        "BUTTON_B",
                         "JOY_UP",
                         "JOY_DOWN",
                         "JOY_LEFT",
                         "JOY_RIGHT",
-                      ].map((v) => (
-                        <option key={v} value={v}>
-                          {v.replace("BUTTON_", "").replace("JOY_", "")}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    When
-                    <select
-                      value={eventKind}
-                      onChange={(e) => setEventKind(e.target.value)}
-                    >
-                      <option value="press">Pressed</option>
-                      <option value="release">Released</option>
-                    </select>
-                  </label>
-                  <button
-                    className="primary"
-                    disabled={busy}
-                    onClick={() =>
-                      edit(
-                        (s) => {
-                          const result = addTrigger(
-                            s,
-                            triggerState,
-                            input,
-                            eventKind,
-                          );
-                          return result.commands;
-                        },
-                        () => setTriggerState(null),
-                      )
-                    }
+                      ];
+                      exposed[triggerState] = sources.map((source) =>
+                        source === input
+                          ? `${source}:${eventKind}`
+                          : (exposed[triggerState]?.find((v) =>
+                              v.startsWith(`${source}:`),
+                            ) ?? `${source}:press`),
+                      );
+                      journal.current.record("layout", next);
+                      publishLayout();
+                      setTriggerState(null);
+                    }}
                   >
-                    Add trigger
+                    {input ? "Set input" : "Inputs"}
                   </button>
                   <button onClick={() => setTriggerState(null)}>Cancel</button>
                 </>

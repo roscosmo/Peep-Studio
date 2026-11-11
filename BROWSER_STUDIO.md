@@ -105,6 +105,31 @@ Importing and placing artwork creates no machines, input handlers or actions.
 All gameplay edits use public transactions; the public browser file transport
 only stages PNG files. Nothing is written to the user's original project.
 
+## State cards and connections
+
+Browser State cards use the desktop PeepShow presentation: four green corner
+entries, physical input controls, trigger sockets and dynamic trigger rows.
+Use Add trigger → Inputs to reveal the controller; exposure does not generate logic.
+Existing controls select their authored response. Multiple responses on one input
+(e.g. press and release) have separate labelled rows and output sockets.
+
+Drag a trigger socket to any green entry corner on the same State to author a
+self-transition, or to a State in the same machine. Self-loops run around the card
+and keep ordered action diamonds on the wire. An explicit Stay also renders back
+to its source State; a rejected flowchart check remains Blocked, not a return action.
+
+Drag an existing destination arrow to another corner of that same State to move
+its entry point. This is Studio layout only: it preserves preview, supports local
+undo/redo and is included in explicit Save/download. It does not retarget the
+transition to a different State. Unpinned connections choose a nearby corner;
+explicit corner choices are retained. Existing archives without corner metadata
+remain readable. Machine bounds account for the full State-card dimensions.
+
+The headless checks cover same-State public execution on repeated A presses,
+actions preserved by wiring, same-machine connection validation, loops outside
+the State body, and corner metadata archive round-tripping/local undo/redo.
+They do not establish actual pointer/touch usability.
+
 ## Add a check before movement
 
 1. In **Logic**, select **Flowchart** in the palette and click the existing A
@@ -113,7 +138,7 @@ only stages PNG files. Nothing is written to the user's original project.
    instead places an unwired flowchart. Drag a trigger output to its input, or
    choose the trigger in its inspector, when ready to connect it.
 2. Select the flowchart. **Flowchart source & presets** in its inspector chooses a
-   shared project definition or **Use preset: Variable check**, which creates a new editable project copy.
+   shared project definition or **Copy preset: Variable check**, which creates a new editable project copy.
    Alternatively use **Add condition** on the blank flowchart, or select its
    contextual **Condition** palette tool and click the blank flowchart.
 3. Choose/create a number variable and set the comparison and value. A variable
@@ -325,3 +350,13 @@ is no device Export control yet; authoring or Run success is not export readines
 
 Continue by testing this small workflow before expanding the palette. Do not use
 completed example imports or user-project edits as substitutes for construction.
+
+
+State control exposure follows the desktop interaction: a basic State has no
+physical controls. Add trigger → Inputs reveals the whole controller (L/R,
+Start, A/B and directions) with stems and sockets. This is Studio layout only,
+persisted with explicit Save and local undo/redo. Unused controls are pale and
+unused sockets pink; authored buttons are orange and sockets red. Green corners
+are State entries. Dragging a socket to a destination creates the public response;
+unused sockets do not block Run. Existing physical responses reveal the controller
+without generating more responses. Never silently delete authored logic.

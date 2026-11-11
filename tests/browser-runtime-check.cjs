@@ -429,8 +429,9 @@ app
     const second = model.createState(scene(), "main", { x: 400, y: 150 });
     await apply(second.commands);
     const input = model.addTrigger(scene(), "start", "BUTTON_A", "press");
-    await apply(input.commands);
-    await apply([model.connectRoute(scene(), input.id, second.id)]);
+    const stagedInput = structuredClone(scene());
+    stagedInput.machine_logic = input.commands.at(-1).machine_logic;
+    await apply([...input.commands, model.connectRoute(stagedInput, input.id, second.id)]);
     const act = visual.addMoveAction(scene(), input.id);
     await apply(act.commands);
     assert.ok(
@@ -551,6 +552,38 @@ app
     assert.ok(
       !black(after, 24, 32) && black(after, 32, 32),
       "A actually moves rendered pixels right by eight",
+    );
+    // The same public terminal operation used by a dragged self-connection.
+    await apply([model.connectRoute(scene(), input.id, "start")]);
+    let loop = await rpc("project.preview_reset", {
+      project_revision: document.project_revision,
+      scene_id: "main",
+    });
+    for (const x of [32, 40]) {
+      loop = await rpc("project.preview_input", {
+        project_revision: document.project_revision,
+        preview_revision: loop.preview_revision,
+        logical_source: "BUTTON_A",
+        event_kind: "press",
+      });
+      assert.equal(
+        loop.machines.find((m) => m.machine_id === "main").state_id,
+        "start",
+      );
+      assert.ok(
+        black(loop, x, 32),
+        "Self-transition performs its move action on every press",
+      );
+      loop = await rpc("project.preview_input", {
+        project_revision: document.project_revision,
+        preview_revision: loop.preview_revision,
+        logical_source: "BUTTON_A",
+        event_kind: "release",
+      });
+    }
+    await apply([model.connectRoute(scene(), input.id, second.id)]);
+    console.log(
+      "PASS: explicit same-State A response executes movement repeatedly while retaining the same active State.",
     );
     await apply(visual.removeMoveAction(scene(), input.id, act.id, 0));
     assert.equal(

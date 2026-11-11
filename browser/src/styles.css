@@ -639,12 +639,21 @@ small {
   background: #62a98d !important;
 }
 
-.fit-button {
+.canvas-zoom {
   position: absolute;
-  right: 17px;
+  left: 17px;
   bottom: 15px;
   z-index: 6;
-  font-size: 11px;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  background: #f9faf9;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.canvas-zoom button {
+  min-width: 38px;
+  font-size: 12px;
 }
 .inspector {
   position: relative;
@@ -1312,4 +1321,10 @@ small {
   height: 44px;
   padding: 4px;
   cursor: pointer;
+}
+
+.wire-action.label-left small {
+  right: 40px;
+  left: auto;
+  text-align: right;
 }

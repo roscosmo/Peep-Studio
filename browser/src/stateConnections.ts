@@ -1,0 +1,311 @@
+import type { Point, Scene } from "./model";
+export type Side = "top" | "right" | "bottom" | "left";
+export const STATE_WIDTH = 300;
+// Corner locations and entry sides follow desktop SceneInspection's State card.
+export const statePorts = [
+  {
+    id: "entry-top-left:top",
+    corner: "entry-top-left",
+    side: "top",
+    x: 8,
+    y: 0,
+  },
+  {
+    id: "entry-top-left:left",
+    corner: "entry-top-left",
+    side: "left",
+    x: 0,
+    y: 9,
+  },
+  {
+    id: "entry-top-right:top",
+    corner: "entry-top-right",
+    side: "top",
+    x: -8,
+    y: 0,
+  },
+  {
+    id: "entry-top-right:right",
+    corner: "entry-top-right",
+    side: "right",
+    x: 0,
+    y: 9,
+  },
+  {
+    id: "entry-bottom-left:bottom",
+    corner: "entry-bottom-left",
+    side: "bottom",
+    x: 8,
+    y: 0,
+  },
+  {
+    id: "entry-bottom-left:left",
+    corner: "entry-bottom-left",
+    side: "left",
+    x: 0,
+    y: -9,
+  },
+  {
+    id: "entry-bottom-right:bottom",
+    corner: "entry-bottom-right",
+    side: "bottom",
+    x: -8,
+    y: 0,
+  },
+  {
+    id: "entry-bottom-right:right",
+    corner: "entry-bottom-right",
+    side: "right",
+    x: 0,
+    y: -9,
+  },
+] as const;
+export type StatePort = (typeof statePorts)[number]["id"];
+export const isStatePort = (id: unknown): id is StatePort =>
+  statePorts.some((p) => p.id === id);
+export type Bounds = Point & { width: number; height: number };
+export function portPoint(id: StatePort, box: Bounds): Point {
+  const p = statePorts.find((p) => p.id === id)!;
+  return {
+    x: box.x + (p.corner.includes("right") ? box.width : 0) + p.x,
+    y: box.y + (p.corner.includes("bottom") ? box.height : 0) + p.y,
+  };
+}
+export const controls: {
+  source: string;
+  label: string;
+  side: Side;
+  x: number;
+  y: number;
+}[] = [
+  { source: "BUTTON_L", label: "L", side: "top", x: 60, y: 26 },
+  { source: "BUTTON_R", label: "R", side: "top", x: 240, y: 26 },
+  { source: "JOY_UP", label: "↑", side: "left", x: 84, y: -98 },
+  { source: "JOY_LEFT", label: "←", side: "left", x: 48, y: -64 },
+  { source: "JOY_RIGHT", label: "→", side: "bottom", x: 120, y: -64 },
+  { source: "JOY_DOWN", label: "↓", side: "bottom", x: 84, y: -30 },
+  { source: "BUTTON_START", label: "START", side: "bottom", x: 174, y: -98 },
+  { source: "BUTTON_A", label: "A", side: "right", x: 252, y: -76 },
+  { source: "BUTTON_B", label: "B", side: "bottom", x: 222, y: -30 },
+];
+export type CardRoute = {
+  id: string;
+  label: string;
+  source: string;
+  status: string;
+  unfinished: boolean;
+};
+// Controller exposure is presentation only. Existing physical responses also reveal it.
+export function controllerRoutes(
+  routes: CardRoute[],
+  exposed: string[] = [],
+): CardRoute[] {
+  if (
+    !exposed.length &&
+    !routes.some((r) => controls.some((c) => c.source === r.source))
+  )
+    return routes;
+  const result = [...routes];
+  for (const c of controls) {
+    if (result.some((r) => r.source === c.source)) continue;
+    const value =
+      exposed.find((v) => v.startsWith(`${c.source}:`)) ?? `${c.source}:press`;
+    const event = value.split(":")[1];
+    result.push({
+      id: `draft:${value}`,
+      source: c.source,
+      label: `${c.label} ${event === "release" ? "released" : "pressed"}`,
+      status: "",
+      unfinished: false,
+    });
+  }
+  return result;
+}
+export function rowRoutes(routes: CardRoute[]) {
+  return routes.filter(
+    (r) =>
+      !controls.some((c) => c.source === r.source) ||
+      routes.filter((x) => x.source === r.source).length > 1,
+  );
+}
+export const cardHeight = (routes: CardRoute[]) =>
+  (controls.some((c) => routes.some((r) => r.source === c.source))
+    ? 260
+    : 148) +
+  rowRoutes(routes).length * 48;
+export function cardRoutes(scene: Scene, stateId: string): CardRoute[] {
+  return scene.machine_logic.routes
+    .filter((r) => r.from_states.includes(stateId))
+    .map((r) => ({
+      id: r.route_id,
+      label: r.route_id,
+      source:
+        scene.input_actions.find((a) => a.action_id === r.event_ref)
+          ?.logical_source ?? "",
+      status: "",
+      unfinished: false,
+    }));
+}
+export function outputPoint(
+  routeId: string,
+  routes: CardRoute[],
+  box: Bounds,
+): Point & { side: Side } {
+  const row = rowRoutes(routes).findIndex((r) => r.id === routeId);
+  if (row >= 0)
+    return { x: box.x + box.width, y: box.y + 117 + row * 48, side: "right" };
+  const r = routes.find((r) => r.id === routeId);
+  const c = controls.find((c) => c.source === r?.source)!;
+  if (!c)
+    return { x: box.x + box.width, y: box.y + box.height / 2, side: "right" };
+  const y = c.y < 0 ? box.height + c.y : c.y;
+  return {
+    x: box.x + (c.side === "left" ? 0 : c.side === "right" ? box.width : c.x),
+    y: box.y + (c.side === "top" ? 0 : c.side === "bottom" ? box.height : y),
+    side: c.side,
+  };
+}
+// Walk the expanded perimeter so a self-loop never cuts through its own State.
+export function loopPoints(
+  source: Point,
+  target: Point,
+  from: Side,
+  to: Side,
+  box: Bounds,
+  clearance = 44,
+): Point[] {
+  const l = Math.min(box.x, source.x, target.x) - clearance,
+    r = Math.max(box.x + box.width, source.x, target.x) + clearance;
+  const t = Math.min(box.y, source.y, target.y) - clearance,
+    b = Math.max(box.y + box.height, source.y, target.y) + clearance;
+  const escape = (p: Point, s: Side): Point => ({
+    x: s === "left" ? l : s === "right" ? r : p.x,
+    y: s === "top" ? t : s === "bottom" ? b : p.y,
+  });
+  const a = escape(source, from),
+    z = escape(target, to);
+  const order: Side[] = ["top", "right", "bottom", "left"];
+  const corners = [
+    { x: r, y: t },
+    { x: r, y: b },
+    { x: l, y: b },
+    { x: l, y: t },
+  ];
+  function walk(direction: 1 | -1) {
+    let i = order.indexOf(from);
+    const end = order.indexOf(to);
+    const points = [source, a];
+    while (i !== end) {
+      points.push(corners[direction === 1 ? i : (i + 3) % 4]);
+      i = (i + direction + 4) % 4;
+    }
+    return [...points, z, target];
+  }
+  const length = (ps: Point[]) =>
+    ps
+      .slice(1)
+      .reduce(
+        (n, p, i) => n + Math.abs(p.x - ps[i].x) + Math.abs(p.y - ps[i].y),
+        0,
+      );
+  const cw = walk(1),
+    ccw = walk(-1);
+  return length(cw) <= length(ccw) ? cw : ccw;
+}
+export function nearestPort(
+  source: Point & { side?: Side },
+  box: Bounds,
+  self = false,
+): StatePort {
+  let best = statePorts[0].id as StatePort,
+    distance = Infinity;
+  for (const p of statePorts) {
+    const target = portPoint(p.id, box);
+    const points = self
+      ? loopPoints(source, target, source.side ?? "right", p.side, box)
+      : [source, target];
+    const score = points
+      .slice(1)
+      .reduce(
+        (n, v, i) =>
+          n + Math.abs(v.x - points[i].x) + Math.abs(v.y - points[i].y),
+        0,
+      );
+    if (score < distance) {
+      distance = score;
+      best = p.id;
+    }
+  }
+  return best;
+}
+export function canConnectState(
+  scene: Scene,
+  source: string,
+  sourceHandle: string | null | undefined,
+  target: string,
+): boolean {
+  if (
+    !target.startsWith("s:") ||
+    !["s:", "e:", "f:"].some((prefix) => source.startsWith(prefix))
+  )
+    return false;
+  const id = target.slice(2);
+  if (source.startsWith("e:"))
+    return !!scene.machine_logic.machines
+      .find((m) => m.machine_id === source.slice(2))
+      ?.states.includes(id);
+  const route = source.startsWith("s:")
+    ? scene.machine_logic.routes.find(
+        (r) =>
+          r.route_id === sourceHandle &&
+          r.from_states.includes(source.slice(2)),
+      )
+    : scene.machine_logic.routes.find((r) =>
+        r.response?.nodes.some(
+          (n) => n.kind === "call" && n.flowchart_ref === source.slice(2),
+        ),
+      );
+  return (
+    !!route &&
+    !!scene.machine_logic.machines
+      .find((m) => m.machine_id === route.machine_ref)
+      ?.states.includes(id)
+  );
+}
+
+export function roundedPath(points: Point[], radius = 12): string {
+  if (!points.length) return "";
+  let path = `M ${points[0].x} ${points[0].y}`;
+  for (let i = 1; i < points.length - 1; i++) {
+    const a = points[i - 1],
+      b = points[i],
+      c = points[i + 1];
+    const before = Math.hypot(b.x - a.x, b.y - a.y),
+      after = Math.hypot(c.x - b.x, c.y - b.y);
+    if (!before || !after) continue;
+    const r = Math.min(radius, before / 2, after / 2);
+    path += ` L ${b.x + ((a.x - b.x) * r) / before} ${b.y + ((a.y - b.y) * r) / before} Q ${b.x} ${b.y} ${b.x + ((c.x - b.x) * r) / after} ${b.y + ((c.y - b.y) * r) / after}`;
+  }
+  const end = points.at(-1)!;
+  return path + ` L ${end.x} ${end.y}`;
+}
+
+export function connectedEntryCorners(
+  nodeId: string,
+  edges: { target: string; targetHandle?: string | null }[],
+): string[] {
+  return [
+    ...new Set(
+      edges
+        .filter((e) => e.target === nodeId && isStatePort(e.targetHandle))
+        .map((e) => e.targetHandle!.split(":")[0]),
+    ),
+  ];
+}
+export function controlWidth(source: string): number {
+  return source === "BUTTON_START"
+    ? 62
+    : source === "BUTTON_L" || source === "BUTTON_R"
+      ? 40
+      : 30;
+}
