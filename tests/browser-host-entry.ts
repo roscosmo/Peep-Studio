@@ -4,3 +4,5 @@ export { PreviewHost } from "../browser/src/preview";
 export * from "../browser/src/layout";
 export * from "../browser/src/projectArchive";
 export * from "../browser/src/storage";
+
+export { preparePNG, frameURL } from "../browser/src/VisualWorkspace";

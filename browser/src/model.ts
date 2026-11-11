@@ -42,6 +42,7 @@ export type Logic = {
   [key: string]: unknown;
 };
 export type Scene = {
+  objects: SceneObject[];
   scene_id: string;
   display_name: string;
   states: State[];
@@ -78,6 +79,8 @@ export type DocumentResult = {
       };
     };
     scenes: Scene[];
+    assets?: SpriteAsset[];
+    compiled_asset_frames?: SpriteFrame[];
     audio_cues?: { cue_id: string }[];
   };
   execution_issues?: Issue[];
@@ -86,6 +89,46 @@ export type DocumentResult = {
   scene_capabilities?: Record<string, { supported_commands?: string[] }>;
 };
 export type Command = Record<string, unknown>;
+export type SceneObject = {
+  object_id: string;
+  display_name?: string;
+  kind: string;
+  width: number;
+  height: number;
+  z_order: number;
+  layer: string;
+  defaults: {
+    x: number;
+    y: number;
+    visible: boolean;
+    visual_ref?: string;
+    inverted?: boolean;
+  };
+};
+export type SpriteAsset = {
+  asset_id: string;
+  display_name?: string;
+  asset_type: string;
+  source_path: string;
+  source_format: string;
+  frames: {
+    frame_id: string;
+    display_name?: string;
+    source_rect?: { x: number; y: number; width: number; height: number };
+    pivot_x: number;
+    pivot_y: number;
+  }[];
+};
+export type SpriteFrame = {
+  asset_id: string;
+  frame_id: string;
+  width: number;
+  height: number;
+  row_stride_bytes: number;
+  pixels_base64: string;
+  mask_base64: string;
+  opaque: boolean;
+};
 export function nextId(prefix: string, used: string[]) {
   let n = 1;
   while (used.includes(`${prefix}_${n}`)) n++;
@@ -161,28 +204,48 @@ export function createState(scene: Scene, machineId: string, point: Point) {
     ],
   };
 }
-export function routeDestination(route: Route): string | null | undefined {
+export function linearResponse(route: Route) {
   const response = route.response;
-  if (
-    !response ||
-    response.nodes.length !== 1 ||
-    response.root !== response.nodes[0]?.node_id ||
-    response.nodes[0]?.kind !== "return"
-  )
-    return undefined;
-  return response.nodes[0].target_state ?? null;
-}
-export function isSimpleRoute(route: Route): boolean {
-  const response = route.response;
-  return (
-    routeDestination(route) !== undefined ||
-    !!(
-      response?.root === "unconnected" &&
-      response.nodes.length === 1 &&
-      response.nodes[0].node_id === "destination" &&
-      response.nodes[0].kind === "return"
+  if (!response) return null;
+  const visited = new Set<string>();
+  const actions: typeof response.nodes = [];
+  let id = response.root;
+  while (!visited.has(id)) {
+    if (id === "unconnected") {
+      const terminal = response.nodes.find((n) => n.kind === "return");
+      return terminal &&
+        !terminal.target_scene &&
+        !terminal.scene_exit_ref &&
+        visited.size + 1 === response.nodes.length
+        ? { actions, terminal, connected: false }
+        : null;
+    }
+    visited.add(id);
+    const node = response.nodes.find((n) => n.node_id === id);
+    if (!node) return null;
+    if (node.kind === "return")
+      return !node.target_scene &&
+        !node.scene_exit_ref &&
+        visited.size === response.nodes.length
+        ? { actions, terminal: node, connected: true }
+        : null;
+    if (
+      node.kind !== "actions" ||
+      !Array.isArray(node.actions) ||
+      typeof node.next !== "string"
     )
-  );
+      return null;
+    actions.push(node);
+    id = node.next;
+  }
+  return null;
+}
+export function routeDestination(route: Route): string | null | undefined {
+  const chain = linearResponse(route);
+  return chain?.connected ? (chain.terminal.target_state ?? null) : undefined;
+}
+export function isSimpleRoute(route: Route) {
+  return !!linearResponse(route);
 }
 export function addTrigger(
   scene: Scene,
@@ -276,24 +339,24 @@ export function connectRoute(
   );
   if (target && !owner?.states.includes(target))
     throw Error("A local transition must target a State in this machine.");
+  const response = structuredClone(route.response!);
+  const chain = linearResponse(route)!;
+  const terminal = response.nodes.find(
+    (n) => n.node_id === chain.terminal.node_id,
+  )!;
+  delete terminal.target_state;
+  if (target) terminal.target_state = target;
+  if (response.root === "unconnected") response.root = terminal.node_id;
+  response.nodes.forEach((n) => {
+    if (n.next === "unconnected") n.next = terminal.node_id;
+  });
   return {
     kind: "scene.response.set",
     scene_id: scene.scene_id,
-    route: {
-      ...route,
-      response: {
-        root: "destination",
-        nodes: [
-          {
-            node_id: "destination",
-            kind: "return",
-            ...(target ? { target_state: target } : {}),
-          },
-        ],
-      },
-    },
+    route: { ...route, response },
   };
 }
+
 export function disconnectRoute(scene: Scene, id: string): Command {
   const route = scene.machine_logic.routes.find((r) => r.route_id === id);
   if (!route) throw Error("Trigger no longer exists.");
@@ -301,15 +364,16 @@ export function disconnectRoute(scene: Scene, id: string): Command {
     throw Error(
       "This response contains logic that this first browser editor cannot edit yet. It has been preserved.",
     );
+  const response = structuredClone(route.response!);
+  const chain = linearResponse(route)!;
+  const last = chain.actions.at(-1);
+  if (last)
+    response.nodes.find((n) => n.node_id === last.node_id)!.next =
+      "unconnected";
+  else response.root = "unconnected";
   return {
     kind: "scene.response.set",
     scene_id: scene.scene_id,
-    route: {
-      ...route,
-      response: {
-        root: "unconnected",
-        nodes: [{ node_id: "destination", kind: "return" }],
-      },
-    },
+    route: { ...route, response },
   };
 }

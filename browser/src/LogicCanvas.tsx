@@ -2,17 +2,24 @@ import { useEffect, useMemo, useRef } from "react";
 import {
   ReactFlow,
   Background,
+  BaseEdge,
+  EdgeLabelRenderer,
+  getSmoothStepPath,
+  type EdgeProps,
   Controls,
   Handle,
   Position,
   MarkerType,
   useNodesState,
+  useNodesInitialized,
   useReactFlow,
   type Node,
   type NodeProps,
   type Connection,
   type Edge,
 } from "@xyflow/react";
+import { triggerLabel, unfinishedConnection } from "./authoringFeedback";
+import { moveActions, moveLabel } from "./visualAuthoring";
 import { Plus, ArrowRight } from "lucide-react";
 import type { DocumentResult, Scene, Point, Command } from "./model";
 import {
@@ -30,13 +37,23 @@ import {
   type Layout,
 } from "./layout";
 export type Selection = {
-  kind: "scene" | "machine" | "state" | "route" | "entry";
+  kind:
+    | "scene"
+    | "machine"
+    | "state"
+    | "route"
+    | "entry"
+    | "asset"
+    | "object"
+    | "action";
+  nodeId?: string;
+  index?: number;
   id: string;
 };
-export type Tool = "select" | "machine" | "state";
+export type Tool = "select" | "machine" | "state" | "action";
 type Data = {
   label: string;
-  routes?: { id: string; label: string; status: string }[];
+  routes?: { id: string; label: string; status: string; unfinished: boolean }[];
   active?: boolean;
   paused?: boolean;
   selectedRoute?: string;
@@ -77,7 +94,10 @@ function StateNode({ data, selected }: NodeProps<CanvasNode>) {
       </header>
       <div className="trigger-list">
         {data.routes?.map((r) => (
-          <div className="trigger-row" key={r.id}>
+          <div
+            className={`trigger-row ${r.unfinished ? "unfinished-trigger" : ""}`}
+            key={r.id}
+          >
             <button
               className={`nodrag ${data.selectedRoute === r.id ? "selected-trigger" : ""}`}
               onClick={(event) => {
@@ -88,7 +108,17 @@ function StateNode({ data, selected }: NodeProps<CanvasNode>) {
               {r.label}
               <small>{r.status}</small>
             </button>
-            <Handle type="source" position={Position.Right} id={r.id} />
+            <Handle
+              type="source"
+              position={Position.Right}
+              id={r.id}
+              className={
+                r.unfinished && data.selectedRoute === r.id
+                  ? "connect-this-output"
+                  : ""
+              }
+              aria-label={`${data.label}: ${r.label} output`}
+            />
           </div>
         ))}
       </div>
@@ -114,6 +144,62 @@ function EntryNode() {
   );
 }
 const nodeTypes = { machine: MachineNode, state: StateNode, entry: EntryNode };
+type ActionEdgeData = {
+  actions: { label: string; selected: boolean; select: () => void }[];
+  self: boolean;
+};
+function ActionEdge(props: EdgeProps<Edge<ActionEdgeData>>) {
+  const { sourceX: sx, sourceY: sy, targetX: tx, targetY: ty, data } = props;
+  const [normal] = getSmoothStepPath(props);
+  const path = data?.self
+    ? `M ${sx} ${sy} L ${sx + 180} ${sy} L ${sx + 180} ${sy + 120} L ${tx - 40} ${sy + 120} L ${tx - 40} ${ty} L ${tx} ${ty}`
+    : normal;
+  const ref = useRef<SVGPathElement>(null);
+  const [points, setPoints] = useNodesState<Node>([]);
+  useEffect(() => {
+    if (!ref.current) return;
+    const length = ref.current.getTotalLength();
+    setPoints(
+      (data?.actions ?? []).map((_, i) => {
+        const p = ref.current!.getPointAtLength(
+          (length * (i + 1)) / ((data?.actions.length ?? 0) + 1),
+        );
+        return { id: String(i), position: { x: p.x, y: p.y }, data: {} };
+      }),
+    );
+  }, [path, data?.actions.length]);
+  return (
+    <>
+      <BaseEdge {...props} path={path} />
+      <path d={path} ref={ref} fill="none" stroke="none" />
+      <EdgeLabelRenderer>
+        {data?.actions.map((a, i) => (
+          <div
+            key={i}
+            className="wire-action nodrag nopan"
+            style={{
+              transform: `translate(-50%,-50%) translate(${points[i]?.position.x ?? sx}px,${points[i]?.position.y ?? sy}px)`,
+            }}
+          >
+            <button
+              aria-label={`Action ${i + 1}: ${a.label}`}
+              title={a.label}
+              className={a.selected ? "chosen" : ""}
+              onClick={(e) => {
+                e.stopPropagation();
+                a.select();
+              }}
+            >
+              <span>{i + 1}</span>
+            </button>
+            <small>{a.label}</small>
+          </div>
+        ))}
+      </EdgeLabelRenderer>
+    </>
+  );
+}
+const edgeTypes = { actions: ActionEdge };
 export function LogicCanvas({
   document,
   scene,
@@ -124,10 +210,12 @@ export function LogicCanvas({
   setTool,
   select,
   addTrigger,
+  addAction,
   apply,
   layout,
   move,
   busy,
+  focusConnection,
 }: {
   document: DocumentResult;
   scene: Scene;
@@ -138,8 +226,10 @@ export function LogicCanvas({
   setTool: (tool: Tool) => void;
   select: (s: Selection) => void;
   addTrigger: (state: string) => void;
+  addAction: (routeId: string) => void;
   layout: Layout;
   busy: boolean;
+  focusConnection: { routeId: string; token: number } | null;
   move: (kind: "state" | "machine", id: string, point: Point) => void;
   apply: (
     build: (scene: Scene, document: DocumentResult) => Command[],
@@ -150,6 +240,35 @@ export function LogicCanvas({
   const flow = useReactFlow();
   const [nodes, setNodes, onNodesChange] = useNodesState<CanvasNode>([]);
   const dragStart = useRef<Point | null>(null);
+  const nodesInitialized = useNodesInitialized();
+  const focused = useRef<number | null>(null);
+  useEffect(() => {
+    if (
+      !focusConnection ||
+      !nodesInitialized ||
+      focused.current === focusConnection.token
+    )
+      return;
+    const route = scene.machine_logic.routes.find(
+      (r) => r.route_id === focusConnection.routeId,
+    );
+    if (!route) return;
+    const targets = route.from_states
+      .map((id) => flow.getNode("s:" + id))
+      .filter((n): n is Node => !!n);
+    if (!targets.length) return;
+    const frame = requestAnimationFrame(() => {
+      focused.current = focusConnection.token;
+      void flow.fitView({
+        nodes: targets,
+        padding: 0.65,
+        minZoom: 0.7,
+        maxZoom: 1.2,
+        duration: 200,
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusConnection, nodesInitialized, scene, flow]);
   const editable =
     document.document.project.execution_semantics === "terminal_order_v1";
   const positions = useMemo(
@@ -190,19 +309,15 @@ export function LogicCanvas({
         const routes = scene.machine_logic.routes
           .filter((r) => r.from_states.includes(id))
           .map((r) => {
-            const action = scene.input_actions.find(
-              (a) => a.action_id === r.event_ref,
-            );
             const destination = routeDestination(r);
             return {
               id: r.route_id,
-              label: action
-                ? `${action.logical_source.replace("BUTTON_", "").replace("JOY_", "")} · ${action.event_kind ?? "press"}`
-                : r.event_ref,
+              label: triggerLabel(scene, r),
+              unfinished: !!unfinishedConnection(scene, r),
               status: !isSimpleRoute(r)
                 ? "Response graph"
                 : destination === undefined
-                  ? "Not connected"
+                  ? "Connect output →"
                   : destination === null
                     ? "Stay"
                     : "",
@@ -218,7 +333,9 @@ export function LogicCanvas({
             routes,
             selectedRoute:
               selection.kind === "route" ? selection.id : undefined,
-            active: preview?.machines?.some((m) => m.machine_id===machine.machine_id&&m.state_id === id),
+            active: preview?.machines?.some(
+              (m) => m.machine_id === machine.machine_id && m.state_id === id,
+            ),
             paused,
             add: () => addTrigger(id),
             selectRoute: (routeId) => select({ kind: "route", id: routeId }),
@@ -284,15 +401,37 @@ export function LogicCanvas({
   });
   scene.machine_logic.routes.forEach((r) => {
     const target = routeDestination(r);
-    if (!target || !scene.states.some((s) => s.state_id === target)) return;
+    if (
+      target === undefined ||
+      (target && !scene.states.some((s) => s.state_id === target))
+    )
+      return;
     r.from_states.forEach((source) =>
       edges.push({
-        id: `route:${r.route_id}`,
+        id: `route:${r.route_id}:${source}`,
         source: `s:${source}`,
         sourceHandle: r.route_id,
-        target: `s:${target}`,
+        target: `s:${target ?? source}`,
         targetHandle: "in",
-        type: "smoothstep",
+        type: "actions",
+        data: {
+          self: target === null || target === source,
+          actions: moveActions(r).map((a) => ({
+            label: moveLabel(a.action, scene),
+            selected:
+              selection.kind === "action" &&
+              selection.id === r.route_id &&
+              selection.nodeId === a.nodeId &&
+              selection.index === a.index,
+            select: () =>
+              select({
+                kind: "action",
+                id: r.route_id,
+                nodeId: a.nodeId,
+                index: a.index,
+              }),
+          })),
+        },
         style: {
           stroke: "#4c9ce5",
           strokeWidth:
@@ -353,6 +492,7 @@ export function LogicCanvas({
       nodes={nodes}
       edges={edges}
       nodeTypes={nodeTypes}
+      edgeTypes={edgeTypes}
       onNodesChange={onNodesChange}
       onConnect={connect}
       deleteKeyCode={null}
@@ -382,12 +522,17 @@ export function LogicCanvas({
             id: node.id.slice(2),
           });
       }}
-      onEdgeClick={(_, edge) =>
-        select({
-          kind: edge.id.startsWith("entry:") ? "entry" : "route",
-          id: edge.id.slice(edge.id.indexOf(":") + 1),
-        })
-      }
+      onEdgeClick={(_, edge) => {
+        const id = edge.id.split(":")[1];
+        if (tool === "action" && edge.id.startsWith("route:")) {
+          setTool("select");
+          addAction(id);
+        } else
+          select({
+            kind: edge.id.startsWith("entry:") ? "entry" : "route",
+            id,
+          });
+      }}
       onNodeDragStart={(_, node) => {
         dragStart.current = { ...node.position };
         select({
@@ -419,11 +564,13 @@ export function LogicCanvas({
       <Background color="#c8d5cc" gap={22} />
       <Controls showInteractive={false} />
       <div className="canvas-hint">
-        {tool === "state"
-          ? "Click inside a machine to place a State"
-          : tool === "machine"
-            ? "Click the canvas to place a machine"
-            : "Drag an output to an input · drag the background to pan"}
+        {tool === "action"
+          ? "Click a transition line to place an action"
+          : tool === "state"
+            ? "Click inside a machine to place a State"
+            : tool === "machine"
+              ? "Click the canvas to place a machine"
+              : "Drag an output to an input · drag the background to pan"}
       </div>
       <button
         className="fit-button"

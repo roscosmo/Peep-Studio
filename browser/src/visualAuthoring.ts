@@ -1,0 +1,288 @@
+import {
+  nextId,
+  linearResponse,
+  routeDestination,
+  type Scene,
+  type Point,
+  type Command,
+  type Route,
+  type SpriteAsset,
+  type SpriteFrame,
+} from "./model";
+
+export function spriteAsset(
+  id: string,
+  name: string,
+  path: string,
+  width: number,
+  height: number,
+): SpriteAsset {
+  return {
+    asset_id: id,
+    display_name: name,
+    asset_type: "masked_1bpp",
+    source_format: "png",
+    source_path: path,
+    frames: [
+      {
+        frame_id: `${id}.frame`,
+        display_name: name,
+        source_rect: { x: 0, y: 0, width, height },
+        pivot_x: 0,
+        pivot_y: 0,
+      },
+    ],
+  };
+}
+export function placeObject(scene: Scene, point: Point, frame?: SpriteFrame) {
+  const id = nextId(
+    "object",
+    (scene.objects ?? []).map((o) => o.object_id),
+  );
+  const unresolved = nextId("unassigned_sprite", []);
+  return {
+    id,
+    commands: [
+      {
+        kind: "object.add",
+        scene_id: scene.scene_id,
+        object: {
+          object_id: id,
+          display_name: "New object",
+          kind: "sprite",
+          width: frame?.width ?? 16,
+          height: frame?.height ?? 16,
+          z_order: Math.min(255, scene.objects?.length ?? 0),
+          layer: "SCENE",
+          defaults: {
+            x: Math.round(point.x),
+            y: Math.round(point.y),
+            visible: true,
+            visual_ref: frame?.frame_id ?? unresolved,
+          },
+        },
+      },
+    ] as Command[],
+  };
+}
+export function objectProperties(
+  scene: Scene,
+  id: string,
+  properties: Record<string, unknown>,
+): Command {
+  return {
+    kind: "object.set_defaults",
+    scene_id: scene.scene_id,
+    object_id: id,
+    properties,
+  };
+}
+export function assignSprite(
+  scene: Scene,
+  id: string,
+  frame: SpriteFrame,
+): Command[] {
+  const object = scene.objects.find((o) => o.object_id === id);
+  if (!object) throw Error("Object no longer exists.");
+  if (object.kind !== "sprite")
+    throw Error(
+      "This object is not a sprite. Its definition has been preserved.",
+    );
+  if (object.width === frame.width && object.height === frame.height)
+    return [objectProperties(scene, id, { visual_ref: frame.frame_id })];
+  // There is no object-size setter. Compose existing public commands atomically,
+  // retaining the exact identity, defaults, bindings and per-State overrides.
+  const commands: Command[] = [
+    { kind: "object.delete", scene_id: scene.scene_id, object_id: id },
+    {
+      kind: "object.add",
+      scene_id: scene.scene_id,
+      object: {
+        ...object,
+        width: frame.width,
+        height: frame.height,
+        defaults: { ...object.defaults, visual_ref: frame.frame_id },
+      },
+    },
+  ];
+  for (const state of scene.states) {
+    for (const override of state.object_overrides as {
+      object_ref: string;
+      [key: string]: unknown;
+    }[]) {
+      if (override.object_ref !== id) continue;
+      const { object_ref: _, ...properties } = override;
+      if (Object.keys(properties).length)
+        commands.push({
+          kind: "object_override.set",
+          scene_id: scene.scene_id,
+          state_id: state.state_id,
+          object_id: id,
+          properties,
+        });
+    }
+  }
+  return commands;
+}
+export type MoveAction = {
+  kind: "object.move_by" | "object.set_position";
+  object_ref: string;
+  dx?: number;
+  dy?: number;
+  x?: number;
+  y?: number;
+};
+type ResponseNode = NonNullable<Route["response"]>["nodes"][number];
+// Only edit a linear action chain ending in a local terminal. Branches/calls remain intact.
+export function actionChain(
+  route: Route,
+): { nodes: ResponseNode[]; terminal: ResponseNode } | null {
+  const chain = linearResponse(route);
+  return chain ? { nodes: chain.actions, terminal: chain.terminal } : null;
+}
+export function moveActions(route: Route) {
+  return (
+    actionChain(route)?.nodes.flatMap((n) =>
+      (n.actions as Record<string, unknown>[]).map((action, index) => ({
+        nodeId: n.node_id,
+        index,
+        action,
+      })),
+    ) ?? []
+  );
+}
+export function addMoveAction(scene: Scene, routeId: string) {
+  const route = scene.machine_logic.routes.find((r) => r.route_id === routeId)!;
+  const chain = actionChain(route);
+  if (!chain || routeDestination(route) === undefined)
+    throw Error(
+      "Connect this response before placing an action. Branching responses are preserved.",
+    );
+  const id = nextId(
+    "action",
+    route.response!.nodes.map((n) => n.node_id),
+  );
+  const missing = nextId(
+    "choose_object",
+    scene.objects.map((o) => o.object_id),
+  );
+  const response = structuredClone(route.response!);
+  const last = chain.nodes.at(-1);
+  if (last) response.nodes.find((n) => n.node_id === last.node_id)!.next = id;
+  else response.root = id;
+  response.nodes.push({
+    node_id: id,
+    kind: "actions",
+    actions: [{ kind: "object.move_by", object_ref: missing, dx: 0, dy: 0 }],
+    next: chain.terminal.node_id,
+  });
+  return {
+    id,
+    commands: [
+      {
+        kind: "scene.response.set",
+        scene_id: scene.scene_id,
+        route: { ...route, response },
+      },
+    ] as Command[],
+  };
+}
+export function updateMoveAction(
+  scene: Scene,
+  routeId: string,
+  nodeId: string,
+  index: number,
+  action: MoveAction,
+): Command[] {
+  const route = scene.machine_logic.routes.find((r) => r.route_id === routeId)!;
+  if (!actionChain(route))
+    throw Error("This response is not a linear action path.");
+  const response = structuredClone(route.response!);
+  const node = response.nodes.find((n) => n.node_id === nodeId);
+  if (!node || !Array.isArray(node.actions) || !node.actions[index])
+    throw Error("Action no longer exists.");
+  node.actions[index] = action;
+  const commands: Command[] = [];
+  if (scene.objects.some((o) => o.object_id === action.object_ref)) {
+    const machine = scene.machine_logic.machines.find(
+      (m) => m.machine_id === route.machine_ref,
+    )!;
+    const properties =
+      action.kind === "object.move_by"
+        ? ["x", "y"]
+        : ["x", "y"].filter((p) => p in action);
+    for (const other of scene.machine_logic.machines) {
+      if (other.machine_id === machine.machine_id) continue;
+      if (
+        (
+          other.object_writes as { object_ref: string; properties: string[] }[]
+        ).some(
+          (w) =>
+            w.object_ref === action.object_ref &&
+            w.properties.some((p) => properties.includes(p)),
+        )
+      )
+        throw Error(
+          `${other.display_name} already controls this object's position. Its binding has been preserved.`,
+        );
+    }
+    const writes = structuredClone(machine.object_writes) as {
+      object_ref: string;
+      properties: string[];
+    }[];
+    const existing = writes.find((w) => w.object_ref === action.object_ref);
+    if (existing)
+      existing.properties = [
+        ...new Set([...existing.properties, ...properties]),
+      ];
+    else writes.push({ object_ref: action.object_ref, properties });
+    commands.push({
+      kind: "scene.machine.set",
+      scene_id: scene.scene_id,
+      machine: { ...machine, object_writes: writes },
+    });
+  }
+  commands.push({
+    kind: "scene.response.set",
+    scene_id: scene.scene_id,
+    route: { ...route, response },
+  });
+  return commands;
+}
+export function removeMoveAction(
+  scene: Scene,
+  routeId: string,
+  nodeId: string,
+  index: number,
+): Command[] {
+  const route = scene.machine_logic.routes.find((r) => r.route_id === routeId)!;
+  if (!actionChain(route))
+    throw Error("This response is not a linear action path.");
+  const response = structuredClone(route.response!);
+  const node = response.nodes.find((n) => n.node_id === nodeId)!;
+  (node.actions as unknown[]).splice(index, 1);
+  if (!(node.actions as unknown[]).length) {
+    if (response.root === nodeId) response.root = node.next as string;
+    response.nodes.forEach((n) => {
+      if (n.next === nodeId) n.next = node.next;
+    });
+    response.nodes = response.nodes.filter((n) => n.node_id !== nodeId);
+  }
+  return [
+    {
+      kind: "scene.response.set",
+      scene_id: scene.scene_id,
+      route: { ...route, response },
+    },
+  ];
+}
+export function moveLabel(action: Record<string, unknown>, scene: Scene) {
+  const object = scene.objects.find((o) => o.object_id === action.object_ref);
+  if (!object) return "Choose object";
+  const name = object.display_name ?? object.object_id;
+  return action.kind === "object.move_by"
+    ? `Move ${name} · ${action.dx ?? 0} right, ${action.dy ?? 0} up`
+    : action.kind === "object.set_position"
+      ? `Place ${name} · ${action.x ?? "—"}, ${action.y ?? "—"}`
+      : String(action.kind);
+}

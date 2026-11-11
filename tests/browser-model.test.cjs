@@ -27,8 +27,29 @@ test("connecting a simple response cannot discard authored decisions or actions"
     },
   };
   const before = JSON.stringify(scene);
-  assert.throws(() => model.connectRoute(scene, "r", "b"), /preserved/);
-  assert.throws(() => model.disconnectRoute(scene, "r"), /preserved/);
+  const connected = model.connectRoute(scene, "r", "b").route;
+  assert.deepEqual(
+    connected.response.nodes[0],
+    scene.machine_logic.routes[0].response.nodes[0],
+  );
+  assert.equal(model.routeDestination(connected), "b");
+  const disconnected = model.disconnectRoute(scene, "r").route;
+  assert.deepEqual(
+    disconnected.response.nodes[0].actions,
+    connected.response.nodes[0].actions,
+  );
+  assert.equal(model.routeDestination(disconnected), undefined);
+  const next = {
+    ...scene,
+    machine_logic: { ...scene.machine_logic, routes: [disconnected] },
+  };
+  assert.deepEqual(
+    model.connectRoute(next, "r", "b").route.response,
+    connected.response,
+  );
+  const branch = structuredClone(scene);
+  branch.machine_logic.routes[0].response.nodes[0].kind = "decision";
+  assert.throws(() => model.connectRoute(branch, "r", "b"), /preserved/);
   assert.equal(JSON.stringify(scene), before);
 });
 test("creating a machine leaves GUI coordinates out of its definition", () => {

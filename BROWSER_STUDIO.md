@@ -1,7 +1,8 @@
 # Browser Studio — first authoring slice
 
 This is a separate browser entry inside Studio, built around the agreed authoring
-workflow. Its first slice is **New project → State transition → Run → Save/reopen**.
+workflow. The current slice adds **import sprite → place Scene object → move it
+from a State transition** to New project → State transition → Run → Save/reopen.
 It does not import a finished example, launch the desktop backend or access a local
 PeepOS checkout. The existing desktop app is still launched with its existing commands.
 
@@ -56,6 +57,53 @@ no essential action requires hover, right-click or a keyboard shortcut.
 Dragging canvas background pans; wheel/pinch zooms. Fit view and zoom buttons are
 visible. The inspector can be collapsed, and is bounded on narrow screens. Touch
 controls are provided, but physical tablet usability has not been accepted yet.
+
+## Unfinished connections
+
+The Problems button distinguishes **unfinished connections** from other errors.
+Each unfinished item names its Scene, machine, State and trigger, explains what
+needs connecting, and offers **Show output to connect**. This opens Logic,
+selects the trigger, focuses its source State and highlights its output. The
+inspector offers the existing destination control or explicit Stay. Original
+backend diagnostics are retained under Technical details; unfamiliar errors
+remain visible. Studio lists all known unwired responses, even when validation
+reports only the first. Connecting clears the notice; Undo restores it.
+
+This is presentation only: no automatic wiring, source cleanup or readiness
+changes. Save remains available for unfinished authoring. Run still uses public
+backend validation.
+
+## Try sprite placement and movement
+
+1. Open **Assets → Import PNG** and choose a single sprite (up to 168 × 144).
+   Studio converts it to black/white, retaining transparency. Spritesheet slicing
+   and animation authoring are not exposed in this browser slice.
+2. Choose **Place in Scene** on the sprite and click inside Main's device canvas.
+   Placement returns to Select. Click or drag the object to select/move it; its
+   name, sprite, initial position and visibility are in the inspector. Objects
+   also appear in the hierarchy. Selecting there does not switch workspaces.
+3. The generic **Object** palette tool places a placeholder without choosing
+   artwork. Choose its sprite in the inspector. Sprite assignment updates bounds
+   atomically while retaining the object identity and State overrides.
+4. In **Logic**, select the existing A transition, then **Add action to transition**.
+   Alternatively, select **Action** in the palette and click its line. The diamond
+   belongs to the line; it is not a State and has no separate input/output sockets.
+5. Choose **Move object**, select the object, and set **Right = 8, Up = 0**.
+   Negative amounts move left/down. **Set object position** instead uses absolute
+   coordinates measured from the top-left. Choosing the target declares this
+   machine's position ownership; an existing different owner is never stolen.
+6. Run and press A: the preview sprite moves eight pixels right and the transition
+   reaches its existing destination. Scene placement continues to show the authored
+   starting appearance. For repeated A moves, explicitly choose **Stay** as the
+   response destination; Studio does not invent this connection.
+7. Undo/Redo cover import, placement, properties and actions. Deleting an action
+   preserves its transition; disconnecting/reconnecting preserves its actions.
+   Incomplete object/action references remain saveable and appear in Problems.
+   Save/Download and reopen retain artwork, objects and response actions.
+
+Importing and placing artwork creates no machines, input handlers or actions.
+All gameplay edits use public transactions; the public browser file transport
+only stages PNG files. Nothing is written to the user's original project.
 
 ## Persistence and preview
 
@@ -143,16 +191,19 @@ preview consumer with temporary generated projects inside `dist-test/`. They ver
 construction, an actual A-driven State change, unfinished Save and Run refusal,
 fresh-worker archive reopen, layout preservation, undo/redo, stale revision refusal,
 entry disconnection, deletion, preview stopping and no external runtime requests.
+The sprite slice also verifies PNG transport/conversion, placement without logic
+generation, unfinished objects/actions, actual framebuffer movement on A, action
+deletion/reconnection and fresh-worker archive reopen.
 Installer tests cover unsafe archive paths and preservation after a rejected update.
 
 These results do **not** establish mouse/touch usability, Android support, physical
 audio or hardware qualification. The visible workflow above is the user's next
 acceptance exercise.
 
-Only basic terminal-order machine/State/input responses are editable in this slice.
-Complex responses remain preserved and are identified as response graphs; a simple
-connection operation refuses to overwrite their checks/actions. Older execution
-models are not migrated. Maps, objects, flowcharts, reusable behaviors, groups,
+Terminal-order machine/State/input responses and linear move/set-position actions
+are editable in this slice. Branching responses remain preserved and identified
+as response graphs; connection editing refuses to overwrite them. Older execution
+models are not migrated. Maps, flowcharts, reusable behaviors, groups,
 combat, inventory and graphical menus still need their authoring controls. There
 is no device Export control yet; authoring or Run success is not export readiness.
 

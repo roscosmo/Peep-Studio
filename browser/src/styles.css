@@ -781,3 +781,258 @@ small {
     min-height: 70px;
   }
 }
+
+/* Shared Scene / Assets workspace chrome. */
+.workspace-tabs {
+  display: flex;
+  gap: 3px;
+  flex-wrap: wrap;
+}
+.workspace-tabs button {
+  border-color: transparent;
+  background: transparent;
+}
+.workspace-tabs .chosen {
+  background: #dceee3;
+  border-color: #83ad96;
+  color: #17583e;
+}
+.assets-workspace {
+  padding: 24px;
+  overflow: auto;
+  height: 100%;
+  min-height: 0;
+}
+.assets-workspace > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+}
+.assets-workspace h2 {
+  margin: 0;
+}
+.assets-workspace p {
+  margin: 8px 0 18px;
+}
+.asset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 16px;
+}
+.asset-grid article {
+  padding: 12px;
+  background: #f9fbfa;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.asset-grid article.selected {
+  outline: 2px solid #2986bd;
+}
+.sprite-preview {
+  height: 140px;
+  background: repeating-conic-gradient(#dfe6e1 0% 25%, #f3f6f4 0% 50%) 50% /
+    16px 16px;
+}
+.sprite-preview img {
+  max-width: 100%;
+  max-height: 100%;
+  min-width: 48px;
+  image-rendering: pixelated;
+  object-fit: contain;
+}
+.empty-workspace {
+  text-align: center;
+  padding: 60px 24px;
+  color: #6b8074;
+}
+.placement-workspace {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  position: relative;
+}
+.placement-bar {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 15px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--line);
+}
+.placement-bar label,
+.check-field {
+  display: flex !important;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+}
+.placement-bar input,
+.check-field input {
+  width: 16px;
+  min-height: 16px;
+}
+.placement-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  place-items: center;
+  padding: 35px 30px 35px 110px;
+  background: #e1e8e3;
+}
+.placement-scroll .palette {
+  top: 85px;
+  left: 16px;
+}
+.device-canvas {
+  flex: none;
+  background: white;
+  box-shadow:
+    0 0 0 1px #9eafa4,
+    0 10px 35px #213a2420;
+  touch-action: none;
+  overflow: visible;
+  image-rendering: pixelated;
+  max-width: none;
+}
+.placement-caption {
+  font-size: 12px;
+  color: #5d7568;
+  padding: 10px 16px;
+}
+.field-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.action-summary {
+  width: 100%;
+  justify-content: flex-start;
+  margin-top: 8px;
+  text-align: left;
+}
+.wire-action {
+  position: absolute;
+  pointer-events: all;
+}
+.wire-action button {
+  transform: rotate(45deg);
+  min-height: 30px;
+  width: 30px;
+  padding: 0;
+  border: 2px solid #5c8372;
+  border-radius: 5px;
+  background: #f5faf7;
+}
+.wire-action button span {
+  transform: rotate(-45deg);
+  font-size: 12px;
+  font-weight: 700;
+}
+.wire-action button.chosen {
+  outline: 3px solid #2685c0;
+}
+.wire-action small {
+  position: absolute;
+  left: 42px;
+  top: 3px;
+  width: max-content;
+  max-width: 220px;
+  background: #e8eeeaed;
+  padding: 2px 5px;
+  border-radius: 3px;
+  pointer-events: none;
+}
+@media (max-width: 900px) {
+  .workspace-bar {
+    flex-wrap: wrap;
+  }
+  .workspace-tabs button {
+    padding: 7px;
+  }
+  .placement-scroll {
+    padding-left: 95px;
+  }
+}
+
+.assets-workspace,
+.placement-workspace {
+  flex: 1;
+}
+
+@media (max-width: 1100px) {
+  .workspace-bar {
+    height: auto;
+    min-height: 53px;
+    flex-wrap: wrap;
+  }
+}
+
+/* Unfinished authoring is separate from backend errors. */
+.errors-button {
+  color: #a33b32 !important;
+}
+.unfinished-card,
+.error-list article {
+  padding: 14px;
+  margin: 10px 0;
+  border: 1px solid #d7c59d;
+  border-radius: 9px;
+  background: #fffaf0;
+}
+.unfinished-card > strong,
+.connection-notice > strong {
+  display: block;
+  margin: 5px 0;
+}
+.unfinished-card p,
+.connection-notice p {
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 6px 0 12px;
+}
+.unfinished-card > small {
+  color: #796949;
+}
+.unfinished-card details {
+  margin-top: 10px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.unfinished-card summary {
+  cursor: pointer;
+  padding: 6px 0;
+  color: #6b766e;
+}
+.error-list article {
+  background: #fff6f4;
+  border-color: #e4b4ad;
+  overflow-wrap: anywhere;
+}
+.error-list article > button {
+  margin-top: 10px;
+}
+.connection-notice {
+  padding: 12px;
+  border: 1px solid #d7c59d;
+  background: #fffaf0;
+  border-radius: 8px;
+  margin-bottom: 16px;
+}
+.trigger-row.unfinished-trigger button small {
+  color: #85601b;
+}
+.trigger-row.unfinished-trigger > .react-flow__handle {
+  background: #e8b456;
+  border-color: #946a24;
+}
+.trigger-row > .react-flow__handle.connect-this-output {
+  box-shadow: 0 0 0 5px #e8b45666;
+  outline: 2px solid #805610;
+  outline-offset: 2px;
+}

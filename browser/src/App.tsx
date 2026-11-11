@@ -17,7 +17,32 @@ import {
   PanelRightClose,
   PanelRightOpen,
   AlertCircle,
+  Image,
+  Box,
+  Diamond,
 } from "lucide-react";
+import {
+  AssetsWorkspace,
+  PlacementWorkspace,
+  preparePNG,
+} from "./VisualWorkspace";
+import { ObjectInspector, ActionInspector } from "./VisualInspector";
+import {
+  spriteAsset,
+  placeObject,
+  objectProperties,
+  addMoveAction,
+  removeMoveAction,
+  actionChain,
+  moveActions,
+  moveLabel,
+} from "./visualAuthoring";
+import { nextId } from "./model";
+import {
+  authoringFeedback,
+  unfinishedConnection,
+  issueTarget,
+} from "./authoringFeedback";
 import { BrowserRuntime, fromBase64, toBase64 } from "./runtime";
 import { PreviewHost, type Preview } from "./preview";
 import { savedProjects, saveProject, type SavedProject } from "./storage";
@@ -143,7 +168,91 @@ export default function App() {
   const [triggerState, setTriggerState] = useState<string | null>(null),
     [input, setInput] = useState("BUTTON_A"),
     [eventKind, setEventKind] = useState("press");
+  const [workspace, setWorkspace] = useState<"logic" | "scene" | "assets">(
+    "logic",
+  );
+  const [placementTool, setPlacementTool] = useState<"select" | "object">(
+    "select",
+  );
+  const [placementFrame, setPlacementFrame] = useState("");
+  const [focusConnection, setFocusConnection] = useState<{
+    sceneId: string;
+    routeId: string;
+    token: number;
+  } | null>(null);
+  const focusSequence = useRef(0);
+  function showConnection(sceneId: string, routeId?: string) {
+    setSceneId(sceneId);
+    switchWorkspace("logic");
+    setShowOpen(false);
+    setShowProblems(false);
+    selected({ kind: routeId ? "route" : "scene", id: routeId ?? sceneId });
+    if (routeId)
+      setFocusConnection({ sceneId, routeId, token: ++focusSequence.current });
+  }
   const file = useRef<HTMLInputElement>(null);
+  function switchWorkspace(value: "logic" | "scene" | "assets") {
+    setWorkspace(value);
+    setTool("select");
+    setPlacementTool("select");
+    setTriggerState(null);
+  }
+  function importSprite(file: File) {
+    void perform(async () => {
+      if (
+        !current.current ||
+        current.current.document.project.execution_semantics !==
+          "terminal_order_v1"
+      )
+        return;
+      const prepared = await preparePNG(file);
+      const assets = current.current.document.assets ?? [];
+      const id = nextId(
+        "sprite",
+        assets.map((a) => a.asset_id),
+      );
+      const path = "imports/" + crypto.randomUUID() + ".png";
+      await runtime.current!.transport("file.write", {
+        root,
+        path,
+        data_base64: prepared.data_base64,
+      });
+      await stop(
+        "Stopped because artwork changed. Run starts the updated version.",
+      );
+      const asset = spriteAsset(
+        id,
+        file.name.replace(/\.png$/i, ""),
+        path,
+        prepared.width,
+        prepared.height,
+      );
+      const result = await runtime.current!.rpc<DocumentResult>(
+        "project.apply_commands",
+        {
+          project_revision: current.current.project_revision,
+          commands: [{ kind: "asset.upsert", asset }],
+        },
+      );
+      journal.current.record("backend", journal.current.layout);
+      adopt(result);
+      publishLayout();
+      selected({ kind: "asset", id: asset.frames[0].frame_id });
+      setStatus("Sprite imported · not saved");
+    });
+  }
+  function addAction(routeId: string) {
+    let nodeId = "";
+    edit(
+      (s) => {
+        const result = addMoveAction(s, routeId);
+        nodeId = result.id;
+        return result.commands;
+      },
+      () => selected({ kind: "action", id: routeId, nodeId, index: 0 }),
+    );
+  }
+
   function adopt(result: DocumentResult) {
     current.current = result;
     setDoc(result);
@@ -302,7 +411,9 @@ export default function App() {
     doc?.document.scenes.find((s) => s.scene_id === sceneId) ??
     doc?.document.scenes[0];
   function selected(s: Selection) {
+    setFocusConnection(null);
     setTool("select");
+    setPlacementTool("select");
     setSelection(s);
     setTriggerState(null);
     setInspector(true);
@@ -382,8 +493,11 @@ export default function App() {
             "project.create",
             { path: allocated.root, execution_semantics: "terminal_order_v1" },
           );
+          setFocusConnection(null);
           setRoot(allocated.root);
           setName("Untitled project");
+          setPlacementFrame("");
+          setPlacementTool("select");
           nameDirty.current = false;
           journal.current.reset(initializeLayout(emptyLayout(), created));
           publishLayout();
@@ -411,8 +525,11 @@ export default function App() {
     const loaded = await runtime.current!.rpc<DocumentResult>("project.load", {
       path: imported.root,
     });
+    setFocusConnection(null);
     setRoot(imported.root);
     setName(label);
+    setPlacementFrame("");
+    setPlacementTool("select");
     nameDirty.current = false;
     journal.current.reset(initializeLayout(unpacked.layout, loaded));
     publishLayout();
@@ -534,7 +651,40 @@ export default function App() {
   }
   function deleteSelected() {
     if (!scene) return;
-    if (selection.kind === "state")
+    if (selection.kind === "object")
+      edit(
+        (s) => [
+          {
+            kind: "object.delete",
+            scene_id: s.scene_id,
+            object_id: selection.id,
+          },
+        ],
+        () => selected({ kind: "scene", id: scene.scene_id }),
+      );
+    else if (selection.kind === "asset")
+      edit(
+        (s, d) => {
+          const asset = d.document.assets?.find((a) =>
+            a.frames.some((f) => f.frame_id === selection.id),
+          );
+          if (!asset) throw Error("Sprite no longer exists.");
+          return [{ kind: "asset.delete", asset_id: asset.asset_id }];
+        },
+        () => selected({ kind: "scene", id: scene.scene_id }),
+      );
+    else if (selection.kind === "action")
+      edit(
+        (s) =>
+          removeMoveAction(
+            s,
+            selection.id,
+            selection.nodeId!,
+            selection.index ?? 0,
+          ),
+        () => selected({ kind: "route", id: selection.id }),
+      );
+    else if (selection.kind === "state")
       edit(
         (s) => [
           {
@@ -589,7 +739,20 @@ export default function App() {
       ? m.machine_id === selection.id
       : m.states.includes(selection.id),
   );
-  const issues = [...(doc?.issues ?? []), ...(doc?.execution_issues ?? [])];
+  const feedback = authoringFeedback(doc);
+  const connectionNotice =
+    scene && route ? unfinishedConnection(scene, route) : null;
+  const feedbackLabel =
+    [
+      feedback.unfinished.length
+        ? `${feedback.unfinished.length} unfinished`
+        : "",
+      feedback.errors.length
+        ? `${feedback.errors.length} error${feedback.errors.length === 1 ? "" : "s"}`
+        : "",
+    ]
+      .filter(Boolean)
+      .join(" · ") || "Problems";
   const newModel =
     doc?.document.project.execution_semantics === "terminal_order_v1";
   return (
@@ -697,6 +860,28 @@ export default function App() {
                   ))}
               </div>
             ))}
+            {scene && (
+              <div className="tree-machine">
+                <small>OBJECTS</small>
+                {(scene.objects ?? []).map((o) => (
+                  <button
+                    key={o.object_id}
+                    className={
+                      selection.kind === "object" &&
+                      selection.id === o.object_id
+                        ? "tree-selected"
+                        : ""
+                    }
+                    onClick={() =>
+                      selected({ kind: "object", id: o.object_id })
+                    }
+                  >
+                    <Box size={14} />
+                    {o.display_name ?? o.object_id}
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="hierarchy-footer">
               Scenes hold objects and logic.
               <br />
@@ -709,7 +894,29 @@ export default function App() {
       </aside>
       <main className="workspace">
         <div className="workspace-bar">
-          <strong>Logic</strong>
+          <nav className="workspace-tabs" aria-label="Workspace">
+            <button
+              className={workspace === "scene" ? "chosen" : ""}
+              onClick={() => switchWorkspace("scene")}
+            >
+              <Box size={16} />
+              Scene
+            </button>
+            <button
+              className={workspace === "logic" ? "chosen" : ""}
+              onClick={() => switchWorkspace("logic")}
+            >
+              <Workflow size={16} />
+              Logic
+            </button>
+            <button
+              className={workspace === "assets" ? "chosen" : ""}
+              onClick={() => switchWorkspace("assets")}
+            >
+              <Image size={16} />
+              Assets
+            </button>
+          </nav>
           <span>{scene?.display_name ?? "New project"}</span>
           <div className="spacer" />
           <button
@@ -729,12 +936,18 @@ export default function App() {
             <Redo2 size={18} />
           </button>
           <button
-            className={issues.length ? "issues-button" : ""}
+            className={
+              feedback.errors.length
+                ? "errors-button"
+                : feedback.unfinished.length
+                  ? "issues-button"
+                  : ""
+            }
             onClick={() => setShowProblems(!showProblems)}
             disabled={!doc}
           >
             <AlertCircle size={16} />
-            {issues.length ? `${issues.length} to resolve` : "Problems"}
+            {feedbackLabel}
           </button>
           <button
             className="run-button"
@@ -790,6 +1003,56 @@ export default function App() {
             </div>
             <button onClick={() => setShowOpen(false)}>Back to canvas</button>
           </div>
+        ) : doc && workspace === "assets" ? (
+          <AssetsWorkspace
+            doc={doc}
+            selected={selection.kind === "asset" ? selection.id : ""}
+            select={(id) => selected({ kind: "asset", id })}
+            importPNG={importSprite}
+            busy={busy || !newModel}
+            place={(id) => {
+              setPlacementFrame(id);
+              setWorkspace("scene");
+              selected({ kind: "scene", id: scene?.scene_id ?? "main" });
+              setPlacementTool("object");
+            }}
+          />
+        ) : doc && scene && workspace === "scene" ? (
+          <PlacementWorkspace
+            doc={doc}
+            scene={scene}
+            selected={selection.kind === "object" ? selection.id : ""}
+            select={(id) =>
+              selected({
+                kind: id ? "object" : "scene",
+                id: id || scene.scene_id,
+              })
+            }
+            tool={placementTool}
+            setTool={(t) => {
+              setPlacementTool(t);
+              if (t === "object") setPlacementFrame("");
+            }}
+            busy={busy || !newModel}
+            place={(point) => {
+              let id = "";
+              edit(
+                (s, d) => {
+                  const placed = placeObject(
+                    s,
+                    point,
+                    d.document.compiled_asset_frames?.find(
+                      (f) => f.frame_id === placementFrame,
+                    ),
+                  );
+                  id = placed.id;
+                  return placed.commands;
+                },
+                () => selected({ kind: "object", id }),
+              );
+            }}
+            move={(id, p) => edit((s) => [objectProperties(s, id, p)])}
+          />
         ) : doc && scene?.machine_logic ? (
           <ReactFlowProvider>
             <div className="canvas">
@@ -799,6 +1062,7 @@ export default function App() {
                     { id: "select", label: "Select", Icon: MousePointer2 },
                     { id: "machine", label: "Machine", Icon: Workflow },
                     { id: "state", label: "State", Icon: Square },
+                    { id: "action", label: "Action", Icon: Diamond },
                   ] as const
                 ).map((item) => (
                   <button
@@ -829,9 +1093,15 @@ export default function App() {
                   setTriggerState(id);
                 }}
                 apply={edit}
+                addAction={addAction}
                 layout={layout}
                 move={move}
                 busy={busy}
+                focusConnection={
+                  focusConnection?.sceneId === scene.scene_id
+                    ? focusConnection
+                    : null
+                }
               />
             </div>
           </ReactFlowProvider>
@@ -888,34 +1158,69 @@ export default function App() {
               <strong>Project problems</strong>
               <button onClick={() => setShowProblems(false)}>Close</button>
             </header>
-            {issues.length ? (
-              issues.map((issue, i) => (
-                <button
-                  key={i}
-                  onClick={() => {
-                    const location = `${issue.path ?? ""} ${issue.message}`;
-                    const affected =
-                      doc?.document.scenes.find(
-                        (s) =>
-                          location.includes(`scene[${s.scene_id}]`) ||
-                          location.includes(`scenes[${s.scene_id}]`),
-                      ) ?? scene;
-                    if (!affected) return;
-                    setSceneId(affected.scene_id);
-                    const found = affected.machine_logic?.routes.find((r) =>
-                      location.includes(`routes[${r.route_id}]`),
-                    );
-                    if (found) selected({ kind: "route", id: found.route_id });
-                    else selected({ kind: "scene", id: affected.scene_id });
-                  }}
-                >
-                  <strong>{issue.message}</strong>
-                  <small>
-                    {issue.code} · {issue.path}
-                  </small>
-                </button>
-              ))
-            ) : (
+            {feedback.unfinished.length > 0 && (
+              <div className="unfinished-list">
+                <h3>Unfinished connections</h3>
+                <p>
+                  These are still being authored. You can keep editing and Save.
+                  Run will report anything that prevents execution.
+                </p>
+                {feedback.unfinished.map((item) => (
+                  <article
+                    key={item.sceneId + ":" + item.routeId}
+                    className="unfinished-card"
+                  >
+                    <small>{item.location}</small>
+                    <strong>{item.title}</strong>
+                    <p>{item.guidance}</p>
+                    <button
+                      onClick={() => showConnection(item.sceneId, item.routeId)}
+                    >
+                      Show output to connect →
+                    </button>
+                    {!!item.technical.length && (
+                      <details>
+                        <summary>Technical details</summary>
+                        {item.technical.map((i, n) => (
+                          <p key={n}>
+                            {i.message}
+                            <small>
+                              {i.code} · {i.path}
+                            </small>
+                          </p>
+                        ))}
+                      </details>
+                    )}
+                  </article>
+                ))}
+              </div>
+            )}
+            {feedback.errors.length > 0 && (
+              <div className="error-list">
+                <h3>Other problems</h3>
+                {feedback.errors.map((issue, i) => {
+                  const target = doc ? issueTarget(doc, issue) : null;
+                  return (
+                    <article key={i}>
+                      <strong>{issue.message}</strong>
+                      <small>
+                        {issue.code} · {issue.path}
+                      </small>
+                      {target && (
+                        <button
+                          onClick={() =>
+                            showConnection(target.sceneId, target.routeId)
+                          }
+                        >
+                          Show affected logic
+                        </button>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+            {!feedback.unfinished.length && !feedback.errors.length && (
               <p>No authoring or execution issues reported.</p>
             )}
             <details>
@@ -937,7 +1242,53 @@ export default function App() {
           <div className="section-title">INSPECTOR</div>
           {scene && newModel ? (
             <>
-              {triggerState ? (
+              {selection.kind === "object" &&
+              scene.objects?.some((o) => o.object_id === selection.id) ? (
+                <>
+                  <ObjectInspector
+                    doc={doc!}
+                    object={
+                      scene.objects.find((o) => o.object_id === selection.id)!
+                    }
+                    edit={edit}
+                  />
+                  {workspace !== "scene" && (
+                    <button onClick={() => switchWorkspace("scene")}>
+                      Open in Scene
+                    </button>
+                  )}
+                </>
+              ) : selection.kind === "asset" ? (
+                <>
+                  <h2>Sprite</h2>
+                  <p>
+                    {doc?.document.assets?.find((a) =>
+                      a.frames.some((f) => f.frame_id === selection.id),
+                    )?.display_name ?? selection.id}
+                  </p>
+                  <button
+                    onClick={() => {
+                      setPlacementFrame(selection.id);
+                      setWorkspace("scene");
+                      setPlacementTool("object");
+                    }}
+                  >
+                    Place in {scene.display_name}
+                  </button>
+                  <p className="muted">
+                    Shared artwork. Deleting a sprite does not delete placed
+                    objects or invent replacement artwork.
+                  </p>
+                </>
+              ) : selection.kind === "action" && route ? (
+                <ActionInspector
+                  scene={scene}
+                  route={route}
+                  nodeId={selection.nodeId!}
+                  index={selection.index ?? 0}
+                  edit={edit}
+                />
+              ) : triggerState ? (
                 <>
                   <h2>Add trigger</h2>
                   <p>
@@ -1088,6 +1439,20 @@ export default function App() {
               ) : selection.kind === "route" && route ? (
                 <>
                   <h2>Trigger response</h2>
+                  {connectionNotice && (
+                    <section className="connection-notice">
+                      <small>{connectionNotice.location}</small>
+                      <strong>{connectionNotice.title}</strong>
+                      <p>{connectionNotice.guidance}</p>
+                      <button
+                        onClick={() =>
+                          showConnection(scene.scene_id, route.route_id)
+                        }
+                      >
+                        Show output on canvas
+                      </button>
+                    </section>
+                  )}
                   <p>
                     {scene.input_actions
                       .find((a) => a.action_id === route.event_ref)
@@ -1135,6 +1500,33 @@ export default function App() {
                       </select>
                     </label>
                   )}
+                  {actionChain(route) && (
+                    <>
+                      <button
+                        disabled={busy || routeDestination(route) === undefined}
+                        onClick={() => addAction(route.route_id)}
+                      >
+                        <Diamond size={16} />
+                        Add action to transition
+                      </button>
+                      {moveActions(route).map((a, i) => (
+                        <button
+                          key={a.nodeId + ":" + a.index}
+                          className="action-summary"
+                          onClick={() =>
+                            selected({
+                              kind: "action",
+                              id: route.route_id,
+                              nodeId: a.nodeId,
+                              index: a.index,
+                            })
+                          }
+                        >
+                          ◇ {i + 1}. {moveLabel(a.action, scene)}
+                        </button>
+                      ))}
+                    </>
+                  )}
                   <p>
                     Drag this trigger’s blue output to a State’s input to
                     connect it.
@@ -1165,7 +1557,7 @@ export default function App() {
                     ? "Disconnect entry"
                     : selection.kind === "machine"
                       ? `Delete machine and its ${machine?.states.length ?? 0} States`
-                      : `Delete ${selection.kind === "route" ? "trigger" : selection.kind}`}
+                      : `Delete ${selection.kind === "route" ? "trigger" : selection.kind === "asset" ? "sprite" : selection.kind}`}
                 </button>
               )}
             </>

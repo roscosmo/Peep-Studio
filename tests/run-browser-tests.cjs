@@ -29,6 +29,8 @@ function run(executable, args) {
     "node_modules/typescript/bin/tsc",
     "--ignoreConfig",
     "browser/src/model.ts",
+    "browser/src/authoringFeedback.ts",
+    "browser/src/visualAuthoring.ts",
     "browser/src/layout.ts",
     "browser/src/projectArchive.ts",
     "--target",
@@ -42,6 +44,7 @@ function run(executable, args) {
   await run(process.execPath, [
     "--test",
     "tests/browser-model.test.cjs",
+    "tests/browser-feedback.test.cjs",
     "tests/browser-layout.test.cjs",
     "tests/browser-runtime-installer.test.cjs",
   ]);
@@ -51,7 +54,10 @@ function run(executable, args) {
     root,
     publicDir: false,
     logLevel: "error",
-    define: { "import.meta.env.BASE_URL": JSON.stringify("/") },
+    define: {
+      "import.meta.env.BASE_URL": JSON.stringify("/"),
+      "process.env.NODE_ENV": JSON.stringify("production"),
+    },
     build: {
       outDir: "dist-test/browser-host",
       emptyOutDir: true,

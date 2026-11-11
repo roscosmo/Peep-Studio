@@ -15,6 +15,9 @@ app
   .whenReady()
   .then(async () => {
     const model = require("../dist-test/browser-model/model.js");
+    const {
+      authoringFeedback,
+    } = require("../dist-test/browser-model/authoringFeedback.js");
     await fs.mkdir(output, { recursive: true });
     server = http.createServer(async (req, res) => {
       try {
@@ -129,6 +132,11 @@ app
       document.execution_issues.length > 0,
       "Unwired trigger must be an unfinished draft",
     );
+    assert.equal(
+      authoringFeedback(document).unfinished[0].title,
+      "A pressed has no destination yet",
+    );
+    assert.equal(authoringFeedback(document).errors.length, 0);
     await rpc("project.save", { project_revision: document.project_revision });
     const unfinishedArchive = await win.webContents.executeJavaScript(
       "testSend({kind:'transport',request:{operation:'project.export',root:testRoot}})",
@@ -360,6 +368,227 @@ app
     ]);
     assert.ok(
       !scene().machine_logic.routes.some((r) => r.route_id === trigger.id),
+    );
+
+    // New slice: public PNG transport -> independent Scene object -> authored action.
+    const visual = require("../dist-test/browser-model/visualAuthoring.js");
+    const media = await win.webContents.executeJavaScript(`(async()=>{
+      const {preparePNG}=await import('/test-host.mjs');
+      const c=document.createElement('canvas');c.width=8;c.height=8;
+      const ctx=c.getContext('2d');ctx.fillStyle='black';ctx.fillRect(0,0,8,8);
+      const blob=await new Promise(r=>c.toBlob(r,'image/png'));
+      const png=await preparePNG(new File([blob],'player.png',{type:'image/png'}));
+      const {root}=await testSend({kind:'transport',request:{operation:'project.allocate'}});
+      globalThis.visualRoot=root;
+      return {root,png};
+    })()`);
+    document = await rpc("project.create", {
+      path: media.root,
+      execution_semantics: "terminal_order_v1",
+    });
+    await win.webContents.executeJavaScript(
+      `testSend({kind:'transport',request:{operation:'file.write',root:visualRoot,path:'imports/player.png',data_base64:${JSON.stringify(media.png.data_base64)}}})`,
+    );
+    await apply([
+      {
+        kind: "asset.upsert",
+        asset: visual.spriteAsset(
+          "player",
+          "Player",
+          "imports/player.png",
+          8,
+          8,
+        ),
+      },
+    ]);
+    const f = document.document.compiled_asset_frames[0];
+    assert.equal(f.width, 8);
+    const untouched = structuredClone(scene().machine_logic);
+    const obj = visual.placeObject(scene(), { x: 24, y: 32 }, f);
+    await apply(obj.commands);
+    assert.deepEqual(
+      scene().machine_logic,
+      untouched,
+      "Placement must not generate or bind logic",
+    );
+    assert.equal(scene().objects[0].defaults.visual_ref, f.frame_id);
+    // An unconfigured sprite remains saveable and does not generate logic.
+    const placeholder = visual.placeObject(scene(), { x: 64, y: 32 });
+    await apply(placeholder.commands);
+    await rpc("project.save", { project_revision: document.project_revision });
+    await apply(visual.assignSprite(scene(), placeholder.id, f));
+    assert.equal(
+      document.execution_issues.length,
+      0,
+      "Choosing artwork resolves an unfinished object: " +
+        JSON.stringify(document.execution_issues),
+    );
+    await apply([
+      { kind: "object.delete", scene_id: "main", object_id: placeholder.id },
+    ]);
+    const second = model.createState(scene(), "main", { x: 400, y: 150 });
+    await apply(second.commands);
+    const input = model.addTrigger(scene(), "start", "BUTTON_A", "press");
+    await apply(input.commands);
+    await apply([model.connectRoute(scene(), input.id, second.id)]);
+    const act = visual.addMoveAction(scene(), input.id);
+    await apply(act.commands);
+    assert.ok(
+      document.execution_issues.length,
+      "An action missing its object is an unfinished draft",
+    );
+    await rpc("project.save", { project_revision: document.project_revision });
+    await apply(
+      visual.updateMoveAction(scene(), input.id, act.id, 0, {
+        kind: "object.move_by",
+        object_ref: obj.id,
+        dx: 8,
+        dy: 0,
+      }),
+    );
+    assert.equal(
+      document.execution_issues.length,
+      0,
+      JSON.stringify(document.execution_issues),
+    );
+    await apply([model.disconnectRoute(scene(), input.id)]);
+    assert.ok(
+      document.execution_issues.length,
+      "Disconnected action path remains a draft",
+    );
+    assert.equal(authoringFeedback(document).unfinished.length, 1);
+    assert.equal(
+      authoringFeedback(document).errors.length,
+      0,
+      JSON.stringify(document.execution_issues),
+    );
+    assert.equal(
+      visual.moveActions(scene().machine_logic.routes[0]).length,
+      1,
+      "Disconnect retains action",
+    );
+    await apply([model.connectRoute(scene(), input.id, second.id)]);
+    await apply([
+      {
+        kind: "object_override.set",
+        scene_id: "main",
+        state_id: second.id,
+        object_id: obj.id,
+        properties: { x: 32 },
+      },
+    ]);
+    const logicBeforeResize = structuredClone(scene().machine_logic);
+    const overridesBeforeResize = structuredClone(scene().states);
+    await apply([
+      {
+        kind: "asset.upsert",
+        asset: visual.spriteAsset("small", "Small", "imports/player.png", 4, 4),
+      },
+    ]);
+    const small = document.document.compiled_asset_frames.find(
+      (f) => f.asset_id === "small",
+    );
+    await apply(visual.assignSprite(scene(), obj.id, small));
+    assert.deepEqual(
+      scene().machine_logic,
+      logicBeforeResize,
+      "Sprite bounds change preserves machine and action references",
+    );
+    assert.deepEqual(
+      scene().states,
+      overridesBeforeResize,
+      "Sprite bounds change preserves per-State overrides",
+    );
+    assert.equal(scene().objects.find((o) => o.object_id === obj.id).width, 4);
+    document = await rpc("project.undo", {
+      project_revision: document.project_revision,
+    });
+    assert.equal(scene().objects.find((o) => o.object_id === obj.id).width, 8);
+    document = await rpc("project.redo", {
+      project_revision: document.project_revision,
+    });
+    assert.equal(scene().objects.find((o) => o.object_id === obj.id).width, 4);
+    await apply(visual.assignSprite(scene(), obj.id, f));
+    // Remove the preservation-test override so only the action can move the pixels.
+    await apply([
+      {
+        kind: "object_override.clear",
+        scene_id: "main",
+        state_id: second.id,
+        object_id: obj.id,
+        properties: ["x"],
+      },
+    ]);
+    const before = await rpc("project.preview_reset", {
+      project_revision: document.project_revision,
+      scene_id: "main",
+    });
+    const after = await rpc("project.preview_input", {
+      project_revision: document.project_revision,
+      preview_revision: before.preview_revision,
+      logical_source: "BUTTON_A",
+      event_kind: "press",
+    });
+    await fs.writeFile(
+      path.join(output, "visual-preview.json"),
+      JSON.stringify({ before, after }, null, 2),
+    );
+    assert.equal(
+      after.machines.find((m) => m.machine_id === "main").state_id,
+      second.id,
+    );
+    const black = (snapshot, x, y) =>
+      !!(
+        Buffer.from(snapshot.framebuffer.data_base64, "base64")[
+          y * snapshot.framebuffer.row_stride_bytes + (x >> 3)
+        ] &
+        (128 >> x % 8)
+      );
+    assert.ok(
+      black(before, 24, 32) && !black(before, 32, 32),
+      "Sprite starts at the authored position",
+    );
+    assert.ok(
+      !black(after, 24, 32) && black(after, 32, 32),
+      "A actually moves rendered pixels right by eight",
+    );
+    await apply(visual.removeMoveAction(scene(), input.id, act.id, 0));
+    assert.equal(
+      model.routeDestination(scene().machine_logic.routes[0]),
+      second.id,
+      "Deleting action preserves transition",
+    );
+    document = await rpc("project.undo", {
+      project_revision: document.project_revision,
+    });
+    assert.equal(visual.moveActions(scene().machine_logic.routes[0]).length, 1);
+    document = await rpc("project.redo", {
+      project_revision: document.project_revision,
+    });
+    assert.equal(visual.moveActions(scene().machine_logic.routes[0]).length, 0);
+    document = await rpc("project.undo", {
+      project_revision: document.project_revision,
+    });
+    await rpc("project.save", { project_revision: document.project_revision });
+    const mediaArchive = await win.webContents.executeJavaScript(
+      "testSend({kind:'transport',request:{operation:'project.export',root:visualRoot}})",
+    );
+    const reopened = await win.webContents.executeJavaScript(`(async()=>{
+      const {BrowserRuntime}=await import('/test-host.mjs');const runtime=new BrowserRuntime();
+      try{await runtime.initialize();const imported=await runtime.transport('project.import',{data_base64:${JSON.stringify(mediaArchive.data_base64)}});return await runtime.rpc('project.load',{path:imported.root});}finally{runtime.close();}
+    })()`);
+    assert.deepEqual(reopened.document.assets, document.document.assets);
+    assert.deepEqual(reopened.document.scenes[0].objects, scene().objects);
+    assert.deepEqual(
+      reopened.document.scenes[0].machine_logic,
+      scene().machine_logic,
+    );
+    assert.equal(
+      reopened.document.compiled_asset_frames[0].pixels_base64,
+      f.pixels_base64,
+    );
+    console.log(
+      "PASS: PNG import, independent placement, unfinished object/action Save, A moves actual framebuffer, action deletion preserves destination, undo/redo, fresh-worker archive reopen.",
     );
     assert.deepEqual(
       externalRequests,
