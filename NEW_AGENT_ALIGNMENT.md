@@ -712,6 +712,10 @@ Open another project must have a clear Cancel path; a lost session must show
 persistent recovery without stale editing controls. Dismissing an error must not
 restore those controls. Preserve unfinished logic as editable source, and never
 replay queued edits against a replacement project.
+Preview does not automatically pause when Studio loses focus, a tab is hidden,
+or the project chooser is opened. Expose Pause/Resume and Stop visibly. On focus
+loss, clear held input and send the current snapshot without synthesizing gameplay
+release actions. Keep backend focus generations and audio acknowledgements intact.
 Do not use computer or browser automation to operate the app unless the user
 explicitly changes that arrangement. Distinguish implemented code, passing
 tests, user-observed GUI behavior and hardware evidence.

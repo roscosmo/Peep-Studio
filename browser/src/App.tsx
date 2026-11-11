@@ -11,6 +11,7 @@ import {
   Undo2,
   Redo2,
   Play,
+  Pause,
   Square as StopIcon,
   Trash2,
   ChevronRight,
@@ -454,22 +455,15 @@ export default function App() {
   }
   useEffect(() => {
     const blur = () => {
-      if (running.current) {
-        running.current = false;
-        setRunning(false);
-        void perform(async () => {
-          if (!host.current?.snapshot) return;
-          setPreview(await host.current.pause());
-          setPreviewStatus({
-            mode: "paused",
-            reason:
-              "Paused because Studio lost focus. Resume continues from here.",
-          });
-          setStatus(
-            "Preview paused · Studio lost focus. Resume continues from here.",
-          );
-        });
-      }
+      const consumer = host.current;
+      if (!running.current || !consumer?.held.size) return;
+      // Capture the loss immediately, before a later refocus/new press. Sync in
+      // the regular request queue; do not fabricate gameplay release events.
+      consumer.held.clear();
+      void perform(async () => {
+        if (running.current && host.current === consumer)
+          setPreview(await consumer.synchronizeInputs());
+      }, true);
     };
     const hidden = () => {
       if (document.hidden) blur();
@@ -589,20 +583,8 @@ export default function App() {
   }
   function chooseProject() {
     if (!current.current) return;
-    void perform(async () => {
-      if (running.current) {
-        running.current = false;
-        setRunning(false);
-        setPreview(await host.current!.pause());
-        setPreviewStatus({
-          mode: "paused",
-          reason:
-            "Paused while choosing a project. Resume continues from here.",
-        });
-      }
-      setShowProblems(false);
-      sessionEvent({ type: "choose" });
-    });
+    setShowProblems(false);
+    sessionEvent({ type: "choose" });
   }
   function newProject() {
     replace(
@@ -750,16 +732,6 @@ export default function App() {
         setPreviewStatus({ mode: "running", reason: "Running" });
         lastTick.current = performance.now();
         setStatus("Preview running");
-        if (document.hidden || !document.hasFocus()) {
-          running.current = false;
-          setRunning(false);
-          setPreview(await host.current!.pause());
-          setPreviewStatus({
-            mode: "paused",
-            reason:
-              "Paused because Studio lost focus. Resume continues from here.",
-          });
-        }
       } catch (error) {
         setPreviewStatus({
           mode: "error",
@@ -767,6 +739,19 @@ export default function App() {
         });
         throw error;
       }
+    });
+  }
+  function pausePreview() {
+    if (!running.current) return;
+    running.current = false;
+    setRunning(false);
+    void perform(async () => {
+      setPreview(await host.current!.pause());
+      setPreviewStatus({
+        mode: "paused",
+        reason: "Paused by you. Resume continues from here.",
+      });
+      setStatus("Preview paused by you");
     });
   }
   function sendInput(source: string, down: boolean) {
@@ -1116,6 +1101,21 @@ export default function App() {
               <AlertCircle size={16} />
               {feedbackLabel}
             </button>
+            {isRunning && (
+              <button disabled={busy} onClick={pausePreview}>
+                <Pause size={16} />
+                Pause
+              </button>
+            )}
+            {previewStatus.mode === "paused" && (
+              <button
+                disabled={busy}
+                onClick={() => void perform(() => stop())}
+              >
+                <StopIcon size={15} />
+                Stop
+              </button>
+            )}
             <button
               className="run-button"
               disabled={!doc || !ready || busy || !newModel}
@@ -1160,6 +1160,23 @@ export default function App() {
                 {unsaved ? " with unsaved changes" : ""}. Cancel to return to
                 your workspace.
               </p>
+            )}
+            {doc && (isRunning || previewStatus.mode === "paused") && (
+              <div className="project-preview-controls">
+                <span>{isRunning ? "Preview running" : "Preview paused"}</span>
+                <button
+                  disabled={busy}
+                  onClick={isRunning ? pausePreview : run}
+                >
+                  {isRunning ? "Pause" : "Resume"}
+                </button>
+                <button
+                  disabled={busy}
+                  onClick={() => void perform(() => stop())}
+                >
+                  Stop
+                </button>
+              </div>
             )}
             {projectSession.phase !== "loading" && (
               <>
@@ -1835,6 +1852,11 @@ export default function App() {
                       : "Preview running"}
               </strong>
               <p>{previewStatus.reason}</p>
+              {isRunning && (
+                <button disabled={busy} onClick={pausePreview}>
+                  Pause
+                </button>
+              )}
               {previewStatus.mode === "paused" && (
                 <>
                   <button disabled={busy} onClick={run}>

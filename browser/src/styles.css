@@ -725,6 +725,12 @@ small {
 .open-panel p {
   color: #778b7c;
 }
+.project-preview-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 16px 0;
+}
 .studio.project-screen {
   grid-template-columns: minmax(0, 1fr);
 }

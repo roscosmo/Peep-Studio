@@ -166,7 +166,7 @@ needed; save before refreshing the browser to load Studio changes.
   states. Only editing displays the hierarchy, workspace tools, canvas and
   inspector. Open another project is a separate screen: Cancel returns to the
   current document and selection without loading or saving it. Choosing a project
-  pauses a running preview; Resume continues after returning.
+  leaves preview running, with Pause/Resume and Stop available in the chooser.
 - Failed operations display their actual error. Only a Run-readiness refusal
   automatically opens Problems. `PROJECT_NOT_LOADED` removes stale editing
   controls and shows persistent recovery; dismissing the error cannot restore the
@@ -199,10 +199,13 @@ needed; save before refreshing the browser to load Studio changes.
   It does not run a Studio game engine. Gameplay edits stop preview with a visible
   reason. Moving States or machine frames (empty or populated) sends no backend
   authoring commands. Moves and their undo/redo preserve the running game.
-  Losing browser focus
-  pauses the session, retains its last frame/State, and offers Resume or Stop.
+  Clicking away or hiding the browser tab does not pause preview. Studio clears
+  held buttons and synchronizes the actual held-input snapshot without inventing
+  gameplay release events. Pause is an explicit toolbar/inspector control.
   Resume uses the public resume operation; it does not reset the game. Preview
   errors stay visible beside its controls rather than only in the footer.
+  Browsers may throttle or suspend hidden pages; Studio does not deliberately
+  suspend the game on blur and cannot guarantee background wall-clock timing.
 - The host retains input generations/held snapshots and acknowledges audio stopping
   only after Web Audio sources have ended. The first slice has no audio authoring
   controls. Physical audio, menu interruption and Android still need acceptance.

@@ -194,6 +194,10 @@ export class PreviewHost {
     else this.held.delete(source);
     return this.snapshot?.scope_input?.generation;
   }
+  async synchronizeInputs() {
+    if (!this.snapshot || this.paused) return this.snapshot;
+    return this.settle();
+  }
   async input(source: string, down: boolean, generation: number | undefined) {
     if (!this.snapshot || this.paused) return this.snapshot;
     if (generation !== this.snapshot.scope_input?.generation)
