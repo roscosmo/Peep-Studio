@@ -716,6 +716,20 @@ Preview does not automatically pause when Studio loses focus, a tab is hidden,
 or the project chooser is opened. Expose Pause/Resume and Stop visibly. On focus
 loss, clear held input and send the current snapshot without synthesizing gameplay
 release actions. Keep backend focus generations and audio acknowledgements intact.
+The browser rebuild retains the established Electron layout responsibilities:
+device emulator above the left project hierarchy, editing canvas in the centre,
+and selected-item properties in the inspector. The emulator has its own controls
+and show/hide toggle; do not put it back into the inspector or treat hiding it as
+stopping execution. Consult the existing desktop presentation before inventing
+a different location for an established tool.
+Keep the existing illustrated Studio logo/icons and global toolbar grouping.
+Both side panes resize independently as UI preferences; showing the emulator must
+not change the selected hierarchy width. Keep palettes dark and tools consistently
+selectable. Do not fill normal canvases, hierarchy or inspectors with unsolicited
+instructions (for example, how to select, drag or pan). Use concise labels, values,
+relevant state and actionable errors. Optional explanations belong in tooltips or
+explicit Help, not permanent paragraphs or extra collapsed instruction panels.
+
 Do not use computer or browser automation to operate the app unless the user
 explicitly changes that arrangement. Distinguish implemented code, passing
 tests, user-observed GUI behavior and hardware evidence.

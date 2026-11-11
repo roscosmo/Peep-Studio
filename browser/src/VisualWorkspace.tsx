@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ImagePlus, MousePointer2, Box, Minus, Plus } from "lucide-react";
+import { ImagePlus, Minus, Plus } from "lucide-react";
 import { fromBase64, toBase64 } from "./runtime";
 import type { DocumentResult, Scene, SpriteFrame, Point } from "./model";
 
@@ -94,7 +94,6 @@ export function AssetsWorkspace({
       <header>
         <div>
           <h2>Sprites</h2>
-          <p>Import artwork once, then reference it from objects.</p>
         </div>
         <button disabled={busy} onClick={() => file.current?.click()}>
           <ImagePlus size={18} />
@@ -150,7 +149,6 @@ export function AssetsWorkspace({
         <div className="empty-workspace">
           <ImagePlus size={40} />
           <h2>Your artwork library</h2>
-          <p>Import a sprite, then place it in Main.</p>
         </div>
       )}
     </section>
@@ -254,17 +252,29 @@ export function PlacementWorkspace({
         <nav className="palette" aria-label="Scene tools">
           <button
             className={tool === "select" ? "chosen" : ""}
+            title="Select"
+            aria-label="Select"
+            aria-pressed={tool === "select"}
             onClick={() => setTool("select")}
           >
-            <MousePointer2 />
+            <img
+              src={`${import.meta.env.BASE_URL}tool-icons/select.png`}
+              alt=""
+            />
             <span>Select</span>
           </button>
           <button
             disabled={busy}
             className={tool === "object" ? "chosen" : ""}
+            title="Object"
+            aria-label="Object"
+            aria-pressed={tool === "object"}
             onClick={() => setTool("object")}
           >
-            <Box />
+            <img
+              src={`${import.meta.env.BASE_URL}tool-icons/object.png`}
+              alt=""
+            />
             <span>Object</span>
           </button>
         </nav>
@@ -359,11 +369,6 @@ export function PlacementWorkspace({
               );
             })}
         </svg>
-      </div>
-      <div className="placement-caption">
-        {tool === "object"
-          ? "Click the device canvas to place one object."
-          : "Select an object to edit it. Drag to move. Artwork placement does not create logic."}
       </div>
     </div>
   );

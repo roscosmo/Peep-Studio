@@ -144,10 +144,6 @@ export function ObjectInspector({
         />
         Visible
       </label>
-      <p className="muted">
-        Scene placement is the starting appearance. Movement actions change it
-        during play.
-      </p>
     </>
   );
 }
@@ -266,11 +262,7 @@ export function ActionInspector({
           />
         </div>
       )}
-      <p className="muted">
-        {action.kind === "object.move_by"
-          ? "Negative amounts move left or down."
-          : "Absolute coordinates start at the top-left corner."}
-      </p>
+
       {object ? (
         <p>
           {owner?.display_name} controls{" "}
@@ -278,9 +270,7 @@ export function ActionInspector({
           action.
         </p>
       ) : (
-        <p>
-          Choose an object to complete this action. It can be saved unfinished.
-        </p>
+        <p>Object not assigned.</p>
       )}
     </>
   );

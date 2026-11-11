@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { ReactFlowProvider } from "@xyflow/react";
 import {
   MousePointer2,
@@ -6,24 +12,21 @@ import {
   Square,
   Plus,
   FolderOpen,
-  Save,
-  Download,
-  Undo2,
-  Redo2,
-  Play,
-  Pause,
-  Square as StopIcon,
   Trash2,
   ChevronRight,
   PanelRightClose,
   PanelRightOpen,
   AlertCircle,
-  Image,
   Box,
   Diamond,
   GitBranch,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from "lucide-react";
 import { FlowInspector } from "./FlowInspector";
+import { InspectorPanel, ProjectPanel } from "./InspectorPanel";
+import { EmulatorDock } from "./EmulatorDock";
+import { StudioSettings } from "./StudioSettings";
 import { definitionFor, removePlacement } from "./flowAuthoring";
 import {
   AssetsWorkspace,
@@ -80,6 +83,15 @@ import {
   type Scene,
 } from "./model";
 
+function chromeText(hex: string) {
+  const channels = [1, 3, 5].map((n) => parseInt(hex.slice(n, n + 2), 16));
+  return channels[0] * 0.299 + channels[1] * 0.587 + channels[2] * 0.114 > 150
+    ? "#17251e"
+    : "#fff";
+}
+const studioIcon = (name: string) =>
+  `${import.meta.env.BASE_URL}topbar-icons/${name}.png`;
+
 function NameField({
   value,
   change,
@@ -104,36 +116,6 @@ function NameField({
         }}
       />
     </label>
-  );
-}
-function Frame({ preview }: { preview: Preview | null }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const f = preview?.framebuffer;
-    if (!f || !canvas.current) return;
-    const context = canvas.current.getContext("2d")!;
-    canvas.current.width = f.width;
-    canvas.current.height = f.height;
-    const bytes = fromBase64(f.data_base64),
-      pixels = context.createImageData(f.width, f.height);
-    for (let y = 0; y < f.height; y++)
-      for (let x = 0; x < f.width; x++) {
-        const n = (y * f.width + x) * 4,
-          black = bytes[y * f.row_stride_bytes + (x >> 3)] & (128 >> x % 8);
-        pixels.data[n] =
-          pixels.data[n + 1] =
-          pixels.data[n + 2] =
-            black ? 15 : 245;
-        pixels.data[n + 3] = 255;
-      }
-    context.putImageData(pixels, 0, 0);
-  }, [preview]);
-  return (
-    <canvas
-      ref={canvas}
-      className="preview-frame"
-      aria-label="Device preview"
-    />
   );
 }
 export default function App() {
@@ -186,9 +168,19 @@ export default function App() {
     }),
     [tool, setTool] = useState<Tool>("select"),
     [inspector, setInspector] = useState(true),
+    [emulatorVisible, setEmulatorVisible] = useState(false),
+    [projectPaneVisible, setProjectPaneVisible] = useState(true),
     [showProblems, setShowProblems] = useState(false),
     [preview, setPreview] = useState<Preview | null>(null),
     [isRunning, setRunning] = useState(false);
+  const [chrome, setChrome] = useState(() => {
+    try {
+      const saved = localStorage.getItem("peep-studio.chrome-colour");
+      return saved && /^#[0-9a-f]{6}$/i.test(saved) ? saved : "#2ca000";
+    } catch {
+      return "#2ca000";
+    }
+  });
   const [previewStatus, setPreviewStatus] = useState<{
     mode: "idle" | "running" | "paused" | "stopped" | "error";
     reason: string;
@@ -356,7 +348,8 @@ export default function App() {
               mode: "error",
               reason: `Preview stopped: ${reason}`,
             });
-            setInspector(true);
+            setProjectPaneVisible(true);
+            setEmulatorVisible(true);
           }
         })
         .finally(() => {
@@ -454,17 +447,7 @@ export default function App() {
     }
   }
   useEffect(() => {
-    const blur = () => {
-      const consumer = host.current;
-      if (!running.current || !consumer?.held.size) return;
-      // Capture the loss immediately, before a later refocus/new press. Sync in
-      // the regular request queue; do not fabricate gameplay release events.
-      consumer.held.clear();
-      void perform(async () => {
-        if (running.current && host.current === consumer)
-          setPreview(await consumer.synchronizeInputs());
-      }, true);
-    };
+    const blur = () => releasePreviewInputs();
     const hidden = () => {
       if (document.hidden) blur();
     };
@@ -475,6 +458,16 @@ export default function App() {
       document.removeEventListener("visibilitychange", hidden);
     };
   }, [perform]);
+  function releasePreviewInputs() {
+    const consumer = host.current;
+    if (!consumer?.held.size) return;
+    consumer.held.clear();
+    if (!running.current) return;
+    void perform(async () => {
+      if (running.current && host.current === consumer)
+        setPreview(await consumer.synchronizeInputs());
+    }, true);
+  }
   useEffect(() => {
     if (!isRunning) return;
     let cancelled = false,
@@ -583,6 +576,7 @@ export default function App() {
   }
   function chooseProject() {
     if (!current.current) return;
+    releasePreviewInputs();
     setShowProblems(false);
     sessionEvent({ type: "choose" });
   }
@@ -716,7 +710,8 @@ export default function App() {
     });
   }
   function run() {
-    setInspector(true);
+    setProjectPaneVisible(true);
+    setEmulatorVisible(true);
     const unlock = host.current!.unlock();
     // Attach a rejection handler immediately, while the serialized job waits.
     void unlock.catch(() => undefined);
@@ -876,270 +871,370 @@ export default function App() {
       .join(" · ") || "Problems";
   const newModel =
     doc?.document.project.execution_semantics === "terminal_order_v1";
+  const previewScene =
+    doc?.document.scenes.find((s) => s.scene_id === preview?.scene?.scene_id) ??
+    scene;
   return (
     <div
-      className={`studio ${inspector ? "" : "inspector-closed"} ${editingProject ? "" : "project-screen"}`}
+      className={`studio ${inspector ? "" : "inspector-closed"} ${editingProject ? "" : "project-screen"} ${projectPaneVisible ? "" : "project-closed"}`}
+      style={
+        {
+          "--studio-chrome": chrome,
+          "--chrome-text": chromeText(chrome),
+        } as CSSProperties
+      }
     >
-      <header className="app-bar">
-        <a className="brand" href="#" onClick={(e) => e.preventDefault()}>
-          <span className="brand-mark">p</span>
-          <span>
-            peep<span className="brand-light"> studio</span>
-            <small>Browser · authoring preview</small>
-          </span>
-        </a>
-        <div className="document-title">
-          <input
-            aria-label="Project name"
-            value={
-              doc
-                ? name
-                : projectSession.phase === "lost"
-                  ? "Project unavailable"
-                  : "No project open"
-            }
-            disabled={!editingProject || busy}
-            onChange={(e) => {
-              setName(e.target.value);
-              nameDirty.current = true;
-              setUnsaved(true);
+      <header
+        className="app-bar"
+        style={{ backgroundColor: chrome, color: chromeText(chrome) }}
+      >
+        <div className="toolbar-project">
+          <button
+            className="toolbar-icon emulator-toggle"
+            disabled={!editingProject}
+            aria-label={emulatorVisible ? "Hide emulator" : "Show emulator"}
+            title={emulatorVisible ? "Hide emulator" : "Show emulator"}
+            aria-pressed={emulatorVisible}
+            aria-controls="device-emulator"
+            onClick={() => {
+              if (emulatorVisible) releasePreviewInputs();
+              else setProjectPaneVisible(true);
+              setEmulatorVisible(!emulatorVisible);
             }}
+          >
+            <img
+              src={studioIcon(emulatorVisible ? "emulator_open" : "emulator")}
+              alt=""
+            />
+          </button>
+          <div className="document-title">
+            <input
+              aria-label="Project name"
+              value={
+                doc
+                  ? name
+                  : projectSession.phase === "lost"
+                    ? "Project unavailable"
+                    : "No project open"
+              }
+              disabled={!editingProject || busy}
+              onChange={(e) => {
+                setName(e.target.value);
+                nameDirty.current = true;
+                setUnsaved(true);
+              }}
+            />
+            {doc && (
+              <span className={unsaved ? "unsaved" : ""}>
+                {unsaved ? "Unsaved" : "Saved"}
+              </span>
+            )}
+          </div>
+        </div>
+        <div className="file-actions" aria-label="Project files">
+          <button
+            className="toolbar-icon"
+            title="New project"
+            aria-label="New project"
+            onClick={newProject}
+            disabled={!ready || busy}
+          >
+            <img src={studioIcon("new_project")} alt="" />
+          </button>
+          <button
+            className="toolbar-icon"
+            title="Open project"
+            aria-label="Open project"
+            onClick={chooseProject}
+            disabled={!ready || busy}
+          >
+            <img src={studioIcon("open")} alt="" />
+          </button>
+          <button
+            className="toolbar-icon"
+            title="Save"
+            aria-label="Save"
+            onClick={() => save()}
+            disabled={!editingProject || busy}
+          >
+            <img src={studioIcon("save")} alt="" />
+          </button>
+          <button
+            className="toolbar-icon"
+            title="Download project"
+            aria-label="Download project"
+            onClick={() => save(true)}
+            disabled={!editingProject || busy}
+          >
+            <img src={studioIcon("save_as")} alt="" />
+          </button>
+        </div>
+        <div className="brand" aria-label="Peep Studio">
+          <img
+            className="brand-icon"
+            src={studioIcon("peep_studio_icon")}
+            alt=""
           />
-          {doc && (
-            <span className={unsaved ? "unsaved" : ""}>
-              {unsaved ? "Unsaved" : "Saved"}
-            </span>
-          )}
+          <img
+            className="brand-name"
+            src={studioIcon("peep_studio_name_logo")}
+            alt="Peep Studio"
+          />
         </div>
-        <div className="file-actions">
-          <button onClick={newProject} disabled={!ready || busy}>
-            <Plus size={17} />
-            New
-          </button>
-          <button onClick={chooseProject} disabled={!ready || busy}>
-            <FolderOpen size={17} />
-            Open
-          </button>
-          <button onClick={() => save()} disabled={!editingProject || busy}>
-            <Save size={17} />
-            Save
-          </button>
-          <button onClick={() => save(true)} disabled={!editingProject || busy}>
-            <Download size={17} />
-            <span className="wide-label">Download</span>
-          </button>
-        </div>
-      </header>
-      {editingProject && (
-        <aside className="hierarchy">
-          <div className="section-title">PROJECT</div>
-          {doc ? (
-            <>
-              <div className="egg-entry">
-                Egg entry <ArrowLabel />
-                {
-                  doc.document.scenes.find(
-                    (s) => s.scene_id === doc.document.project.entry_scene,
-                  )?.display_name
+        {editingProject && (
+          <>
+            <nav className="workspace-tabs" aria-label="Workspace">
+              <button
+                className={workspace === "scene" ? "chosen" : ""}
+                aria-label="Scene"
+                title="Scene"
+                aria-pressed={workspace === "scene"}
+                onClick={() => switchWorkspace("scene")}
+              >
+                <img src={studioIcon("placement")} alt="" />
+                <span className="sr-only">Scene</span>
+              </button>
+              <button
+                className={workspace === "logic" ? "chosen" : ""}
+                aria-label="Logic"
+                title="Logic"
+                aria-pressed={workspace === "logic"}
+                onClick={() => switchWorkspace("logic")}
+              >
+                <img src={studioIcon("local_logic")} alt="" />
+                <span className="sr-only">Logic</span>
+              </button>
+              <button
+                className={workspace === "assets" ? "chosen" : ""}
+                aria-label="Assets"
+                title="Assets"
+                aria-pressed={workspace === "assets"}
+                onClick={() => switchWorkspace("assets")}
+              >
+                <img src={studioIcon("assets")} alt="" />
+                <span className="sr-only">Assets</span>
+              </button>
+            </nav>
+            <div className="system-actions">
+              <button
+                className="toolbar-icon"
+                aria-label="Undo"
+                title="Undo"
+                disabled={!journal.current.canUndo || busy}
+                onClick={() => history("undo")}
+              >
+                <img src={studioIcon("undo")} alt="" />
+              </button>
+              <button
+                className="toolbar-icon"
+                aria-label="Redo"
+                title="Redo"
+                disabled={!journal.current.canRedo || busy}
+                onClick={() => history("redo")}
+              >
+                <img src={studioIcon("redo")} alt="" />
+              </button>
+              <button
+                className={
+                  feedback.errors.length
+                    ? "errors-button"
+                    : feedback.unfinished.length
+                      ? "issues-button"
+                      : ""
                 }
-              </div>
-              {doc.document.scenes.map((s) => (
-                <div key={s.scene_id}>
-                  <button
-                    className={`tree-scene ${scene?.scene_id === s.scene_id ? "current" : ""}`}
-                    onClick={() => {
-                      setSceneId(s.scene_id);
-                      selected({ kind: "scene", id: s.scene_id });
-                    }}
-                  >
-                    <ChevronRight size={15} />
-                    {s.display_name}
-                  </button>
-                  {s.scene_id === scene?.scene_id &&
-                    (s.machine_logic?.machines ?? []).map((m) => (
-                      <div className="tree-machine" key={m.machine_id}>
-                        <button
-                          className={
-                            selection.kind === "machine" &&
-                            selection.id === m.machine_id
-                              ? "tree-selected"
-                              : ""
-                          }
-                          onClick={() =>
-                            selected({ kind: "machine", id: m.machine_id })
-                          }
-                        >
-                          <Workflow size={15} />
-                          {m.display_name}
-                        </button>
-                        {m.states.map((id) => (
-                          <button
-                            className={`tree-state ${selection.kind === "state" && selection.id === id ? "tree-selected" : ""}`}
-                            key={id}
-                            onClick={() => selected({ kind: "state", id })}
-                          >
-                            <Square size={12} />
-                            {s.states.find((st) => st.state_id === id)
-                              ?.display_name ?? id}
-                          </button>
-                        ))}
-                      </div>
-                    ))}
+                onClick={() => setShowProblems(!showProblems)}
+                disabled={!doc}
+              >
+                <AlertCircle size={16} />
+                {feedbackLabel}
+              </button>
+              <button
+                onClick={() => setInspector(!inspector)}
+                title="Toggle inspector"
+                aria-label="Toggle inspector"
+                aria-pressed={inspector}
+              >
+                {inspector ? (
+                  <PanelRightClose size={18} />
+                ) : (
+                  <PanelRightOpen size={18} />
+                )}
+              </button>
+              <button
+                title="Toggle project panel"
+                aria-label="Toggle project panel"
+                aria-pressed={projectPaneVisible}
+                onClick={() => {
+                  if (projectPaneVisible) releasePreviewInputs();
+                  setProjectPaneVisible(!projectPaneVisible);
+                }}
+              >
+                {projectPaneVisible ? (
+                  <PanelLeftClose size={18} />
+                ) : (
+                  <PanelLeftOpen size={18} />
+                )}
+              </button>
+            </div>
+          </>
+        )}
+        <StudioSettings
+          colour={chrome}
+          changeColour={(value) => {
+            setChrome(value);
+            try {
+              localStorage.setItem("peep-studio.chrome-colour", value);
+            } catch {
+              /* UI preference only. */
+            }
+          }}
+        />
+      </header>
+      {editingProject && projectPaneVisible && (
+        <ProjectPanel>
+          {emulatorVisible && (
+            <EmulatorDock
+              preview={preview}
+              status={previewStatus}
+              running={isRunning}
+              busy={busy}
+              canRun={!!doc && ready && newModel}
+              sceneName={previewScene?.display_name ?? ""}
+              states={(preview?.machines ?? []).map((m) => ({
+                id: m.machine_id,
+                machine:
+                  previewScene?.machine_logic?.machines.find(
+                    (x) => x.machine_id === m.machine_id,
+                  )?.display_name ?? m.machine_id,
+                state:
+                  previewScene?.states.find((x) => x.state_id === m.state_id)
+                    ?.display_name ?? m.state_id,
+              }))}
+              run={run}
+              pause={pausePreview}
+              stop={() => void perform(() => stop())}
+              hide={() => {
+                releasePreviewInputs();
+                setEmulatorVisible(false);
+              }}
+              input={sendInput}
+              held={(source) => !!host.current?.held.has(source)}
+              releaseInputs={releasePreviewInputs}
+            />
+          )}
+          <div className="hierarchy">
+            <div className="section-title">PROJECT</div>
+            {doc ? (
+              <>
+                <div className="egg-entry">
+                  Egg entry <ArrowLabel />
+                  {
+                    doc.document.scenes.find(
+                      (s) => s.scene_id === doc.document.project.entry_scene,
+                    )?.display_name
+                  }
                 </div>
-              ))}
-              {scene && (
-                <div className="tree-machine">
-                  <small>OBJECTS</small>
-                  {(scene.objects ?? []).map((o) => (
+                {doc.document.scenes.map((s) => (
+                  <div key={s.scene_id}>
                     <button
-                      key={o.object_id}
-                      className={
-                        selection.kind === "object" &&
-                        selection.id === o.object_id
-                          ? "tree-selected"
-                          : ""
-                      }
-                      onClick={() =>
-                        selected({ kind: "object", id: o.object_id })
-                      }
+                      className={`tree-scene ${scene?.scene_id === s.scene_id ? "current" : ""}`}
+                      onClick={() => {
+                        setSceneId(s.scene_id);
+                        selected({ kind: "scene", id: s.scene_id });
+                      }}
                     >
-                      <Box size={14} />
-                      {o.display_name ?? o.object_id}
+                      <ChevronRight size={15} />
+                      {s.display_name}
                     </button>
-                  ))}
-                </div>
-              )}
-              <div className="hierarchy-footer">
+                    {s.scene_id === scene?.scene_id &&
+                      (s.machine_logic?.machines ?? []).map((m) => (
+                        <div className="tree-machine" key={m.machine_id}>
+                          <button
+                            className={
+                              selection.kind === "machine" &&
+                              selection.id === m.machine_id
+                                ? "tree-selected"
+                                : ""
+                            }
+                            onClick={() =>
+                              selected({ kind: "machine", id: m.machine_id })
+                            }
+                          >
+                            <Workflow size={15} />
+                            {m.display_name}
+                          </button>
+                          {m.states.map((id) => (
+                            <button
+                              className={`tree-state ${selection.kind === "state" && selection.id === id ? "tree-selected" : ""}`}
+                              key={id}
+                              onClick={() => selected({ kind: "state", id })}
+                            >
+                              <Square size={12} />
+                              {s.states.find((st) => st.state_id === id)
+                                ?.display_name ?? id}
+                            </button>
+                          ))}
+                        </div>
+                      ))}
+                  </div>
+                ))}
                 {scene && (
                   <div className="tree-machine">
-                    <small>FLOWCHARTS</small>
-                    {(scene.machine_logic.flowchart_links ?? []).map((link) => (
+                    <small>OBJECTS</small>
+                    {(scene.objects ?? []).map((o) => (
                       <button
-                        key={link.flowchart_id}
+                        key={o.object_id}
                         className={
-                          selection.kind === "flow" &&
-                          selection.id === link.flowchart_id
+                          selection.kind === "object" &&
+                          selection.id === o.object_id
                             ? "tree-selected"
                             : ""
                         }
                         onClick={() =>
-                          selected({ kind: "flow", id: link.flowchart_id })
+                          selected({ kind: "object", id: o.object_id })
                         }
                       >
-                        <GitBranch size={14} />
-                        {definitionFor(doc, scene, link.flowchart_id)
-                          ?.display_name ?? "Missing flowchart"}
+                        <Box size={14} />
+                        {o.display_name ?? o.object_id}
                       </button>
                     ))}
                   </div>
                 )}
-                Scenes hold objects and logic.
-                <br />
-                Assets remain independent.
-              </div>
-            </>
-          ) : (
-            <p className="muted">Create or open a project.</p>
-          )}
-        </aside>
+                <div className="hierarchy-footer">
+                  {scene && (
+                    <div className="tree-machine">
+                      <small>FLOWCHARTS</small>
+                      {(scene.machine_logic.flowchart_links ?? []).map(
+                        (link) => (
+                          <button
+                            key={link.flowchart_id}
+                            className={
+                              selection.kind === "flow" &&
+                              selection.id === link.flowchart_id
+                                ? "tree-selected"
+                                : ""
+                            }
+                            onClick={() =>
+                              selected({ kind: "flow", id: link.flowchart_id })
+                            }
+                          >
+                            <GitBranch size={14} />
+                            {definitionFor(doc, scene, link.flowchart_id)
+                              ?.display_name ?? "Missing flowchart"}
+                          </button>
+                        ),
+                      )}
+                    </div>
+                  )}
+                </div>
+              </>
+            ) : (
+              <p className="muted">Create or open a project.</p>
+            )}
+          </div>
+        </ProjectPanel>
       )}
       <main className="workspace">
-        {editingProject && (
-          <div className="workspace-bar">
-            <nav className="workspace-tabs" aria-label="Workspace">
-              <button
-                className={workspace === "scene" ? "chosen" : ""}
-                onClick={() => switchWorkspace("scene")}
-              >
-                <Box size={16} />
-                Scene
-              </button>
-              <button
-                className={workspace === "logic" ? "chosen" : ""}
-                onClick={() => switchWorkspace("logic")}
-              >
-                <Workflow size={16} />
-                Logic
-              </button>
-              <button
-                className={workspace === "assets" ? "chosen" : ""}
-                onClick={() => switchWorkspace("assets")}
-              >
-                <Image size={16} />
-                Assets
-              </button>
-            </nav>
-            <span>{scene?.display_name ?? "New project"}</span>
-            <div className="spacer" />
-            <button
-              aria-label="Undo"
-              title="Undo"
-              disabled={!journal.current.canUndo || busy}
-              onClick={() => history("undo")}
-            >
-              <Undo2 size={18} />
-            </button>
-            <button
-              aria-label="Redo"
-              title="Redo"
-              disabled={!journal.current.canRedo || busy}
-              onClick={() => history("redo")}
-            >
-              <Redo2 size={18} />
-            </button>
-            <button
-              className={
-                feedback.errors.length
-                  ? "errors-button"
-                  : feedback.unfinished.length
-                    ? "issues-button"
-                    : ""
-              }
-              onClick={() => setShowProblems(!showProblems)}
-              disabled={!doc}
-            >
-              <AlertCircle size={16} />
-              {feedbackLabel}
-            </button>
-            {isRunning && (
-              <button disabled={busy} onClick={pausePreview}>
-                <Pause size={16} />
-                Pause
-              </button>
-            )}
-            {previewStatus.mode === "paused" && (
-              <button
-                disabled={busy}
-                onClick={() => void perform(() => stop())}
-              >
-                <StopIcon size={15} />
-                Stop
-              </button>
-            )}
-            <button
-              className="run-button"
-              disabled={!doc || !ready || busy || !newModel}
-              onClick={() => (isRunning ? void perform(() => stop()) : run())}
-            >
-              {isRunning ? <StopIcon size={15} /> : <Play size={16} />}{" "}
-              {isRunning
-                ? "Stop"
-                : previewStatus.mode === "paused"
-                  ? "Resume"
-                  : "Run"}
-            </button>
-            <button
-              onClick={() => setInspector(!inspector)}
-              aria-label="Toggle inspector"
-            >
-              {inspector ? (
-                <PanelRightClose size={18} />
-              ) : (
-                <PanelRightOpen size={18} />
-              )}
-            </button>
-          </div>
-        )}
         {!editingProject ? (
           <div className="open-panel">
             <h2>
@@ -1310,6 +1405,9 @@ export default function App() {
                 ).map((item) => (
                   <button
                     key={item.id}
+                    title={item.label}
+                    aria-label={item.label}
+                    aria-pressed={tool === item.id}
                     className={tool === item.id ? "chosen" : ""}
                     onClick={() => setTool(item.id)}
                     disabled={
@@ -1319,7 +1417,14 @@ export default function App() {
                           .length)
                     }
                   >
-                    <item.Icon size={23} />
+                    {["select", "state"].includes(item.id) ? (
+                      <img
+                        src={`${import.meta.env.BASE_URL}tool-icons/${item.id}.png`}
+                        alt=""
+                      />
+                    ) : (
+                      <item.Icon size={36} />
+                    )}
                     <span>{item.label}</span>
                   </button>
                 ))}
@@ -1494,7 +1599,9 @@ export default function App() {
         )}
       </main>
       {editingProject && inspector && (
-        <aside className="inspector">
+        <InspectorPanel
+          selectionKey={`${workspace}:${sceneId}:${JSON.stringify(selection)}`}
+        >
           <div className="section-title">INSPECTOR</div>
           {scene && newModel ? (
             <>
@@ -1540,10 +1647,6 @@ export default function App() {
                   >
                     Place in {scene.display_name}
                   </button>
-                  <p className="muted">
-                    Shared artwork. Deleting a sprite does not delete placed
-                    objects or invent replacement artwork.
-                  </p>
                 </>
               ) : selection.kind === "action" && route ? (
                 <ActionInspector
@@ -1556,10 +1659,7 @@ export default function App() {
               ) : triggerState ? (
                 <>
                   <h2>Add trigger</h2>
-                  <p>
-                    Choose the input for this State. Then connect its output on
-                    the canvas.
-                  </p>
+
                   <label>
                     Input
                     <select
@@ -1640,9 +1740,6 @@ export default function App() {
                     {machine.entry_state
                       ? "Participates when this Scene starts"
                       : "Inactive until an initial State is connected"}
-                  </p>
-                  <p>
-                    Choose State in the palette, then click inside this machine.
                   </p>
                 </>
               ) : selection.kind === "state" && state ? (
@@ -1792,10 +1889,6 @@ export default function App() {
                       ))}
                     </>
                   )}
-                  <p>
-                    Drag this trigger’s blue output to a State’s input to
-                    connect it.
-                  </p>
                 </>
               ) : (
                 <>
@@ -1804,10 +1897,6 @@ export default function App() {
                   <p>
                     {scene.machine_logic.machines.length} machines ·{" "}
                     {scene.states.length} States
-                  </p>
-                  <p>
-                    Select something on the canvas or in the hierarchy to edit
-                    it.
                   </p>
                 </>
               )}
@@ -1833,112 +1922,8 @@ export default function App() {
               This project uses an older execution model. It is preserved; this
               browser slice edits new terminal-order projects.
             </p>
-          ) : (
-            <p className="muted">Select something to see its properties.</p>
-          )}
-          {previewStatus.mode !== "idle" && (
-            <section
-              className="preview-status"
-              data-mode={previewStatus.mode}
-              role="status"
-            >
-              <strong>
-                {previewStatus.mode === "error"
-                  ? "Preview error"
-                  : previewStatus.mode === "paused"
-                    ? "Preview paused"
-                    : previewStatus.mode === "stopped"
-                      ? "Preview stopped"
-                      : "Preview running"}
-              </strong>
-              <p>{previewStatus.reason}</p>
-              {isRunning && (
-                <button disabled={busy} onClick={pausePreview}>
-                  Pause
-                </button>
-              )}
-              {previewStatus.mode === "paused" && (
-                <>
-                  <button disabled={busy} onClick={run}>
-                    Resume
-                  </button>
-                  <button
-                    disabled={busy}
-                    onClick={() => void perform(() => stop())}
-                  >
-                    Stop
-                  </button>
-                </>
-              )}
-            </section>
-          )}
-          {preview && (
-            <section className="preview-panel">
-              <h3>
-                {isRunning
-                  ? "Preview"
-                  : previewStatus.mode === "paused"
-                    ? "Paused preview"
-                    : "Last preview frame"}
-              </h3>
-              <Frame preview={preview} />
-              <div className="preview-controls">
-                {[
-                  "JOY_UP",
-                  "JOY_LEFT",
-                  "JOY_DOWN",
-                  "JOY_RIGHT",
-                  "BUTTON_A",
-                  "BUTTON_B",
-                ].map((source) => (
-                  <button
-                    key={source}
-                    disabled={!isRunning}
-                    onPointerDown={(e) => {
-                      e.currentTarget.setPointerCapture(e.pointerId);
-                      sendInput(source, true);
-                    }}
-                    onPointerUp={() => sendInput(source, false)}
-                    onPointerCancel={() => sendInput(source, false)}
-                    onLostPointerCapture={() => {
-                      if (host.current?.held.has(source))
-                        sendInput(source, false);
-                    }}
-                    onKeyDown={(e) => {
-                      if ((e.key === " " || e.key === "Enter") && !e.repeat)
-                        sendInput(source, true);
-                    }}
-                    onKeyUp={(e) => {
-                      if (e.key === " " || e.key === "Enter")
-                        sendInput(source, false);
-                    }}
-                  >
-                    {(
-                      {
-                        JOY_UP: "↑",
-                        JOY_LEFT: "←",
-                        JOY_DOWN: "↓",
-                        JOY_RIGHT: "→",
-                      } as Record<string, string>
-                    )[source] ?? source.replace("BUTTON_", "")}
-                  </button>
-                ))}
-              </div>
-              {preview.machines?.map((m) => (
-                <p key={m.machine_id}>
-                  <strong>
-                    {scene?.machine_logic.machines.find(
-                      (x) => x.machine_id === m.machine_id,
-                    )?.display_name ?? m.machine_id}
-                  </strong>
-                  <br />
-                  {scene?.states.find((x) => x.state_id === m.state_id)
-                    ?.display_name ?? m.state_id}
-                </p>
-              ))}
-            </section>
-          )}
-        </aside>
+          ) : null}
+        </InspectorPanel>
       )}
       <footer className="statusbar">
         <span className={error ? "error" : ""}>

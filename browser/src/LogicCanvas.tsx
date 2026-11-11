@@ -90,9 +90,6 @@ function MachineNode({ data }: NodeProps<CanvasNode>) {
         <span className="node-kind">Machine</span>
         <strong>{data.label}</strong>
       </header>
-      <span className="machine-hint">
-        {data.tool === "state" ? "Click here to place a State" : ""}
-      </span>
     </div>
   );
 }
@@ -782,19 +779,6 @@ export function LogicCanvas({
     >
       <Background color="#c8d5cc" gap={22} />
       <Controls showInteractive={false} />
-      <div className="canvas-hint">
-        {tool === "flow"
-          ? "Click empty space for an unwired flowchart, or a transition to insert before its actions"
-          : tool === "condition"
-            ? "Click a blank flowchart to add its first condition"
-            : tool === "action"
-              ? "Click a transition line to place an action"
-              : tool === "state"
-                ? "Click inside a machine to place a State"
-                : tool === "machine"
-                  ? "Click the canvas to place a machine"
-                  : "Drag an output to an input · drag the background to pan"}
-      </div>
       <button
         className="fit-button"
         onClick={() => flow.fitView({ padding: 0.18, duration: 200 })}

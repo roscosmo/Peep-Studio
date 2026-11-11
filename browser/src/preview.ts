@@ -1,6 +1,7 @@
 import { BrowserRuntime, fromBase64 } from "./runtime";
 import type { DocumentResult } from "./model";
 export type Preview = {
+  scene?: { scene_id: string };
   project_revision: number;
   preview_revision: number;
   next_update_ms?: number;

@@ -112,8 +112,8 @@ only stages PNG files. Nothing is written to the user's original project.
    actions; it keeps those actions and the destination. Clicking empty canvas
    instead places an unwired flowchart. Drag a trigger output to its input, or
    choose the trigger in its inspector, when ready to connect it.
-2. Select the flowchart. Its inspector chooses a shared project definition or
-   **Use preset: Variable check**, which creates a new editable project copy.
+2. Select the flowchart. **Flowchart source & presets** in its inspector chooses a
+   shared project definition or **Use preset: Variable check**, which creates a new editable project copy.
    Alternatively use **Add condition** on the blank flowchart, or select its
    contextual **Condition** palette tool and click the blank flowchart.
 3. Choose/create a number variable and set the comparison and value. A variable
@@ -147,7 +147,38 @@ calls, other parameter types and custom output wiring still need controls.
 Existing more complex definitions are preserved. No backend bundle change is
 needed; save before refreshing the browser to load Studio changes.
 
+## Shell and presentation
+
+The browser retains the desktop shell: emulator/project at left, file actions,
+Studio branding, workspace selectors and global controls in one top toolbar.
+Original artwork is bundled under `browser/public/topbar-icons` and `tool-icons`.
+Only implemented browser workspaces appear. Settings contains Application colour, which changes application
+chrome as a local UI preference. It does not change or save project source.
+Run/Pause/Resume/Stop live with the emulator, without duplicate main-toolbar
+controls. The emulator toolbar icon only shows or hides the device.
+Both side panes have visible resizable dividers and toolbar visibility controls.
+Emulator show/hide does not alter the hierarchy width or stop preview. Its display
+fills that pane, with directional buttons, centred transport/Start and face buttons
+following the desktop arrangement. Narrow screens retain the toolbar groups with
+horizontal scrolling and use independently toggleable side panes over the canvas.
+Palettes use the established dark treatment. Normal canvases/properties do not
+carry persistent instructions for selecting, placing, dragging or panning.
+Actionable diagnostics and actual configuration constraints remain available.
+
+This shell update adds React state: **save, refresh the browser and reopen the
+saved project** when testing it. No backend or dev-server restart is required.
+Build and headless worker tests do not validate visual layout or touch usability;
+those remain user acceptance checks.
+
 ## Persistence and preview
+
+- The hierarchy and inspector have draggable edge separators (mouse or touch;
+  keyboard arrows are also supported). Their independent widths are browser UI
+  preferences, independent
+  of project Save, undo history and preview. Selecting a different item scrolls
+  its properties to the top. Flowchart checks show variable/comparison/value
+  first; source/presets and connections collapse once configured. Shared-use
+  notices appear only for definitions with multiple placements.
 
 - **Reload guidance:** ordinary interface Fast Refresh needs no manual reload.
   The page owns one worker, one initialization and one preview consumer; React
@@ -196,12 +227,21 @@ needed; save before refreshing the browser to load Studio changes.
   retain their existing positions as initial layout; saving adds Studio metadata
   without rewriting their gameplay definitions. Layout does not autosave.
 - Preview renders the backend framebuffer and highlights returned machine States.
+  The emulator docks above the hierarchy in the left project pane, following
+  Electron's layout. Run reveals it; the Emulator toolbar button shows/hides it
+  independently of the inspector. The device keeps its directional pad, A/B,
+  L/R, Start and Run/Pause/Resume/Stop together. Its input controls collapse,
+  and the hierarchy sits beneath the device in the scrollable left pane. Runtime State details
+  are available in the device's collapsed details rather than the inspector.
+  Hiding/collapsing the dock releases held host input through the current snapshot
+  but neither pauses nor stops preview. Scene labels follow the running Scene,
+  independently of the Scene selected for editing.
   It does not run a Studio game engine. Gameplay edits stop preview with a visible
   reason. Moving States or machine frames (empty or populated) sends no backend
   authoring commands. Moves and their undo/redo preserve the running game.
   Clicking away or hiding the browser tab does not pause preview. Studio clears
   held buttons and synchronizes the actual held-input snapshot without inventing
-  gameplay release events. Pause is an explicit toolbar/inspector control.
+  gameplay release events. Pause is an explicit toolbar/emulator control.
   Resume uses the public resume operation; it does not reset the game. Preview
   errors stay visible beside its controls rather than only in the footer.
   Browsers may throttle or suspend hidden pages; Studio does not deliberately
