@@ -29,6 +29,8 @@ function run(executable, args) {
     "node_modules/typescript/bin/tsc",
     "--ignoreConfig",
     "browser/src/model.ts",
+    "browser/src/layout.ts",
+    "browser/src/projectArchive.ts",
     "--target",
     "ES2022",
     "--module",
@@ -40,6 +42,7 @@ function run(executable, args) {
   await run(process.execPath, [
     "--test",
     "tests/browser-model.test.cjs",
+    "tests/browser-layout.test.cjs",
     "tests/browser-runtime-installer.test.cjs",
   ]);
   const { build } = await import("vite");

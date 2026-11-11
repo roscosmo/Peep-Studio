@@ -18,14 +18,17 @@ import type { DocumentResult, Scene, Point, Command } from "./model";
 import {
   createMachine,
   createState,
-  graphCommand,
-  layoutGraph,
-  positionCommand,
   routeDestination,
   connectRoute,
   isSimpleRoute,
 } from "./model";
 import type { Preview } from "./preview";
+import {
+  statePositions,
+  machineFrame,
+  placeMachine,
+  type Layout,
+} from "./layout";
 export type Selection = {
   kind: "scene" | "machine" | "state" | "route" | "entry";
   id: string;
@@ -111,25 +114,6 @@ function EntryNode() {
   );
 }
 const nodeTypes = { machine: MachineNode, state: StateNode, entry: EntryNode };
-export function statePositions(document: DocumentResult, scene: Scene) {
-  const stored =
-    document.document.project.editor?.state_graph?.scenes?.[scene.scene_id]
-      ?.nodes ?? {};
-  const positions: Record<string, Point> = {};
-  scene.machine_logic.machines.forEach((m, index) => {
-    const base = scene.machine_logic.layout?.[m.machine_id] ?? {
-      x: 80 + index * 700,
-      y: 80,
-    };
-    m.states.forEach((id, i) => {
-      positions[id] = stored[id] ?? {
-        x: base.x + 200 + (i % 2) * 300,
-        y: base.y + 100 + Math.floor(i / 2) * 200,
-      };
-    });
-  });
-  return positions;
-}
 export function LogicCanvas({
   document,
   scene,
@@ -141,6 +125,9 @@ export function LogicCanvas({
   select,
   addTrigger,
   apply,
+  layout,
+  move,
+  busy,
 }: {
   document: DocumentResult;
   scene: Scene;
@@ -151,10 +138,13 @@ export function LogicCanvas({
   setTool: (tool: Tool) => void;
   select: (s: Selection) => void;
   addTrigger: (state: string) => void;
+  layout: Layout;
+  busy: boolean;
+  move: (kind: "state" | "machine", id: string, point: Point) => void;
   apply: (
     build: (scene: Scene, document: DocumentResult) => Command[],
     after?: () => void,
-    layoutOnly?: boolean | string,
+    layoutChange?: (layout: Layout, result: DocumentResult) => Layout,
   ) => void;
 }) {
   const flow = useReactFlow();
@@ -163,39 +153,17 @@ export function LogicCanvas({
   const editable =
     document.document.project.execution_semantics === "terminal_order_v1";
   const positions = useMemo(
-    () => statePositions(document, scene),
-    [document, scene],
+    () => statePositions(document, scene, layout),
+    [document, scene, layout],
   );
   useEffect(() => {
     const next: CanvasNode[] = [];
     scene.machine_logic.machines.forEach((machine, index) => {
-      const base = scene.machine_logic.layout?.[machine.machine_id] ?? {
-        x: 80 + index * 700,
-        y: 80,
-      };
-      // A populated frame follows its contents. Moving it only moves editor
-      // coordinates; it must not rewrite the executable machine definition.
-      const left = machine.states.length
-        ? Math.min(...machine.states.map((id) => positions[id].x)) - 200
-        : base.x;
-      const top = machine.states.length
-        ? Math.min(...machine.states.map((id) => positions[id].y)) - 100
-        : base.y;
-      const right = Math.max(
-        left + 610,
-        ...machine.states.map((id) => (positions[id]?.x ?? base.x) + 280),
-      );
-      const bottom = Math.max(
-        top + 350,
-        ...machine.states.map(
-          (id) =>
-            (positions[id]?.y ?? base.y) +
-            170 +
-            scene.machine_logic.routes.filter((r) => r.from_states.includes(id))
-              .length *
-              55,
-        ),
-      );
+      const frame = machineFrame(document, scene, layout, machine.machine_id);
+      const left = frame.x,
+        top = frame.y,
+        right = left + frame.width,
+        bottom = top + frame.height;
       next.push({
         id: `m:${machine.machine_id}`,
         type: "machine",
@@ -250,7 +218,8 @@ export function LogicCanvas({
             routes,
             selectedRoute:
               selection.kind === "route" ? selection.id : undefined,
-            active: preview?.machines?.some((m) => m.state_id === id),
+            active: preview?.machines?.some((m) => m.machine_id===machine.machine_id&&m.state_id === id),
+            paused,
             add: () => addTrigger(id),
             selectRoute: (routeId) => select({ kind: "route", id: routeId }),
           },
@@ -259,7 +228,7 @@ export function LogicCanvas({
       }
     });
     setNodes(next);
-  }, [document, tool]);
+  }, [document, tool, layout]);
   useEffect(() => {
     setNodes((previous) =>
       previous.map((node) =>
@@ -344,11 +313,12 @@ export function LogicCanvas({
       let id = "";
       apply(
         (s) => {
-          const added = createMachine(s, point);
+          const added = createMachine(s);
           id = added.id;
           return added.commands;
         },
         () => select({ kind: "machine", id }),
+        (current) => placeMachine(current, scene.scene_id, id, point),
       );
     } else if (tool === "state" && machine) {
       setTool("select");
@@ -391,7 +361,7 @@ export function LogicCanvas({
       fitView
       fitViewOptions={{ padding: 0.18 }}
       panOnDrag={tool === "select" ? [0, 1, 2] : [1, 2]}
-      nodesDraggable={editable && tool === "select"}
+      nodesDraggable={editable && !busy && tool === "select"}
       nodesConnectable={editable}
       onPaneClick={(event) => place(event)}
       onNodeClick={(event, node) => {
@@ -426,67 +396,22 @@ export function LogicCanvas({
         });
       }}
       onNodeDragStop={(_, node) => {
+        if (
+          dragStart.current &&
+          node.position.x === dragStart.current.x &&
+          node.position.y === dragStart.current.y
+        ) {
+          dragStart.current = null;
+          return;
+        }
         if (node.type === "state") {
           const parent = flow.getNode(node.parentId!);
-          apply(
-            (s) => [
-              positionCommand(s, node.id.slice(2), {
-                x: node.position.x + (parent?.position.x ?? 0),
-                y: node.position.y + (parent?.position.y ?? 0),
-              }),
-            ],
-            undefined,
-            true,
-          );
-        } else if (node.type === "machine" && dragStart.current) {
-          const id = node.id.slice(2),
-            previous = scene.machine_logic.layout?.[id] ?? {
-              x:
-                80 +
-                scene.machine_logic.machines.findIndex(
-                  (m) => m.machine_id === id,
-                ) *
-                  700,
-              y: 80,
-            };
-          const dx = node.position.x - dragStart.current.x,
-            dy = node.position.y - dragStart.current.y;
-          const hasStates =
-            scene.machine_logic.machines.find((m) => m.machine_id === id)!
-              .states.length > 0;
-          apply(
-            (s, d) => {
-              const old = statePositions(d, s);
-              return [
-                ...(!hasStates
-                  ? [
-                      graphCommand(
-                        s,
-                        layoutGraph(s, {
-                          [id]: {
-                            x: Math.round(previous.x + dx),
-                            y: Math.round(previous.y + dy),
-                          },
-                        }),
-                      ),
-                    ]
-                  : []),
-                ...s.machine_logic.machines
-                  .find((m) => m.machine_id === id)!
-                  .states.map((state) =>
-                    positionCommand(s, state, {
-                      x: old[state].x + dx,
-                      y: old[state].y + dy,
-                    }),
-                  ),
-              ];
-            },
-            undefined,
-            hasStates
-              ? true
-              : "Stopped because this empty machine’s position is stored in its definition. Run restarts preview.",
-          );
-        }
+          move("state", node.id.slice(2), {
+            x: node.position.x + (parent?.position.x ?? 0),
+            y: node.position.y + (parent?.position.y ?? 0),
+          });
+        } else if (node.type === "machine")
+          move("machine", node.id.slice(2), node.position);
         dragStart.current = null;
       }}
       onPaneContextMenu={(event) => event.preventDefault()}

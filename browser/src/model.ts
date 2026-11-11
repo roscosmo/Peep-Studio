@@ -98,15 +98,6 @@ export function graphCommand(scene: Scene, graph: Logic): Command {
     machine_logic: graph,
   };
 }
-export function layoutGraph(
-  scene: Scene,
-  positions: Record<string, Point>,
-): Logic {
-  return {
-    ...scene.machine_logic,
-    layout: { ...scene.machine_logic.layout, ...positions },
-  };
-}
 export function positionCommand(
   scene: Scene,
   id: string,
@@ -120,7 +111,7 @@ export function positionCommand(
     y: Math.round(point.y),
   };
 }
-export function createMachine(scene: Scene, point: Point) {
+export function createMachine(scene: Scene) {
   const id = nextId(
     "machine",
     scene.machine_logic.machines.map((m) => m.machine_id),
@@ -133,11 +124,12 @@ export function createMachine(scene: Scene, point: Point) {
     variable_writes: [],
     object_writes: [],
   };
-  const graph = layoutGraph(scene, {
-    [id]: { x: Math.round(point.x), y: Math.round(point.y) },
-  });
-  graph.machines = [...graph.machines, machine];
-  return { id, commands: [graphCommand(scene, graph)] };
+  return {
+    id,
+    commands: [
+      { kind: "scene.machine.set", scene_id: scene.scene_id, machine },
+    ],
+  };
 }
 export function createState(scene: Scene, machineId: string, point: Point) {
   const owner = scene.machine_logic.machines.find(

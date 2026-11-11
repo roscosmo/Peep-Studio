@@ -23,6 +23,15 @@ import { PreviewHost, type Preview } from "./preview";
 import { savedProjects, saveProject, type SavedProject } from "./storage";
 import { LogicCanvas, type Selection, type Tool } from "./LogicCanvas";
 import {
+  EditHistory,
+  emptyLayout,
+  initializeLayout,
+  moveItem,
+  pruneLayout,
+  type Layout,
+} from "./layout";
+import { openArchive as unpackArchive, saveArchive } from "./projectArchive";
+import {
   addTrigger,
   connectRoute,
   disconnectRoute,
@@ -90,6 +99,14 @@ function Frame({ preview }: { preview: Preview | null }) {
   );
 }
 export default function App() {
+  const journal = useRef(new EditHistory());
+  const [layout, setLayout] = useState<Layout>(emptyLayout);
+  function publishLayout() {
+    setLayout(journal.current.layout);
+    setUnsaved(
+      !!current.current?.dirty || nameDirty.current || journal.current.dirty,
+    );
+  }
   const runtime = useRef<BrowserRuntime | null>(null),
     host = useRef<PreviewHost | null>(null),
     current = useRef<DocumentResult | null>(null),
@@ -130,7 +147,7 @@ export default function App() {
   function adopt(result: DocumentResult) {
     current.current = result;
     setDoc(result);
-    setUnsaved(result.dirty || nameDirty.current);
+    setUnsaved(result.dirty || nameDirty.current || journal.current.dirty);
   }
   const perform = useCallback((work: () => Promise<void>, quiet = false) => {
     if (!quiet) {
@@ -293,7 +310,7 @@ export default function App() {
   function edit(
     build: (scene: Scene, document: DocumentResult) => Command[],
     after?: () => void,
-    layoutOnly: boolean | string = false,
+    layoutChange?: (layout: Layout, result: DocumentResult) => Layout,
   ) {
     void perform(async () => {
       const document = current.current!;
@@ -305,24 +322,48 @@ export default function App() {
         (s) => s.scene_id === sceneId,
       )!;
       const commands = build(latest, document);
-      if (layoutOnly !== true)
-        await stop(
-          typeof layoutOnly === "string"
-            ? layoutOnly
-            : "Stopped because gameplay logic changed. Run starts the updated version.",
-        );
+      await stop(
+        "Stopped because gameplay logic changed. Run starts the updated version.",
+      );
       const result = await runtime.current!.rpc<DocumentResult>(
         "project.apply_commands",
         { project_revision: document.project_revision, commands },
       );
+      const nextLayout = pruneLayout(
+        layoutChange
+          ? layoutChange(journal.current.layout, result)
+          : journal.current.layout,
+        result,
+      );
+      if (result.project_revision !== document.project_revision)
+        journal.current.record("backend", nextLayout);
       adopt(result);
-      if (layoutOnly === true && host.current?.snapshot) {
-        host.current.acceptEdit(result);
-        setPreview(host.current.snapshot);
-      }
+      publishLayout();
       after?.();
       setStatus("Edited · not saved");
     });
+  }
+  function move(
+    kind: "state" | "machine",
+    id: string,
+    point: { x: number; y: number },
+  ) {
+    const document = current.current;
+    if (!document) return;
+    const target = document.document.scenes.find((s) => s.scene_id === sceneId);
+    if (!target) return;
+    if (
+      kind === "machine"
+        ? !target.machine_logic.machines.some((m) => m.machine_id === id)
+        : !target.states.some((s) => s.state_id === id)
+    )
+      return;
+    journal.current.record(
+      "layout",
+      moveItem(journal.current.layout, document, target, kind, id, point),
+    );
+    publishLayout();
+    setStatus("Layout edited · not saved");
   }
   function replace(action: () => void) {
     if (unsaved) setReplacement(() => action);
@@ -344,6 +385,8 @@ export default function App() {
           setRoot(allocated.root);
           setName("Untitled project");
           nameDirty.current = false;
+          journal.current.reset(initializeLayout(emptyLayout(), created));
+          publishLayout();
           adopt(created);
           setUnsaved(true);
           setSceneId(created.document.project.entry_scene);
@@ -358,11 +401,12 @@ export default function App() {
     );
   }
   async function openArchive(archive: string, label: string) {
+    const unpacked = await unpackArchive(fromBase64(archive));
     await stop();
     setPreview(null);
     setPreviewStatus({ mode: "idle", reason: "" });
     const imported = await runtime.current!.transport("project.import", {
-      data_base64: archive,
+      data_base64: toBase64(unpacked.archive),
     });
     const loaded = await runtime.current!.rpc<DocumentResult>("project.load", {
       path: imported.root,
@@ -370,6 +414,8 @@ export default function App() {
     setRoot(imported.root);
     setName(label);
     nameDirty.current = false;
+    journal.current.reset(initializeLayout(unpacked.layout, loaded));
+    publishLayout();
     adopt(loaded);
     setSceneId(loaded.document.project.entry_scene);
     setSelection({ kind: "scene", id: loaded.document.project.entry_scene });
@@ -385,8 +431,13 @@ export default function App() {
       const exported = await runtime.current!.transport("project.export", {
         root,
       });
+      const savedLayout = structuredClone(journal.current.layout);
+      const withLayout = saveArchive(
+        fromBase64(exported.data_base64),
+        savedLayout,
+      );
       if (download) {
-        const blob = new Blob([fromBase64(exported.data_base64)], {
+        const blob = new Blob([new Uint8Array(withLayout)], {
             type: "application/zip",
           }),
           url = URL.createObjectURL(blob),
@@ -399,25 +450,36 @@ export default function App() {
         await saveProject({
           id: saved.document.project.project_id,
           name,
-          archive: exported.data_base64,
+          archive: toBase64(withLayout),
           savedAt: Date.now(),
         });
         setRecent(await savedProjects());
       }
       nameDirty.current = false;
+      journal.current.markSaved(savedLayout);
       adopt(saved);
-      setUnsaved(false);
+      setUnsaved(journal.current.dirty);
       setStatus(download ? "Project downloaded" : "Saved in this browser");
     });
   }
   function history(operation: "undo" | "redo") {
     void perform(async () => {
-      await stop(`Stopped for ${operation}. Run starts the restored version.`);
-      adopt(
-        await runtime.current!.rpc<DocumentResult>(`project.${operation}`, {
-          project_revision: current.current!.project_revision,
-        }),
-      );
+      const step = journal.current.peek(operation);
+      if (!step) return;
+      if (step.kind === "backend") {
+        await stop(
+          `Stopped for ${operation} of a logic edit. Run starts the restored version.`,
+        );
+        const result = await runtime.current!.rpc<DocumentResult>(
+          `project.${operation}`,
+          {
+            project_revision: current.current!.project_revision,
+          },
+        );
+        journal.current.finish(operation);
+        adopt(result);
+      } else journal.current.finish(operation);
+      publishLayout();
       setStatus(
         operation === "undo" ? "Undone · not saved" : "Redone · not saved",
       );
@@ -653,7 +715,7 @@ export default function App() {
           <button
             aria-label="Undo"
             title="Undo"
-            disabled={!doc?.can_undo || busy}
+            disabled={!journal.current.canUndo || busy}
             onClick={() => history("undo")}
           >
             <Undo2 size={18} />
@@ -661,7 +723,7 @@ export default function App() {
           <button
             aria-label="Redo"
             title="Redo"
-            disabled={!doc?.can_redo || busy}
+            disabled={!journal.current.canRedo || busy}
             onClick={() => history("redo")}
           >
             <Redo2 size={18} />
@@ -767,6 +829,9 @@ export default function App() {
                   setTriggerState(id);
                 }}
                 apply={edit}
+                layout={layout}
+                move={move}
+                busy={busy}
               />
             </div>
           </ReactFlowProvider>

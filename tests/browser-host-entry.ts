@@ -1,3 +1,6 @@
 // Backend consumer test entry only: never mounts or drives the Studio interface.
-export { BrowserRuntime } from "../browser/src/runtime";
+export { BrowserRuntime, fromBase64, toBase64 } from "../browser/src/runtime";
 export { PreviewHost } from "../browser/src/preview";
+export * from "../browser/src/layout";
+export * from "../browser/src/projectArchive";
+export * from "../browser/src/storage";

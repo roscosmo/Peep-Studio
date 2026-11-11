@@ -173,7 +173,7 @@ app
     );
     // Exercise the application's actual client and preview consumer with a fresh worker.
     const consumer = await win.webContents.executeJavaScript(`(async()=>{
-    const {BrowserRuntime,PreviewHost}=await import('/test-host.mjs');
+    const {BrowserRuntime,PreviewHost,EditHistory,emptyLayout,moveItem,machineFrame,saveArchive,openArchive,fromBase64,toBase64,saveProject,savedProjects}=await import('/test-host.mjs');
     const runtime=new BrowserRuntime();
     try{
       const hello=await runtime.initialize();
@@ -183,6 +183,7 @@ app
       const draftIssues=draft.execution_issues.length;
       const imported=await runtime.transport('project.import',{data_base64:${JSON.stringify(exported.data_base64)}});
       let document=await runtime.rpc('project.load',{path:imported.root});
+      document=await runtime.rpc('project.apply_commands',{project_revision:document.project_revision,commands:[{kind:'scene.machine.set',scene_id:'main',machine:{machine_id:'empty',display_name:'Empty',states:[],entry_state:null,variable_writes:[],object_writes:[]}}]});
       const host=new PreviewHost(runtime);await host.start(document,'main');
       const initial=host.snapshot.machines;
       const generation=host.capture('BUTTON_A',true);
@@ -200,7 +201,26 @@ app
       if(document.preview_update!=='preserved')throw Error('State layout update: '+document.preview_update);
       host.acceptEdit(document);await host.advance(20);
       const afterMove=host.snapshot.machines;
-      await host.stop();return {api:hello.service_api_version,draftRoot,draftIssues,initial,active,paused,noPausedAdvance,resumed,afterMove,stopped:host.snapshot===null,held:host.held.size};
+      const scene=document.document.scenes[0],history=new EditHistory();history.reset(emptyLayout());
+      const originalSource=JSON.stringify(document.document),originalRevision=host.snapshot.project_revision;
+      let movementRequests=0;const originalRpc=runtime.rpc.bind(runtime);runtime.rpc=(...args)=>{movementRequests++;return originalRpc(...args);};
+      history.record('layout',moveItem(history.layout,document,scene,'machine','empty',{x:1100,y:500}));
+      history.record('layout',moveItem(history.layout,document,scene,'machine','main',{x:200,y:650}));
+      history.finish('undo');history.finish('undo');history.finish('redo');history.finish('redo');
+      runtime.rpc=originalRpc;
+      const noSourceMutation=JSON.stringify(document.document)===originalSource&&host.snapshot.project_revision===originalRevision;
+      await host.advance(100);
+      const afterLocalMoves=host.snapshot.machines;
+      await runtime.rpc('project.save',{project_revision:document.project_revision});
+      const plain=await runtime.transport('project.export',{root:imported.root});
+      const packed=saveArchive(fromBase64(plain.data_base64),history.layout);
+      await saveProject({id:'layout-acceptance',name:'Layout acceptance',archive:toBase64(packed),savedAt:Date.now()});
+      const stored=(await savedProjects()).find(p=>p.id==='layout-acceptance');
+      const reopened=await openArchive(fromBase64(stored.archive));
+      await host.stop();
+      const fresh=new BrowserRuntime();let reload;
+      try {await fresh.initialize();const root=await fresh.transport('project.import',{data_base64:toBase64(reopened.archive)});reload=await fresh.rpc('project.load',{path:root.root});}finally{fresh.close();}
+      return {api:hello.service_api_version,draftRoot,draftIssues,initial,active,paused,noPausedAdvance,resumed,afterMove,afterLocalMoves,movementRequests,noSourceMutation,sourceRoundTrip:JSON.stringify(reload.document)===originalSource,layoutRoundTrip:JSON.stringify(reopened.layout)===JSON.stringify(history.layout),emptyFrame:machineFrame(reload,reload.document.scenes[0],reopened.layout,'empty'),populatedFrame:machineFrame(reload,reload.document.scenes[0],reopened.layout,'main'),stopped:host.snapshot===null,held:host.held.size};
     }finally{runtime.close();}
   })()`);
     assert.equal(consumer.api, 140);
@@ -217,6 +237,30 @@ app
     assert.equal(consumer.stopped, true);
     assert.equal(consumer.paused, true);
     assert.equal(consumer.noPausedAdvance, true);
+    assert.equal(
+      consumer.movementRequests,
+      0,
+      "Local moves and their undo/redo must send zero backend requests",
+    );
+    assert.equal(consumer.noSourceMutation, true);
+    assert.equal(
+      consumer.sourceRoundTrip,
+      true,
+      "Source must survive the Studio sidecar unchanged",
+    );
+    assert.equal(
+      consumer.layoutRoundTrip,
+      true,
+      "Layout must survive explicit browser save and archive reopen",
+    );
+    assert.equal(consumer.emptyFrame.x, 1100);
+    assert.equal(consumer.emptyFrame.y, 500);
+    assert.equal(consumer.populatedFrame.x, 200);
+    assert.equal(consumer.populatedFrame.y, 650);
+    assert.equal(
+      consumer.afterLocalMoves.find((m) => m.machine_id === "main").state_id,
+      added.id,
+    );
     for (const states of [consumer.resumed, consumer.afterMove])
       assert.equal(
         states.find((m) => m.machine_id === "main").state_id,
@@ -277,7 +321,7 @@ app
       project_revision: document.project_revision,
     });
     assert.ok(scene().states.some((s) => s.state_id === added.id));
-    const machine = model.createMachine(scene(), { x: 900.25, y: 100.45 });
+    const machine = model.createMachine(scene());
     await apply(machine.commands);
     assert.equal(
       scene().machine_logic.machines.find((m) => m.machine_id === machine.id)
@@ -323,7 +367,7 @@ app
       "The packaged worker and Studio consumer must not request external runtime resources",
     );
     console.log(
-      "PASS: new project, add/rename State, unwired Save, Run refusal, connect, undo/redo, actual A transition, fresh-worker reopen, Studio preview consumer/stop, saved layout, stale revision refusal, disconnect/reconnect entry, State/trigger/machine deletion.",
+      "PASS: authoring, A transition, pause/resume, GUI-only empty/populated machine moves and undo/redo (zero backend requests), browser layout Save, archive/fresh-worker reopen with unchanged source, stale revisions and deletion.",
     );
     win.destroy();
     server.close();

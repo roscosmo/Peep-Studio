@@ -59,7 +59,7 @@ controls are provided, but physical tablet usability has not been accepted yet.
 
 ## Persistence and preview
 
-- There is **no autosave**. Edits remain in the worker session until explicit Save
+- There is **no autosave**. Edits remain in the browser session until explicit Save
   or Download. Replacing dirty work requires a visible discard choice. Closing the
   tab warns when possible, but browser termination can still lose unsaved work.
 - Browser storage belongs to the current origin/browser profile. Download project
@@ -67,12 +67,19 @@ controls are provided, but physical tablet usability has not been accepted yet.
 - The name in the browser project header is Studio's browser-library/download label;
   it does not rename internal project IDs or gameplay references.
 - Public authoring transactions use the latest returned revision and are serialized
-  with preview operations. State positions use public editor metadata commands.
+  with preview operations. Logic and local layout steps share one chronological
+  Undo/Redo toolbar. Undoing a move does not invoke backend undo.
+- **Machine positions are Studio-owned.** Save and Download put them, with child
+  positions, in `.peep-studio-browser.json` inside the project ZIP. Studio reads
+  and removes this sidecar before importing the gameplay archive into PeepOS.
+  Source entries are preserved byte-for-byte. Older projects without the sidecar
+  retain their existing positions as initial layout; saving adds Studio metadata
+  without rewriting their gameplay definitions. Layout does not autosave.
 - Preview renders the backend framebuffer and highlights returned machine States.
   It does not run a Studio game engine. Gameplay edits stop preview with a visible
-  reason. Moving States or populated machine frames preserves the running game.
-  Empty machine frames still store their position in the machine definition, so
-  moving one explicitly stops preview and explains why. Losing browser focus
+  reason. Moving States or machine frames (empty or populated) sends no backend
+  authoring commands. Moves and their undo/redo preserve the running game.
+  Losing browser focus
   pauses the session, retains its last frame/State, and offers Resume or Stop.
   Resume uses the public resume operation; it does not reset the game. Preview
   errors stay visible beside its controls rather than only in the footer.

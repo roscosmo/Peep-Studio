@@ -31,7 +31,7 @@ test("connecting a simple response cannot discard authored decisions or actions"
   assert.throws(() => model.disconnectRoute(scene, "r"), /preserved/);
   assert.equal(JSON.stringify(scene), before);
 });
-test("moving a machine preserves unrelated authored content and rounds stored positions", () => {
+test("creating a machine leaves GUI coordinates out of its definition", () => {
   const scene = {
     scene_id: "main",
     machine_logic: {
@@ -41,10 +41,10 @@ test("moving a machine preserves unrelated authored content and rounds stored po
       shared_data: { keep: true },
     },
   };
-  const result = model.createMachine(scene, { x: 10.125, y: -20.75 });
-  const graph = result.commands[0].machine_logic;
-  assert.deepEqual(graph.layout[result.id], { x: 10, y: -21 });
-  assert.deepEqual(graph.shared_data, { keep: true });
+  const result = model.createMachine(scene);
+  assert.equal(result.commands[0].kind, "scene.machine.set");
+  assert.equal("layout" in result.commands[0].machine, false);
+  assert.deepEqual(scene.machine_logic.shared_data, { keep: true });
   assert.equal(scene.machine_logic.machines.length, 0);
-  assert.equal(graph.machines[0].entry_state, null);
+  assert.equal(result.commands[0].machine.entry_state, null);
 });
