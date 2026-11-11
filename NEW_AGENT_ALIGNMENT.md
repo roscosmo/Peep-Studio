@@ -761,3 +761,25 @@ unused sockets pink; authored buttons are orange and sockets red. Green corners
 are State entries. Dragging a socket to a destination creates the public response;
 unused sockets do not block Run. Existing physical responses reveal the controller
 without generating more responses. Never silently delete authored logic.
+
+Browser canvas rendering: rounded CSS borders/backgrounds have produced internal
+cross-line artefacts at fractional zoom (reported at 75%). Do not use that rendering
+path for new or replaced zoomable node surfaces, buttons or selection rings.
+Use SVG geometry: CanvasSurface for content-sized panels, or the State input SVG
+faces for fixed controls. Keep HTML content and hit targets; surfaces must not
+intercept input. Keep connectors outside button faces. Check compact, expanded,
+selected and hovered appearances at fractional zooms, including 75%, before
+claiming visual acceptance. The exact browser rasterizer cause is not proven;
+this is a project rendering constraint based on the observed failures.
+
+Flowchart presentation: expanded flows show internal logical paths, not explanatory
+paragraphs. Use compact expressions (=, ≠, <, ≤, >, ≥); use coloured branch arrows
+and a stop marker for rejection. Do not duplicate True/Pass or add False/Blocked/No
+State change text. Keep useful accessibility labels and hover descriptions off the
+canvas. Selection sets editing context; flowcharts expand only when selected at 200%
+canvas zoom or above. Selection at normal arranging zoom must keep them compact.
+
+Machine entry is distinct from Scene entry and Egg entry. It uses its own Start
+marker, not the scene_entry artwork. Its position is Studio layout (entries keyed
+by machine ID); dragging, Save and undo/redo must never change runtime source or
+interrupt preview. Moving a machine carries its entry marker with its States.

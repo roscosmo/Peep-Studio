@@ -545,7 +545,7 @@ export default function App() {
     });
   }
   function move(
-    kind: "state" | "machine" | "flow",
+    kind: "state" | "machine" | "flow" | "entry",
     id: string,
     point: { x: number; y: number },
   ) {
@@ -554,7 +554,7 @@ export default function App() {
     const target = document.document.scenes.find((s) => s.scene_id === sceneId);
     if (!target) return;
     if (
-      kind === "machine"
+      kind === "machine" || kind === "entry"
         ? !target.machine_logic.machines.some((m) => m.machine_id === id)
         : kind === "flow"
           ? !target.machine_logic.flowchart_links?.some(

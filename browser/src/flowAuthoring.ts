@@ -11,12 +11,12 @@ import {
 } from "./model";
 
 export const operators = {
-  eq: "equals",
-  ne: "does not equal",
-  lt: "is less than",
-  le: "is at most",
-  gt: "is greater than",
-  ge: "is at least",
+  eq: "=",
+  ne: "≠",
+  lt: "<",
+  le: "≤",
+  gt: ">",
+  ge: "≥",
 };
 export function definitionFor(
   doc: DocumentResult,

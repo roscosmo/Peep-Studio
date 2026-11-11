@@ -19,6 +19,7 @@ import {
   type Connection,
   type Edge,
 } from "@xyflow/react";
+import { FlowCardView } from "./FlowCardView";
 import { StateCard, type StateCardData } from "./StateCard";
 import {
   connectedEntryCorners,
@@ -47,7 +48,7 @@ import {
   placeFlow,
   uses,
 } from "./flowAuthoring";
-import { ArrowRight } from "lucide-react";
+import { CanvasSurface } from "./CanvasSurface";
 import type { DocumentResult, Scene, Point, Command } from "./model";
 import {
   createMachine,
@@ -126,25 +127,42 @@ function StateNode({ id, data, selected }: NodeProps<CanvasNode>) {
     />
   );
 }
-function EntryNode() {
+function EntryNode({ data }: NodeProps<CanvasNode>) {
   return (
-    <div className="entry-node">
-      <ArrowRight size={18} />
-      <span>Initial State</span>
-      <Handle type="source" position={Position.Right} id="entry" />
+    <div
+      className={`entry-node ${data.connected ? "connected" : ""}`}
+      title={`Start of ${data.label}`}
+      aria-label={`Machine entry: ${data.label}`}
+    >
+      <CanvasSurface radius={18} />
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+        <path d="M5 3 L15 9 L5 15 Z" fill="#2c312e" />
+      </svg>
+      <span>Start</span>
+      <Handle
+        type="source"
+        position={Position.Right}
+        id="entry"
+        aria-label={`${data.label} initial State output`}
+      />
     </div>
   );
 }
 function FlowNode({ id, data, selected }: NodeProps<CanvasNode>) {
   const { zoom } = useViewport();
-  const detailed = selected && zoom >= 0.85;
+  const detailed = selected && zoom >= 2;
   const update = useUpdateNodeInternals();
   useEffect(() => {
     update(id);
   }, [detailed, data.label, data.hasCheck, id, update]);
   return (
-    <div
-      className={`flow-card ${selected ? "selected" : ""} ${detailed ? "detailed" : ""}`}
+    <FlowCardView
+      label={String(data.label)}
+      expression={String(data.checkLabel)}
+      hasCheck={!!data.hasCheck}
+      detailed={!!detailed}
+      selected={selected}
+      editCheck={() => (data.editCheck as () => void)?.()}
     >
       <Handle
         type="target"
@@ -152,53 +170,16 @@ function FlowNode({ id, data, selected }: NodeProps<CanvasNode>) {
         id="in"
         aria-label={`${data.label} input`}
       />
-      <header>
-        <span className="node-kind">
-          Flowchart · {data.hasCheck ? "condition" : "blank"}
-        </span>
-        <strong>{data.label}</strong>
-      </header>
-      {detailed ? (
-        <div className="flow-inside">
-          <span className="flow-in-arrow">→</span>
-          <button
-            className="flow-check nodrag nopan"
-            onClick={(e) => {
-              e.stopPropagation();
-              (data.editCheck as () => void)?.();
-            }}
-          >
-            {data.hasCheck ? String(data.checkLabel) : "Add condition"}
-          </button>
-          {!!data.hasCheck && (
-            <>
-              <span className="flow-true">True →</span>
-              <div className="flow-false">↓ False</div>
-              <div className="flow-blocked">
-                Blocked <small>No State change</small>
-              </div>
-            </>
-          )}
-        </div>
-      ) : (
-        <small className="flow-summary">{String(data.checkLabel)}</small>
-      )}
-      <span className="flow-out-label">{data.hasCheck ? "Pass" : "Out"}</span>
       <Handle
         type="source"
         position={Position.Right}
         id="out"
-        aria-label={`${data.label} ${data.hasCheck ? "Pass" : "Out"} output`}
+        aria-label={`${data.label} output`}
       />
-      {!detailed && !!data.hasCheck && (
-        <div className="flow-blocked compact">False → Blocked</div>
-      )}
-      {!data.wired && (
-        <small className="flow-unwired">Input not connected</small>
-      )}
-    </div>
+    </FlowCardView>
   );
 }
+
 const nodeTypes = {
   machine: MachineNode,
   state: StateNode,
@@ -305,7 +286,11 @@ export function LogicCanvas({
   pinEntry: (edgeId: string, target: string, port: StatePort) => void;
   busy: boolean;
   focusConnection: { routeId: string; flowId?: string; token: number } | null;
-  move: (kind: "state" | "machine" | "flow", id: string, point: Point) => void;
+  move: (
+    kind: "state" | "machine" | "flow" | "entry",
+    id: string,
+    point: Point,
+  ) => void;
   apply: (
     build: (scene: Scene, document: DocumentResult) => Command[],
     after?: () => void,
@@ -378,9 +363,17 @@ export function LogicCanvas({
         id: `e:${machine.machine_id}`,
         type: "entry",
         parentId: `m:${machine.machine_id}`,
-        position: { x: 25, y: 75 },
-        draggable: false,
-        data: { label: "Initial State" },
+        position: layout.scenes[scene.scene_id]?.entries?.[machine.machine_id]
+          ? {
+              x:
+                layout.scenes[scene.scene_id].entries![machine.machine_id].x -
+                left,
+              y:
+                layout.scenes[scene.scene_id].entries![machine.machine_id].y -
+                top,
+            }
+          : { x: 25, y: 75 },
+        data: { label: machine.display_name, connected: !!machine.entry_state },
         selected:
           selection.kind === "entry" && selection.id === machine.machine_id,
       });
@@ -520,7 +513,7 @@ export function LogicCanvas({
     if (id.startsWith("s:"))
       return outputPoint(handle, cardRoutes(scene, id.slice(2)), box);
     if (id.startsWith("e:"))
-      return { x: box.x + 120, y: box.y + 15, side: "right" };
+      return { x: box.x + 104, y: box.y + 18, side: "right" };
     return { x: box.x + box.width, y: box.y + box.height / 2, side: "right" };
   }
   function entryPort(
@@ -934,7 +927,9 @@ export function LogicCanvas({
               ? "machine"
               : node.type === "flow"
                 ? "flow"
-                : "state",
+                : node.type === "entry"
+                  ? "entry"
+                  : "state",
           id: node.id.slice(2),
         });
       }}
@@ -947,9 +942,9 @@ export function LogicCanvas({
           dragStart.current = null;
           return;
         }
-        if (node.type === "state") {
+        if (node.type === "state" || node.type === "entry") {
           const parent = flow.getNode(node.parentId!);
-          move("state", node.id.slice(2), {
+          move(node.type === "entry" ? "entry" : "state", node.id.slice(2), {
             x: node.position.x + (parent?.position.x ?? 0),
             y: node.position.y + (parent?.position.y ?? 0),
           });

@@ -122,3 +122,33 @@ test("Studio sidecar round-trips, replaces and rejects damaged/future metadata",
   );
   await assert.rejects(openArchive(new Uint8Array([1, 2, 3])), /Invalid/);
 });
+
+test("machine entry movement is local, follows its machine and persists through undo and archive reopen", async () => {
+  const source = JSON.stringify(document);
+  const journal = new EditHistory();
+  const moved = moveItem(journal.layout, document, scene, "entry", "main", {
+    x: 40,
+    y: 220,
+  });
+  journal.record("layout", moved);
+  assert.equal(journal.peek("undo").kind, "layout");
+  assert.deepEqual(moved.scenes.main.entries.main, { x: 40, y: 220 });
+  const frame = machineFrame(document, scene, moved, "main");
+  assert.ok(frame.x <= 40 && frame.y <= 220);
+  const groupMove = moveItem(moved, document, scene, "machine", "main", {
+    x: frame.x + 100,
+    y: frame.y + 80,
+  });
+  assert.deepEqual(groupMove.scenes.main.entries.main, { x: 140, y: 300 });
+  journal.finish("undo");
+  assert.deepEqual(journal.layout, emptyLayout());
+  journal.finish("redo");
+  assert.deepEqual(journal.layout, moved);
+  const zip = new Uint8Array(22);
+  new DataView(zip.buffer).setUint32(0, 0x06054b50, true);
+  assert.deepEqual((await openArchive(saveArchive(zip, moved))).layout, moved);
+  const deleted = structuredClone(document);
+  deleted.document.scenes[0].machine_logic.machines = [];
+  assert.deepEqual(pruneLayout(moved, deleted).scenes.main.entries, {});
+  assert.equal(JSON.stringify(document), source);
+});

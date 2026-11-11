@@ -16,6 +16,7 @@ export type Layout = {
       machines: Record<string, Point>;
       states: Record<string, Point>;
       flows?: Record<string, Point>;
+      entries?: Record<string, Point>;
       exposed?: Record<string, string[]>;
       connections?: Record<string, { target: string; port: StatePort }>;
     }
@@ -40,12 +41,13 @@ export function readLayout(value: unknown): Layout {
       machines: Record<string, Point>;
       states: Record<string, Point>;
       flows?: Record<string, Point>;
+      entries?: Record<string, Point>;
       exposed?: Record<string, string[]>;
       connections?: Record<string, { target: string; port: StatePort }>;
     } = { machines: {}, states: {} };
-    for (const kind of ["machines", "states", "flows"] as const) {
-      if (kind === "flows" && !scene.flows) continue;
-      if (kind === "flows") copy.flows = {};
+    for (const kind of ["machines", "states", "flows", "entries"] as const) {
+      if ((kind === "flows" || kind === "entries") && !scene[kind]) continue;
+      if (kind === "flows" || kind === "entries") copy[kind] = {};
       const entries = scene?.[kind];
       if (!entries || typeof entries !== "object" || Array.isArray(entries))
         throw Error("Invalid layout positions.");
@@ -158,14 +160,25 @@ export function machineFrame(
           y: Math.min(...machine.states.map((s) => positions[s].y)) - 100,
         }
       : legacy);
-  const x = Math.min(base.x, ...machine.states.map((s) => positions[s].x - 35));
-  const y = Math.min(base.y, ...machine.states.map((s) => positions[s].y - 90));
+  const entry = layout.scenes[scene.scene_id]?.entries?.[id];
+  const x = Math.min(
+    entry ? entry.x - 25 : base.x,
+    base.x,
+    ...machine.states.map((s) => positions[s].x - 35),
+  );
+  const y = Math.min(
+    entry ? entry.y - 60 : base.y,
+    base.y,
+    ...machine.states.map((s) => positions[s].y - 90),
+  );
   const right = Math.max(
     x + 610,
+    entry ? entry.x + 145 : x,
     ...machine.states.map((s) => positions[s].x + STATE_WIDTH + 50),
   );
   const bottom = Math.max(
     y + 350,
+    entry ? entry.y + 65 : y,
     ...machine.states.map(
       (s) =>
         positions[s].y +
@@ -198,7 +211,7 @@ export function moveItem(
   layout: Layout,
   document: DocumentResult,
   scene: Scene,
-  kind: "state" | "machine" | "flow",
+  kind: "state" | "machine" | "flow" | "entry",
   id: string,
   point: Point,
 ): Layout {
@@ -206,12 +219,18 @@ export function moveItem(
   copy.scenes[scene.scene_id] ??= { machines: {}, states: {} };
   const result = copy.scenes[scene.scene_id];
   const next = { x: Math.round(point.x), y: Math.round(point.y) };
-  if (kind === "flow") (result.flows ??= {})[id] = next;
+  if (kind === "entry") (result.entries ??= {})[id] = next;
+  else if (kind === "flow") (result.flows ??= {})[id] = next;
   else if (kind === "state") result.states[id] = next;
   else {
     const frame = machineFrame(document, scene, layout, id),
       positions = statePositions(document, scene, layout);
     result.machines[id] = next;
+    if (result.entries?.[id])
+      result.entries[id] = {
+        x: result.entries[id].x + next.x - frame.x,
+        y: result.entries[id].y + next.y - frame.y,
+      };
     for (const state of scene.machine_logic.machines.find(
       (m) => m.machine_id === id,
     )!.states)
@@ -228,6 +247,15 @@ export function pruneLayout(layout: Layout, document: DocumentResult): Layout {
     const old = layout.scenes[scene.scene_id];
     if (!old) continue;
     copy.scenes[scene.scene_id] = {
+      ...(old.entries
+        ? {
+            entries: Object.fromEntries(
+              Object.entries(old.entries).filter(([id]) =>
+                scene.machine_logic.machines.some((m) => m.machine_id === id),
+              ),
+            ),
+          }
+        : {}),
       ...(old.exposed
         ? {
             exposed: Object.fromEntries(

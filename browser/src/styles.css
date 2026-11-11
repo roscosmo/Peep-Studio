@@ -11,30 +11,81 @@
 /* A flow is a component on a transition; its checks live inside its boundary. */
 .flow-card {
   position: relative;
-  width: 300px;
-  border: 2px solid #688578;
-  border-radius: 16px;
-  background: #f4f8f5;
-  box-shadow: 0 3px 10px #243f3010;
-  padding: 18px 26px 22px;
+  width: 220px;
+  height: 64px;
+  isolation: isolate;
+  --surface-fill: #f4f8f5;
+  --surface-stroke: #688578;
+  --surface-stroke-width: 2;
+  padding: 18px 24px;
   color: #263a34;
 }
-.flow-card.selected {
-  outline: 3px solid #2685c0;
-  outline-offset: 3px;
+.canvas-surface {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: -1;
+}
+.canvas-surface-body {
+  width: calc(100% - 2px);
+  height: calc(100% - 2px);
+  fill: var(--surface-fill);
+  stroke: var(--surface-stroke, none);
+  stroke-width: var(--surface-stroke-width, 1.5);
+}
+.canvas-surface-selection {
+  display: none;
+  width: calc(100% + 8px);
+  height: calc(100% + 8px);
+  fill: none;
+  stroke: #2685c0;
+  stroke-width: 3;
+}
+.flow-card.selected > .canvas-surface > .canvas-surface-selection {
+  display: block;
 }
 .flow-card header strong {
   display: block;
-  margin: 5px 0 12px;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
 }
 .flow-card.detailed {
-  width: 340px;
+  width: 300px;
+  height: 144px;
+  padding: 12px 24px;
+}
+.flow-card:not(.detailed) {
+  padding: 3px 16px;
+}
+.flow-card:not(.detailed) header strong {
+  font-size: 11px;
 }
 .flow-summary {
-  display: block;
-  padding-right: 25px;
-  line-height: 1.5;
+  position: absolute;
+  left: 16px;
+  top: 18px;
+  width: 188px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  isolation: isolate;
+  padding: 3px 6px;
+  --surface-fill: #ffdf73;
+  --surface-stroke: #a68423;
+  --surface-stroke-width: 1.5;
+  font-size: 12px;
+  font-weight: 600;
+}
+.flow-summary > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .flow-card .react-flow__handle-target {
   background: #6bc89b;
@@ -42,73 +93,67 @@
 .flow-card .react-flow__handle-source {
   background: #4c9ce5;
 }
-.flow-out-label {
+.flow-structure {
   position: absolute;
-  right: 12px;
-  top: 50%;
-  transform: translateY(-115%);
-  font-size: 11px;
-  color: #22764b;
-  font-weight: 700;
-}
-.flow-inside {
-  position: relative;
-  padding: 8px 0 0;
-}
-.flow-check {
+  inset: 0;
   width: 100%;
-  min-height: 56px;
-  border: 1.5px solid #a68423;
-  background: #ffdf73;
-  border-radius: 12px;
-  font-weight: 600;
-  text-align: left;
-  padding: 10px 18px;
+  height: 100%;
+  pointer-events: none;
 }
-.flow-check:hover:not(:disabled) {
-  background: #ffe693;
-  border-color: #8f711e;
+.flow-structure path {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
 }
-.flow-in-arrow {
+.flow-entry-path {
+  stroke: #2c312e;
+}
+.flow-structure .flow-entry-arrow {
+  fill: #2c312e;
+}
+.flow-pass-path {
+  stroke: #2f9e44;
+}
+.flow-structure .flow-pass-arrow {
+  fill: #2f9e44;
+}
+.flow-reject path {
+  stroke: #e03131;
+}
+.flow-structure .flow-reject-arrow {
+  fill: #e03131;
+  stroke: none;
+}
+.flow-structure .flow-stop {
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.flow-card .flow-check {
   position: absolute;
-  left: -20px;
-  top: 28px;
-  color: #28834e;
+  left: 32px;
+  top: 48px;
+  width: 236px;
+  height: 48px;
+  isolation: isolate;
+  appearance: none;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  --surface-fill: #ffdf73;
+  --surface-stroke: #a68423;
+  --surface-stroke-width: 1.5;
+  font-weight: 600;
+  padding: 8px 12px;
 }
-.flow-true {
-  display: block;
-  text-align: right;
-  color: #28834e;
-  font-size: 12px;
-  padding-top: 6px;
+.flow-check > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.flow-false {
-  text-align: center;
-  color: #aa4336;
-  margin: 8px 0;
-  font-size: 12px;
-}
-.flow-blocked {
-  border-radius: 20px;
-  background: #f2e8e5;
-  color: #81483f;
-  padding: 7px 12px;
-  text-align: center;
-  font-size: 12px;
-}
-.flow-blocked small {
-  display: block;
-  font-size: 10px;
-  margin-top: 3px;
-}
-.flow-blocked.compact {
-  margin-top: 12px;
-  width: fit-content;
-}
-.flow-unwired {
-  display: block;
-  color: #85601b;
-  margin-top: 12px;
+.flow-card .flow-check:hover:not(:disabled) {
+  background: transparent;
+  --surface-fill: #ffe693;
+  --surface-stroke: #8f711e;
 }
 .flow-inspector > small {
   display: block;
@@ -567,10 +612,11 @@ small {
   color: #205b8e;
   box-shadow: inset 3px 0 #287abb;
 }
-.react-flow__node-entry.selected .entry-node {
-  outline: 2px solid #287abb;
-  outline-offset: 3px;
-  border-radius: 5px;
+.react-flow__node-entry.selected
+  .entry-node
+  > .canvas-surface
+  > .canvas-surface-selection {
+  display: block;
 }
 .trigger-row button.selected-trigger {
   outline: 2px solid #287abb;
@@ -627,16 +673,29 @@ small {
   background: transparent;
 }
 .entry-node {
+  position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
-  gap: 7px;
-  color: #547662;
-  font-size: 10px;
-  width: 120px;
-  height: 30px;
+  justify-content: center;
+  gap: 8px;
+  width: 104px;
+  height: 36px;
+  color: #2c312e;
+  font-size: 12px;
+  font-weight: 700;
+  --surface-fill: #e9ecef;
+  --surface-stroke: #2c312e;
+  --surface-stroke-width: 1.5;
 }
 .entry-node .react-flow__handle {
-  background: #62a98d !important;
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid #2c312e;
+  background: #ffc9c9 !important;
+}
+.entry-node.connected .react-flow__handle {
+  background: #fa5252 !important;
 }
 
 .canvas-zoom {

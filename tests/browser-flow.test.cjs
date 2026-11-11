@@ -137,3 +137,27 @@ test("save serialization order does not turn a supported check into a read-only 
   );
   assert.equal(flow.editableFlow(def), true);
 });
+
+test("condition labels use compact logical operators without changing source", () => {
+  const def = flow.checkFlow(flow.blankFlow("check"));
+  const call = {
+    arguments: { value: { variable_ref: "movement_enabled" }, limit: 0 },
+  };
+  const check = def.nodes.find((n) => n.node_id === def.root);
+  for (const [operator, symbol] of Object.entries({
+    eq: "=",
+    ne: "≠",
+    lt: "<",
+    le: "≤",
+    gt: ">",
+    ge: "≥",
+  })) {
+    check.condition.operator = operator;
+    const original = JSON.stringify(def);
+    assert.equal(
+      flow.conditionLabel(def, call),
+      `movement_enabled ${symbol} 0`,
+    );
+    assert.equal(JSON.stringify(def), original);
+  }
+});
