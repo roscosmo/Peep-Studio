@@ -711,6 +711,29 @@ app
       !black(passResult, 24, 32) && black(passResult, 32, 32),
       "Passing check runs existing move action",
     );
+    const {planVariableTypeChange}=require('../dist-test/browser-model/variableTypeChange.js');
+    const oldVariable=structuredClone(document.document.project.package_variables.find(v=>v.variable_id===variable.id));
+    await apply([{kind:'package_variable.update',variable:{variable_id:variable.id,value_type:'bool',initial:false}},...planVariableTypeChange(document,variable.id,'bool').commands]);
+    assert.equal(document.execution_issues.length,0,'Boolean conversion keeps connected logic executable');
+    assert.equal(flows.uses(scene(),placedFlow.id)[0].call.arguments.limit,false);
+    document=await rpc('project.undo',{project_revision:document.project_revision});
+    assert.equal(document.document.project.package_variables.find(v=>v.variable_id===variable.id).value_type,'int32');
+    assert.equal(flows.uses(scene(),placedFlow.id)[0].call.arguments.limit,0);
+    document=await rpc('project.redo',{project_revision:document.project_revision});
+    assert.equal(document.document.project.package_variables.find(v=>v.variable_id===variable.id).value_type,'bool');
+    assert.equal(flows.uses(scene(),placedFlow.id)[0].call.arguments.limit,false);
+    const boolStart=await rpc('project.preview_reset',{project_revision:document.project_revision,scene_id:'main'});
+    const boolPass=await rpc('project.preview_input',{project_revision:document.project_revision,preview_revision:boolStart.preview_revision,logical_source:'BUTTON_A',event_kind:'press'});
+    assert.equal(boolPass.machines.find(m=>m.machine_id==='main').state_id,second.id,'Boolean equality permits movement');
+    assert.ok(!black(boolPass,24,32)&&black(boolPass,32,32),'Boolean pass moves the object');
+    await apply(flows.setArguments(scene(),placedFlow.id,{limit:true}));
+    const falseStart=await rpc('project.preview_reset',{project_revision:document.project_revision,scene_id:'main'});
+    const boolBlocked=await rpc('project.preview_input',{project_revision:document.project_revision,preview_revision:falseStart.preview_revision,logical_source:'BUTTON_A',event_kind:'press'});
+    assert.equal(boolBlocked.framebuffer.data_base64,falseStart.framebuffer.data_base64,'False Boolean check blocks movement');
+    await apply(flows.setArguments(scene(),placedFlow.id,{limit:false}));
+    await apply([{kind:'package_variable.update',variable:oldVariable},...planVariableTypeChange(document,variable.id,'int32').commands]);
+    assert.equal(document.execution_issues.length,0);
+    console.log('PASS: atomic Integer/Boolean conversion and true/false movement checks.');
     const placedSecond = flows.placeFlow(document, scene());
     await apply(placedSecond.commands);
     await apply(

@@ -1,3 +1,4 @@
+import {VariableInspector} from "./VariableInspector";
 import {createPlacement,type PlacementTool} from "./placementAuthoring";
 import {gridEntities,objectEntity} from "./gridAuthoring";
 import {MapObjectInspector} from "./MapObjectInspector";
@@ -1281,6 +1282,11 @@ export default function App() {
                 {(doc.document.map_assets??[]).filter(m=>!doc.document.scenes.some(s=>mapBinding(s)?.asset_ref===m.asset_id)).length>0 && <div className="tree-machine"><small>MAP ASSETS</small>
                   {(doc.document.map_assets??[]).filter(m=>!doc.document.scenes.some(s=>mapBinding(s)?.asset_ref===m.asset_id)).map(m=><button key={m.asset_id} draggable onDragStart={e=>e.dataTransfer.setData("application/x-peep-map",m.asset_id)} onClick={()=>selected({kind:"map",id:m.asset_id})} onDoubleClick={()=>{setSelectedMap(m.asset_id);switchWorkspace("map");}}><img className="tree-map-icon" src={studioIcon("maps")} alt=""/>{layout.mapNames?.[m.asset_id]??m.asset_id}</button>)}
                 </div>}
+                <div className="tree-machine tree-variables">
+                  <small>VARIABLES</small>
+                  {(doc.document.project.package_variables??[]).map(v=><button key={v.variable_id} className={selection.kind==='variable'&&selection.id===v.variable_id?'tree-selected':''} onClick={()=>selected({kind:'variable',id:v.variable_id})}><span>{v.value_type==='bool'?'◉':'#'}</span>{v.variable_id}</button>)}
+                  <button disabled={busy||!newModel} onClick={()=>selected({kind:'newVariable',id:''})}><Plus size={14}/>Add variable</button>
+                </div>
                 <div className="hierarchy-footer">
                   {scene && (
                     <div className="tree-machine">
@@ -1718,7 +1724,10 @@ export default function App() {
           selectionKey={`${workspace}:${sceneId}:${JSON.stringify(selection)}`}
         >
           <div className="section-title">INSPECTOR</div>
-          {workspace === "scene" && placementTool!=="select" ? <div ref={setPlacementInspector} className="placement-inspector-content"/> : workspace === "map" ? <div ref={setMapInspector} className="map-inspector-content"/> : workspace === "assets" && newModel ? <div ref={setAssetInspector} className="asset-inspector-content"/> : scene && newModel ? (
+          {selection.kind==='variable'||selection.kind==='newVariable' ? (()=>{
+            const variable=doc?.document.project.package_variables?.find(v=>v.variable_id===selection.id);
+            return doc&&(selection.kind==='newVariable'||variable)?<VariableInspector key={selection.kind+JSON.stringify(variable)} doc={doc} variable={variable} busy={busy} edit={(make,after)=>edit((_s,d)=>make(d),after)} created={id=>selected({kind:'variable',id})}/>:<p>Variable no longer exists.</p>;
+          })() : workspace === "scene" && placementTool!=="select" ? <div ref={setPlacementInspector} className="placement-inspector-content"/> : workspace === "map" ? <div ref={setMapInspector} className="map-inspector-content"/> : workspace === "assets" && newModel ? <div ref={setAssetInspector} className="asset-inspector-content"/> : scene && newModel ? (
             <>
               {selection.kind==="mapObject"&&gridEntities(scene).some(o=>o.entity_id===selection.id)?<><MapObjectInspector doc={doc} scene={scene} object={gridEntities(scene).find(o=>o.entity_id===selection.id)!} busy={busy} edit={make=>edit(make)}/><button onClick={()=>{setSelectedMap(mapBinding(scene)?.asset_ref??'');switchWorkspace('map');}}>Open in Map editor</button></>:selection.kind === "map" ? <><h2>{layout.mapNames?.[selection.id]??selection.id}</h2><button onClick={()=>switchWorkspace("map")}>Open in Map editor</button></> : selection.kind === "flow" ? (
                 <FlowInspector

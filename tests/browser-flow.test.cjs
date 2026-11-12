@@ -161,3 +161,14 @@ test("condition labels use compact logical operators without changing source", (
     assert.equal(JSON.stringify(def), original);
   }
 });
+
+test('Boolean labels express the checked truth value without rewriting logic',()=>{
+ const def=flow.checkFlow(flow.blankFlow('check'));def.parameters=flow.checkParameters('bool');
+ for(const [operator,limit,label] of [['eq',true,'if movement_enabled'],['eq',false,'if not movement_enabled'],['ne',true,'if not movement_enabled'],['ne',false,'if movement_enabled']]){
+   def.nodes[0].condition.operator=operator;
+   const call={arguments:{value:{variable_ref:'movement_enabled'},limit}},before=JSON.stringify({def,call});
+   assert.equal(flow.conditionLabel(def,call),label);
+   assert.equal(JSON.stringify({def,call}),before);
+ }
+ assert.equal(flow.conditionLabel(def,{arguments:{limit:true}}),'Choose variable');
+});

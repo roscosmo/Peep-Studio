@@ -1580,3 +1580,9 @@ small {
 [data-theme="dark"] .sheet-frame:hover:not(:disabled) {background:transparent;}
 [data-theme="dark"] .sheet-frame.selected {background:#1689bd33;}
 [data-theme="dark"] :is(.sheet-preview,.sheet-frames) {background:repeating-conic-gradient(#34443a 0% 25%,#27342c 0% 50%) 0 0/16px 16px;}
+
+.variable-inspector fieldset {border:0;margin:0;padding:0;min-width:0;}
+.variable-inspector label {display:grid;gap:6px;margin:12px 0;}
+.variable-inspector input[readonly] {opacity:.8;}
+.variable-inspector [role="alert"] {color:#bf543e;}
+[data-theme="dark"] .variable-inspector [role="alert"] {color:#ffb1a2;}

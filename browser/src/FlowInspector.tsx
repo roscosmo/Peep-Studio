@@ -1,3 +1,4 @@
+import {bindCheckVariable} from "./variableTypeChange";
 import {bindGridCheck,gridEntities,gridDestinations,gridObjectLabel} from "./gridAuthoring";
 import { useState } from "react";
 import type { Command, DocumentResult, Scene } from "./model";
@@ -34,11 +35,10 @@ export function FlowInspector({ document, scene, alias, busy, edit }: Props) {
   const instances = uses(scene, alias),
     use = instances[0];
   const args = use?.call.arguments as
-    | { value?: { variable_ref: string }; limit?: number }
+    | { value?: { variable_ref: string }; limit?: number | boolean }
     | undefined;
-  const variables = (document.document.project.package_variables ?? []).filter(
-    (v) => v.value_type === "int32",
-  );
+  const variables = document.document.project.package_variables ?? [];
+  const booleanCheck=def?.parameters.find(p=>p.parameter_id==='value')?.value_type==='bool';
   const check = def?.nodes.find(
     (n) => n.node_id === def.root && n.kind === "decision",
   );
@@ -142,14 +142,7 @@ export function FlowInspector({ document, scene, alias, busy, edit }: Props) {
                       value={args?.value?.variable_ref ?? ""}
                       disabled={busy}
                       onChange={(e) =>
-                        edit((s) =>
-                          setArguments(s, alias, {
-                            value: {
-                              variable_scope: "package",
-                              variable_ref: e.target.value,
-                            },
-                          }),
-                        )
+                        edit((s,d) => bindCheckVariable(d,s,alias,e.target.value))
                       }
                     >
                       <option value="" disabled>
@@ -186,7 +179,7 @@ export function FlowInspector({ document, scene, alias, busy, edit }: Props) {
                           })
                         }
                       >
-                        {Object.entries(operators).map(([id, label]) => (
+                        {Object.entries(operators).filter(([id])=>!booleanCheck||id==='eq'||id==='ne').map(([id, label]) => (
                           <option key={id} value={id}>
                             {label}
                           </option>
@@ -195,13 +188,13 @@ export function FlowInspector({ document, scene, alias, busy, edit }: Props) {
                     </label>
                     <label>
                       Compare with
-                      <input
+                      {booleanCheck?<select disabled={busy} value={String(args?.limit??false)} onChange={e=>edit(s=>setArguments(s,alias,{limit:e.target.value==='true'}))}><option value="false">False</option><option value="true">True</option></select>:<input
                         key={alias + ":" + args?.limit}
                         type="number"
                         step="1"
                         min="-2147483648"
                         max="2147483647"
-                        defaultValue={args?.limit ?? 0}
+                        defaultValue={Number(args?.limit ?? 0)}
                         onBlur={(e) => {
                           if (
                             e.target.checkValidity() &&
@@ -217,16 +210,16 @@ export function FlowInspector({ document, scene, alias, busy, edit }: Props) {
                         onKeyDown={(e) => {
                           if (e.key === "Enter") e.currentTarget.blur();
                         }}
-                      />
+                      />}
                     </label>
                   </div>
-                  <button
+                  {!booleanCheck&&<button
                     onClick={() => setNewVariable(!newVariable)}
                     disabled={busy}
                   >
                     New variable
-                  </button>
-                  {newVariable && (
+                  </button>}
+                  {newVariable && !booleanCheck && (
                     <form
                       onSubmit={(e) => {
                         e.preventDefault();
@@ -278,7 +271,7 @@ export function FlowInspector({ document, scene, alias, busy, edit }: Props) {
                       </button>
                     </form>
                   )}
-                  {variable && (
+                  {variable && variable.value_type==='int32' && (
                     <details>
                       <summary>
                         {variable.variable_id} · initial value{" "}
@@ -342,7 +335,7 @@ export function FlowInspector({ document, scene, alias, busy, edit }: Props) {
                         })
                       }
                     >
-                      {Object.entries(operators).map(([id, label]) => (
+                      {Object.entries(operators).filter(([id])=>!booleanCheck||id==='eq'||id==='ne').map(([id, label]) => (
                         <option key={id} value={id}>
                           {label}
                         </option>

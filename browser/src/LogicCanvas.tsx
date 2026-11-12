@@ -72,6 +72,8 @@ import {
 } from "./layout";
 export type Selection = {
   kind:
+    | "variable"
+    | "newVariable"
     | "scene"
     | "map"
     | "mapObject"

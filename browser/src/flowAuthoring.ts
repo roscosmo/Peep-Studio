@@ -66,7 +66,7 @@ export function editableFlow(def?: FlowDefinition) {
     def.outputs.some((o) => o.output_id === "out") &&
     def.outputs.some((o) => o.output_id === "blocked") &&
     def.parameters.length === 2 &&
-    checkParameters().every((expected) => {
+    checkParameters(def.parameters.find(p=>p.parameter_id==="value")?.value_type==="bool"?"bool":"int32").every((expected) => {
       const actual = def.parameters.find(
         (p) => p.parameter_id === expected.parameter_id,
       );
@@ -118,15 +118,15 @@ export function isGridFlow(def?:FlowDefinition):boolean {
     same(def.outputs,expected.outputs)&&def.nodes.length===expected.nodes.length&&
     expected.nodes.every(node=>same(def.nodes.find(n=>n.node_id===node.node_id),node));
 }
-function checkParameters() {
+export function checkParameters(valueType:"int32"|"bool"="int32") {
   return [
     {
       parameter_id: "value",
       type: "variable",
       access: "read",
-      value_type: "int32",
+      value_type: valueType,
     },
-    { parameter_id: "limit", type: "int32" },
+    { parameter_id: "limit", type: valueType === "bool" ? "boolean" : "int32" },
   ];
 }
 export function blankFlow(id: string): FlowDefinition {
@@ -197,7 +197,7 @@ function routeCommand(scene: Scene, route: Route): Command {
   return { kind: "scene.response.set", scene_id: scene.scene_id, route };
 }
 function defaultArguments(def: FlowDefinition) {
-  return def.parameters.some(p=>p.parameter_id==="limit") ? { limit: 0 } : {};
+  return def.parameters.some(p=>p.parameter_id==="limit") ? { limit: def.parameters.find(p=>p.parameter_id==="limit")?.type==="boolean"?false:0 } : {};
 }
 export function attachFlow(
   scene: Scene,
@@ -460,9 +460,14 @@ export function conditionLabel(
   if (!def?.parameters.length) return "In → Out";
   if(isGridFlow(def))return scene?`${destinationLabel(scene,(call?.arguments as {cell?:string})?.cell)} · clear`:"Cell clear";
   const args = call?.arguments as
-    | { value?: { variable_ref: string }; limit?: number }
+    | { value?: { variable_ref: string }; limit?: number | boolean }
     | undefined;
   const check = def.nodes.find((n) => n.node_id === def.root);
   const op = (check?.condition as any)?.operator as keyof typeof operators;
+  if(def.parameters.find(p=>p.parameter_id==='value')?.value_type==='bool'&&typeof args?.limit==='boolean'&&(op==='eq'||op==='ne')){
+    if(!args.value?.variable_ref)return "Choose variable";
+    const positive=op==='eq'?args.limit:!args.limit;
+    return `if ${positive?'':'not '}${args.value.variable_ref}`;
+  }
   return `${args?.value?.variable_ref ?? "Choose variable"} ${operators[op] ?? "?"} ${args?.limit ?? 0}`;
 }
