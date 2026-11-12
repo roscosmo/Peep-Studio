@@ -345,3 +345,16 @@ export function movePlacedObject(scene:Scene,id:string,p:{x:number;y:number}):Co
   if(entity&&map)return [setGridPosition(scene,entity.entity_id,{x:Math.round(p.x/map.cell_width),y:Math.round(p.y/map.cell_height)})];
   return [objectProperties(scene,id,p)];
 }
+
+export function reorderAction(scene: Scene, routeId: string, nodeId: string, index: number, direction: -1 | 1) {
+  const route = scene.machine_logic.routes.find(r => r.route_id === routeId)!;
+  const actions = moveActions(route);
+  const from = actions.findIndex(a => a.nodeId === nodeId && a.index === index);
+  const target = actions[from + direction];
+  if (from < 0 || !target) throw Error("Action cannot move further in this response.");
+  const response = structuredClone(route.response!);
+  const a = response.nodes.find(n => n.node_id === nodeId)!.actions as Record<string, unknown>[];
+  const b = response.nodes.find(n => n.node_id === target.nodeId)!.actions as Record<string, unknown>[];
+  [a[index], b[target.index]] = [b[target.index], a[index]];
+  return {target, commands: [{kind:"scene.response.set", scene_id:scene.scene_id, route:{...route,response}}] as Command[]};
+}

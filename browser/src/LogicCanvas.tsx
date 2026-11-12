@@ -1,3 +1,5 @@
+import {actionFractions, clampActionFraction} from "./layout";
+import {TransitionActionIcon} from "./TransitionActionIcon";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ReactFlow,
@@ -212,7 +214,9 @@ const nodeTypes = {
   flow: FlowNode,
 };
 type ActionEdgeData = {
-  actions: { label: string; selected: boolean; select: () => void }[];
+  actions: { kind: string; label: string; selected: boolean; select: () => void }[];
+  fractions?: number[];
+  commitPositions: (fractions: number[]) => void;
   self: boolean;
   bounds?: Bounds;
   lane?: number;
@@ -235,6 +239,47 @@ function ActionEdge(props: EdgeProps<Edge<ActionEdgeData>>) {
         )
       : normal;
   const ref = useRef<SVGPathElement>(null);
+  const {screenToFlowPosition} = useReactFlow();
+  const [draft, setDraft] = useState<number[] | null>(null);
+  const cleanup = useRef<(() => void) | null>(null);
+  useEffect(() => () => cleanup.current?.(), []);
+  const fractions = draft ?? actionFractions(data?.fractions, data?.actions.length ?? 0);
+  const fractionKey = fractions.join(",");
+  function beginDrag(event: React.PointerEvent<HTMLButtonElement>, index: number) {
+    if (event.button !== 0 || !data || !ref.current) return;
+    event.preventDefault(); event.stopPropagation(); data.actions[index].select();
+    cleanup.current?.();
+    const pointerId = event.pointerId, start = {x:event.clientX,y:event.clientY};
+    const original = [...fractions];
+    const geometry = ref.current, length = geometry.getTotalLength();
+    let moved = false, next = original;
+    const move = (e: PointerEvent) => {
+      if (e.pointerId !== pointerId) return;
+      e.preventDefault();
+      if (!moved && Math.hypot(e.clientX-start.x,e.clientY-start.y)<3) return;
+      moved = true;
+      const point = screenToFlowPosition({x:e.clientX,y:e.clientY});
+      let best = original[index], distance = Infinity;
+      // Sample the actual rendered path, including rounded corners and self loops.
+      for(let i=0;i<=400;i++) {
+        const f=i/400, p=geometry.getPointAtLength(length*f);
+        const d=(p.x-point.x)**2+(p.y-point.y)**2;
+        if(d<distance){distance=d;best=f;}
+      }
+      next=[...original]; next[index]=clampActionFraction(original,index,best);
+      setDraft(next);
+    };
+    const finish = (e: PointerEvent) => {
+      if(e.pointerId!==pointerId)return;
+      cleanup.current?.(); cleanup.current=null;
+      if(e.type!=="pointercancel" && moved)data.commitPositions(next);
+      setDraft(null);
+    };
+    window.addEventListener("pointermove",move,{passive:false});
+    window.addEventListener("pointerup",finish);
+    window.addEventListener("pointercancel",finish);
+    cleanup.current=()=>{window.removeEventListener("pointermove",move);window.removeEventListener("pointerup",finish);window.removeEventListener("pointercancel",finish);};
+  }
   const [points, setPoints] = useNodesState<Node>([]);
   useEffect(() => {
     if (!ref.current) return;
@@ -242,12 +287,12 @@ function ActionEdge(props: EdgeProps<Edge<ActionEdgeData>>) {
     setPoints(
       (data?.actions ?? []).map((_, i) => {
         const p = ref.current!.getPointAtLength(
-          (length * (i + 1)) / ((data?.actions.length ?? 0) + 1),
+          length * fractions[i],
         );
         return { id: String(i), position: { x: p.x, y: p.y }, data: {} };
       }),
     );
-  }, [path, data?.actions.length]);
+  }, [path, data?.actions.length, fractionKey]);
   return (
     <>
       <BaseEdge {...props} path={path} />
@@ -257,22 +302,23 @@ function ActionEdge(props: EdgeProps<Edge<ActionEdgeData>>) {
           <div
             key={i}
             data-machine-id={data.machineId}
-            className={`wire-action nodrag nopan ${data?.bounds && (points[i]?.position.x ?? sx) < data.bounds.x ? "label-left" : ""}`}
+            className={`wire-action nodrag nopan ${a.selected ? "selected-action" : ""} ${data?.bounds && (points[i]?.position.x ?? sx) < data.bounds.x ? "label-left" : ""}`}
             style={{
               transform: `translate(-50%,-50%) translate(${points[i]?.position.x ?? sx}px,${points[i]?.position.y ?? sy}px)`,
             }}
           >
             <button
+              onPointerDown={(e) => beginDrag(e, i)}
               aria-label={`Action ${i + 1}: ${a.label}`}
-              title={a.label}
               className={a.selected ? "chosen" : ""}
               onClick={(e) => {
                 e.stopPropagation();
                 a.select();
               }}
             >
-              <span>{i + 1}</span>
+              <span className="wire-action-symbol"><TransitionActionIcon kind={a.kind}/></span>
             </button>
+            <span className="wire-action-order" aria-hidden="true">{i+1}</span>
             <small>{a.label}</small>
           </div>
         ))}
@@ -298,6 +344,7 @@ export function LogicCanvas({
   busy,
   focusConnection,
   pinEntry,
+  positionActions,
   resize,
 }: {
   document: DocumentResult;
@@ -311,6 +358,7 @@ export function LogicCanvas({
   addTrigger: (state: string, source?: string, event?: string) => void;
   addAction: (routeId: string) => void;
   layout: Layout;
+  positionActions: (edgeId: string, fractions: number[]) => void;
   resize: (id: string, frame: Bounds) => void;
   pinEntry: (edgeId: string, target: string, port: StatePort) => void;
   busy: boolean;
@@ -685,6 +733,8 @@ export function LogicCanvas({
         reconnectable: "target",
         type: "actions",
         data: {
+          fractions: layout.scenes[scene.scene_id]?.actionPositions?.[`route:${r.route_id}:${source}`],
+          commitPositions: (fractions: number[]) => positionActions(`route:${r.route_id}:${source}`, fractions),
           machineId: r.machine_ref,
           self: !shownFlow && (target === null || target === source),
           bounds: bounds("s:" + source),
@@ -692,6 +742,7 @@ export function LogicCanvas({
             .filter((x) => x.from_states.includes(source))
             .findIndex((x) => x.route_id === r.route_id),
           actions: moveActions(r).map((a) => ({
+            kind: a.action.kind,
             label: moveLabel(a.action, scene),
             selected:
               selection.kind === "action" &&
@@ -775,7 +826,7 @@ export function LogicCanvas({
       .forEach((element) => {
         const owner = element.getAttribute("data-machine-id")!;
         element
-          .querySelectorAll("button, small")
+          .querySelectorAll("button, .wire-action-order")
           .forEach((child) => include(owner, child));
       });
     setContentBounds((previous) => {

@@ -79,6 +79,7 @@ import {
   moveItem,
   pruneLayout,
   setConnectionPort,
+  setActionPositions,
   type Layout,
 } from "./layout";
 import { openArchive as unpackArchive, saveArchive } from "./projectArchive";
@@ -1556,6 +1557,10 @@ export default function App() {
                   publishLayout();
                   setStatus("Layout edited · not saved");
                 }}
+                positionActions={(edgeId, fractions) => {
+                  journal.current.record("layout", setActionPositions(journal.current.layout, scene.scene_id, edgeId, fractions));
+                  publishLayout();
+                }}
                 pinEntry={(edgeId, target, port) => {
                   journal.current.record(
                     "layout",
@@ -1776,6 +1781,7 @@ export default function App() {
                 <ActionInspector
                   scene={scene}
                   route={route}
+                  selectAction={(nodeId, index) => setSelection({kind:"action", id:route.route_id, nodeId, index})}
                   nodeId={selection.nodeId!}
                   index={selection.index ?? 0}
                   edit={edit}

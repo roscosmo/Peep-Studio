@@ -13,6 +13,7 @@ import {
   objectProperties,
   assignSprite,
   updateMoveAction,
+  reorderAction,
   moveActions,
   type MoveAction,
 } from "./visualAuthoring";
@@ -178,11 +179,13 @@ export function ActionInspector({
   scene,
   route,
   nodeId,
+  selectAction,
   index,
   edit,
 }: {
   scene: Scene;
   route: Route;
+  selectAction: (nodeId: string, index: number) => void;
   nodeId: string;
   index: number;
   edit: Edit;
@@ -191,10 +194,21 @@ export function ActionInspector({
     (a) => a.nodeId === nodeId && a.index === index,
   );
   if (!found) return <p>This action no longer exists.</p>;
+  const ordered = moveActions(route);
+  const ordinal = ordered.findIndex(a => a.nodeId === nodeId && a.index === index);
+  const reorder = (direction: -1 | 1) => {
+    let target: {nodeId: string; index: number} | undefined;
+    edit(s => {const result=reorderAction(s,route.route_id,nodeId,index,direction); target=result.target; return result.commands;},
+      () => {if(target)selectAction(target.nodeId,target.index);});
+  };
+  const orderControls = <div className="action-order-controls">
+    <button disabled={ordinal===0} onClick={()=>reorder(-1)}>↑ Earlier</button>
+    <button disabled={ordinal===ordered.length-1} onClick={()=>reorder(1)}>↓ Later</button>
+  </div>;
   const action = found.action as MoveAction;
   if (!["object.move_by", "object.set_position", "destination.move"].includes(action.kind))
     return (
-      <p>This action is preserved. Its editor is not part of this slice.</p>
+      <>{orderControls}<p>This action is preserved. Its editor is not part of this slice.</p></>
     );
   const update = (patch: Partial<MoveAction>) =>
     edit((s) => {
@@ -214,6 +228,7 @@ export function ActionInspector({
   return (
     <>
       <h2>Transition action</h2>
+      {orderControls}
       <label>
         Action
         <select

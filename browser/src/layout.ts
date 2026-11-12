@@ -24,6 +24,7 @@ export type Layout = {
       entries?: Record<string, Point>;
       machineSizes?: Record<string, { width: number; height: number }>;
       exposed?: Record<string, string[]>;
+      actionPositions?: Record<string, number[]>;
       connections?: Record<string, { target: string; port: StatePort }>;
     }
   >;
@@ -50,6 +51,7 @@ export function readLayout(value: unknown): Layout {
       entries?: Record<string, Point>;
       machineSizes?: Record<string, { width: number; height: number }>;
       exposed?: Record<string, string[]>;
+      actionPositions?: Record<string, number[]>;
       connections?: Record<string, { target: string; port: StatePort }>;
     } = { machines: {}, states: {} };
     for (const kind of ["machines", "states", "flows", "entries"] as const) {
@@ -93,6 +95,15 @@ export function readLayout(value: unknown): Layout {
         )
           throw Error("Invalid machine size.");
         copy.machineSizes[id] = { width: size.width, height: size.height };
+      }
+    }
+    if (scene.actionPositions !== undefined) {
+      copy.actionPositions = {};
+      for (const [key, fractions] of Object.entries(scene.actionPositions)) {
+        if (!/^route:[a-z][a-z0-9_.-]{0,63}:[a-z][a-z0-9_.-]{0,63}$/.test(key) ||
+            !Array.isArray(fractions) || fractions.some((v, i) => !Number.isFinite(v) || v < .02 || v > .98 || (i > 0 && v <= fractions[i-1])))
+          throw Error("Invalid action positions.");
+        copy.actionPositions[key] = [...fractions];
       }
     }
     if (scene.connections !== undefined) {
@@ -347,6 +358,7 @@ export function pruneLayout(layout: Layout, document: DocumentResult): Layout {
     const old = layout.scenes[scene.scene_id];
     if (!old) continue;
     copy.scenes[scene.scene_id] = {
+      ...(old.actionPositions ? {actionPositions: structuredClone(old.actionPositions)} : {}),
       ...(old.machineSizes
         ? {
             machineSizes: Object.fromEntries(
@@ -499,4 +511,19 @@ export function setConnectionPort(
   copy.scenes[sceneId] ??= { machines: {}, states: {} };
   (copy.scenes[sceneId].connections ??= {})[edgeId] = { target, port };
   return copy;
+}
+
+export function setActionPositions(layout: Layout, sceneId: string, edgeId: string, fractions: number[]): Layout {
+  const copy = structuredClone(layout);
+  copy.scenes[sceneId] ??= { machines: {}, states: {} };
+  (copy.scenes[sceneId].actionPositions ??= {})[edgeId] = [...fractions];
+  return copy;
+}
+export function actionFractions(stored: number[] | undefined, count: number): number[] {
+  return stored?.length === count ? [...stored] : Array.from({length: count}, (_, i) => (i+1)/(count+1));
+}
+export function clampActionFraction(fractions: number[], index: number, value: number): number {
+  const gap = Math.min(.08, .72 / Math.max(1, fractions.length - 1));
+  return Math.max(index === 0 ? .02 : fractions[index-1]+gap,
+    Math.min(index === fractions.length-1 ? .98 : fractions[index+1]-gap, value));
 }

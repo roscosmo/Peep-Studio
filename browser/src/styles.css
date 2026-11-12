@@ -1196,6 +1196,8 @@ small {
   pointer-events: all;
 }
 .wire-action button {
+  touch-action: none;
+  cursor: grab;
   transform: rotate(45deg);
   min-height: 30px;
   width: 30px;
@@ -1204,7 +1206,7 @@ small {
   border-radius: 5px;
   background: #f5faf7;
 }
-.wire-action button span {
+.wire-action button > .wire-action-symbol {
   transform: rotate(-45deg);
   font-size: 12px;
   font-weight: 700;
@@ -1586,3 +1588,18 @@ small {
 .variable-inspector input[readonly] {opacity:.8;}
 .variable-inspector [role="alert"] {color:#bf543e;}
 [data-theme="dark"] .variable-inspector [role="alert"] {color:#ffb1a2;}
+
+/* Action nodules sit above edge paths; labels are transient, not layout content. */
+/* React Flow adds 1000 for edge selection and inherits selected parent/node
+   elevation. Keep action labels above those edges within the canvas viewport. */
+.canvas .react-flow__edgelabel-renderer {z-index:10000;}
+.wire-action {z-index:1;}
+.wire-action:hover,.wire-action:focus-within,.wire-action.selected-action {z-index:2;}
+.wire-action-symbol {display:flex;align-items:center;justify-content:center;}
+.wire-action-order {position:absolute;right:-7px;bottom:-7px;width:16px;height:16px;display:flex;align-items:center;justify-content:center;border:1px solid #5c8372;border-radius:50%;background:#f5faf7;color:#263a34;font-size:10px;font-weight:600;pointer-events:none;}
+.wire-action small {display:none;}
+.wire-action:hover small,.wire-action:focus-within small,.wire-action.selected-action small {display:block;}
+[data-theme="dark"] .wire-action-order {background:#303d35;color:#e0e8e3;}
+
+.wire-action button:active { cursor: grabbing; }
+.action-order-controls { display:flex; gap:8px; margin-bottom:12px; }
