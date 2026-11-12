@@ -181,7 +181,7 @@ app
     );
     // Exercise the application's actual client and preview consumer with a fresh worker.
     const consumer = await win.webContents.executeJavaScript(`(async()=>{
-    const {BrowserRuntime,PreviewHost,EditHistory,emptyLayout,moveItem,machineFrame,saveArchive,openArchive,fromBase64,toBase64,saveProject,savedProjects}=await import('/test-host.mjs');
+    const {BrowserRuntime,PreviewHost,EditHistory,emptyLayout,moveItem,resizeMachine,machineFrame,saveArchive,openArchive,fromBase64,toBase64,saveProject,savedProjects}=await import('/test-host.mjs');
     const runtime=new BrowserRuntime();
     try{
       const hello=await runtime.initialize();
@@ -215,6 +215,9 @@ app
       history.record('layout',moveItem(history.layout,document,scene,'machine','empty',{x:1100,y:500}));
       history.record('layout',moveItem(history.layout,document,scene,'machine','main',{x:200,y:650}));
       history.finish('undo');history.finish('undo');history.finish('redo');history.finish('redo');
+      const resizeFrame=machineFrame(document,scene,history.layout,'main');
+      history.record('layout',resizeMachine(history.layout,document,scene,'main',{...resizeFrame,width:resizeFrame.width+160,height:resizeFrame.height+120}));
+      history.finish('undo');history.finish('redo');history.finish('undo');
       runtime.rpc=originalRpc;
       const noSourceMutation=JSON.stringify(document.document)===originalSource&&host.snapshot.project_revision===originalRevision;
       await host.advance(100);
@@ -520,6 +523,28 @@ app
         properties: ["x"],
       },
     ]);
+    // Full sheets remain project assets; no 256-frame package cap at import.
+    await win.webContents.executeJavaScript(`(async()=>{
+      const {preparePNG}=await import('/test-host.mjs');
+      const c=document.createElement('canvas');c.width=256;c.height=128;
+      const ctx=c.getContext('2d');ctx.fillStyle='black';ctx.fillRect(0,0,128,128);
+      const blob=await new Promise(r=>c.toBlob(r,'image/png'));
+      const sheet=await preparePNG(new File([blob],'sheet.png',{type:'image/png'}));
+      await testSend({kind:'transport',request:{operation:'file.write',root:visualRoot,path:'imports/sheet.png',data_base64:sheet.data_base64}});
+    })()`);
+    const sheet = visual.sheetAsset("sheet", "Sheet", "imports/sheet.png",256,128,{width:8,height:8,marginX:0,marginY:0,spacingX:0,spacingY:0});
+    await apply([{kind:"asset.upsert",asset:sheet}]);
+    assert.equal(document.document.assets.find(a=>a.asset_id==="sheet").frames.length,512);
+    document=await rpc("project.undo",{project_revision:document.project_revision});
+    assert.ok(!document.document.assets.some(a=>a.asset_id==="sheet"));
+    document=await rpc("project.redo",{project_revision:document.project_revision});
+    const tile=document.document.compiled_asset_frames.find(f=>f.frame_id==="sheet.frame_2");
+    assert.equal(tile.width,8);
+    await apply(visual.assignSprite(scene(),obj.id,tile));
+    assert.equal(scene().objects.find(o=>o.object_id===obj.id).defaults.visual_ref,"sheet.frame_2");
+    document=await rpc("project.undo",{project_revision:document.project_revision});
+    assert.equal(document.document.assets.find(a=>a.asset_id==="sheet").frames.length,512);
+    console.log("PASS: 512-frame spritesheet import, frame assignment and undo/redo preserve the complete sheet.");
     const before = await rpc("project.preview_reset", {
       project_revision: document.project_revision,
       scene_id: "main",
@@ -827,6 +852,8 @@ app
       document.document.project.package_variables,
     );
     assert.deepEqual(reopened.document.scenes[0].objects, scene().objects);
+    assert.deepEqual(reopened.document.assets.find(a=>a.asset_id==="sheet"),sheet);
+    assert.equal(reopened.document.compiled_asset_frames.filter(f=>f.asset_id==="sheet").length,512);
     assert.deepEqual(
       reopened.document.scenes[0].machine_logic,
       scene().machine_logic,
@@ -841,6 +868,7 @@ app
     console.log(
       "PASS: blank/unwired flow, unfinished check Save, false blocks movement/State change, true moves pixels, shared definitions, independent preset, undo/redo and fresh-worker archive reopen.",
     );
+    await require("./browser-map-check.cjs")(win);
     await require("./browser-session-check.cjs")(win, model);
     assert.deepEqual(
       externalRequests,

@@ -1,3 +1,6 @@
+import type {PreparedArtwork} from "./ArtworkImport";
+import { MapWorkspace, type MapCommit, type MapMemory } from "./MapWorkspace";
+import { attachMap, mapBinding } from "./mapAuthoring";
 import {
   useCallback,
   useEffect,
@@ -31,11 +34,11 @@ import { definitionFor, removePlacement } from "./flowAuthoring";
 import {
   AssetsWorkspace,
   PlacementWorkspace,
-  preparePNG,
 } from "./VisualWorkspace";
 import { ObjectInspector, ActionInspector } from "./VisualInspector";
 import {
-  spriteAsset,
+  sheetAsset,
+  type SheetSlice,
   placeObject,
   objectProperties,
   addMoveAction,
@@ -67,6 +70,7 @@ import {
   EditHistory,
   emptyLayout,
   initializeLayout,
+  resizeMachine,
   moveItem,
   pruneLayout,
   setConnectionPort,
@@ -190,7 +194,7 @@ export default function App() {
   const [triggerState, setTriggerState] = useState<string | null>(null),
     [input, setInput] = useState("BUTTON_A"),
     [eventKind, setEventKind] = useState("press");
-  const [workspace, setWorkspace] = useState<"logic" | "scene" | "assets">(
+  const [workspace, setWorkspace] = useState<"logic" | "scene" | "assets" | "map">(
     "logic",
   );
   const [placementTool, setPlacementTool] = useState<"select" | "object">(
@@ -221,15 +225,19 @@ export default function App() {
         token: ++focusSequence.current,
       });
   }
+  const [mapInspector, setMapInspector] = useState<HTMLDivElement|null>(null);
+  const [selectedMap, setSelectedMap] = useState("");
+  const mapMemory = useRef<MapMemory>({});
   const file = useRef<HTMLInputElement>(null);
-  function switchWorkspace(value: "logic" | "scene" | "assets") {
+  function switchWorkspace(value: "logic" | "scene" | "assets" | "map") {
     sessionEvent({ type: "return" });
     setWorkspace(value);
+    if(value === "map") setInspector(true);
     setTool("select");
     setPlacementTool("select");
     setTriggerState(null);
   }
-  function importSprite(file: File) {
+  function importSprite(file: File, slice: SheetSlice, imported: () => void, prepared:PreparedArtwork, existingId?:string) {
     void perform(async () => {
       if (
         !current.current ||
@@ -237,12 +245,15 @@ export default function App() {
           "terminal_order_v1"
       )
         return;
-      const prepared = await preparePNG(file);
+      const source_base64=toBase64(new Uint8Array(await file.arrayBuffer()));
       const assets = current.current.document.assets ?? [];
-      const id = nextId(
+      const id = existingId ?? nextId(
         "sprite",
         assets.map((a) => a.asset_id),
       );
+      const nextLayout=structuredClone(journal.current.layout);
+      (nextLayout.artworkSources??={})[id]={source_base64,settings:prepared.settings,slice:Object.fromEntries(Object.entries(slice).map(([k,v])=>[k,v/prepared.settings.scale])) as SheetSlice};
+      if(new TextEncoder().encode(JSON.stringify(nextLayout)).length>48*1024*1024)throw Error("Original artwork storage exceeds 48 MiB for this project.");
       const path = "imports/" + crypto.randomUUID() + ".png";
       await runtime.current!.transport("file.write", {
         root,
@@ -252,12 +263,13 @@ export default function App() {
       await stop(
         "Stopped because artwork changed. Run starts the updated version.",
       );
-      const asset = spriteAsset(
+      const asset = sheetAsset(
         id,
         file.name.replace(/\.png$/i, ""),
         path,
         prepared.width,
         prepared.height,
+        slice,
       );
       const result = await runtime.current!.rpc<DocumentResult>(
         "project.apply_commands",
@@ -266,11 +278,12 @@ export default function App() {
           commands: [{ kind: "asset.upsert", asset }],
         },
       );
-      journal.current.record("backend", journal.current.layout);
+      journal.current.record("backend", nextLayout);
       adopt(result);
       publishLayout();
       selected({ kind: "asset", id: asset.frames[0].frame_id });
-      setStatus("Sprite imported · not saved");
+      setStatus("Spritesheet imported · not saved");
+      imported();
     });
   }
   function addAction(routeId: string) {
@@ -500,6 +513,7 @@ export default function App() {
     doc?.document.scenes.find((s) => s.scene_id === sceneId) ??
     doc?.document.scenes[0];
   function selected(s: Selection) {
+    if(s.kind === "map") setSelectedMap(s.id);
     sessionEvent({ type: "return" });
     setFocusConnection(null);
     setTool("select");
@@ -544,10 +558,39 @@ export default function App() {
       setStatus("Edited · not saved");
     });
   }
+  const commitMap: MapCommit = async (build, layoutChange) => {
+    let success = false;
+    await perform(async () => {
+      const document = current.current!;
+      const commands = await build(document);
+      if(!commands.length) { success=true; return; }
+      if(new TextEncoder().encode(JSON.stringify({project_revision:document.project_revision,commands})).length+256>1048576)
+        throw Error("This map edit is too large. Edit a smaller region.");
+      await stop("Stopped because map artwork changed. Run starts the updated version.");
+      const result = await runtime.current!.rpc<DocumentResult>("project.apply_commands", {project_revision:document.project_revision,commands});
+      const next = layoutChange ? layoutChange(journal.current.layout,result) : journal.current.layout;
+      if(result.project_revision!==document.project_revision)journal.current.record("backend",next);
+      adopt(result);publishLayout();setStatus("Map edited · not saved");success=true;
+    });
+    return success;
+  };
+  function renameMap(id:string,name:string) {
+    journal.current.record("layout",{...journal.current.layout,mapNames:{...journal.current.layout.mapNames,[id]:name}});
+    publishLayout();setStatus("Map renamed · not saved");
+  }
+  function attachSceneMap(sceneId:string,assetId:string) {
+    void commitMap(d=>{
+      const target=d.document.scenes.find(s=>s.scene_id===sceneId)!;
+      if(!assetId)return [{kind:"scene.map.detach",scene_id:sceneId}];
+      const asset=d.document.map_assets?.find(m=>m.asset_id===assetId);
+      if(!asset)throw Error("Choose an existing map.");return [attachMap(target,asset)];
+    });
+  }
   function move(
     kind: "state" | "machine" | "flow" | "entry",
     id: string,
     point: { x: number; y: number },
+    origin?: { x: number; y: number },
   ) {
     const document = current.current;
     if (!document) return;
@@ -565,7 +608,15 @@ export default function App() {
       return;
     journal.current.record(
       "layout",
-      moveItem(journal.current.layout, document, target, kind, id, point),
+      moveItem(
+        journal.current.layout,
+        document,
+        target,
+        kind,
+        id,
+        point,
+        origin,
+      ),
     );
     publishLayout();
     setStatus("Layout edited · not saved");
@@ -599,6 +650,7 @@ export default function App() {
               },
             );
             setFocusConnection(null);
+            mapMemory.current={};setSelectedMap("");
             setRoot(allocated.root);
             setName("Untitled project");
             setPlacementFrame("");
@@ -634,6 +686,7 @@ export default function App() {
       path: imported.root,
     });
     setFocusConnection(null);
+    mapMemory.current={};setSelectedMap("");
     setRoot(imported.root);
     setName(label);
     setPlacementFrame("");
@@ -1014,6 +1067,9 @@ export default function App() {
                 <img src={studioIcon("assets")} alt="" />
                 <span className="sr-only">Assets</span>
               </button>
+              <button className={workspace === "map" ? "chosen" : ""} aria-label="Map" title="Map" aria-pressed={workspace === "map"} onClick={()=>switchWorkspace("map")}>
+                <img src={studioIcon("maps")} alt=""/><span className="sr-only">Map</span>
+              </button>
             </nav>
             <div className="system-actions">
               <button
@@ -1138,6 +1194,8 @@ export default function App() {
                   <div key={s.scene_id}>
                     <button
                       className={`tree-scene ${scene?.scene_id === s.scene_id ? "current" : ""}`}
+                      onDragOver={e=>{if(e.dataTransfer.types.includes("application/x-peep-map")){e.preventDefault();e.dataTransfer.dropEffect="link";}}}
+                      onDrop={e=>{const id=e.dataTransfer.getData("application/x-peep-map");if(id){e.preventDefault();attachSceneMap(s.scene_id,id);}}}
                       onClick={() => {
                         setSceneId(s.scene_id);
                         selected({ kind: "scene", id: s.scene_id });
@@ -1146,6 +1204,9 @@ export default function App() {
                       <ChevronRight size={15} />
                       {s.display_name}
                     </button>
+                    {mapBinding(s) && <button className="tree-state" draggable onDragStart={e=>e.dataTransfer.setData("application/x-peep-map",mapBinding(s)!.asset_ref)} onClick={()=>selected({kind:"map",id:mapBinding(s)!.asset_ref})} onDoubleClick={()=>{setSelectedMap(mapBinding(s)!.asset_ref);switchWorkspace("map");}}>
+                      <img className="tree-map-icon" src={studioIcon("maps")} alt=""/>{layout.mapNames?.[mapBinding(s)!.asset_ref]??mapBinding(s)!.asset_ref}
+                    </button>}
                     {s.scene_id === scene?.scene_id &&
                       (s.machine_logic?.machines ?? []).map((m) => (
                         <div className="tree-machine" key={m.machine_id}>
@@ -1200,6 +1261,9 @@ export default function App() {
                     ))}
                   </div>
                 )}
+                {(doc.document.map_assets??[]).filter(m=>!doc.document.scenes.some(s=>mapBinding(s)?.asset_ref===m.asset_id)).length>0 && <div className="tree-machine"><small>MAP ASSETS</small>
+                  {(doc.document.map_assets??[]).filter(m=>!doc.document.scenes.some(s=>mapBinding(s)?.asset_ref===m.asset_id)).map(m=><button key={m.asset_id} draggable onDragStart={e=>e.dataTransfer.setData("application/x-peep-map",m.asset_id)} onClick={()=>selected({kind:"map",id:m.asset_id})} onDoubleClick={()=>{setSelectedMap(m.asset_id);switchWorkspace("map");}}><img className="tree-map-icon" src={studioIcon("maps")} alt=""/>{layout.mapNames?.[m.asset_id]??m.asset_id}</button>)}
+                </div>}
                 <div className="hierarchy-footer">
                   {scene && (
                     <div className="tree-machine">
@@ -1327,12 +1391,18 @@ export default function App() {
               </>
             )}
           </div>
+        ) : doc && workspace === "map" ? (
+          <MapWorkspace key={root} doc={doc} names={layout.mapNames??{}} chosen={selectedMap || mapBinding(scene)?.asset_ref || ""} choose={id=>selected({kind:"map",id})}
+            inspector={mapInspector} commit={commitMap} rename={renameMap} busy={busy||!newModel} memory={mapMemory.current}
+            readImage={async path=>{const r=await runtime.current!.transport<{data_base64:string}>("file.read",{root,path});return `data:image/png;base64,${r.data_base64}`;}}
+            writeImage={async data_base64=>{const path=`imports/map-sheet-${crypto.randomUUID()}.png`;await runtime.current!.transport("file.write",{root,path,data_base64});return path;}}/>
         ) : doc && workspace === "assets" ? (
           <AssetsWorkspace
             doc={doc}
             selected={selection.kind === "asset" ? selection.id : ""}
             select={(id) => selected({ kind: "asset", id })}
             importPNG={importSprite}
+            artworkSources={layout.artworkSources??{}}
             busy={busy || !newModel}
             place={(id) => {
               setPlacementFrame(id);
@@ -1451,6 +1521,20 @@ export default function App() {
                 addAction={addAction}
                 layout={layout}
                 move={move}
+                resize={(id, frame) => {
+                  journal.current.record(
+                    "layout",
+                    resizeMachine(
+                      journal.current.layout,
+                      doc,
+                      scene,
+                      id,
+                      frame,
+                    ),
+                  );
+                  publishLayout();
+                  setStatus("Layout edited · not saved");
+                }}
                 pinEntry={(edgeId, target, port) => {
                   journal.current.record(
                     "layout",
@@ -1619,9 +1703,9 @@ export default function App() {
           selectionKey={`${workspace}:${sceneId}:${JSON.stringify(selection)}`}
         >
           <div className="section-title">INSPECTOR</div>
-          {scene && newModel ? (
+          {workspace === "map" ? <div ref={setMapInspector} className="map-inspector-content"/> : scene && newModel ? (
             <>
-              {selection.kind === "flow" ? (
+              {selection.kind === "map" ? <><h2>{layout.mapNames?.[selection.id]??selection.id}</h2><button onClick={()=>switchWorkspace("map")}>Open in Map editor</button></> : selection.kind === "flow" ? (
                 <FlowInspector
                   key={selection.id}
                   document={doc}
@@ -1652,7 +1736,7 @@ export default function App() {
                   <p>
                     {doc?.document.assets?.find((a) =>
                       a.frames.some((f) => f.frame_id === selection.id),
-                    )?.display_name ?? selection.id}
+                    )?.frames.find((f) => f.frame_id === selection.id)?.display_name ?? selection.id}
                   </p>
                   <button
                     onClick={() => {
@@ -1904,13 +1988,15 @@ export default function App() {
                 <>
                   <h2>{scene.display_name}</h2>
                   <span className="property-badge">Scene</span>
+                  <label>Map<select value={mapBinding(scene)?.asset_ref??""} disabled={busy} onChange={e=>attachSceneMap(scene.scene_id,e.target.value)}><option value="">None</option>{doc?.document.map_assets?.map(m=><option value={m.asset_id} key={m.asset_id}>{layout.mapNames?.[m.asset_id]??m.asset_id}</option>)}</select></label>
+                  {mapBinding(scene)&&<button onClick={()=>{setSelectedMap(mapBinding(scene)!.asset_ref);switchWorkspace("map");}}>Open map in editor</button>}
                   <p>
                     {scene.machine_logic.machines.length} machines ·{" "}
                     {scene.states.length} States
                   </p>
                 </>
               )}
-              {selection.kind !== "scene" && !triggerState && (
+              {selection.kind !== "scene" && selection.kind !== "map" && !triggerState && (
                 <button
                   className="delete-button"
                   disabled={busy}

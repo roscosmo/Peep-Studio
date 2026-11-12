@@ -29,6 +29,7 @@ function run(executable, args) {
     "node_modules/typescript/bin/tsc",
     "--ignoreConfig",
     "browser/src/model.ts",
+    "browser/src/mapAuthoring.ts",
     "browser/src/authoringFeedback.ts",
     "browser/src/visualAuthoring.ts",
     "browser/src/flowAuthoring.ts",
@@ -47,6 +48,8 @@ function run(executable, args) {
   await run(process.execPath, [
     "--test",
     "tests/browser-model.test.cjs",
+    "tests/browser-artwork.test.cjs",
+    "tests/browser-map.test.cjs",
     "tests/browser-feedback.test.cjs",
     "tests/browser-flow.test.cjs",
     "tests/browser-layout.test.cjs",

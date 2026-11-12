@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ReactFlow,
+  NodeResizer,
   Background,
   BaseEdge,
   EdgeLabelRenderer,
@@ -48,6 +49,7 @@ import {
   placeFlow,
   uses,
 } from "./flowAuthoring";
+import { containsMachineContent } from "./machineBounds";
 import { CanvasSurface } from "./CanvasSurface";
 import type { DocumentResult, Scene, Point, Command } from "./model";
 import {
@@ -71,6 +73,7 @@ import {
 export type Selection = {
   kind:
     | "scene"
+    | "map"
     | "machine"
     | "state"
     | "route"
@@ -111,6 +114,23 @@ type CanvasNode = Node<Data>;
 function MachineNode({ data }: NodeProps<CanvasNode>) {
   return (
     <div className="machine-frame">
+      <NodeResizer
+        isVisible={!!data.canResize}
+        minWidth={240}
+        minHeight={160}
+        handleClassName="machine-resize-corner"
+        lineClassName="machine-resize-edge"
+        shouldResize={(_, frame) =>
+          containsMachineContent(
+            frame,
+            data.contentBounds as Bounds | undefined,
+          )
+        }
+        onResizeStart={() => (data.resizeStart as () => void)()}
+        onResizeEnd={(_, frame) =>
+          (data.resizeEnd as (frame: Bounds) => void)(frame)
+        }
+      />
       <header className="machine-handle">
         <span className="node-kind">Machine</span>
         <strong>{data.label}</strong>
@@ -191,6 +211,7 @@ type ActionEdgeData = {
   self: boolean;
   bounds?: Bounds;
   lane?: number;
+  machineId?: string;
 };
 function ActionEdge(props: EdgeProps<Edge<ActionEdgeData>>) {
   const { sourceX: sx, sourceY: sy, targetX: tx, targetY: ty, data } = props;
@@ -230,6 +251,7 @@ function ActionEdge(props: EdgeProps<Edge<ActionEdgeData>>) {
         {data?.actions.map((a, i) => (
           <div
             key={i}
+            data-machine-id={data.machineId}
             className={`wire-action nodrag nopan ${data?.bounds && (points[i]?.position.x ?? sx) < data.bounds.x ? "label-left" : ""}`}
             style={{
               transform: `translate(-50%,-50%) translate(${points[i]?.position.x ?? sx}px,${points[i]?.position.y ?? sy}px)`,
@@ -271,6 +293,7 @@ export function LogicCanvas({
   busy,
   focusConnection,
   pinEntry,
+  resize,
 }: {
   document: DocumentResult;
   scene: Scene;
@@ -283,6 +306,7 @@ export function LogicCanvas({
   addTrigger: (state: string, source?: string, event?: string) => void;
   addAction: (routeId: string) => void;
   layout: Layout;
+  resize: (id: string, frame: Bounds) => void;
   pinEntry: (edgeId: string, target: string, port: StatePort) => void;
   busy: boolean;
   focusConnection: { routeId: string; flowId?: string; token: number } | null;
@@ -290,6 +314,7 @@ export function LogicCanvas({
     kind: "state" | "machine" | "flow" | "entry",
     id: string,
     point: Point,
+    origin?: Point,
   ) => void;
   apply: (
     build: (scene: Scene, document: DocumentResult) => Command[],
@@ -297,6 +322,12 @@ export function LogicCanvas({
     layoutChange?: (layout: Layout, result: DocumentResult) => Layout,
   ) => void;
 }) {
+  const canvasRoot = useRef<HTMLDivElement>(null);
+  const resizing = useRef(false);
+  const measureContent = useRef<() => void>(() => {});
+  const [contentBounds, setContentBounds] = useState<Record<string, Bounds>>(
+    {},
+  );
   const flow = useReactFlow();
   const viewport = useViewport();
   const [nodes, setNodes, onNodesChange] = useNodesState<CanvasNode>([]);
@@ -344,7 +375,19 @@ export function LogicCanvas({
   useEffect(() => {
     const next: CanvasNode[] = [];
     scene.machine_logic.machines.forEach((machine, index) => {
-      const frame = machineFrame(document, scene, layout, machine.machine_id);
+      const originalFrame = machineFrame(
+        document,
+        scene,
+        layout,
+        machine.machine_id,
+      );
+      const frame = machineFrame(
+        document,
+        scene,
+        layout,
+        machine.machine_id,
+        contentBounds[machine.machine_id],
+      );
       const left = frame.x,
         top = frame.y,
         right = left + frame.width,
@@ -354,7 +397,19 @@ export function LogicCanvas({
         type: "machine",
         position: { x: left, y: top },
         style: { width: right - left, height: bottom - top },
-        data: { label: machine.display_name, tool },
+        data: {
+          label: machine.display_name,
+          tool,
+          canResize: editable && !busy && tool === "select",
+          contentBounds: contentBounds[machine.machine_id],
+          resizeStart: () => {
+            resizing.current = true;
+          },
+          resizeEnd: (frame: Bounds) => {
+            resizing.current = false;
+            resize(machine.machine_id, frame);
+          },
+        },
         dragHandle: ".machine-handle",
         selected:
           selection.kind === "machine" && selection.id === machine.machine_id,
@@ -372,7 +427,7 @@ export function LogicCanvas({
                 layout.scenes[scene.scene_id].entries![machine.machine_id].y -
                 top,
             }
-          : { x: 25, y: 75 },
+          : { x: originalFrame.x + 25 - left, y: originalFrame.y + 75 - top },
         data: { label: machine.display_name, connected: !!machine.entry_state },
         selected:
           selection.kind === "entry" && selection.id === machine.machine_id,
@@ -455,8 +510,13 @@ export function LogicCanvas({
           selection.kind === "flow" && selection.id === link.flowchart_id,
       });
     });
-    setNodes(next);
-  }, [document, tool, layout]);
+    setNodes((previous) => next.map((node) => {
+      const old = previous.find((item) => item.id === node.id);
+      return node.type === "state" && old?.measured
+        ? { ...node, measured: old.measured }
+        : node;
+    }));
+  }, [document, tool, layout, contentBounds, busy]);
   useEffect(() => {
     setNodes((previous) =>
       previous.map((node) =>
@@ -545,6 +605,7 @@ export function LogicCanvas({
           "entry",
           m.entry_state,
         ),
+        data: { machineId: m.machine_id },
         reconnectable: "target",
         type: "smoothstep",
         selected: selection.kind === "entry" && selection.id === m.machine_id,
@@ -570,6 +631,7 @@ export function LogicCanvas({
       r.from_states.forEach((source) =>
         edges.push({
           id: `flow-in:${r.route_id}:${source}`,
+          data: { machineId: r.machine_ref },
           reconnectable: false,
           source: "s:" + source,
           sourceHandle: r.route_id,
@@ -604,6 +666,7 @@ export function LogicCanvas({
         reconnectable: "target",
         type: "actions",
         data: {
+          machineId: r.machine_ref,
           self: !shownFlow && (target === null || target === source),
           bounds: bounds("s:" + source),
           lane: scene.machine_logic.routes
@@ -636,6 +699,106 @@ export function LogicCanvas({
       }),
     );
   });
+  measureContent.current = () => {
+    if (!canvasRoot.current || resizing.current || dragStart.current) return;
+    const gathered: Record<string, Bounds> = {};
+    const include = (owner: string, element: Element) => {
+      const rect = element.getBoundingClientRect();
+      if (!rect.width && !rect.height) return;
+      const a = flow.screenToFlowPosition({ x: rect.left, y: rect.top });
+      const b = flow.screenToFlowPosition({ x: rect.right, y: rect.bottom });
+      const old = gathered[owner];
+      const x = Math.min(old?.x ?? Infinity, a.x - 24),
+        y = Math.min(old?.y ?? Infinity, a.y - 54);
+      gathered[owner] = {
+        x,
+        y,
+        width: Math.max(old ? old.x + old.width : -Infinity, b.x + 24) - x,
+        height: Math.max(old ? old.y + old.height : -Infinity, b.y + 24) - y,
+      };
+    };
+    canvasRoot.current
+      .querySelectorAll(".react-flow__node")
+      .forEach((element) => {
+        const node = nodes.find(
+          (n) => n.id === element.getAttribute("data-id"),
+        );
+        if (node?.parentId?.startsWith("m:"))
+          include(node.parentId.slice(2), element);
+        else if (node?.type === "flow") {
+          const owners = [
+            ...new Set(
+              scene.machine_logic.routes
+                .filter((r) =>
+                  r.response?.nodes.some(
+                    (n) =>
+                      n.kind === "call" && n.flowchart_ref === node.id.slice(2),
+                  ),
+                )
+                .map((r) => r.machine_ref),
+            ),
+          ];
+          if (owners.length === 1) include(owners[0], element);
+        }
+      });
+    canvasRoot.current
+      .querySelectorAll(".react-flow__edge")
+      .forEach((element) => {
+        const edge = edges.find(
+          (e) => e.id === element.getAttribute("data-id"),
+        );
+        const owner = edge?.data?.machineId as string | undefined;
+        const path = element.querySelector(".react-flow__edge-path");
+        if (owner && path) include(owner, path);
+      });
+    canvasRoot.current
+      .querySelectorAll(".wire-action[data-machine-id]")
+      .forEach((element) => {
+        const owner = element.getAttribute("data-machine-id")!;
+        element
+          .querySelectorAll("button, small")
+          .forEach((child) => include(owner, child));
+      });
+    setContentBounds((previous) => {
+      const same =
+        Object.keys(previous).length === Object.keys(gathered).length &&
+        Object.entries(gathered).every(([id, b]) => {
+          const a = previous[id];
+          return (
+            a &&
+            Math.abs(a.x - b.x) < 0.5 &&
+            Math.abs(a.y - b.y) < 0.5 &&
+            Math.abs(a.width - b.width) < 0.5 &&
+            Math.abs(a.height - b.height) < 0.5
+          );
+        });
+      return same ? previous : gathered;
+    });
+  };
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => measureContent.current());
+    return () => cancelAnimationFrame(frame);
+  });
+  useEffect(() => {
+    let frame = 0;
+    const schedule = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => measureContent.current());
+    };
+    const observer = new MutationObserver(schedule);
+    if (canvasRoot.current)
+      observer.observe(canvasRoot.current, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        characterData: true,
+      });
+    schedule();
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [scene.scene_id]);
   function place(event: React.MouseEvent, machine?: string) {
     const point = flow.screenToFlowPosition({
       x: event.clientX,
@@ -820,6 +983,7 @@ export function LogicCanvas({
 
   return (
     <ReactFlow
+      ref={canvasRoot}
       nodes={nodes.map((node) =>
         node.type === "state"
           ? {
@@ -948,9 +1112,25 @@ export function LogicCanvas({
             x: node.position.x + (parent?.position.x ?? 0),
             y: node.position.y + (parent?.position.y ?? 0),
           });
-        } else if (node.type === "machine")
-          move("machine", node.id.slice(2), node.position);
-        else if (node.type === "flow")
+        } else if (node.type === "machine") {
+          const id = node.id.slice(2),
+            origin = dragStart.current;
+          if (origin)
+            setContentBounds((previous) => {
+              const b = previous[id];
+              return b
+                ? {
+                    ...previous,
+                    [id]: {
+                      ...b,
+                      x: b.x + node.position.x - origin.x,
+                      y: b.y + node.position.y - origin.y,
+                    },
+                  }
+                : previous;
+            });
+          move("machine", id, node.position, origin ?? undefined);
+        } else if (node.type === "flow")
           move("flow", node.id.slice(2), node.position);
         dragStart.current = null;
       }}

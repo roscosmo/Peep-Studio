@@ -34,6 +34,34 @@ export function spriteAsset(
     ],
   };
 }
+export type SheetSlice = { width: number; height: number; marginX: number; marginY: number; spacingX: number; spacingY: number };
+export function sheetRects(width: number, height: number, slice: SheetSlice) {
+  for (const [key, value] of Object.entries(slice)) {
+    if (!Number.isSafeInteger(value) || value < (key === "width" || key === "height" ? 1 : 0))
+      throw Error("Frame sizes must be positive whole numbers; margins and spacing cannot be negative.");
+  }
+  if (slice.width > 168 || slice.height > 144) throw Error("Each frame must fit within 168 × 144 pixels.");
+  const columns = Math.floor((width - 2 * slice.marginX + slice.spacingX) / (slice.width + slice.spacingX));
+  const rows = Math.floor((height - 2 * slice.marginY + slice.spacingY) / (slice.height + slice.spacingY));
+  if (columns < 1 || rows < 1) throw Error("No complete frames fit these settings.");
+  if (columns * rows > 65535) throw Error("Too many frames. Increase the frame size.");
+  return Array.from({length: columns * rows}, (_, i) => ({
+    x: slice.marginX + (i % columns) * (slice.width + slice.spacingX),
+    y: slice.marginY + Math.floor(i / columns) * (slice.height + slice.spacingY),
+    width: slice.width, height: slice.height,
+  }));
+}
+export function sheetAsset(id: string, name: string, path: string, width: number, height: number, slice: SheetSlice): SpriteAsset {
+  return {...spriteAsset(id, name, path, width, height), frames: sheetRects(width, height, slice).map((rect, i) => ({
+    frame_id: `${id}.frame_${i + 1}`, display_name: `${name} · ${i + 1}`, source_rect: rect, pivot_x: 0, pivot_y: 0,
+  }))};
+}
+export function rectangularFrames(frames: SpriteAsset["frames"], first: string, last: string): string[] {
+  const a = frames.find(f => f.frame_id === first)?.source_rect;
+  const b = frames.find(f => f.frame_id === last)?.source_rect;
+  if (!a || !b) return [last];
+  return frames.filter(f => f.source_rect && f.source_rect.x >= Math.min(a.x,b.x) && f.source_rect.x <= Math.max(a.x,b.x) && f.source_rect.y >= Math.min(a.y,b.y) && f.source_rect.y <= Math.max(a.y,b.y)).map(f => f.frame_id);
+}
 export function placeObject(scene: Scene, point: Point, frame?: SpriteFrame) {
   const id = nextId(
     "object",

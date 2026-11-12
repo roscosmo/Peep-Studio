@@ -2,7 +2,8 @@ import { emptyLayout, readLayout, type Layout } from "./layout";
 const filename = ".peep-studio-browser.json";
 const encode = new TextEncoder();
 const nameBytes = encode.encode(filename);
-const limit = 1024 * 1024;
+// Original colour artwork is editor-only and travels in this sidecar.
+const limit = 48 * 1024 * 1024;
 const getView = (bytes: Uint8Array) =>
   new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 function join(parts: Uint8Array[]) {
@@ -87,7 +88,7 @@ function finish(prefix: Uint8Array, entries: Uint8Array[], oldEnd: Uint8Array) {
 export function saveArchive(archive: Uint8Array, layout: Layout): Uint8Array {
   const dir = directory(archive),
     data = encode.encode(JSON.stringify(readLayout(layout)));
-  if (data.length > limit) throw Error("Studio layout exceeds 1 MiB.");
+  if (data.length > limit) throw Error("Studio artwork and layout exceed 48 MiB.");
   const local = new Uint8Array(30 + nameBytes.length),
     lv = getView(local),
     crc = crc32(data);
@@ -155,7 +156,7 @@ export async function openArchive(
         const { done, value } = await reader.read();
         if (done) break;
         total += value.length;
-        if (total > limit) throw Error("Studio layout exceeds 1 MiB.");
+        if (total > limit) throw Error("Studio artwork and layout exceed 48 MiB.");
         parts.push(value);
       }
       data = join(parts);

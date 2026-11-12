@@ -119,7 +119,7 @@ export function ObjectInspector({
           {frames.map((f) => (
             <option key={f.frame_id} value={f.frame_id}>
               {doc.document.assets?.find((a) => a.asset_id === f.asset_id)
-                ?.display_name ?? f.frame_id}
+                ?.frames.find((frame) => frame.frame_id === f.frame_id)?.display_name ?? f.frame_id}
             </option>
           ))}
         </select>

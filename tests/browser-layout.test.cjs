@@ -152,3 +152,65 @@ test("machine entry movement is local, follows its machine and persists through 
   assert.deepEqual(pruneLayout(moved, deleted).scenes.main.entries, {});
   assert.equal(JSON.stringify(document), source);
 });
+
+test("machine frame includes measured local paths and labels; resizing is layout-only and saveable", async () => {
+  const {
+    resizeMachine,
+    readLayout,
+  } = require("../dist-test/browser-model/layout.js");
+  const {
+    containsMachineContent,
+  } = require("../dist-test/browser-model/machineBounds.js");
+  const source = JSON.stringify(document);
+  const content = { x: -100, y: -50, width: 1200, height: 800 };
+  const frame = machineFrame(document, scene, emptyLayout(), "main", content);
+  assert.ok(containsMachineContent(frame, content));
+  assert.equal(
+    containsMachineContent({ ...frame, width: 400 }, content),
+    false,
+  );
+  const originalPositions = statePositions(document, scene, emptyLayout());
+  const resized = resizeMachine(emptyLayout(), document, scene, "main", {
+    x: -150,
+    y: -100,
+    width: 1400,
+    height: 1000,
+  });
+  assert.deepEqual(statePositions(document, scene, resized), originalPositions);
+  assert.deepEqual(machineFrame(document, scene, resized, "main"), {
+    x: -150,
+    y: -100,
+    width: 1400,
+    height: 1000,
+  });
+  const history = new EditHistory();
+  history.record("layout", resized);
+  assert.equal(history.peek("undo").kind, "layout");
+  history.finish("undo");
+  assert.deepEqual(history.layout, emptyLayout());
+  history.finish("redo");
+  assert.deepEqual(history.layout, resized);
+  const zip = new Uint8Array(22);
+  new DataView(zip.buffer).setUint32(0, 0x06054b50, true);
+  assert.deepEqual(
+    (await openArchive(saveArchive(zip, resized))).layout,
+    resized,
+  );
+  const invalid = structuredClone(resized);
+  invalid.scenes.main.machineSizes.main.width = -1;
+  assert.throws(() => readLayout(invalid), /Invalid machine size/);
+  const moved = moveItem(
+    resized,
+    document,
+    scene,
+    "machine",
+    "main",
+    { x: 0, y: 0 },
+    { x: -150, y: -100 },
+  );
+  assert.deepEqual(
+    moved.scenes.main.machineSizes.main,
+    resized.scenes.main.machineSizes.main,
+  );
+  assert.equal(JSON.stringify(document), source);
+});

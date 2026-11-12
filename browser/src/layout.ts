@@ -1,3 +1,4 @@
+import {validateConversion,type ArtworkSource} from "./artworkConversion";
 import {
   controllerRoutes,
   cardHeight,
@@ -6,10 +7,14 @@ import {
   isStatePort,
   type StatePort,
 } from "./stateConnections";
+import { expandMachineFrame } from "./machineBounds";
+import type { Bounds } from "./stateConnections";
 import type { DocumentResult, Scene, Point } from "./model";
 
 export type Layout = {
   version: 1;
+  artworkSources?: Record<string,ArtworkSource>;
+  mapNames?: Record<string,string>;
   scenes: Record<
     string,
     {
@@ -17,6 +22,7 @@ export type Layout = {
       states: Record<string, Point>;
       flows?: Record<string, Point>;
       entries?: Record<string, Point>;
+      machineSizes?: Record<string, { width: number; height: number }>;
       exposed?: Record<string, string[]>;
       connections?: Record<string, { target: string; port: StatePort }>;
     }
@@ -42,6 +48,7 @@ export function readLayout(value: unknown): Layout {
       states: Record<string, Point>;
       flows?: Record<string, Point>;
       entries?: Record<string, Point>;
+      machineSizes?: Record<string, { width: number; height: number }>;
       exposed?: Record<string, string[]>;
       connections?: Record<string, { target: string; port: StatePort }>;
     } = { machines: {}, states: {} };
@@ -63,6 +70,29 @@ export function readLayout(value: unknown): Layout {
         )
           throw Error("Invalid layout position.");
         copy[kind]![key] = { x: p.x, y: p.y };
+      }
+    }
+    if (scene.machineSizes !== undefined) {
+      if (
+        !scene.machineSizes ||
+        typeof scene.machineSizes !== "object" ||
+        Array.isArray(scene.machineSizes)
+      )
+        throw Error("Invalid machine sizes.");
+      copy.machineSizes = {};
+      for (const [id, size] of Object.entries(scene.machineSizes)) {
+        if (
+          !/^[a-z][a-z0-9_.-]{0,63}$/.test(id) ||
+          !size ||
+          !Number.isFinite(size.width) ||
+          !Number.isFinite(size.height) ||
+          size.width < 240 ||
+          size.height < 160 ||
+          size.width > 1e7 ||
+          size.height > 1e7
+        )
+          throw Error("Invalid machine size.");
+        copy.machineSizes[id] = { width: size.width, height: size.height };
       }
     }
     if (scene.connections !== undefined) {
@@ -112,7 +142,19 @@ export function readLayout(value: unknown): Layout {
     }
     scenes[id] = copy;
   }
-  return { version: 1, scenes };
+  const mapNames:Record<string,string> = {};
+  if(source.mapNames) for(const [id,name] of Object.entries(source.mapNames)) {
+    if(!/^[a-z][a-z0-9_.-]{0,63}$/.test(id)||id==="__proto__"||typeof name!=="string"||!name.trim()||name.length>512)throw Error("Invalid map name.");
+    mapNames[id]=name;
+  }
+  const artworkSources:Record<string,ArtworkSource>={};
+  if(source.artworkSources)for(const [id,entry] of Object.entries(source.artworkSources)){
+    if(!/^[a-z][a-z0-9_.-]{0,63}$/.test(id)||id==="__proto__"||!entry||typeof entry.source_base64!=="string"||entry.source_base64.length>24*1024*1024||!/^iVBORw0KGgo[A-Za-z0-9+/=]*$/.test(entry.source_base64))throw Error("Invalid original artwork.");
+    validateConversion(entry.settings);
+    if(!entry.slice||Object.values(entry.slice).some(v=>!Number.isInteger(v)||v<0))throw Error("Invalid artwork slicing.");
+    artworkSources[id]=structuredClone(entry);
+  }
+  return { version: 1, scenes, ...(source.mapNames?{mapNames}:{}),...(source.artworkSources?{artworkSources}:{}) };
 }
 export function statePositions(
   document: DocumentResult,
@@ -143,6 +185,7 @@ export function machineFrame(
   scene: Scene,
   layout: Layout,
   id: string,
+  content?: Bounds,
 ) {
   const machine = scene.machine_logic.machines.find(
     (m) => m.machine_id === id,
@@ -171,13 +214,14 @@ export function machineFrame(
     base.y,
     ...machine.states.map((s) => positions[s].y - 90),
   );
+  const size = layout.scenes[scene.scene_id]?.machineSizes?.[id];
   const right = Math.max(
-    x + 610,
+    base.x + (size?.width ?? 610),
     entry ? entry.x + 145 : x,
     ...machine.states.map((s) => positions[s].x + STATE_WIDTH + 50),
   );
   const bottom = Math.max(
-    y + 350,
+    base.y + (size?.height ?? 350),
     entry ? entry.y + 65 : y,
     ...machine.states.map(
       (s) =>
@@ -191,7 +235,34 @@ export function machineFrame(
         50,
     ),
   );
-  return { x, y, width: right - x, height: bottom - y };
+  return expandMachineFrame(
+    { x, y, width: right - x, height: bottom - y },
+    content,
+  );
+}
+export function resizeMachine(
+  layout: Layout,
+  document: DocumentResult,
+  scene: Scene,
+  id: string,
+  frame: Bounds,
+): Layout {
+  const copy = structuredClone(layout);
+  copy.scenes[scene.scene_id] ??= { machines: {}, states: {} };
+  const target = copy.scenes[scene.scene_id];
+  const positions = statePositions(document, scene, layout);
+  const previous = machineFrame(document, scene, layout, id);
+  for (const state of scene.machine_logic.machines.find(
+    (m) => m.machine_id === id,
+  )!.states)
+    target.states[state] = positions[state];
+  (target.entries ??= {})[id] ??= { x: previous.x + 25, y: previous.y + 75 };
+  target.machines[id] = { x: frame.x, y: frame.y };
+  (target.machineSizes ??= {})[id] = {
+    width: frame.width,
+    height: frame.height,
+  };
+  return copy;
 }
 export function placeMachine(
   layout: Layout,
@@ -214,6 +285,7 @@ export function moveItem(
   kind: "state" | "machine" | "flow" | "entry",
   id: string,
   point: Point,
+  origin?: Point,
 ): Layout {
   const copy = structuredClone(layout);
   copy.scenes[scene.scene_id] ??= { machines: {}, states: {} };
@@ -223,9 +295,35 @@ export function moveItem(
   else if (kind === "flow") (result.flows ??= {})[id] = next;
   else if (kind === "state") result.states[id] = next;
   else {
-    const frame = machineFrame(document, scene, layout, id),
+    const frame = origin ?? machineFrame(document, scene, layout, id),
       positions = statePositions(document, scene, layout);
     result.machines[id] = next;
+    const before = machineFrame(document, scene, layout, id);
+    (result.entries ??= {})[id] ??= { x: before.x + 25, y: before.y + 75 };
+    (scene.machine_logic.flowchart_links ?? []).forEach((link, index) => {
+      const owners = [
+        ...new Set(
+          scene.machine_logic.routes
+            .filter((r) =>
+              r.response?.nodes.some(
+                (n) =>
+                  n.kind === "call" && n.flowchart_ref === link.flowchart_id,
+              ),
+            )
+            .map((r) => r.machine_ref),
+        ),
+      ];
+      if (owners.length === 1 && owners[0] === id) {
+        const position = result.flows?.[link.flowchart_id] ?? {
+          x: 760 + index * 380,
+          y: 240,
+        };
+        (result.flows ??= {})[link.flowchart_id] = {
+          x: position.x + next.x - frame.x,
+          y: position.y + next.y - frame.y,
+        };
+      }
+    });
     if (result.entries?.[id])
       result.entries[id] = {
         x: result.entries[id].x + next.x - frame.x,
@@ -243,10 +341,20 @@ export function moveItem(
 }
 export function pruneLayout(layout: Layout, document: DocumentResult): Layout {
   const copy = emptyLayout();
+  if(layout.mapNames) copy.mapNames = {...layout.mapNames};
   for (const scene of document.document.scenes) {
     const old = layout.scenes[scene.scene_id];
     if (!old) continue;
     copy.scenes[scene.scene_id] = {
+      ...(old.machineSizes
+        ? {
+            machineSizes: Object.fromEntries(
+              Object.entries(old.machineSizes).filter(([id]) =>
+                scene.machine_logic.machines.some((m) => m.machine_id === id),
+              ),
+            ),
+          }
+        : {}),
       ...(old.entries
         ? {
             entries: Object.fromEntries(

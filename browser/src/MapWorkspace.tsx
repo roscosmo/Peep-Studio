@@ -1,0 +1,202 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Eye, EyeOff, Layers, Shield, Grid2X2, Minus, Plus, Trash2 } from "lucide-react";
+import type { Command, DocumentResult, SpriteAsset, SpriteFrame } from "./model";
+import type { Layout } from "./layout";
+import { frameURL } from "./VisualWorkspace";
+import { toBase64 } from "./runtime";
+import { addMapSheet, floodCells, lineCells, mapSheet, paintCommands, resizeMap, resourcePath, sheetColumns, sheetCompatible, type MapAsset, type TileCell } from "./mapAuthoring";
+
+export type MapCommit = (build:(doc:DocumentResult)=>Command[]|Promise<Command[]>, layout?:(l:Layout,d:DocumentResult)=>Layout)=>Promise<boolean>;
+export type MapView = {x:number;y:number;zoom:number};
+export type MapMemory = Record<string,{view?:MapView;sheet?:string;tile?:number}>;
+const icon=(name:string)=>`${import.meta.env.BASE_URL}tool-icons/${name}.png`;
+const image=(url:string)=>new Promise<HTMLImageElement>((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(Error('Could not read map artwork.'));im.src=url;});
+export async function prepareTileSheet(doc:DocumentResult,map:MapAsset,asset:SpriteAsset){
+  if(!sheetCompatible(map,asset))throw Error('Sheet frames do not match the map tile size.');
+  const columns=sheetColumns(asset),tw=map.snapshot.tilewidth,th=map.snapshot.tileheight;
+  const canvas=document.createElement('canvas');canvas.width=columns*tw;canvas.height=Math.ceil(asset.frames.length/columns)*th;
+  if(canvas.width*canvas.height>16777216)throw Error('This sheet is too large for map painting.');
+  const ctx=canvas.getContext('2d')!;
+  for(let i=0;i<asset.frames.length;i++){
+    const frame=doc.document.compiled_asset_frames?.find(f=>f.frame_id===asset.frames[i].frame_id);
+    if(!frame)throw Error('The sheet has an unavailable frame.');
+    ctx.drawImage(await image(frameURL(frame)),i%columns*tw,Math.floor(i/columns)*th);
+  }
+  const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('Could not prepare map tiles.')),'image/png'));
+  return toBase64(new Uint8Array(await blob.arrayBuffer()));
+}
+
+export function MapWorkspace({doc,names,chosen,choose,inspector,commit,rename,readImage,writeImage,memory,busy}: {
+  doc:DocumentResult;names:Record<string,string>;chosen:string;choose:(id:string)=>void;inspector:HTMLElement|null;
+  commit:MapCommit;rename:(id:string,name:string)=>void;readImage:(path:string)=>Promise<string>;writeImage:(data:string)=>Promise<string>;
+  memory:MapMemory;busy:boolean;
+}){
+  const maps=doc.document.map_assets??[],map=maps.find(m=>m.asset_id===chosen)??maps[0];
+  const [creating,setCreating]=useState(false),[tool,setTool]=useState<'map'|'select'|'paint'|'fill'|'erase'>('map');
+  const [layer,setLayer]=useState(1),[hidden,setHidden]=useState<number[]>([]),[grid,setGrid]=useState(true);
+  const [error,setError]=useState(''),[newName,setNewName]=useState('New map');
+  const [size,setSize]=useState({width:32,height:24,tile_width:16,tile_height:16}),[colour,setColour]=useState<'white'|'black'>('white');
+  const [sheet,setSheet]=useState(''),[tile,setTile]=useState(0),[endTile,setEndTile]=useState(0),[tileZoom,setTileZoom]=useState(2);
+  const [view,setView]=useState<MapView>({x:0,y:0,zoom:1}),[images,setImages]=useState<Record<string,HTMLImageElement>>({});
+  const [hover,setHover]=useState<{x:number;y:number}|null>(null),[selection,setSelection]=useState<{x:number;y:number;x2:number;y2:number}|null>(null);
+  const [pending,setPending]=useState<{id:number;layer:number;cells:TileCell[]}[]>([]),[draft,setDraft]=useState<TileCell[]>([]);
+  const viewport=useRef<HTMLDivElement>(null),canvas=useRef<HTMLCanvasElement>(null),serial=useRef(0);
+  const tileDrag=useRef<number|null>(null);
+  const pointers=useRef(new Map<number,{x:number;y:number}>());
+  const pinch=useRef<{distance:number;center:{x:number;y:number};view:MapView}|null>(null);
+  const gesture=useRef<{kind:'pan'|'paint'|'select';pointer:number;x:number;y:number;origin:MapView;last:{x:number;y:number};cells:Map<string,TileCell>;layer:number}|null>(null);
+  const box=useRef({width:800,height:600}),[boundsVersion,resize]=useState(0);
+  const asset=doc.document.assets?.find(a=>a.asset_id===sheet&&map&&sheetCompatible(map,a));
+  const tileset=map?.snapshot.tilesets.find(t=>String(t.firstgid)===sheet)??(!asset?map?.snapshot.tilesets[0]:undefined);
+  const columns=asset?sheetColumns(asset):tileset?.columns??2;
+  const frames=doc.document.compiled_asset_frames??[];
+  const frameCache=useRef(new Map<string,{frame:SpriteFrame;url:string}>());
+  const cachedURLs=useRef<Record<string,string>>({});
+  const frameImages=useMemo(()=>{
+    let changed=false;const ids=new Set(frames.map(f=>f.frame_id));
+    for(const id of frameCache.current.keys())if(!ids.has(id)){frameCache.current.delete(id);changed=true;}
+    for(const f of frames){const old=frameCache.current.get(f.frame_id)?.frame;
+      if(!old||old.width!==f.width||old.height!==f.height||old.row_stride_bytes!==f.row_stride_bytes||old.opaque!==f.opaque||old.pixels_base64!==f.pixels_base64||old.mask_base64!==f.mask_base64){frameCache.current.set(f.frame_id,{frame:f,url:frameURL(f)});changed=true;}
+    }
+    if(changed)cachedURLs.current=Object.fromEntries([...frameCache.current].map(([id,v])=>[id,v.url]));
+    return cachedURLs.current;
+  },[frames]);
+  const sheetCount=asset?.frames.length??tileset?.tilecount??0;
+  useEffect(()=>{if(tile>=sheetCount||endTile>=sheetCount){setTile(0);setEndTile(0);}},[sheetCount]);
+  const stamp=useMemo(()=>{
+    const x=Math.min(tile%columns,endTile%columns),y=Math.min(Math.floor(tile/columns),Math.floor(endTile/columns));
+    const width=Math.abs(tile%columns-endTile%columns)+1,height=Math.abs(Math.floor(tile/columns)-Math.floor(endTile/columns))+1;
+    return {x,y,width,height};
+  },[tile,endTile,columns]);
+  const creatingNow=creating||!map;
+  function rememberView(v:MapView){setView(v);if(map)(memory[map.asset_id]??={}).view=v;}
+  function fit(){if(!map)return;if(viewport.current)box.current={width:viewport.current.clientWidth,height:viewport.current.clientHeight};const s=map.snapshot,w=s.width*s.tilewidth,h=s.height*s.tileheight,z=Math.max(.05,Math.min(4,(box.current.width-64)/w,(box.current.height-64)/h));rememberView({x:(box.current.width-w*z)/2,y:(box.current.height-h*z)/2,zoom:z});}
+  useEffect(()=>{if(!viewport.current)return;const observer=new ResizeObserver(([entry])=>{box.current={width:entry.contentRect.width,height:entry.contentRect.height};resize(n=>n+1);});observer.observe(viewport.current);return()=>observer.disconnect();},[creatingNow]);
+  useEffect(()=>{
+    if(!map)return;const saved=memory[map.asset_id];setSheet(saved?.sheet??doc.document.assets?.find(a=>sheetCompatible(map,a))?.asset_id??String(map.snapshot.tilesets[0]?.firstgid??''));setTile(saved?.tile??0);setEndTile(saved?.tile??0);setSelection(null);setDraft([]);setPending([]);gesture.current=null;
+    if(saved?.view)setView(saved.view);else fit();
+  },[map?.asset_id]);
+  useEffect(()=>{if(map&&!memory[map.asset_id]?.view)fit();},[boundsVersion]);
+  useEffect(()=>{
+    if(!map)return;let live=true;setImages({});
+    void Promise.all(map.snapshot.tilesets.map(async t=>{const path=resourcePath(map.source_path,t.image);return [t.image,await image(await readImage(path))] as const;}))
+      .then(entries=>{if(live)setImages(Object.fromEntries(entries));}).catch(e=>{if(live)setError(String(e.message??e));});
+    return()=>{live=false;};
+  },[map?.asset_id,JSON.stringify(map?.snapshot.tilesets)]);
+  function zoom(direction:number,at={x:box.current.width/2,y:box.current.height/2}){
+    const levels=[.0625,.125,.25,.5,.75,1,2,3,4,5,6,8];const z=direction>0?levels.find(z=>z>view.zoom+.001)??8:[...levels].reverse().find(z=>z<view.zoom-.001)??.0625;
+    rememberView({x:at.x-(at.x-view.x)*z/view.zoom,y:at.y-(at.y-view.y)*z/view.zoom,zoom:z});
+  }
+  useEffect(()=>{const el=viewport.current;if(!el)return;const wheel=(e:WheelEvent)=>{e.preventDefault();const r=el.getBoundingClientRect();zoom(e.deltaY<0?1:-1,{x:e.clientX-r.left,y:e.clientY-r.top});};el.addEventListener('wheel',wheel,{passive:false});return()=>el.removeEventListener('wheel',wheel);},[view,creatingNow]);
+  const layerData=useMemo(()=>{
+    const layers=Object.fromEntries((map?.snapshot.layers??[]).filter(l=>l.type==='tilelayer').map(l=>[l.id,[...(l.data??[])]]));
+    if(map){for(const p of pending)for(const c of p.cells)if(layers[p.layer])layers[p.layer][c.y*map.snapshot.width+c.x]=c.tile;for(const c of draft)if(layers[layer])layers[layer][c.y*map.snapshot.width+c.x]=c.tile;}return layers;
+  },[map,pending,draft,layer]);
+  function gid(index:number){
+    if(tool==='erase')return 0;
+    if(layer===3)return 1;
+    return ((asset?mapSheet(map!,asset)?.firstgid:tileset?.firstgid)??1000000)+index;
+  }
+  function paintTile(ctx:CanvasRenderingContext2D,tile:number,x:number,y:number){
+    if(!map||!tile)return;const s=map.snapshot,t=s.tilesets.find(t=>tile>=t.firstgid&&tile<t.firstgid+t.tilecount);
+    if(!t){if(tile>=1000000&&asset){const url=frameImages[asset.frames[tile-1000000]?.frame_id];const im=brushImages.current[url];if(im)ctx.drawImage(im,x,y,s.tilewidth,s.tileheight);}return;}
+    const im=images[t.image],i=tile-t.firstgid;if(im)ctx.drawImage(im,(t.margin??0)+(i%t.columns)*(t.tilewidth+(t.spacing??0)),(t.margin??0)+Math.floor(i/t.columns)*(t.tileheight+(t.spacing??0)),t.tilewidth,t.tileheight,x,y,s.tilewidth,s.tileheight);
+  }
+  const brushImages=useRef<Record<string,HTMLImageElement>>({});
+  useEffect(()=>{let live=true;if(asset)void Promise.all(asset.frames.map(f=>image(frameImages[f.frame_id]).then(im=>{brushImages.current[frameImages[f.frame_id]]=im;}))).then(()=>{if(live)resize(n=>n+1);});return()=>{live=false;};},[asset?.asset_id,frameImages]);
+  useEffect(()=>{
+    const c=canvas.current;if(!c||!map)return;const dpr=devicePixelRatio||1;c.width=Math.round(box.current.width*dpr);c.height=Math.round(box.current.height*dpr);const ctx=c.getContext('2d')!;ctx.setTransform(dpr*view.zoom,0,0,dpr*view.zoom,dpr*view.x,dpr*view.y);ctx.imageSmoothingEnabled=view.zoom<1;
+    const s=map.snapshot,w=s.width*s.tilewidth,h=s.height*s.tileheight;ctx.fillStyle=map.base_colour??'white';ctx.fillRect(0,0,w,h);
+    const left=Math.max(0,Math.floor(-view.x/view.zoom/s.tilewidth)),top=Math.max(0,Math.floor(-view.y/view.zoom/s.tileheight));
+    const right=Math.min(s.width,Math.ceil((box.current.width-view.x)/view.zoom/s.tilewidth)),bottom=Math.min(s.height,Math.ceil((box.current.height-view.y)/view.zoom/s.tileheight));
+    for(const l of s.layers){if(l.type!=='tilelayer'||hidden.includes(l.id))continue;for(let y=top;y<bottom;y++)for(let x=left;x<right;x++){const tile=layerData[l.id]?.[y*s.width+x]??0;if(l.id===3){if(tile){ctx.fillStyle='#f2494b66';ctx.fillRect(x*s.tilewidth,y*s.tileheight,s.tilewidth,s.tileheight);}}else paintTile(ctx,tile,x*s.tilewidth,y*s.tileheight);}}
+    if(grid){ctx.strokeStyle='#68899855';ctx.lineWidth=1/view.zoom;ctx.beginPath();for(let x=left;x<=right;x++){ctx.moveTo(x*s.tilewidth,top*s.tileheight);ctx.lineTo(x*s.tilewidth,bottom*s.tileheight);}for(let y=top;y<=bottom;y++){ctx.moveTo(left*s.tilewidth,y*s.tileheight);ctx.lineTo(right*s.tilewidth,y*s.tileheight);}ctx.stroke();}
+    if(hover&&['paint','erase','fill'].includes(tool)&&!hidden.includes(layer)){ctx.save();ctx.globalAlpha=.6;const sw=tool==='paint'&&layer!==3?stamp.width:1,sh=tool==='paint'&&layer!==3?stamp.height:1;for(let y=0;y<sh;y++)for(let x=0;x<sw;x++){const px=(hover.x+x)*s.tilewidth,py=(hover.y+y)*s.tileheight;if(layer===3){ctx.fillStyle='#f2494b';ctx.fillRect(px,py,s.tilewidth,s.tileheight);}else if(tool!=='erase')paintTile(ctx,gid((stamp.y+y)*columns+stamp.x+x),px,py);}ctx.globalAlpha=1;ctx.strokeStyle=tool==='erase'?'#d33':'#1689bd';ctx.lineWidth=2/view.zoom;ctx.strokeRect(hover.x*s.tilewidth,hover.y*s.tileheight,sw*s.tilewidth,sh*s.tileheight);ctx.restore();}
+    if(selection){ctx.strokeStyle='#138bca';ctx.lineWidth=2/view.zoom;ctx.strokeRect(Math.min(selection.x,selection.x2)*s.tilewidth,Math.min(selection.y,selection.y2)*s.tileheight,(Math.abs(selection.x-selection.x2)+1)*s.tilewidth,(Math.abs(selection.y-selection.y2)+1)*s.tileheight);}
+  },[map,layerData,view,images,hidden,grid,hover,tool,selection,stamp,boundsVersion]);
+  async function submit(cells:TileCell[],targetLayer=layer){
+    if(!map||!cells.length)return;const id=++serial.current,mapId=map.asset_id,sourceAsset=asset,sourceSheet=tileset;
+    setPending(p=>[...p,{id,layer:targetLayer,cells}]);setError('');
+    const ok=await commit(async d=>{
+      const current=d.document.map_assets?.find(m=>m.asset_id===mapId);if(!current)throw Error('This map is no longer available.');let first=sourceSheet?.firstgid??0;const commands:Command[]=[];
+      if(sourceAsset&&cells.some(c=>c.tile>=1000000)){
+        let t=mapSheet(current,sourceAsset);
+        if(!t){const path=await writeImage(await prepareTileSheet(d,current,sourceAsset));t=addMapSheet(current,sourceAsset,path);commands.push({kind:'map.tilesets.set',asset_id:mapId,tilesets:[...current.snapshot.tilesets,t]});}first=t.firstgid;
+      }
+      commands.push(...paintCommands(mapId,targetLayer,cells.map(c=>({...c,tile:c.tile>=1000000?first+c.tile-1000000:c.tile}))));return commands;
+    });
+    setPending(p=>p.filter(p=>p.id!==id));if(!ok)setError('Stroke was not stored. Your previous map is unchanged.');
+  }
+  const point=(e:React.PointerEvent)=>{const r=viewport.current!.getBoundingClientRect(),s=map!.snapshot;return {x:Math.floor((e.clientX-r.left-view.x)/view.zoom/s.tilewidth),y:Math.floor((e.clientY-r.top-view.y)/view.zoom/s.tileheight)};};
+  const inside=(p:{x:number;y:number})=>!!map&&p.x>=0&&p.y>=0&&p.x<map.snapshot.width&&p.y<map.snapshot.height;
+  function stroke(p:{x:number;y:number}){const g=gesture.current;if(!g||!map)return;for(const q of lineCells(g.last,p)){const sw=tool==='erase'||layer===3?1:stamp.width,sh=tool==='erase'||layer===3?1:stamp.height;for(let y=0;y<sh;y++)for(let x=0;x<sw;x++){const cell={x:q.x+x,y:q.y+y,tile:tool==='erase'?0:gid((stamp.y+y)*columns+stamp.x+x)};if(inside(cell))g.cells.set(`${cell.x},${cell.y}`,cell);}}g.last=p;setDraft([...g.cells.values()]);}
+  function eraseSelection(){if(!selection||!map)return;const cells:TileCell[]=[];for(let y=Math.min(selection.y,selection.y2);y<=Math.max(selection.y,selection.y2);y++)for(let x=Math.min(selection.x,selection.x2);x<=Math.max(selection.x,selection.x2);x++)if(inside({x,y}))cells.push({x,y,tile:0});void submit(cells);setSelection(null);}
+  function selectSheet(id:string){setSheet(id);setTile(0);setEndTile(0);if(map)Object.assign(memory[map.asset_id]??={}, {sheet:id,tile:0});}
+  const inspectorContent=creatingNow?<><h2>New map</h2><form onSubmit={e=>{e.preventDefault();let id='';void commit(d=>{let n=1;const used=[...(d.document.map_assets??[]),...(d.document.assets??[])].map(a=>a.asset_id);while(used.includes(`map_${n}`))n++;id=`map_${n}`;if(size.width*size.height*3>1048576)throw Error('Map exceeds the cell limit.');return [{kind:'map.create',asset_id:id,...size,base_colour:colour}];},l=>({...l,mapNames:{...l.mapNames,[id]:newName.trim()}})).then(ok=>{if(ok){choose(id);setCreating(false);setTool('map');}});}}>
+    <label>Name<input required maxLength={512} value={newName} onChange={e=>setNewName(e.target.value)}/></label>
+    {([['width','Columns'],['height','Rows'],['tile_width','Tile width'],['tile_height','Tile height']] as const).map(([key,label])=><label key={key}>{label}<input type="number" required min={1} max={key.startsWith('tile')?256:65535} value={size[key]} onChange={e=>setSize(s=>({...s,[key]:e.target.valueAsNumber}))}/></label>)}
+    <label>Base colour<select value={colour} onChange={e=>setColour(e.target.value as 'white'|'black')}><option>white</option><option>black</option></select></label>
+    <button className="primary" disabled={busy||!newName.trim()}>Create map</button></form></>:tool==='map'?<><MapProperties key={map.asset_id} map={map} name={names[map.asset_id]??map.asset_id} rename={name=>rename(map.asset_id,name)} commit={commit}/><button onClick={()=>{setCreating(true);setTool('map');}}>New map</button></>:tool==='paint'||tool==='fill'?<>
+    <h2>{layer===3?'Collision':'Map tiles'}</h2>{layer!==3&&<><label>Spritesheet<select value={asset?.asset_id??String(tileset?.firstgid??'')} onChange={e=>selectSheet(e.target.value)}><option value="" disabled>Choose a compatible sheet…</option>
+      {doc.document.assets?.map(a=><option key={a.asset_id} value={a.asset_id} disabled={!sheetCompatible(map,a)}>{a.display_name??a.asset_id}{sheetCompatible(map,a)?'':` · needs ${map.snapshot.tilewidth} × ${map.snapshot.tileheight}`}</option>)}
+      {map.snapshot.tilesets.filter(t=>!doc.document.assets?.some(a=>t.name===`studio.asset:${a.asset_id}`)).map(t=><option key={t.firstgid} value={String(t.firstgid)}>{t.name??'White / black'}</option>)}
+    </select></label><div className="sheet-toolbar"><button aria-label="Zoom tiles out" onClick={()=>setTileZoom(z=>Math.max(1,z-1))}><Minus size={16}/></button><span>{tileZoom*100}%</span><button aria-label="Zoom tiles in" onClick={()=>setTileZoom(z=>Math.min(8,z+1))}><Plus size={16}/></button></div>
+    <div className="map-tile-scroll"><div className="map-tiles" onPointerMove={e=>{if(tileDrag.current===null||!e.currentTarget.hasPointerCapture(e.pointerId))return;const r=e.currentTarget.getBoundingClientRect();const x=Math.floor((e.clientX-r.left)/(map.snapshot.tilewidth*tileZoom)),y=Math.floor((e.clientY-r.top)/(map.snapshot.tileheight*tileZoom)),i=y*columns+x;if(x>=0&&x<columns&&y>=0&&i<sheetCount&&tool!=="fill")setEndTile(i);}} onPointerUp={e=>{tileDrag.current=null;if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);}} onPointerCancel={()=>{tileDrag.current=null;}} style={{gridTemplateColumns:`repeat(${columns},${map.snapshot.tilewidth*tileZoom}px)`}}>
+      {Array.from({length:sheetCount},(_,i)=><button key={i} aria-label={`Tile ${i+1}`} aria-pressed={i%columns>=stamp.x&&i%columns<stamp.x+stamp.width&&Math.floor(i/columns)>=stamp.y&&Math.floor(i/columns)<stamp.y+stamp.height} className={i%columns>=stamp.x&&i%columns<stamp.x+stamp.width&&Math.floor(i/columns)>=stamp.y&&Math.floor(i/columns)<stamp.y+stamp.height?'selected':''} style={{width:map.snapshot.tilewidth*tileZoom,height:map.snapshot.tileheight*tileZoom}}
+        onPointerDown={e=>{e.preventDefault();tileDrag.current=i;setTile(i);setEndTile(i);if(map)(memory[map.asset_id]??={}).tile=i;e.currentTarget.parentElement!.setPointerCapture(e.pointerId);}} onClick={e=>{if(e.detail===0){if(!e.shiftKey||tool==='fill')setTile(i);setEndTile(i);}if(map)(memory[map.asset_id]??={}).tile=i;}}>
+        {asset?<img draggable={false} src={frameImages[asset.frames[i].frame_id]} alt=""/>:tileset&&images[tileset.image]?<span style={{display:'block',width:'100%',height:'100%',backgroundImage:`url("${images[tileset.image].src}")`,backgroundSize:`${tileset.imagewidth*tileZoom}px ${tileset.imageheight*tileZoom}px`,backgroundPosition:`-${((tileset.margin??0)+i%columns*(tileset.tilewidth+(tileset.spacing??0)))*tileZoom}px -${((tileset.margin??0)+Math.floor(i/columns)*(tileset.tileheight+(tileset.spacing??0)))*tileZoom}px`}}/>:null}
+      </button>)}
+    </div></div></>}
+  </>:<><h2>{tool==='erase'?'Erase tiles':'Selection'}</h2>{tool==='select'&&<button disabled={!selection} onClick={eraseSelection}><Trash2 size={16}/>Delete selected tiles</button>}</>;
+  return <section className="map-workspace">
+    {inspector&&createPortal(inspectorContent,inspector)}
+    {error&&<div role="alert" className="map-error">{error}<button onClick={()=>setError('')}>Dismiss</button></div>}
+    <div className="map-stage" ref={viewport} tabIndex={0} onKeyDown={e=>{if(e.key==='Delete'&&tool==='select'){e.preventDefault();e.stopPropagation();eraseSelection();}if(e.key==='Escape'){e.stopPropagation();gesture.current=null;setDraft([]);setSelection(null);}}}
+      onPointerDown={e=>{if(!map||creatingNow||!(e.target instanceof HTMLCanvasElement))return;e.currentTarget.focus({preventScroll:true});
+        if(e.pointerType==='touch'){
+          pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});
+          if(pointers.current.size===2){const [a,b]=[...pointers.current.values()],r=e.currentTarget.getBoundingClientRect();pinch.current={distance:Math.hypot(a.x-b.x,a.y-b.y),center:{x:(a.x+b.x)/2-r.left,y:(a.y+b.y)/2-r.top},view};gesture.current=null;setDraft([]);e.currentTarget.setPointerCapture(e.pointerId);return;}
+        }
+        const p=point(e);if(e.button===1||(e.button===0&&tool==='select'&&!inside(p))){e.preventDefault();gesture.current={kind:'pan',pointer:e.pointerId,x:e.clientX,y:e.clientY,origin:view,last:p,cells:new Map(),layer};}else if(e.button===0&&inside(p)){
+        if(hidden.includes(layer)||(layer!==3&&tool!=='erase'&&!sheetCount))return;
+        if(tool==='fill'){void submit(floodCells(layerData[layer],map.snapshot.width,map.snapshot.height,p.x,p.y,layer===3?1:gid(tile)));return;}
+        if(tool==='paint'||tool==='erase'){gesture.current={kind:'paint',pointer:e.pointerId,x:e.clientX,y:e.clientY,origin:view,last:p,cells:new Map(),layer};stroke(p);}else if(tool==='select'){setSelection({x:p.x,y:p.y,x2:p.x,y2:p.y});gesture.current={kind:'select',pointer:e.pointerId,x:e.clientX,y:e.clientY,origin:view,last:p,cells:new Map(),layer};}else return;
+      }else return;e.currentTarget.setPointerCapture(e.pointerId);}}
+      onPointerMove={e=>{if(!map||creatingNow)return;
+        if(pointers.current.has(e.pointerId))pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});
+        if(pinch.current&&pointers.current.size===2){const [a,b]=[...pointers.current.values()],r=e.currentTarget.getBoundingClientRect(),start=pinch.current;const raw=Math.max(.0625,Math.min(8,start.view.zoom*Math.hypot(a.x-b.x,a.y-b.y)/Math.max(1,start.distance))),z=raw>1?Math.max(1,Math.round(raw)):raw;rememberView({x:(a.x+b.x)/2-r.left-(start.center.x-start.view.x)*z/start.view.zoom,y:(a.y+b.y)/2-r.top-(start.center.y-start.view.y)*z/start.view.zoom,zoom:z});return;}
+        const p=point(e);setHover(inside(p)?p:null);const g=gesture.current;if(!g)return;if(g.kind==='pan')rememberView({...view,x:g.origin.x+e.clientX-g.x,y:g.origin.y+e.clientY-g.y});else if(g.kind==='paint'&&inside(p))stroke(p);else if(g.kind==='select'&&inside(p))setSelection(s=>s?{...s,x2:p.x,y2:p.y}:s);}}
+      onPointerUp={e=>{pointers.current.delete(e.pointerId);if(pinch.current){if(pointers.current.size<2)pinch.current=null;if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);return;}const g=gesture.current;gesture.current=null;if(g?.kind==='paint'){const cells=[...g.cells.values()];setDraft([]);void submit(cells,g.layer);}if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);}}
+      onPointerCancel={()=>{gesture.current=null;pointers.current.clear();pinch.current=null;setDraft([]);}} onPointerLeave={()=>setHover(null)}>
+      {!creatingNow&&<canvas ref={canvas} aria-label="Map painting canvas"/>}
+      {!creatingNow&&<>
+        <div className="canvas-zoom" role="group" aria-label="Canvas zoom">
+          <button aria-label="Zoom out" onClick={()=>zoom(-1)}>−</button>
+          <button aria-label={`Zoom ${Math.round(view.zoom*100)} percent. Reset to 100 percent`} title="Reset to 100%" onClick={()=>{const x=box.current.width/2,y=box.current.height/2;rememberView({x:x-(x-view.x)/view.zoom,y:y-(y-view.y)/view.zoom,zoom:1});}}>{Math.round(view.zoom*100)}%</button>
+          <button aria-label="Zoom in" onClick={()=>zoom(1)}>+</button>
+          <button onClick={fit}>Fit</button>
+        </div>
+        <div className="canvas-options map-options">
+          <button aria-label="Grid" aria-pressed={grid} title="Grid" onClick={()=>setGrid(v=>!v)}><Grid2X2 size={17}/></button>
+      <div className="map-layer-controls">{[[1,'BG1'],[2,'BG2'],[3,'Collision']].map(([id,label])=><div key={id} className={layer===id?'active':''}>
+        <button aria-pressed={layer===id} onClick={()=>{setLayer(Number(id));setSelection(null);setHidden(h=>h.filter(n=>n!==id));}}>{id===3?<Shield size={16}/>:<Layers size={16}/>} {label}</button>
+        <button aria-label={`${hidden.includes(Number(id))?'Show':'Hide'} ${label}`} onClick={()=>setHidden(h=>h.includes(Number(id))?h.filter(n=>n!==id):[...h,Number(id)])}>{hidden.includes(Number(id))?<EyeOff size={16}/>:<Eye size={16}/>}</button>
+      </div>)}</div>
+        </div>
+      </>}
+
+      <nav className="palette map-palette" aria-label="Map tools">{(['map','select','paint','fill','erase'] as const).map(t=><button key={t} aria-label={t==='map'?'Map properties':t==='select'?'Select tiles':t==='paint'?'Paint tile':t==='fill'?'Paint bucket':'Erase tile'} aria-pressed={tool===t} className={tool===t?'active':''} disabled={t!=='map'&&creatingNow} onClick={()=>{setTool(t);setSelection(null);}}><img src={icon(t==='select'?'map-select':t)} alt=""/></button>)}</nav>
+    </div>
+  </section>;
+}
+function MapProperties({map,name,rename,commit}:{map:MapAsset;name:string;rename:(v:string)=>void;commit:MapCommit}){
+  const [label,setLabel]=useState(name),[width,setWidth]=useState(map.snapshot.width),[height,setHeight]=useState(map.snapshot.height);
+  useEffect(()=>setLabel(name),[name]);useEffect(()=>{setWidth(map.snapshot.width);setHeight(map.snapshot.height);},[map.snapshot.width,map.snapshot.height]);
+  return <><h2>Map properties</h2><label>Name<input value={label} maxLength={512} onChange={e=>setLabel(e.target.value)} onBlur={()=>label.trim()&&label.trim()!==name&&rename(label.trim())} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/></label>
+    <label>Base colour<select value={map.base_colour??'white'} onChange={e=>{const base_colour=e.target.value;void commit(()=>[{kind:'map.base_colour.set',asset_id:map.asset_id,base_colour}]);}}><option>white</option><option>black</option></select></label>
+    <form onSubmit={e=>{e.preventDefault();void commit(d=>[resizeMap(d.document.map_assets!.find(m=>m.asset_id===map.asset_id)!,width,height)]);}}>
+      <div className="field-pair"><label>Columns<input type="number" min={1} max={65535} required value={width} onChange={e=>setWidth(e.target.valueAsNumber)}/></label><label>Rows<input type="number" min={1} max={65535} required value={height} onChange={e=>setHeight(e.target.valueAsNumber)}/></label></div>
+      <button disabled={width===map.snapshot.width&&height===map.snapshot.height}>Resize map</button>
+    </form><p className="muted">{map.snapshot.tilewidth} × {map.snapshot.tileheight} pixel tiles · shared map asset</p></>;
+}

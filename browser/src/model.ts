@@ -106,6 +106,7 @@ export type DocumentResult = {
     };
     scenes: Scene[];
     assets?: SpriteAsset[];
+    map_assets?: import("./mapAuthoring").MapAsset[];
     compiled_asset_frames?: SpriteFrame[];
     audio_cues?: { cue_id: string }[];
   };

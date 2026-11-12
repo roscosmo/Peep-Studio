@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ImagePlus, Minus, Plus } from "lucide-react";
 import { fromBase64, toBase64 } from "./runtime";
 import type { DocumentResult, Scene, SpriteFrame, Point } from "./model";
 
@@ -25,15 +24,15 @@ export function frameURL(frame: SpriteFrame) {
   ctx.putImageData(image, 0, 0);
   return canvas.toDataURL();
 }
-// Image conversion is authoring, never a game renderer. Preserve alpha; one PNG is one sprite in this slice.
+// Image conversion is authoring, never a game renderer. Keep the complete sheet and alpha.
 export async function preparePNG(file: File) {
   if (file.size > 16 * 1024 * 1024)
     throw Error("Choose a PNG smaller than 16 MiB.");
   const bitmap = await createImageBitmap(file);
   try {
-    if (bitmap.width > 168 || bitmap.height > 144)
+    if (bitmap.width * bitmap.height > 16 * 1024 * 1024)
       throw Error(
-        "This slice imports a single sprite up to 168 × 144 pixels. Spritesheet slicing is not exposed yet.",
+        "Choose an image with at most 16 million pixels.",
       );
     const canvas = document.createElement("canvas");
     canvas.width = bitmap.width;
@@ -68,92 +67,7 @@ export async function preparePNG(file: File) {
     bitmap.close();
   }
 }
-export function AssetsWorkspace({
-  doc,
-  selected,
-  select,
-  importPNG,
-  busy,
-  place,
-}: {
-  doc: DocumentResult;
-  selected: string;
-  select: (id: string) => void;
-  importPNG: (file: File) => void;
-  busy: boolean;
-  place: (frame: string) => void;
-}) {
-  const file = useRef<HTMLInputElement>(null);
-  const frames = doc.document.compiled_asset_frames ?? [];
-  const urls = useMemo(
-    () => Object.fromEntries(frames.map((f) => [f.frame_id, frameURL(f)])),
-    [frames],
-  );
-  return (
-    <section className="assets-workspace">
-      <header>
-        <div>
-          <h2>Sprites</h2>
-        </div>
-        <button disabled={busy} onClick={() => file.current?.click()}>
-          <ImagePlus size={18} />
-          Import PNG
-        </button>
-      </header>
-      <input
-        hidden
-        ref={file}
-        type="file"
-        accept="image/png"
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          e.target.value = "";
-          if (f) importPNG(f);
-        }}
-      />
-      <p className="muted">
-        Single sprites · up to 168 × 144 pixels · black/white conversion
-        preserves transparency
-      </p>
-      <div className="asset-grid">
-        {frames.map((f) => {
-          const asset = doc.document.assets?.find(
-            (a) => a.asset_id === f.asset_id,
-          );
-          return (
-            <article
-              key={f.frame_id}
-              className={selected === f.frame_id ? "selected" : ""}
-            >
-              <button
-                className="sprite-preview"
-                onClick={() => select(f.frame_id)}
-              >
-                <img
-                  src={urls[f.frame_id]}
-                  alt={asset?.display_name ?? f.frame_id}
-                />
-              </button>
-              <strong>{asset?.display_name ?? f.asset_id}</strong>
-              <small>
-                {f.width} × {f.height}
-              </small>
-              <button disabled={busy} onClick={() => place(f.frame_id)}>
-                Place in Scene
-              </button>
-            </article>
-          );
-        })}
-      </div>
-      {!frames.length && (
-        <div className="empty-workspace">
-          <ImagePlus size={40} />
-          <h2>Your artwork library</h2>
-        </div>
-      )}
-    </section>
-  );
-}
+export { AssetsWorkspace } from "./AssetsWorkspace";
 export function PlacementWorkspace({
   doc,
   scene,
@@ -223,29 +137,13 @@ export function PlacementWorkspace({
   });
   return (
     <div className="placement-workspace">
-      <div className="placement-bar">
-        <span>{scene.display_name} · 168 × 144</span>
-        <label>
-          <input
-            type="checkbox"
-            checked={snap}
-            onChange={(e) => setSnap(e.target.checked)}
-          />
-          Snap 8 px
-        </label>
-        <button
-          aria-label="Zoom out"
-          onClick={() => setZoom((z) => Math.max(0.5, z - 0.5))}
-        >
-          <Minus size={16} />
-        </button>
-        <span>{zoom * 100}%</span>
-        <button
-          aria-label="Zoom in"
-          onClick={() => setZoom((z) => Math.min(8, z + 0.5))}
-        >
-          <Plus size={16} />
-        </button>
+      <div className="canvas-options placement-options">
+        <label className="check-field"><input type="checkbox" checked={snap} onChange={e=>setSnap(e.target.checked)}/>Snap 8 px</label>
+      </div>
+      <div className="canvas-zoom" role="group" aria-label="Canvas zoom">
+        <button aria-label="Zoom out" onClick={()=>setZoom(z=>Math.max(.5,z-.5))}>−</button>
+        <button aria-label={`Zoom ${Math.round(zoom*100)} percent. Reset to 100 percent`} title="Reset to 100%" onClick={()=>setZoom(1)}>{Math.round(zoom*100)}%</button>
+        <button aria-label="Zoom in" onClick={()=>setZoom(z=>Math.min(8,z+.5))}>+</button>
         <button onClick={fit}>Fit</button>
       </div>
       <div className="placement-scroll" ref={area}>

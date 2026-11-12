@@ -783,3 +783,19 @@ Machine entry is distinct from Scene entry and Egg entry. It uses its own Start
 marker, not the scene_entry artwork. Its position is Studio layout (entries keyed
 by machine ID); dragging, Save and undo/redo must never change runtime source or
 interrupt preview. Moving a machine carries its entry marker with its States.
+
+Machine boxes contain their local States, entry, uniquely referenced flowchart
+instances, rendered transition paths, action diamonds and labels. Bounds must use
+rendered geometry so routing clearance and label width are not guessed. Edge/corner
+resizing cannot cut through those contents. Store manual dimensions in Studio
+layout only, with explicit Save and local undo/redo; never restart preview or send
+a backend authoring command for a resize. Resizing leaves child positions unchanged.
+
+Browser Map mode follows the desktop map interaction: properties at the top of
+its palette, layer selection plus visibility in the top controls, imported-sheet
+tile selection in the inspector. Maps are independent assets; Scene references
+are set from the Scene inspector or hierarchy drag/drop, never map properties.
+Painting queues strokes without resetting the tool. No map operation generates
+objects, machines or gameplay. Browser map names stay in the Studio archive
+sidecar with normal Save and undo/redo. Public readiness errors remain visible;
+never create hidden gameplay to make a newly attached map executable.

@@ -75,10 +75,16 @@ backend validation.
 
 ## Try sprite placement and movement
 
-1. Open **Assets → Import PNG** and choose a single sprite (up to 168 × 144).
-   Studio converts it to black/white, retaining transparency. Spritesheet slicing
-   and animation authoring are not exposed in this browser slice.
-2. Choose **Place in Scene** on the sprite and click inside Main's device canvas.
+1. Open **Assets → Import PNG** and choose a sprite or spritesheet.
+   The inline preview exposes frame width/height, X/Y margins and spacing. It
+   shows every complete slice before **Import sheet**; Cancel leaves the project
+   unchanged. Conversion remains black/white with transparency. The sheet itself
+   can exceed device dimensions; each frame currently fits within 168 × 144.
+   Import stores one complete image source with stable frame references.
+   Sheets stay grouped in Assets; zoom, click a frame, or drag a rectangular
+   selection. Shift-click also selects a rectangle. Frame selection changes no
+   source and does not consume frames. Animation creation is the next slice.
+2. Select one frame and choose **Place in Scene** on its sheet and click inside Main's device canvas.
    Placement returns to Select. Click or drag the object to select/move it; its
    name, sprite, initial position and visibility are in the inspector. Objects
    also appear in the hierarchy. Selecting there does not switch workspaces.
@@ -360,3 +366,96 @@ unused sockets pink; authored buttons are orange and sockets red. Green corners
 are State entries. Dragging a socket to a destination creates the public response;
 unused sockets do not block Run. Existing physical responses reveal the controller
 without generating more responses. Never silently delete authored logic.
+
+### Spritesheet acceptance
+
+Public-worker tests import a 256 × 128 sheet containing 512 frames, assign a
+frame to an existing object, undo/redo, save and reopen in a fresh worker. The
+complete source sheet and all frame references must survive. Slicing tests cover
+margins, spacing, row-major order, invalid dimensions and reverse rectangular
+selection. These checks do not establish mouse/touch usability; verify the visible
+import preview, frame picker and object appearance through Studio.
+
+## Browser Map workspace
+
+The top-bar Map icon opens a dedicated native map editor. It follows the desktop
+layout: map properties first in the dark palette, then selection, paint, bucket
+and erase; BG1/BG2/Collision selection and independent visibility controls are in
+one top bar. The tile picker is in the inspector, never a popout or another import.
+
+1. Open Map and create a named map with columns, rows, tile dimensions and a
+   Black/White base colour. This creates an independent asset, no Scene attachment,
+   objects, machines, input handlers or preview session.
+2. Select Paint and choose an already imported compatible spritesheet in the
+   inspector. Frames must match the map's tile dimensions. Click one tile or drag
+   a rectangular stamp; sheet zoom controls remain available. Paint is persistent.
+3. Paint BG1/BG2; choose Collision to paint blocked cells independently. Bucket
+   fills a contiguous region. Erase clears only the selected layer. Select can
+   box-select tiles and delete them with the visible button or Delete key.
+4. Maps appear in the project hierarchy. Drag one onto Main, or select Main and
+   set its Map reference in the inspector. Attached maps appear beneath their
+   Scenes. Select a map and use Open in Map editor; selecting alone does not switch
+   the workspace. Attachment is not a map property and never generates gameplay.
+5. Wheel zooms around the pointer; middle-drag pans. Touch supports two-finger
+   pan/pinch. Fit centres the map; views and brush sheet choices survive workspace
+   switches within the open project. Zoom above 100% uses integer multiples.
+6. Map properties allow rename, colour and resize. Names are Studio layout metadata;
+   dimensions/paint/colour are public transactions. Saving is explicit. Cropping
+   painted cells is refused, and tile dimensions are fixed after creation.
+
+Paint strokes show immediately and queue through the existing project-operation
+queue with current revisions. Waiting for the worker must not reset the tool or
+block the next stroke. A failed stroke is removed from the speculative display;
+its error remains visible. Sheet artwork is cached across document updates.
+Selecting, panning, zooming, changing layer visibility and renaming never stop
+preview. Actual source edits stop preview through the existing explicit policy.
+
+Source frames with margins/spacing are packed into a derived PNG inside the same
+project through browser file transport, then referenced with map.tilesets.set.
+This is asset preparation, not another user import or a private exporter. The
+original sheet and frame IDs remain intact. No native map JSON file is written.
+
+Verification covers map creation with unchanged Scene content, both artwork layers,
+collision, sliced-sheet preparation, attachment, undo/redo, resize, invalid-edit
+rollback and fresh-worker save/reopen. A separate API140 Run probe on a newly
+created Scene containing one attached map and no entities currently refuses with:
+`PREVIEW_START_FAILED: MAP_PREVIEW_UNSUPPORTED: private world logic requires exactly one map asset`.
+The returned source does contain one map asset. See tests/browser-map-check.cjs and
+its generated dist-test/browser/map-acceptance.json for the public-only reproduction.
+Do not add entities or hidden logic, rewrite source or use private hooks to bypass
+this refusal. Authoring/persistence passing does not establish map preview readiness.
+Mouse/touch usability still requires the user's Studio check.
+
+## Palette-aware artwork import
+
+Import now retains the original PNG and conversion recipe in Studio-owned archive
+metadata. Public `asset.upsert` receives only the converted monochrome PNG. A
+single import/update is one backend + metadata history step; Save remains explicit.
+The original artwork is not a runtime colour capability or exported game asset.
+Studio metadata is bounded to 48 MiB; the existing complete archive limit is 64 MiB.
+
+The import workspace has Colour / PeepOS / Compare views, shared pan/zoom, frame
+slicing in source pixels, and explicit output scale. Methods: Atkinson,
+Floyd–Steinberg, Jarvis–Judice–Ninke, Bayer 4x4/8x8, threshold, and editable scale-sized
+patterns for five tones. Nearest/smooth resampling, gamma, threshold and alpha cutoff
+are configurable. At output scale N, each source pixel produces one N×N painted pattern.
+Each scale retains its own edits in the saved recipe. Custom patterns use source
+pixel tones without smooth resampling; older 4×4 edits remain available at 4×. Output dimensions are validated against
+frame limits before import. Pattern/scale settings are not preview zoom settings.
+
+Aseprite (.ase/.aseprite), GPL, JASC PAL and hex/text palettes map exact RGB values
+to editable black/75%/50%/25%/white tones. Initial assignments use luminance and are
+visible for review. Image colours absent from the palette appear in the same assignment list, marked
+Out of palette, with their own tone dropdown. These assignments are saved separately
+from the imported palette and do not block import. Older nearest-colour choices
+remain the initial mapping until explicitly reassigned. Transparency is independent.
+
+The library has Colour / PeepOS display and Edit import for newly imported sheets.
+Edit import reuses asset/frame IDs. Older sheets lack their original colour source
+and retain their existing display. Scene/map colour display is a later integration;
+the emulator continues to render the actual monochrome output.
+
+Tests cover palette formats/chunk bounds, exact tone assignments, transparency,
+unmatched colours, deterministic patterns, conversion limits, and original-source
+archive roundtrip above the old 1 MiB metadata limit. Mouse/touch usability still
+requires interactive acceptance; automated tests do not claim it.
