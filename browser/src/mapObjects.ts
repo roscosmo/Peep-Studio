@@ -1,0 +1,24 @@
+import {nextId,type Scene,type Command,type DocumentResult} from "./model";
+import {mapBinding} from "./mapAuthoring";
+import {gridEntities,type GridEntity} from "./gridAuthoring";
+import {placeObject,assignSprite} from "./visualAuthoring";
+export function createMapObject(scene:Scene,position:{x:number;y:number}){
+  if(!mapBinding(scene))throw Error("Attach a map to this Scene first.");
+  const id=nextId("entity",gridEntities(scene).map(e=>e.entity_id));
+  return {id,commands:[{kind:"scene.entity.add",scene_id:scene.scene_id,entity_id:id,display_name:"New object",position}] as Command[]};
+}
+export function objectArtwork(doc:DocumentResult,scene:Scene,entity:GridEntity,frameId:string):Command[]{
+  if(!frameId)return [{kind:"scene.entity.set",scene_id:scene.scene_id,entity_id:entity.entity_id,changes:{visual_ref:null}}];
+  const frame=doc.document.compiled_asset_frames?.find(f=>f.frame_id===frameId);
+  if(!frame)throw Error("Choose an imported sprite.");
+  if(entity.visual_ref&&scene.objects.some(o=>o.object_id===entity.visual_ref))return assignSprite(scene,entity.visual_ref,frame);
+  const visual=placeObject(scene,{x:0,y:0},frame);
+  return [...visual.commands,{kind:"scene.entity.set",scene_id:scene.scene_id,entity_id:entity.entity_id,changes:{visual_ref:visual.id}}];
+}
+export function setObjectCollision(scene:Scene,id:string,enabled:boolean):Command{
+  const map=mapBinding(scene);if(!map)throw Error("The Scene has no map.");
+  return {kind:"scene.map.attach",scene_id:scene.scene_id,map:{...map,occupancy:[...map.occupancy.filter(o=>(o as {entity_ref:string}).entity_ref!==id),...(enabled?[{entity_ref:id}]:[])]}};
+}
+export function deleteMapObjects(scene:Scene,ids:string[]):Command[]{
+  return ids.map(entity_id=>({kind:"scene.entity.remove",scene_id:scene.scene_id,entity_id}));
+}

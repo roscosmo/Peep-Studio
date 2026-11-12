@@ -74,6 +74,7 @@ export type Selection = {
   kind:
     | "scene"
     | "map"
+    | "mapObject"
     | "machine"
     | "state"
     | "route"
@@ -112,7 +113,7 @@ type Data = {
   [key: string]: unknown;
 };
 type CanvasNode = Node<Data>;
-function MachineNode({ data }: NodeProps<CanvasNode>) {
+function MachineNode({ data, selected }: NodeProps<CanvasNode>) {
   return (
     <div className="machine-frame">
       <NodeResizer
@@ -120,6 +121,7 @@ function MachineNode({ data }: NodeProps<CanvasNode>) {
         minWidth={240}
         minHeight={160}
         handleClassName="machine-resize-corner"
+        handleStyle={{ opacity: selected ? 1 : 0 }}
         lineClassName="machine-resize-edge"
         shouldResize={(_, frame) =>
           containsMachineContent(
@@ -336,6 +338,20 @@ export function LogicCanvas({
   const reconnectTarget = useRef<string | null>(null);
   const nodesInitialized = useNodesInitialized();
   const focused = useRef<number | null>(null);
+  const openingFit = useRef<string | null>(null);
+  useEffect(() => {
+    if (!nodesInitialized || !nodes.length || openingFit.current === scene.scene_id) return;
+    let second = 0;
+    // Let content measurement update the machine frames before the final opening fit.
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => {
+        openingFit.current = scene.scene_id;
+        if (!focusConnection) void flow.fitView({ padding: 0.18, maxZoom: 1 });
+      });
+    });
+    return () => { cancelAnimationFrame(first); cancelAnimationFrame(second); };
+  }, [scene.scene_id, nodesInitialized, nodes, contentBounds, focusConnection, flow]);
+
   useEffect(() => {
     if (
       !focusConnection ||
@@ -499,7 +515,7 @@ export function LogicCanvas({
         data: {
           label: def?.display_name ?? "Missing flowchart",
           hasCheck: !!def?.parameters.length,
-          checkLabel: conditionLabel(def, instance?.call),
+          checkLabel: conditionLabel(def, instance?.call, scene),
           wired: !!instance,
           editCheck: () => {
             select({ kind: "flow", id: link.flowchart_id });
@@ -1036,7 +1052,7 @@ export function LogicCanvas({
       minZoom={0.25}
       maxZoom={2.5}
       fitView
-      fitViewOptions={{ padding: 0.18 }}
+      fitViewOptions={{ padding: 0.18, maxZoom: 1 }}
       panOnDrag={tool === "select" ? [0, 1, 2] : [1, 2]}
       nodesDraggable={editable && !busy && tool === "select"}
       nodesConnectable={editable}
@@ -1156,7 +1172,7 @@ export function LogicCanvas({
         <button aria-label="Zoom in" onClick={() => flow.zoomIn()}>
           +
         </button>
-        <button onClick={() => flow.fitView({ padding: 0.18, duration: 200 })}>
+        <button onClick={() => flow.fitView({ padding: 0.18, maxZoom: 1, duration: 200 })}>
           Fit
         </button>
       </div>

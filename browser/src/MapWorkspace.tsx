@@ -1,9 +1,13 @@
+import {MapObjectInspector} from "./MapObjectInspector";
+import {gridEntities,setGridPosition} from "./gridAuthoring";
+import {createMapObject,deleteMapObjects} from "./mapObjects";
+import {mapBinding} from "./mapAuthoring";
 import type {ArtworkSource} from "./artworkConversion";
 import {frameQueue,prepareMapCanvas} from "./mapViewport";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Eye, EyeOff, Layers, Shield, Grid2X2, Minus, Plus, Trash2 } from "lucide-react";
-import type { Command, DocumentResult, SpriteAsset, SpriteFrame } from "./model";
+import type { Command, DocumentResult, SpriteAsset, SpriteFrame, Scene } from "./model";
 import type { Layout } from "./layout";
 import { frameURL } from "./VisualWorkspace";
 import { fromBase64, toBase64 } from "./runtime";
@@ -29,14 +33,28 @@ export async function prepareTileSheet(doc:DocumentResult,map:MapAsset,asset:Spr
   return toBase64(new Uint8Array(await blob.arrayBuffer()));
 }
 
-export function MapWorkspace({doc,names,chosen,choose,inspector,commit,rename,readImage,writeImage,memory,busy,artworkSources}: {
-  doc:DocumentResult;names:Record<string,string>;chosen:string;choose:(id:string)=>void;inspector:HTMLElement|null;
+export function MapWorkspace({focusToken,focusObject,selectObject,chooseScene,openScene,showInspector,sceneId,doc,names,chosen,choose,inspector,commit,rename,readImage,writeImage,memory,busy,artworkSources}: {
+  focusToken?:unknown;focusObject?:string;selectObject?:(id:string,sceneId?:string)=>void;chooseScene:(id:string)=>void;openScene:()=>void;showInspector:()=>void;sceneId?:string;doc:DocumentResult;names:Record<string,string>;chosen:string;choose:(id:string)=>void;inspector:HTMLElement|null;
   commit:MapCommit;rename:(id:string,name:string)=>void;readImage:(path:string)=>Promise<string>;writeImage:(data:string)=>Promise<string>;
   memory:MapMemory;busy:boolean;artworkSources:Record<string,ArtworkSource>;
 }){
   const maps=doc.document.map_assets??[],map=maps.find(m=>m.asset_id===chosen)??maps[0];
-  const [creating,setCreating]=useState(false),[tool,setTool]=useState<'map'|'select'|'paint'|'fill'|'erase'>('map');
+  const [creating,setCreating]=useState(false),[tool,setTool]=useState<'map'|'select'|'paint'|'fill'|'erase'|'object'>('map');
   const [layer,setLayer]=useState(1),[hidden,setHidden]=useState<number[]>([]),[grid,setGrid]=useState(true);
+  const attachedScenes=doc.document.scenes.filter(s=>map&&mapBinding(s)?.asset_ref===map.asset_id);
+  const objectScene=attachedScenes.find(s=>s.scene_id===sceneId)??(attachedScenes.length===1?attachedScenes[0]:undefined);
+  const objects=objectScene?gridEntities(objectScene):[];
+  const [selectedObjects,setSelectedObjects]=useState<string[]>([]);
+  const selectedObject=objects.find(o=>o.entity_id===selectedObjects[0]);
+  const objectDrag=useRef<{start:{x:number;y:number};positions:{id:string;x:number;y:number}[]}|null>(null);
+  const [objectDelta,setObjectDelta]=useState({x:0,y:0});
+  useEffect(()=>{setSelectedObjects([]);objectDrag.current=null;setObjectDelta({x:0,y:0});},[objectScene?.scene_id,map?.asset_id]);
+  useEffect(()=>{if(focusObject&&objects.some(o=>o.entity_id===focusObject)){setSelectedObjects([focusObject]);setLayer(4);setTool('select');setHidden(h=>h.filter(n=>n!==4));}},[focusObject,focusToken,sceneId]);
+  async function editObjects(make:(s:Scene,d:DocumentResult)=>Command[]){
+    return commit(d=>{const scene=d.document.scenes.find(s=>s.scene_id===objectScene?.scene_id&&mapBinding(s)?.asset_ref===map?.asset_id);if(!scene)throw Error("Select the map attached to a Scene to edit its objects.");return make(scene,d);});
+  }
+  function deleteObjects(){if(!busy&&selectedObjects.length)void editObjects(s=>deleteMapObjects(s,selectedObjects)).then(ok=>{if(ok)setSelectedObjects([]);});}
+
   const [error,setError]=useState(''),[newName,setNewName]=useState('New map');
   const [size,setSize]=useState({width:32,height:24,tile_width:16,tile_height:16}),[colour,setColour]=useState<'white'|'black'>('white');
   const [sheet,setSheet]=useState(''),[tile,setTile]=useState(0),[endTile,setEndTile]=useState(0),[tileZoom,setTileZoom]=useState(2);
@@ -221,25 +239,36 @@ export function MapWorkspace({doc,names,chosen,choose,inspector,commit,rename,re
     </div></div></>}
   </>:<><h2>{tool==='erase'?'Erase tiles':'Selection'}</h2>{tool==='select'&&<button disabled={!selection} onClick={eraseSelection}><Trash2 size={16}/>Delete selected tiles</button>}</>,[creatingNow,map,names,doc,tool,layer,newName,size,colour,busy,commit,choose,rename,asset,tileset,sheetCount,columns,frameImages,images,tileZoom,stamp,tile,selection,memory,showColour,colourSheet,paletteAsset]);
   return <section className="map-workspace">
-    {inspector&&createPortal(inspectorContent,inspector)}
+    {inspector&&createPortal(layer===4&&tool!=='map'?<>
+      <label>Scene<select aria-label="Object Scene" value={objectScene?.scene_id??''} onChange={e=>chooseScene(e.target.value)}><option value="" disabled>Choose Scene…</option>{attachedScenes.map(s=><option key={s.scene_id} value={s.scene_id}>{s.display_name}</option>)}</select></label>
+      {!attachedScenes.length?<><p>This map is not attached to a Scene.</p><button onClick={openScene}>Open Scene properties</button></>:!objectScene?<p>Choose which Scene's objects to edit.</p>:selectedObject?<><MapObjectInspector doc={doc} scene={objectScene} object={selectedObject} busy={busy} edit={make=>{void editObjects(make);}}/>{selectedObjects.length>1&&<button onClick={deleteObjects}>Delete {selectedObjects.length} selected objects</button>}</>:<h2>Objects</h2>}
+    </>:inspectorContent,inspector)}
     {error&&<div role="alert" className="map-error">{error}<button onClick={()=>setError('')}>Dismiss</button></div>}
-    <div className="map-stage" ref={viewport} tabIndex={0} onKeyDown={e=>{if(e.key==='Delete'&&tool==='select'){e.preventDefault();e.stopPropagation();eraseSelection();}if(e.key==='Escape'){e.stopPropagation();gesture.current=null;setDraft([]);setSelection(null);}}}
-      onPointerDown={e=>{if(!map||creatingNow||!(e.target instanceof HTMLCanvasElement))return;e.currentTarget.focus({preventScroll:true});
+    <div className="map-stage" ref={viewport} tabIndex={0} onKeyDown={e=>{if(e.key==='Delete'&&tool==='select'){e.preventDefault();e.stopPropagation();if(layer===4)deleteObjects();else eraseSelection();}if(e.key==='Escape'){e.stopPropagation();objectDrag.current=null;setObjectDelta({x:0,y:0});gesture.current=null;setDraft([]);setSelection(null);}}}
+      onPointerDown={e=>{if(!map||creatingNow||!(e.target instanceof HTMLCanvasElement)&&!(e.button===1&&(e.target as Element).closest(".map-object")))return;e.currentTarget.focus({preventScroll:true});
         if(e.pointerType==='touch'){
           pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});
           if(pointers.current.size===2){const [a,b]=[...pointers.current.values()],r=e.currentTarget.getBoundingClientRect();pinch.current={distance:Math.hypot(a.x-b.x,a.y-b.y),center:{x:(a.x+b.x)/2-r.left,y:(a.y+b.y)/2-r.top},view:liveView.current};gesture.current=null;setDraft([]);e.currentTarget.setPointerCapture(e.pointerId);return;}
         }
         const p=point(e);if(e.button===1||(e.button===0&&tool==='select'&&!inside(p))){e.preventDefault();gesture.current={kind:'pan',pointer:e.pointerId,x:e.clientX,y:e.clientY,origin:liveView.current,last:p,cells:new Map(),layer};}else if(e.button===0&&inside(p)){
-        if(hidden.includes(layer)||(layer!==3&&tool!=='erase'&&!sheetCount))return;
+        if(tool==='object'){
+          if(!busy&&objectScene){let id='';void editObjects(s=>{const made=createMapObject(s,p);id=made.id;return made.commands;}).then(ok=>{if(ok){setSelectedObjects([id]);selectObject?.(id,objectScene?.scene_id);setLayer(4);setTool('select');}});}return;
+        }
+        if(hidden.includes(layer)||(layer!==3&&layer!==4&&tool!=='erase'&&tool!=='select'&&!sheetCount))return;
+        if(layer===4&&tool!=='select')return;
         if(tool==='fill'){void submit(floodCells(layerData[layer],map.snapshot.width,map.snapshot.height,p.x,p.y,layer===3?1:gid(tile)));return;}
-        if(tool==='paint'||tool==='erase'){gesture.current={kind:'paint',pointer:e.pointerId,x:e.clientX,y:e.clientY,origin:liveView.current,last:p,cells:new Map(),layer};stroke(p);}else if(tool==='select'){setSelection({x:p.x,y:p.y,x2:p.x,y2:p.y});gesture.current={kind:'select',pointer:e.pointerId,x:e.clientX,y:e.clientY,origin:liveView.current,last:p,cells:new Map(),layer};}else return;
+        if(tool==='paint'||tool==='erase'){gesture.current={kind:'paint',pointer:e.pointerId,x:e.clientX,y:e.clientY,origin:liveView.current,last:p,cells:new Map(),layer};stroke(p);}else if(tool==='select'){if(layer===4)setSelectedObjects([]);setSelection({x:p.x,y:p.y,x2:p.x,y2:p.y});gesture.current={kind:'select',pointer:e.pointerId,x:e.clientX,y:e.clientY,origin:liveView.current,last:p,cells:new Map(),layer};}else return;
       }else return;e.currentTarget.setPointerCapture(e.pointerId);}}
       onPointerMove={e=>{if(!map||creatingNow)return;
+        if(objectDrag.current){const p=point(e),start=objectDrag.current.start;setObjectDelta({x:p.x-start.x,y:p.y-start.y});return;}
         if(pointers.current.has(e.pointerId))pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});
         if(pinch.current&&pointers.current.size===2){const [a,b]=[...pointers.current.values()],r=e.currentTarget.getBoundingClientRect(),start=pinch.current;const raw=Math.max(.0625,Math.min(8,start.view.zoom*Math.hypot(a.x-b.x,a.y-b.y)/Math.max(1,start.distance))),z=raw>1?Math.max(1,Math.round(raw)):raw;rememberView({x:(a.x+b.x)/2-r.left-(start.center.x-start.view.x)*z/start.view.zoom,y:(a.y+b.y)/2-r.top-(start.center.y-start.view.y)*z/start.view.zoom,zoom:z});return;}
         const p=point(e);const nextHover=inside(p)&&["paint","erase","fill"].includes(tool)?p:null;setHover(old=>old?.x===nextHover?.x&&old?.y===nextHover?.y?old:nextHover);const g=gesture.current;if(!g)return;if(g.kind==='pan')rememberView({...liveView.current,x:g.origin.x+e.clientX-g.x,y:g.origin.y+e.clientY-g.y});else if(g.kind==='paint'&&inside(p))stroke(p);else if(g.kind==='select'&&inside(p))setSelection(s=>s?{...s,x2:p.x,y2:p.y}:s);}}
-      onPointerUp={e=>{pointers.current.delete(e.pointerId);if(pinch.current){if(pointers.current.size<2)pinch.current=null;if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);return;}const g=gesture.current;gesture.current=null;if(g?.kind==='paint'){const cells=[...g.cells.values()];setDraft([]);void submit(cells,g.layer);}if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);}}
-      onPointerCancel={()=>{gesture.current=null;pointers.current.clear();pinch.current=null;setDraft([]);}} onPointerLeave={()=>setHover(null)}>
+      onPointerUp={e=>{
+        if(objectDrag.current){const drag=objectDrag.current,p=point(e),dx=p.x-drag.start.x,dy=p.y-drag.start.y;objectDrag.current=null;setObjectDelta({x:0,y:0});if(dx||dy)void editObjects(s=>drag.positions.map(o=>setGridPosition(s,o.id,{x:o.x+dx,y:o.y+dy})));if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);return;}
+        if(layer===4&&gesture.current?.kind==='select'&&selection){const end=point(e);setSelectedObjects(objects.filter(o=>o.position.x>=Math.min(selection.x,end.x)&&o.position.x<=Math.max(selection.x,end.x)&&o.position.y>=Math.min(selection.y,end.y)&&o.position.y<=Math.max(selection.y,end.y)).map(o=>o.entity_id));setSelection(null);}
+        pointers.current.delete(e.pointerId);if(pinch.current){if(pointers.current.size<2)pinch.current=null;if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);return;}const g=gesture.current;gesture.current=null;if(g?.kind==='paint'){const cells=[...g.cells.values()];setDraft([]);void submit(cells,g.layer);}if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);}}
+      onPointerCancel={()=>{objectDrag.current=null;setObjectDelta({x:0,y:0});gesture.current=null;pointers.current.clear();pinch.current=null;setDraft([]);}} onPointerLeave={()=>setHover(null)}>
       {!creatingNow&&<canvas ref={canvas} aria-label="Map painting canvas"/>}
       {!creatingNow&&<>
         <div className="canvas-zoom" role="group" aria-label="Canvas zoom">
@@ -248,17 +277,26 @@ export function MapWorkspace({doc,names,chosen,choose,inspector,commit,rename,re
           <button aria-label="Zoom in" onClick={()=>zoom(1)}>+</button>
           <button onClick={fit}>Fit</button>
         </div>
+        {objectScene&&!hidden.includes(4)&&objects.map(o=>{
+          const visual=objectScene.objects.find(v=>v.object_id===o.visual_ref),frame=frames.find(f=>f.frame_id===visual?.defaults.visual_ref);
+          const delta=objectDrag.current?.positions.some(p=>p.id===o.entity_id)?objectDelta:{x:0,y:0};
+          return <button key={o.entity_id} className={`map-object ${selectedObjects.includes(o.entity_id)?'selected':''}`} aria-label={o.display_name}
+            style={{left:view.x+(o.position.x+delta.x)*map.snapshot.tilewidth*view.zoom,top:view.y+(o.position.y+delta.y)*map.snapshot.tileheight*view.zoom,width:(frame?.width??map.snapshot.tilewidth)*view.zoom,height:(frame?.height??map.snapshot.tileheight)*view.zoom,pointerEvents:layer===4&&tool==='select'?'auto':'none'}}
+            onPointerDown={e=>{if(e.button!==0||busy)return;e.preventDefault();e.stopPropagation();viewport.current?.focus({preventScroll:true});const ids=selectedObjects.includes(o.entity_id)?selectedObjects:e.shiftKey?[...selectedObjects,o.entity_id]:[o.entity_id];setSelectedObjects(ids);if(ids.length===1)selectObject?.(o.entity_id,objectScene?.scene_id);objectDrag.current={start:point(e),positions:objects.filter(o=>ids.includes(o.entity_id)).map(o=>({id:o.entity_id,...o.position}))};viewport.current?.setPointerCapture(e.pointerId);}}>
+            {frame?<img src={frameImages[frame.frame_id]} alt="" draggable={false}/>:<span>{o.display_name}</span>}
+          </button>;
+        })}
         <div className="canvas-options map-options">
           <div className="map-display-controls" role="group" aria-label="Map artwork display"><button aria-pressed={!paletteColour} onClick={()=>displayColour(false)}>Dither</button><button aria-pressed={paletteColour} onClick={()=>displayColour(true)}>Colour</button></div>
           <button aria-label="Grid" aria-pressed={grid} title="Grid" onClick={()=>setGrid(v=>!v)}><Grid2X2 size={17}/></button>
-      <div className="map-layer-controls">{[[1,'BG1'],[2,'BG2'],[3,'Collision']].map(([id,label])=><div key={id} className={layer===id?'active':''}>
-        <button aria-pressed={layer===id} onClick={()=>{setLayer(Number(id));setSelection(null);setHidden(h=>h.filter(n=>n!==id));}}>{id===3?<Shield size={16}/>:<Layers size={16}/>} {label}</button>
+      <div className="map-layer-controls">{[[1,'BG1'],[2,'BG2'],[3,'Collision'],[4,'Objects']].map(([id,label])=><div key={id} className={layer===id?'active':''}>
+        <button aria-pressed={layer===id} onClick={()=>{setLayer(Number(id));setSelection(null);if(Number(id)===4)setTool('select');else if(tool==='object')setTool('select');setHidden(h=>h.filter(n=>n!==id));}}>{id===3?<Shield size={16}/>:<Layers size={16}/>} {label}</button>
         <button aria-label={`${hidden.includes(Number(id))?'Show':'Hide'} ${label}`} onClick={()=>setHidden(h=>h.includes(Number(id))?h.filter(n=>n!==id):[...h,Number(id)])}>{hidden.includes(Number(id))?<EyeOff size={16}/>:<Eye size={16}/>}</button>
       </div>)}</div>
         </div>
       </>}
 
-      <nav className="palette map-palette" aria-label="Map tools">{(['map','select','paint','fill','erase'] as const).map(t=><button key={t} aria-label={t==='map'?'Map properties':t==='select'?'Select tiles':t==='paint'?'Paint tile':t==='fill'?'Paint bucket':'Erase tile'} aria-pressed={tool===t} className={tool===t?'active':''} disabled={t!=='map'&&creatingNow} onClick={()=>{setTool(t);setSelection(null);}}><img src={icon(t==='select'?'map-select':t)} alt=""/></button>)}</nav>
+      <nav className="palette map-palette" aria-label="Map tools">{(['map','select','paint','fill','erase','object'] as const).map(t=><button key={t} aria-label={t==='map'?'Map properties':t==='select'?'Select':t==='paint'?'Paint tile':t==='fill'?'Paint bucket':t==='object'?'Objects':'Erase tile'} aria-pressed={tool===t} className={tool===t?'active':''} disabled={t!=='map'&&creatingNow} onClick={()=>{showInspector();setTool(t);setSelection(null);if(t==='object'){setLayer(4);setSelectedObjects([]);setHidden(h=>h.filter(n=>n!==4));}else if(['paint','fill','erase'].includes(t)&&layer===4)setLayer(1);}}><img src={icon(t==='select'?'map-select':t)} alt=""/></button>)}</nav>
     </div>
   </section>;
 }

@@ -489,3 +489,66 @@ map viewport for this session. Decoded originals are cached and the map raster i
 invalidated when display mode or artwork changes, not decoded again on navigation.
 This changes editor display only: painting, atlas generation, preview and export
 continue to use the converted monochrome artwork.
+
+
+### Checked grid movement
+
+Map objects are created directly on the attached Scene's map, using its Objects
+palette tool. A click places a blank entity at the grid cell and selects it; no
+visual, occupancy, machine or response is generated. The Objects layer supports
+selection, box selection, group dragging, visibility and deletion. Inspector fields
+expose Name, Column/Row, Artwork, Movement controller and occupied-cell registration.
+Artwork assignment creates/binds the ordinary presentation object through public
+commands; the author does not detour through Placement. Map objects have hierarchy
+entries with Open in Map editor; their backing graphics are not duplicate rows.
+Objects stays visible for standalone maps too. Its inspector identifies the target
+Scene; if no Scene uses the map, Open Scene properties leads to the Scene-owned
+attachment control. A shared map requires a specific receiving Scene, never an
+implicit attachment. Shared maps show only that Scene's objects. The older Use map grid position control is removed from Placement.
+
+Flowchart presets include Cell clear (or Add collision check on a blank flow).
+After connecting its input, choose the grid object, cardinal adjacent cell and
+whether other objects block it. The definition uses a typed destination slot;
+each placement binds its own Scene declaration. The action selector exposes Move
+to checked cell, referencing that same declaration. Choosing a movement action
+binds its existing machine as position writer; conflicting ownership is reported.
+No event, State destination or route connection is invented. A failed check ends
+without executing the movement; the authored pass continuation remains intact.
+
+Public API140 discovery advertises destination.clear/destination.move. A dedicated
+packaged-worker test constructs the workflow from scratch, saves the unbound check,
+verifies all four directions, painted collision, map edges and optional occupied-cell
+checks, then undo/redo and save/fresh-worker reopen. Authoring/preview evidence is
+not a broader callable-flow device export claim; public readiness remains decisive.
+Camera authoring remains subsequent work.
+
+### Scene artwork palette
+
+Scene follows desktop's screen/UI placement palette: Select, Sprite, Animation,
+Text, Rectangle, Oval and Line, using the desktop icons and shape normalization.
+Sprites/animations are chosen in the inspector and placed on the device canvas.
+Text and shapes are drawn with a pointer drag. Creation returns to Select after a
+successful transaction; artwork can be moved, edited or deleted in Scene without
+creating a world entity or gameplay machine. Map-backed graphics are excluded
+from this canvas. Text, fill, dimensions, layer/order, animation and visibility
+properties use public authoring commands. Text on the editing canvas uses an
+8-pixel-cell browser font approximation; the emulator uses backend font rendering.
+Animation appearance playback is editor-only and never starts gameplay.
+
+Scene uses one viewport for wheel zoom, middle-button dragging, the zoom buttons
+and Fit. Wheel zoom anchors at the pointer; middle dragging also works over
+artwork. Palette scrolling remains separate. Navigation changes no authored
+coordinates and sends no backend requests. Focused navigation tests cover pointer
+anchoring, capture/cancellation, Fit and separation from left-button editing.
+
+Animation's inspector can create a clip from explicitly selected equal-size frames
+and a frame duration. No clip, machine, trigger or binding is inferred from an
+imported sheet. Selecting a clip and placing it adds only the presentation object
+and its authored animation binding.
+
+The public-worker acceptance fixture checks all palette-created object kinds,
+text/fill edits, identity/override/logic preservation through geometry edits,
+delete/undo/redo, archive reopen in a fresh worker, Map object separation, and a
+changed rendered framebuffer. Static component markup checks the actual Scene
+tool buttons and that Objects stays present in both attached and standalone Map
+contexts. These checks do not automate Studio or prove pointer/touch usability.

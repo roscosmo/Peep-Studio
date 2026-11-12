@@ -106,6 +106,7 @@ export type DocumentResult = {
     };
     scenes: Scene[];
     assets?: SpriteAsset[];
+    animations?: AnimationClip[];
     map_assets?: import("./mapAuthoring").MapAsset[];
     compiled_asset_frames?: SpriteFrame[];
     audio_cues?: { cue_id: string }[];
@@ -116,7 +117,9 @@ export type DocumentResult = {
   scene_capabilities?: Record<string, { supported_commands?: string[] }>;
 };
 export type Command = Record<string, unknown>;
+export type AnimationClip = {animation_id:string;display_name?:string;frame_refs:string[];frame_duration_ms:number[];loop_policy:string};
 export type SceneObject = {
+  animation_ref?:string; text?:string | Record<string,unknown>[]; font_id?:string; scale?:number; alignment?:"left"|"center"|"right"; line_direction?:"down_right"|"up_right";
   object_id: string;
   display_name?: string;
   kind: string;

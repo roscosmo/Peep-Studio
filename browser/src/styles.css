@@ -1156,12 +1156,14 @@ small {
 .placement-scroll {
   flex: 1;
   min-height: 0;
-  overflow: auto;
-  display: grid;
-  place-items: center;
-  padding: 35px 30px 35px 110px;
+  position: relative;
+  overflow: hidden;
+  display: block;
+  padding: 0;
   background: #e1e8e3;
 }
+.placement-scroll > .device-canvas {position:absolute;}
+.placement-scroll.panning, .placement-scroll.panning * {cursor:grabbing !important;}
 .placement-scroll .palette {
   top: 18px;
   left: 16px;
@@ -1226,7 +1228,7 @@ small {
     padding: 7px;
   }
   .placement-scroll {
-    padding-left: 95px;
+    padding: 0;
   }
 }
 
@@ -1476,3 +1478,18 @@ small {
 
 .map-display-controls {display:flex;gap:3px;}
 .map-display-controls button[aria-pressed=true] {background:#c8e9db;border-color:#268365;}
+
+.map-object {position:absolute;padding:0;border:1px dashed #5c8273;border-radius:0;background:#dbe6e180;z-index:2;min-width:0;min-height:0;cursor:move;touch-action:none;overflow:visible;}
+.map-object img {display:block;width:100%;height:100%;image-rendering:pixelated;pointer-events:none;}
+.map-object span {font-size:10px;pointer-events:none;}
+.map-object.selected {outline:2px solid #1689bd;outline-offset:1px;}
+.map-object-properties {border:0;padding:0;min-width:0;}
+
+.placement-tool-properties {border:0; padding:0; min-width:0;}
+.placement-asset-grid {display:grid; grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:6px;max-height:48vh;overflow:auto;margin:10px 0;}
+.placement-asset-grid button {position:relative;min-height:56px;padding:6px;}
+.placement-asset-grid button.chosen {outline:2px solid #2685c0;background:#dceef6;}
+.placement-asset-grid img {width:100%;height:48px;object-fit:contain;image-rendering:pixelated;}
+.placement-asset-grid span {position:absolute;right:2px;bottom:0;background:white;color:#183c32;padding:2px;}
+.placement-scroll .palette {max-height:calc(100% - 24px);overflow-y:auto;}
+.placement-inspector-content textarea {width:100%;min-height:64px;resize:vertical;}

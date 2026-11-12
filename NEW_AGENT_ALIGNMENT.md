@@ -799,3 +799,21 @@ Painting queues strokes without resetting the tool. No map operation generates
 objects, machines or gameplay. Browser map names stay in the Studio archive
 sidecar with normal Save and undo/redo. Public readiness errors remain visible;
 never create hidden gameplay to make a newly attached map executable.
+
+
+## Browser placement versus map objects
+
+Follow the desktop workspace distinction. Placement composes screen/UI graphics:
+sprites, animations, text and shapes. Map gameplay objects are placed, selected,
+moved and deleted directly in Map mode using its Objects tool/layer. They start
+without artwork or a movement controller; configure these in their inspector.
+Do not require a UI sprite to be placed first, then converted into a map object.
+The public backend's separate visual/entity records are implementation details,
+not a reason to send authors between workspaces to create one gameplay object.
+
+Keep the Map Objects tool visible even when no Scene is attached; expose the
+Scene context in its inspector instead of silently hiding the tool. Scene's
+palette must expose the actual sprite, animation, text, rectangle, oval and line
+workflows with the desktop icons. Renaming a generic Object button is not a
+replacement for implementing those tools. Verify rendered palette contents as
+well as backend commands; backend acceptance alone cannot prove tool visibility.

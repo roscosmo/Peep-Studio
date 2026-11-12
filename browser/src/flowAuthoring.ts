@@ -1,3 +1,4 @@
+import {destinationLabel} from "./gridAuthoring";
 import {
   nextId,
   linearResponse,
@@ -49,6 +50,7 @@ export function editableFlow(def?: FlowDefinition) {
     def.root === def.nodes[0].node_id
   )
     return true;
+  if (isGridFlow(def)) return true;
   const check = def.nodes.find((n) => n.node_id === def.root);
   const condition = check?.condition as
     | { binding?: unknown; operator?: string; value?: unknown }
@@ -95,6 +97,26 @@ export function editableFlow(def?: FlowDefinition) {
         n.output_ref === "blocked",
     )
   );
+}
+export function gridCheckFlow(def:FlowDefinition):FlowDefinition {
+  const flow=checkFlow(def);
+  flow.parameters=[{parameter_id:"cell",type:"destination",access:"read"}];
+  flow.nodes[0].label="Cell clear";
+  flow.nodes[0].condition={kind:"destination.clear",destination_ref:{parameter_ref:"cell"}};
+  return flow;
+}
+export function isGridFlow(def?:FlowDefinition):boolean {
+  if(!def)return false;
+  const expected=gridCheckFlow(blankFlow(def.flowchart_id));
+  const same=(actual:unknown,wanted:unknown):boolean=>{
+    if(actual===wanted)return true;
+    if(!actual||!wanted||typeof actual!=="object"||typeof wanted!=="object")return false;
+    const a=actual as Record<string,unknown>,b=wanted as Record<string,unknown>;
+    return Object.keys(a).length===Object.keys(b).length&&Object.keys(b).every(key=>Object.hasOwn(a,key)&&same(a[key],b[key]));
+  };
+  return same(def.parameters,expected.parameters)&&def.root===expected.root&&
+    same(def.outputs,expected.outputs)&&def.nodes.length===expected.nodes.length&&
+    expected.nodes.every(node=>same(def.nodes.find(n=>n.node_id===node.node_id),node));
 }
 function checkParameters() {
   return [
@@ -175,7 +197,7 @@ function routeCommand(scene: Scene, route: Route): Command {
   return { kind: "scene.response.set", scene_id: scene.scene_id, route };
 }
 function defaultArguments(def: FlowDefinition) {
-  return def.parameters.length ? { limit: 0 } : {};
+  return def.parameters.some(p=>p.parameter_id==="limit") ? { limit: 0 } : {};
 }
 export function attachFlow(
   scene: Scene,
@@ -226,14 +248,16 @@ export function attachFlow(
 export function addCondition(
   doc: DocumentResult,
   definitionId: string,
+  kind: "variable"|"grid" = "variable",
 ): Command[] {
   const def = doc.document.project.flowchart_definitions?.find(
     (f) => f.flowchart_id === definitionId,
   );
   if (!editableFlow(def) || !def || def.parameters.length)
     throw Error("Select a blank flowchart to add its first condition.");
+  const checked=kind==="grid"?gridCheckFlow(def):checkFlow(def);
   const commands: Command[] = [
-    { kind: "project.flowchart.set", definition: checkFlow(def) },
+    { kind: "project.flowchart.set", definition: checked },
   ];
   for (const scene of doc.document.scenes)
     for (const route of scene.machine_logic.routes) {
@@ -258,7 +282,7 @@ export function addCondition(
         );
         response.nodes.push({ node_id: id, kind: "return" });
         call.continuations = { ...exits, blocked: id };
-        call.arguments = defaultArguments(checkFlow(def));
+        call.arguments = defaultArguments(checked);
         changed = true;
       }
       if (changed) commands.push(routeCommand(scene, { ...route, response }));
@@ -368,8 +392,9 @@ export function createCheckPreset(
   doc: DocumentResult,
   scene: Scene,
   alias: string,
+  kind: "variable"|"grid" = "variable",
 ) {
-  const def = checkFlow(
+  const def = (kind==="grid"?gridCheckFlow:checkFlow)(
     blankFlow(
       nextId(
         "flow",
@@ -379,7 +404,7 @@ export function createCheckPreset(
       ),
     ),
   );
-  def.display_name = "Variable check";
+  def.display_name = kind==="grid"?"Cell clear":"Variable check";
   const next = structuredClone(doc);
   (next.document.project.flowchart_definitions ??= []).push(def);
   return [
@@ -430,8 +455,10 @@ export function createVariable(
 export function conditionLabel(
   def: FlowDefinition | undefined,
   call?: NonNullable<Route["response"]>["nodes"][number],
+  scene?: Scene,
 ) {
   if (!def?.parameters.length) return "In → Out";
+  if(isGridFlow(def))return scene?`${destinationLabel(scene,(call?.arguments as {cell?:string})?.cell)} · clear`:"Cell clear";
   const args = call?.arguments as
     | { value?: { variable_ref: string }; limit?: number }
     | undefined;

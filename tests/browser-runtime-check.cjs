@@ -869,6 +869,8 @@ app
       "PASS: blank/unwired flow, unfinished check Save, false blocks movement/State change, true moves pixels, shared definitions, independent preset, undo/redo and fresh-worker archive reopen.",
     );
     await require("./browser-map-check.cjs")(win);
+    await require("./browser-grid-check.cjs")(win);
+    await require("./browser-placement-check.cjs")(win);
     await require("./browser-session-check.cjs")(win, model);
     assert.deepEqual(
       externalRequests,

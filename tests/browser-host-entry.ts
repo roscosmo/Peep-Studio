@@ -11,3 +11,14 @@ export { preparePNG, frameURL } from "../browser/src/VisualWorkspace";
 export * from "../browser/src/mapAuthoring";
 export {prepareTileSheet} from "../browser/src/MapWorkspace";
 export {sheetAsset} from "../browser/src/visualAuthoring";
+
+export * as grid from "../browser/src/gridAuthoring";
+export * as model from "../browser/src/model";
+export * as flows from "../browser/src/flowAuthoring";
+export * as visual from "../browser/src/visualAuthoring";
+
+export * as mapObjects from "../browser/src/mapObjects";
+
+export * as placement from "../browser/src/placementAuthoring";
+
+export {workspaceMarkup} from "./browser-workspace-markup";

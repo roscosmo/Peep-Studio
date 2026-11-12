@@ -1,3 +1,8 @@
+import {createPlacement,type PlacementTool} from "./placementAuthoring";
+import {gridEntities,objectEntity} from "./gridAuthoring";
+import {MapObjectInspector} from "./MapObjectInspector";
+import {deleteMapObjects} from "./mapObjects";
+import {movePlacedObject} from "./visualAuthoring";
 import type {PreparedArtwork} from "./ArtworkImport";
 import { MapWorkspace, type MapCommit, type MapMemory } from "./MapWorkspace";
 import { attachMap, mapBinding } from "./mapAuthoring";
@@ -39,7 +44,6 @@ import { ObjectInspector, ActionInspector } from "./VisualInspector";
 import {
   sheetAsset,
   type SheetSlice,
-  placeObject,
   objectProperties,
   addMoveAction,
   removeMoveAction,
@@ -197,7 +201,7 @@ export default function App() {
   const [workspace, setWorkspace] = useState<"logic" | "scene" | "assets" | "map">(
     "logic",
   );
-  const [placementTool, setPlacementTool] = useState<"select" | "object">(
+  const [placementTool, setPlacementTool] = useState<PlacementTool>(
     "select",
   );
   const [placementFrame, setPlacementFrame] = useState("");
@@ -226,6 +230,7 @@ export default function App() {
       });
   }
   const [assetInspector,setAssetInspector]=useState<HTMLDivElement|null>(null);
+  const [placementInspector,setPlacementInspector]=useState<HTMLDivElement|null>(null);
   const [mapInspector, setMapInspector] = useState<HTMLDivElement|null>(null);
   const [selectedMap, setSelectedMap] = useState("");
   const mapMemory = useRef<MapMemory>({});
@@ -821,6 +826,7 @@ export default function App() {
         (s) => removePlacement(s, selection.id),
         () => selected({ kind: "scene", id: scene!.scene_id }),
       );
+    else if(selection.kind==="mapObject") edit(s=>deleteMapObjects(s,[selection.id]),()=>selected({kind:"scene",id:scene.scene_id}));
     else if (selection.kind === "object")
       edit(
         (s) => [
@@ -1243,7 +1249,8 @@ export default function App() {
                 {scene && (
                   <div className="tree-machine">
                     <small>OBJECTS</small>
-                    {(scene.objects ?? []).map((o) => (
+                    {gridEntities(scene).map(o=><button key={o.entity_id} className={selection.kind==='mapObject'&&selection.id===o.entity_id?'tree-selected':''} onClick={()=>selected({kind:'mapObject',id:o.entity_id})} onDoubleClick={()=>{setSelectedMap(mapBinding(scene)?.asset_ref??'');switchWorkspace('map');}}><Box size={14}/>{o.display_name}</button>)}
+                    {(scene.objects ?? []).filter(o=>!objectEntity(scene,o.object_id)).map((o) => (
                       <button
                         key={o.object_id}
                         className={
@@ -1393,7 +1400,7 @@ export default function App() {
             )}
           </div>
         ) : doc && workspace === "map" ? (
-          <MapWorkspace key={root} artworkSources={layout.artworkSources??{}} doc={doc} names={layout.mapNames??{}} chosen={selectedMap || mapBinding(scene)?.asset_ref || ""} choose={id=>selected({kind:"map",id})}
+          <MapWorkspace showInspector={()=>setInspector(true)} focusToken={selection} focusObject={selection.kind==="mapObject"?selection.id:undefined} selectObject={(id,target)=>{if(target)setSceneId(target);selected({kind:"mapObject",id});}} chooseScene={id=>{setSceneId(id);selected({kind:"scene",id});}} openScene={()=>{switchWorkspace("scene");selected({kind:"scene",id:scene?.scene_id??"main"});}} sceneId={scene?.scene_id} key={root} artworkSources={layout.artworkSources??{}} doc={doc} names={layout.mapNames??{}} chosen={selectedMap || mapBinding(scene)?.asset_ref || ""} choose={id=>selected({kind:"map",id})}
             inspector={mapInspector} commit={commitMap} rename={renameMap} busy={busy||!newModel} memory={mapMemory.current}
             readImage={async path=>{const r=await runtime.current!.transport<{data_base64:string}>("file.read",{root,path});return `data:image/png;base64,${r.data_base64}`;}}
             writeImage={async data_base64=>{const path=`imports/map-sheet-${crypto.randomUUID()}.png`;await runtime.current!.transport("file.write",{root,path,data_base64});return path;}}/>
@@ -1414,7 +1421,7 @@ export default function App() {
               setPlacementFrame(id);
               setWorkspace("scene");
               selected({ kind: "scene", id: scene?.scene_id ?? "main" });
-              setPlacementTool("object");
+              setPlacementTool("sprite");
             }}
           />
         ) : doc && scene && workspace === "scene" ? (
@@ -1429,29 +1436,22 @@ export default function App() {
               })
             }
             tool={placementTool}
-            setTool={(t) => {
-              setPlacementTool(t);
-              if (t === "object") setPlacementFrame("");
-            }}
+            setTool={(t) => {setPlacementTool(t);setInspector(true);}}
+            frameId={placementFrame} setFrame={setPlacementFrame} inspector={placementInspector}
+            edit={edit} remove={deleteSelected} openAssets={()=>switchWorkspace("assets")}
             busy={busy || !newModel}
-            place={(point) => {
+            place={(request) => {
               let id = "";
               edit(
                 (s, d) => {
-                  const placed = placeObject(
-                    s,
-                    point,
-                    d.document.compiled_asset_frames?.find(
-                      (f) => f.frame_id === placementFrame,
-                    ),
-                  );
+                  const placed = createPlacement(s,d,request);
                   id = placed.id;
                   return placed.commands;
                 },
                 () => selected({ kind: "object", id }),
               );
             }}
-            move={(id, p) => edit((s) => [objectProperties(s, id, p)])}
+            move={(id, p) => edit((s) => movePlacedObject(s, id, p))}
           />
         ) : doc && scene?.machine_logic ? (
           <ReactFlowProvider>
@@ -1709,9 +1709,9 @@ export default function App() {
           selectionKey={`${workspace}:${sceneId}:${JSON.stringify(selection)}`}
         >
           <div className="section-title">INSPECTOR</div>
-          {workspace === "map" ? <div ref={setMapInspector} className="map-inspector-content"/> : workspace === "assets" && newModel ? <div ref={setAssetInspector} className="asset-inspector-content"/> : scene && newModel ? (
+          {workspace === "scene" && placementTool!=="select" ? <div ref={setPlacementInspector} className="placement-inspector-content"/> : workspace === "map" ? <div ref={setMapInspector} className="map-inspector-content"/> : workspace === "assets" && newModel ? <div ref={setAssetInspector} className="asset-inspector-content"/> : scene && newModel ? (
             <>
-              {selection.kind === "map" ? <><h2>{layout.mapNames?.[selection.id]??selection.id}</h2><button onClick={()=>switchWorkspace("map")}>Open in Map editor</button></> : selection.kind === "flow" ? (
+              {selection.kind==="mapObject"&&gridEntities(scene).some(o=>o.entity_id===selection.id)?<><MapObjectInspector doc={doc} scene={scene} object={gridEntities(scene).find(o=>o.entity_id===selection.id)!} busy={busy} edit={make=>edit(make)}/><button onClick={()=>{setSelectedMap(mapBinding(scene)?.asset_ref??'');switchWorkspace('map');}}>Open in Map editor</button></>:selection.kind === "map" ? <><h2>{layout.mapNames?.[selection.id]??selection.id}</h2><button onClick={()=>switchWorkspace("map")}>Open in Map editor</button></> : selection.kind === "flow" ? (
                 <FlowInspector
                   key={selection.id}
                   document={doc}
@@ -1723,7 +1723,7 @@ export default function App() {
               ) : selection.kind === "object" &&
                 scene.objects?.some((o) => o.object_id === selection.id) ? (
                 <>
-                  <ObjectInspector
+                  <ObjectInspector scene={scene}
                     doc={doc!}
                     object={
                       scene.objects.find((o) => o.object_id === selection.id)!
@@ -1748,7 +1748,7 @@ export default function App() {
                     onClick={() => {
                       setPlacementFrame(selection.id);
                       setWorkspace("scene");
-                      setPlacementTool("object");
+                      setPlacementTool("sprite");
                     }}
                   >
                     Place in {scene.display_name}

@@ -5,7 +5,7 @@ import {
   type Route,
   type Scene,
 } from "./model";
-import { definitionFor, editableFlow } from "./flowAuthoring";
+import { definitionFor, editableFlow, isGridFlow } from "./flowAuthoring";
 
 export type UnfinishedConnection = {
   sceneId: string;
@@ -99,7 +99,7 @@ export function authoringFeedback(document: DocumentResult | null) {
         if (
           !editableFlow(def) ||
           !def?.parameters.length ||
-          args?.value !== undefined
+          (isGridFlow(def)?args?.cell:args?.value) !== undefined
         )
           continue;
         unfinished.push({
@@ -109,8 +109,8 @@ export function authoringFeedback(document: DocumentResult | null) {
           stateIds: route.from_states,
           location: `${scene.display_name} / ${def.display_name}`,
           trigger: triggerLabel(scene, route),
-          title: `${def.display_name} needs a variable`,
-          guidance:
+          title: `${def.display_name} needs ${isGridFlow(def)?"a checked cell":"a variable"}`,
+          guidance: isGridFlow(def)?"Choose the object and adjacent cell in the flowchart inspector.":
             "Choose the variable to check in the flowchart inspector, or create one there. The check and its connections are kept while you configure it.",
           technical: [],
         });
@@ -135,8 +135,8 @@ export function authoringFeedback(document: DocumentResult | null) {
         u.sceneId === target?.sceneId &&
         u.routeId === target.routeId &&
         (missingBinding
-          ? u.title.endsWith("needs a variable")
-          : !u.title.endsWith("needs a variable")),
+          ? (u.title.endsWith("needs a variable")||u.title.endsWith("needs a checked cell"))
+          : !(u.title.endsWith("needs a variable")||u.title.endsWith("needs a checked cell"))),
     );
     // Translate only the known missing-link diagnostic. Other failures on the
     // same response stay visible, even when that response is also unfinished.

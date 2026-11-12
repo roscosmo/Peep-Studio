@@ -1,8 +1,10 @@
+import {bindGridCheck,gridEntities,gridDestinations,gridObjectLabel} from "./gridAuthoring";
 import { useState } from "react";
 import type { Command, DocumentResult, Scene } from "./model";
 import { connectRoute, disconnectRoute, routeDestination } from "./model";
 import {
   addCondition,
+  isGridFlow,
   attachFlow,
   chooseDefinition,
   createCheckPreset,
@@ -83,6 +85,7 @@ export function FlowInspector({ document, scene, alias, busy, edit }: Props) {
       >
         Copy preset: Variable check
       </button>
+      <button disabled={busy} onClick={()=>edit((s,d)=>createCheckPreset(d,s,alias,"grid"))}>Copy preset: Cell clear</button>
     </details>
   );
   return (
@@ -128,7 +131,7 @@ export function FlowInspector({ document, scene, alias, busy, edit }: Props) {
               This definition has more complex logic. It is preserved; this
               first editor supports a single variable check.
             </p>
-          ) : check ? (
+          ) : isGridFlow(def) ? (<GridCheckFields scene={scene} alias={alias} busy={busy} edit={edit}/>) : check ? (
             <>
               <h3>If</h3>
               {use ? (
@@ -365,6 +368,7 @@ export function FlowInspector({ document, scene, alias, busy, edit }: Props) {
               >
                 Add condition
               </button>
+              <button disabled={busy} onClick={()=>edit((_s,d)=>addCondition(d,def.flowchart_id,"grid"))}>Add collision check</button>
             </>
           )}
           {sourcePicker}
@@ -463,4 +467,21 @@ export function FlowInspector({ document, scene, alias, busy, edit }: Props) {
       )}
     </section>
   );
+}
+
+function GridCheckFields({scene,alias,busy,edit}:Pick<Props,"scene"|"alias"|"busy"|"edit">){
+  const use=uses(scene,alias)[0];
+  const id=(use?.call.arguments as {cell?:string})?.cell;
+  const destination=gridDestinations(scene).find(d=>d.destination_id===id);
+  const [direction,setDirection]=useState("right");
+  const objects=gridEntities(scene);
+  const change=(entity=destination?.entity_ref,dir=destination?.cell.direction??direction,include=destination?.include_actors??true)=>{
+    if(entity)edit(s=>bindGridCheck(s,alias,entity,dir,include));
+  };
+  return <><h3>Cell clear</h3>{!use?<p>Input not connected.</p>:<>
+    <label>Object<select disabled={busy} value={destination?.entity_ref??""} onChange={e=>change(e.target.value)}><option value="" disabled>Choose object…</option>{objects.map(o=><option key={o.entity_id} value={o.entity_id}>{gridObjectLabel(scene,o)}</option>)}</select></label>
+    {!objects.length&&<p>Set an object's position to Map grid in its inspector.</p>}
+    <label>Adjacent cell<select disabled={busy} value={destination?.cell.direction??direction} onChange={e=>{setDirection(e.target.value);change(undefined,e.target.value);}}>{["left","right","up","down"].map(d=><option key={d} value={d}>{d[0].toUpperCase()+d.slice(1)}</option>)}</select></label>
+    <label className="check-field"><input type="checkbox" disabled={busy||!destination} checked={destination?.include_actors??true} onChange={e=>change(undefined,undefined,e.target.checked)}/>Check other objects</label>
+  </>}</>;
 }

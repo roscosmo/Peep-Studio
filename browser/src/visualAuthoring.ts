@@ -1,3 +1,4 @@
+import {gridDestinations,gridEntities,destinationLabel,objectEntity,setGridPosition} from "./gridAuthoring";
 import {
   nextId,
   linearResponse,
@@ -153,8 +154,9 @@ export function assignSprite(
   return commands;
 }
 export type MoveAction = {
-  kind: "object.move_by" | "object.set_position";
-  object_ref: string;
+  kind: "object.move_by" | "object.set_position" | "destination.move";
+  object_ref?: string;
+  destination_ref?: string;
   dx?: number;
   dy?: number;
   x?: number;
@@ -237,7 +239,15 @@ export function updateMoveAction(
     throw Error("Action no longer exists.");
   node.actions[index] = action;
   const commands: Command[] = [];
-  if (scene.objects.some((o) => o.object_id === action.object_ref)) {
+  if(action.kind==="destination.move"){
+    const destination=gridDestinations(scene).find(d=>d.destination_id===action.destination_ref);
+    const entity=gridEntities(scene).find(e=>e.entity_id===destination?.entity_ref);
+    if(entity){
+      if(entity.position_writer&&entity.position_writer!==route.machine_ref)throw Error("Another machine controls this object's grid position.");
+      commands.push({kind:"scene.entity.set",scene_id:scene.scene_id,entity_id:entity.entity_id,changes:{position_writer:route.machine_ref}});
+    }
+  }
+  if (action.kind!=="destination.move"&&scene.objects.some((o) => o.object_id === action.object_ref)) {
     const machine = scene.machine_logic.machines.find(
       (m) => m.machine_id === route.machine_ref,
     )!;
@@ -269,7 +279,7 @@ export function updateMoveAction(
       existing.properties = [
         ...new Set([...existing.properties, ...properties]),
       ];
-    else writes.push({ object_ref: action.object_ref, properties });
+    else writes.push({ object_ref: action.object_ref!, properties });
     commands.push({
       kind: "scene.machine.set",
       scene_id: scene.scene_id,
@@ -319,6 +329,7 @@ export function removeMoveAction(
   ];
 }
 export function moveLabel(action: Record<string, unknown>, scene: Scene) {
+  if(action.kind==="destination.move")return `Move ${destinationLabel(scene,String(action.destination_ref??""))} · 1 cell`;
   const object = scene.objects.find((o) => o.object_id === action.object_ref);
   if (!object) return "Choose object";
   const name = object.display_name ?? object.object_id;
@@ -327,4 +338,10 @@ export function moveLabel(action: Record<string, unknown>, scene: Scene) {
     : action.kind === "object.set_position"
       ? `Place ${name} · ${action.x ?? "—"}, ${action.y ?? "—"}`
       : String(action.kind);
+}
+
+export function movePlacedObject(scene:Scene,id:string,p:{x:number;y:number}):Command[]{
+  const entity=objectEntity(scene,id),map=(scene.world as {map?:{cell_width:number;cell_height:number}}|undefined)?.map;
+  if(entity&&map)return [setGridPosition(scene,entity.entity_id,{x:Math.round(p.x/map.cell_width),y:Math.round(p.y/map.cell_height)})];
+  return [objectProperties(scene,id,p)];
 }

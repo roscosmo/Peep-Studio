@@ -1,0 +1,16 @@
+import type {DocumentResult,Scene,Command} from "./model";
+import {NumberField} from "./VisualInspector";
+import {mapBinding} from "./mapAuthoring";
+import {type GridEntity,setGridPosition} from "./gridAuthoring";
+import {objectArtwork,setObjectCollision,deleteMapObjects} from "./mapObjects";
+export function MapObjectInspector({doc,scene,object,edit,busy}:{doc:DocumentResult;scene:Scene;object:GridEntity;busy:boolean;edit:(make:(scene:Scene,doc:DocumentResult)=>Command[])=>void}){
+ const visual=scene.objects.find(o=>o.object_id===object.visual_ref);
+ const change=(changes:Record<string,unknown>)=>edit(s=>[{kind:"scene.entity.set",scene_id:s.scene_id,entity_id:object.entity_id,changes}]);
+ return <fieldset disabled={busy} className="map-object-properties"><h2>Object</h2>
+ <label>Name<input key={object.entity_id+object.display_name} defaultValue={object.display_name} maxLength={96} onBlur={e=>{const name=e.target.value.trim();if(name&&name!==object.display_name)change({display_name:name});}} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/></label>
+ <div className="field-pair"><NumberField label="Column" value={object.position.x} change={x=>edit(s=>[setGridPosition(s,object.entity_id,{...object.position,x})])}/><NumberField label="Row" value={object.position.y} change={y=>edit(s=>[setGridPosition(s,object.entity_id,{...object.position,y})])}/></div>
+ <label>Artwork<select value={visual?.defaults.visual_ref??""} onChange={e=>edit((s,d)=>objectArtwork(d,s,object,e.target.value))}><option value="">No artwork</option>{doc.document.assets?.map(a=><optgroup key={a.asset_id} label={a.display_name??a.asset_id}>{a.frames.map(f=><option key={f.frame_id} value={f.frame_id}>{f.display_name??f.frame_id}</option>)}</optgroup>)}</select></label>
+ <label>Movement controller<select value={object.position_writer??""} onChange={e=>change({position_writer:e.target.value||null})}><option value="">None</option>{scene.machine_logic.machines.map(m=><option key={m.machine_id} value={m.machine_id}>{m.display_name}</option>)}</select></label>
+ <label className="check-field"><input type="checkbox" checked={!!mapBinding(scene)?.occupancy.some(o=>(o as {entity_ref:string}).entity_ref===object.entity_id)} onChange={e=>edit(s=>[setObjectCollision(s,object.entity_id,e.target.checked)])}/>Occupies a collision cell</label>
+ <button onClick={()=>edit(s=>deleteMapObjects(s,[object.entity_id]))}>Delete object</button></fieldset>;
+}
