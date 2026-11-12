@@ -1493,3 +1493,37 @@ small {
 .placement-asset-grid span {position:absolute;right:2px;bottom:0;background:white;color:#183c32;padding:2px;}
 .placement-scroll .palette {max-height:calc(100% - 24px);overflow-y:auto;}
 .placement-inspector-content textarea {width:100%;min-height:64px;resize:vertical;}
+
+/* Tile artwork is one raster; the hit targets never introduce spacing or artwork seams. */
+.map-tiles {position:relative;display:block;}
+.map-tiles canvas {display:block;image-rendering:pixelated;pointer-events:none;}
+.inspector .map-tiles button {position:absolute;margin:0;padding:0;border:0;border-radius:0;min-height:0;min-width:0;background:transparent;touch-action:none;}
+.inspector .map-tiles button:hover:not(:disabled) {background:transparent;border:0;}
+.inspector .map-tiles button:focus-visible {outline:3px solid #fff;outline-offset:-4px;}
+.map-tiles .tile-grid-overlay {position:absolute;inset:0;pointer-events:none;}
+
+.map-grid-controls {display:flex;align-items:center;gap:2px;}
+.map-grid-settings {position:relative;}
+.map-grid-settings summary {display:flex;align-items:center;justify-content:center;min-width:30px;min-height:38px;border:1px solid var(--line);border-radius:6px;cursor:pointer;list-style:none;}
+.map-grid-settings summary::-webkit-details-marker {display:none;}
+.map-grid-settings[open] summary {background:#e5efe8;}
+.map-grid-dropdown {position:absolute;right:0;top:calc(100% + 8px);z-index:10;width:190px;padding:12px;display:grid;gap:12px;background:#f9faf9;border:1px solid var(--line);border-radius:8px;box-shadow:0 5px 16px #0003;}
+.map-grid-dropdown label {display:flex;align-items:center;justify-content:space-between;gap:12px;}
+.map-grid-dropdown input[type="color"] {width:66px;height:38px;padding:3px;cursor:pointer;}
+.map-grid-dropdown .grid-thickness-slider {display:grid;gap:4px;}
+.grid-thickness-slider span {display:flex;justify-content:space-between;align-items:center;}
+.grid-thickness-slider input[type="range"] {width:100%;min-width:0;height:32px;margin:0;padding:0;accent-color:#167bba;cursor:pointer;}
+
+.grid-colour-swatches {display:grid;grid-template-columns:repeat(4,1fr);gap:5px;}
+.canvas-options .grid-colour-swatches button {min-width:0;min-height:40px;padding:5px;border:2px solid transparent;background:transparent;}
+.grid-colour-swatches button span {display:block;width:26px;height:26px;border:1px solid #52665e;border-radius:4px;pointer-events:none;}
+.canvas-options .grid-colour-swatches button[aria-pressed="true"] {border-color:#167bba;background:#e1eff7;}
+.canvas-options .grid-colour-swatches button:focus-visible {outline:2px solid #167bba;outline-offset:1px;}
+
+.map-basic-brushes {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:14px;}
+.inspector .map-basic-brushes button {display:flex;flex-direction:column;gap:6px;margin:0;padding:8px 3px;font-size:11px;}
+.map-basic-brushes button span {width:28px;height:28px;border:1px solid #63766b;border-radius:3px;}
+.basic-tile-black {background:#000;}
+.basic-tile-white {background:#fff;}
+.basic-tile-transparent {background:repeating-conic-gradient(#ccd4cf 0% 25%,#fff 0% 50%) 0 0/10px 10px;}
+.inspector .map-basic-brushes button[aria-pressed="true"] {outline:2px solid #1689bd;outline-offset:-2px;background:#e1eff7;}

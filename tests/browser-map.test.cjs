@@ -16,3 +16,28 @@ test('map references and names remain independent of Scene logic',()=>{
  const l=readLayout({version:1,scenes:{},mapNames:{world:'Forest'}});assert.equal(pruneLayout(l,{document:{scenes:[]}}).mapNames.world,'Forest');
  assert.equal(resourcePath('assets/maps/world.tmj','../../imports/sheet.png'),'imports/sheet.png');assert.equal(relativeResource('assets/maps/world.tmj','imports/sheet.png'),'../../imports/sheet.png');assert.throws(()=>resourcePath('map.tmj','../../outside'),/leaves/);
 });
+
+test('deleted library sheets cannot become map brushes; painted copies and imported tilesets survive',()=>{
+ const {mapPaintingSheets,resolveMapBrush}=require('../dist-test/browser-model/mapAuthoring.js');
+ const sheet={asset_id:'sheet',frames:[{frame_id:'tile',source_rect:{x:0,y:0,width:16,height:16}}]};
+ const native={firstgid:1,name:'Imported tiles',tilecount:2};
+ const copy={firstgid:3,name:'studio.asset:sheet',tilecount:1};
+ const fixture={...map,snapshot:{...map.snapshot,tilesets:[native,copy]}};
+ const before=JSON.stringify(fixture);
+ assert.equal(resolveMapBrush(fixture,[sheet],'sheet').asset,sheet);
+ assert.deepEqual(resolveMapBrush(fixture,[],'sheet'),{asset:undefined,tileset:undefined});
+ assert.equal(resolveMapBrush(fixture,[],'3').tileset,undefined);
+ assert.equal(resolveMapBrush(fixture,[],'').tileset,undefined);
+ assert.deepEqual(mapPaintingSheets(fixture),[native]);
+ assert.equal(resolveMapBrush(fixture,[],'1').tileset,native);
+ assert.equal(resolveMapBrush(fixture,[sheet],'sheet').asset,sheet); // Undo restores the choice.
+ assert.equal(JSON.stringify(fixture),before);
+});
+
+test('transparent bucket clears only the connected region on its selected layer',()=>{
+ const cells=floodCells([7,7,2,7,2,2],3,2,0,0,0);
+ assert.deepEqual(cells.map(c=>c.y*3+c.x).sort((a,b)=>a-b),[0,1,3]);
+ assert.ok(cells.every(c=>c.tile===0));
+ const commands=paintCommands('world',2,cells);
+ assert.ok(commands.every(c=>c.layer_id===2));
+});

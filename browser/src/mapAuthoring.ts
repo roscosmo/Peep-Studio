@@ -48,3 +48,13 @@ export function paintCommands(map:string,layer:number,cells:TileCell[]):Command[
   if(cells.length>18000)throw Error('This stroke is too large. Paint a smaller region.');
   return [{kind:'map.paint',asset_id:map,layer_id:layer,cells}];
 }
+
+// Generated map copies preserve painted cells, but are never independent brushes.
+export function mapPaintingSheets(map:MapAsset|undefined){
+  return map?.snapshot.tilesets.filter(t=>!t.name?.startsWith('studio.asset:')&&t.name!=='studio.basic:solid')??[];
+}
+export function resolveMapBrush(map:MapAsset|undefined,assets:SpriteAsset[],sheet:string){
+  const asset=assets.find(a=>a.asset_id===sheet&&map&&sheetCompatible(map,a));
+  const tileset=asset?undefined:mapPaintingSheets(map).find(t=>String(t.firstgid)===sheet);
+  return {asset,tileset};
+}

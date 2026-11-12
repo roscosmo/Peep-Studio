@@ -19,3 +19,33 @@ export function prepareMapCanvas(canvas:HTMLCanvasElement,width:number,height:nu
   context.clearRect(0,0,w,h);
   return context;
 }
+
+// Composite tiles at native resolution before scaling. Bounded regions include a
+// halo for filtering; integer device-pixel clips partition their shared edges.
+export function drawNativeMap(
+  target:CanvasRenderingContext2D, scratch:HTMLCanvasElement,
+  view:{x:number;y:number;zoom:number}, dpr:number,
+  bounds:{left:number;top:number;right:number;bottom:number},
+  tileWidth:number,tileHeight:number,
+  paint:(context:CanvasRenderingContext2D,left:number,top:number,right:number,bottom:number)=>void,
+) {
+  const stepX=Math.max(1,Math.floor(512/tileWidth)),stepY=Math.max(1,Math.floor(512/tileHeight));
+  const scale=dpr*view.zoom,offsetX=dpr*view.x,offsetY=dpr*view.y;
+  for(let top=bounds.top;top<bounds.bottom;top+=stepY)for(let left=bounds.left;left<bounds.right;left+=stepX){
+    const right=Math.min(bounds.right,left+stepX),bottom=Math.min(bounds.bottom,top+stepY);
+    const l=Math.max(bounds.left,left-1),t=Math.max(bounds.top,top-1);
+    const r=Math.min(bounds.right,right+1),b=Math.min(bounds.bottom,bottom+1);
+    const ctx=prepareMapCanvas(scratch,(r-l)*tileWidth,(b-t)*tileHeight,1);
+    ctx.imageSmoothingEnabled=false;
+    ctx.setTransform(1,0,0,1,-l*tileWidth,-t*tileHeight);
+    paint(ctx,l,t,r,b);
+    const x=Math.round(offsetX+left*tileWidth*scale),y=Math.round(offsetY+top*tileHeight*scale);
+    const endX=Math.round(offsetX+right*tileWidth*scale),endY=Math.round(offsetY+bottom*tileHeight*scale);
+    target.save();
+    target.setTransform(1,0,0,1,0,0);
+    target.beginPath();target.rect(x,y,endX-x,endY-y);target.clip();
+    target.imageSmoothingEnabled=view.zoom<1;
+    target.drawImage(scratch,offsetX+l*tileWidth*scale,offsetY+t*tileHeight*scale,scratch.width*scale,scratch.height*scale);
+    target.restore();
+  }
+}

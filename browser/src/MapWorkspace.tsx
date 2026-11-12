@@ -1,21 +1,22 @@
+import {MapTilePicker} from "./MapTilePicker";
 import {MapObjectInspector} from "./MapObjectInspector";
 import {gridEntities,setGridPosition} from "./gridAuthoring";
 import {createMapObject,deleteMapObjects} from "./mapObjects";
 import {mapBinding} from "./mapAuthoring";
 import type {ArtworkSource} from "./artworkConversion";
-import {frameQueue,prepareMapCanvas} from "./mapViewport";
+import {frameQueue,prepareMapCanvas,drawNativeMap} from "./mapViewport";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Eye, EyeOff, Layers, Shield, Grid2X2, Minus, Plus, Trash2 } from "lucide-react";
+import { Eye, EyeOff, Layers, Shield, Grid2X2, ChevronDown, Minus, Plus, Trash2 } from "lucide-react";
 import type { Command, DocumentResult, SpriteAsset, SpriteFrame, Scene } from "./model";
 import type { Layout } from "./layout";
 import { frameURL } from "./VisualWorkspace";
 import { fromBase64, toBase64 } from "./runtime";
-import { addMapSheet, floodCells, lineCells, mapSheet, paintCommands, resizeMap, resourcePath, sheetColumns, sheetCompatible, type MapAsset, type TileCell } from "./mapAuthoring";
+import { mapPaintingSheets, resolveMapBrush, addMapSheet, floodCells, lineCells, mapSheet, paintCommands, resizeMap, relativeResource, resourcePath, sheetColumns, sheetCompatible, type MapAsset, type TileCell } from "./mapAuthoring";
 
 export type MapCommit = (build:(doc:DocumentResult)=>Command[]|Promise<Command[]>, layout?:(l:Layout,d:DocumentResult)=>Layout)=>Promise<boolean>;
 export type MapView = {x:number;y:number;zoom:number};
-export type MapMemory = Record<string,{view?:MapView;sheet?:string;tile?:number;paletteColour?:boolean}>;
+export type MapMemory = Record<string,{view?:MapView;sheet?:string;tile?:number;paletteColour?:boolean;gridColour?:string;gridThickness?:number}>;
 const icon=(name:string)=>`${import.meta.env.BASE_URL}tool-icons/${name}.png`;
 const image=(url:string)=>new Promise<HTMLImageElement>((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(Error('Could not read map artwork.'));im.src=url;});
 export async function prepareTileSheet(doc:DocumentResult,map:MapAsset,asset:SpriteAsset){
@@ -41,6 +42,11 @@ export function MapWorkspace({focusToken,focusObject,selectObject,chooseScene,op
   const maps=doc.document.map_assets??[],map=maps.find(m=>m.asset_id===chosen)??maps[0];
   const [creating,setCreating]=useState(false),[tool,setTool]=useState<'map'|'select'|'paint'|'fill'|'erase'|'object'>('map');
   const [layer,setLayer]=useState(1),[hidden,setHidden]=useState<number[]>([]),[grid,setGrid]=useState(true);
+  const [gridColour,setGridColour]=useState('#688998'),[gridThickness,setGridThickness]=useState(1);
+  function changeGridStyle(colour:string,thickness:number){
+    setGridColour(colour);setGridThickness(thickness);
+    if(map)Object.assign(memory[map.asset_id]??={}, {gridColour:colour,gridThickness:thickness});
+  }
   const attachedScenes=doc.document.scenes.filter(s=>map&&mapBinding(s)?.asset_ref===map.asset_id);
   const objectScene=attachedScenes.find(s=>s.scene_id===sceneId)??(attachedScenes.length===1?attachedScenes[0]:undefined);
   const objects=objectScene?gridEntities(objectScene):[];
@@ -62,19 +68,18 @@ export function MapWorkspace({focusToken,focusObject,selectObject,chooseScene,op
   const [view,setView]=useState<MapView>({x:0,y:0,zoom:1}),[images,setImages]=useState<Record<string,HTMLImageElement>>({});
   const liveView=useRef(view);
   const viewQueue=useMemo(()=>frameQueue(requestAnimationFrame,cancelAnimationFrame),[]);
-  const mapRaster=useRef<{canvas:HTMLCanvasElement;key:unknown[]}|null>(null);
+  const mapRaster=useRef<{canvas:HTMLCanvasElement;scratch:HTMLCanvasElement;key:unknown[]}|null>(null);
   const drawQueue=useMemo(()=>frameQueue(requestAnimationFrame,cancelAnimationFrame),[]);
   useEffect(()=>()=>{viewQueue.cancel();drawQueue.cancel();},[viewQueue,drawQueue]);
   const [hover,setHover]=useState<{x:number;y:number}|null>(null),[selection,setSelection]=useState<{x:number;y:number;x2:number;y2:number}|null>(null);
   const [pending,setPending]=useState<{id:number;layer:number;cells:TileCell[]}[]>([]),[draft,setDraft]=useState<TileCell[]>([]);
   const viewport=useRef<HTMLDivElement>(null),canvas=useRef<HTMLCanvasElement>(null),serial=useRef(0);
-  const tileDrag=useRef<number|null>(null);
   const pointers=useRef(new Map<number,{x:number;y:number}>());
   const pinch=useRef<{distance:number;center:{x:number;y:number};view:MapView}|null>(null);
   const gesture=useRef<{kind:'pan'|'paint'|'select';pointer:number;x:number;y:number;origin:MapView;last:{x:number;y:number};cells:Map<string,TileCell>;layer:number}|null>(null);
   const box=useRef({width:800,height:600}),[boundsVersion,resize]=useState(0);
-  const asset=doc.document.assets?.find(a=>a.asset_id===sheet&&map&&sheetCompatible(map,a));
-  const tileset=map?.snapshot.tilesets.find(t=>String(t.firstgid)===sheet)??(!asset?map?.snapshot.tilesets[0]:undefined);
+  const basic=sheet.startsWith('@basic:')?sheet.slice(7):null;
+  const {asset,tileset}=resolveMapBrush(map,doc.document.assets??[],sheet);
   const paletteAsset=asset??doc.document.assets?.find(a=>tileset?.name===`studio.asset:${a.asset_id}`);
   const original=paletteAsset?artworkSources[paletteAsset.asset_id]:undefined;
   const colourCache=useRef(new WeakMap<ArtworkSource,Promise<HTMLImageElement>>());
@@ -134,7 +139,13 @@ export function MapWorkspace({focusToken,focusObject,selectObject,chooseScene,op
   function fit(){if(!map)return;if(viewport.current)box.current={width:viewport.current.clientWidth,height:viewport.current.clientHeight};const s=map.snapshot,w=s.width*s.tilewidth,h=s.height*s.tileheight,z=Math.max(.05,Math.min(4,(box.current.width-64)/w,(box.current.height-64)/h));rememberView({x:(box.current.width-w*z)/2,y:(box.current.height-h*z)/2,zoom:z});}
   useEffect(()=>{if(!viewport.current)return;const observer=new ResizeObserver(([entry])=>{if(box.current.width===entry.contentRect.width&&box.current.height===entry.contentRect.height)return;box.current={width:entry.contentRect.width,height:entry.contentRect.height};resize(n=>n+1);});observer.observe(viewport.current);return()=>observer.disconnect();},[creatingNow]);
   useEffect(()=>{
-    if(!map)return;const saved=memory[map.asset_id];setPaletteColour(saved?.paletteColour??false);setSheet(saved?.sheet??doc.document.assets?.find(a=>sheetCompatible(map,a))?.asset_id??String(map.snapshot.tilesets[0]?.firstgid??''));setTile(saved?.tile??0);setEndTile(saved?.tile??0);setSelection(null);setDraft([]);setPending([]);gesture.current=null;
+    if(!sheet||basic||asset||tileset)return;
+    setSheet('');setTile(0);setEndTile(0);setHover(null);setDraft([]);
+    if(gesture.current?.kind==='paint')gesture.current=null;
+    if(map)Object.assign(memory[map.asset_id]??={}, {sheet:'',tile:0});
+  },[sheet,basic,asset,tileset,map?.asset_id]);
+  useEffect(()=>{
+    if(!map)return;const saved=memory[map.asset_id];setGridColour(saved?.gridColour??'#688998');setGridThickness(saved?.gridThickness??1);setPaletteColour(saved?.paletteColour??false);setSheet(saved?.sheet??doc.document.assets?.find(a=>sheetCompatible(map,a))?.asset_id??'@basic:black');setTile(saved?.tile??0);setEndTile(saved?.tile??0);setSelection(null);setDraft([]);setPending([]);gesture.current=null;
     viewQueue.cancel();drawQueue.cancel();if(saved?.view){liveView.current=saved.view;setView(saved.view);}else fit();
   },[map?.asset_id]);
   useEffect(()=>{if(map&&!memory[map.asset_id]?.view)fit();},[boundsVersion]);
@@ -146,7 +157,7 @@ export function MapWorkspace({focusToken,focusObject,selectObject,chooseScene,op
   },[map?.asset_id,JSON.stringify(map?.snapshot.tilesets)]);
   function zoom(direction:number,at={x:box.current.width/2,y:box.current.height/2}){
     const current=liveView.current;
-    const levels=[.0625,.125,.25,.5,.75,1,2,3,4,5,6,8];const z=direction>0?levels.find(z=>z>current.zoom+.001)??8:[...levels].reverse().find(z=>z<current.zoom-.001)??.0625;
+    const levels=[.0625,.125,...Array.from({length:32},(_,i)=>(i+1)/4)];const z=direction>0?levels.find(z=>z>current.zoom+.001)??8:[...levels].reverse().find(z=>z<current.zoom-.001)??.0625;
     rememberView({x:at.x-(at.x-current.x)*z/current.zoom,y:at.y-(at.y-current.y)*z/current.zoom,zoom:z});
   }
   const zoomHandler=useRef(zoom);zoomHandler.current=zoom;
@@ -162,10 +173,12 @@ export function MapWorkspace({focusToken,focusObject,selectObject,chooseScene,op
   function gid(index:number){
     if(tool==='erase')return 0;
     if(layer===3)return 1;
+    if(basic==='transparent')return 0;
+    if(basic){const first=map!.snapshot.tilesets.find(t=>t.name==='studio.basic:solid')?.firstgid;const offset=basic==='black'?0:1;return first===undefined?-1-offset:first+offset;}
     return ((asset?mapSheet(map!,asset)?.firstgid:tileset?.firstgid)??1000000)+index;
   }
   function paintTile(ctx:CanvasRenderingContext2D,tile:number,x:number,y:number){
-    if(!map||!tile)return;const s=map.snapshot,t=s.tilesets.find(t=>tile>=t.firstgid&&tile<t.firstgid+t.tilecount);
+    if(!map||!tile)return;if(tile===-1||tile===-2){ctx.fillStyle=tile===-1?'black':'white';ctx.fillRect(x,y,map.snapshot.tilewidth,map.snapshot.tileheight);return;}const s=map.snapshot,t=s.tilesets.find(t=>tile>=t.firstgid&&tile<t.firstgid+t.tilecount);
     if(paletteColour){
       const id=t?.name?.startsWith('studio.asset:')?t.name.slice('studio.asset:'.length):!t&&tile>=1000000?asset?.asset_id:undefined;
       const entry=id?colourImages[id]:undefined,index=t?tile-t.firstgid:tile-1000000;
@@ -183,8 +196,8 @@ export function MapWorkspace({focusToken,focusObject,selectObject,chooseScene,op
   useEffect(()=>{
     drawQueue.schedule(()=>{
     const c=canvas.current;if(!c||!map||creatingNow)return;const dpr=devicePixelRatio||1;let ctx:CanvasRenderingContext2D;
-    const key=[map,layerData,view,images,hidden,grid,boundsVersion,dpr,asset,tileset,frameImages,paletteColour,colourImages,artworkSources];
-    if(!mapRaster.current)mapRaster.current={canvas:document.createElement('canvas'),key:[]};
+    const key=[map,layerData,view,images,hidden,grid,gridColour,gridThickness,boundsVersion,dpr,asset,tileset,frameImages,paletteColour,colourImages,artworkSources];
+    if(!mapRaster.current)mapRaster.current={canvas:document.createElement('canvas'),scratch:document.createElement('canvas'),key:[]};
     const raster=mapRaster.current;
     const s=map.snapshot;
     if(key.some((value,i)=>value!==raster.key[i])){
@@ -192,17 +205,27 @@ export function MapWorkspace({focusToken,focusObject,selectObject,chooseScene,op
     const w=s.width*s.tilewidth,h=s.height*s.tileheight;ctx.fillStyle=map.base_colour??'white';ctx.fillRect(0,0,w,h);
     const left=Math.max(0,Math.floor(-view.x/view.zoom/s.tilewidth)),top=Math.max(0,Math.floor(-view.y/view.zoom/s.tileheight));
     const right=Math.min(s.width,Math.ceil((box.current.width-view.x)/view.zoom/s.tilewidth)),bottom=Math.min(s.height,Math.ceil((box.current.height-view.y)/view.zoom/s.tileheight));
-    for(const l of s.layers){if(l.type!=='tilelayer'||hidden.includes(l.id))continue;for(let y=top;y<bottom;y++)for(let x=left;x<right;x++){const tile=layerData[l.id]?.[y*s.width+x]??0;if(l.id===3){if(tile){ctx.fillStyle='#f2494b66';ctx.fillRect(x*s.tilewidth,y*s.tileheight,s.tilewidth,s.tileheight);}}else paintTile(ctx,tile,x*s.tilewidth,y*s.tileheight);}}
-    if(grid){ctx.strokeStyle='#68899855';ctx.lineWidth=1/view.zoom;ctx.beginPath();for(let x=left;x<=right;x++){ctx.moveTo(x*s.tilewidth,top*s.tileheight);ctx.lineTo(x*s.tilewidth,bottom*s.tileheight);}for(let y=top;y<=bottom;y++){ctx.moveTo(left*s.tilewidth,y*s.tileheight);ctx.lineTo(right*s.tilewidth,y*s.tileheight);}ctx.stroke();}
+    drawNativeMap(ctx,raster.scratch,view,dpr,{left,top,right,bottom},s.tilewidth,s.tileheight,(native,l,t,r,b)=>{
+      native.fillStyle=map.base_colour??'white';native.fillRect(l*s.tilewidth,t*s.tileheight,(r-l)*s.tilewidth,(b-t)*s.tileheight);
+      for(const layer of s.layers){
+        if(layer.type!=='tilelayer'||hidden.includes(layer.id))continue;
+        for(let y=t;y<b;y++)for(let x=l;x<r;x++){
+          const tile=layerData[layer.id]?.[y*s.width+x]??0;
+          if(layer.id===3){if(tile){native.fillStyle='#f2494b66';native.fillRect(x*s.tilewidth,y*s.tileheight,s.tilewidth,s.tileheight);}}
+          else paintTile(native,tile,x*s.tilewidth,y*s.tileheight);
+        }
+      }
+    });
+    if(grid){ctx.strokeStyle=gridColour;ctx.lineWidth=gridThickness/view.zoom;ctx.beginPath();for(let x=left;x<=right;x++){ctx.moveTo(x*s.tilewidth,top*s.tileheight);ctx.lineTo(x*s.tilewidth,bottom*s.tileheight);}for(let y=top;y<=bottom;y++){ctx.moveTo(left*s.tilewidth,y*s.tileheight);ctx.lineTo(right*s.tilewidth,y*s.tileheight);}ctx.stroke();}
     raster.key=key;
     }
     ctx=prepareMapCanvas(c,box.current.width,box.current.height,dpr);
     ctx.drawImage(raster.canvas,0,0);
     ctx.setTransform(dpr*view.zoom,0,0,dpr*view.zoom,dpr*view.x,dpr*view.y);ctx.imageSmoothingEnabled=view.zoom<1;
-    if(hover&&['paint','erase','fill'].includes(tool)&&!hidden.includes(layer)){ctx.save();ctx.globalAlpha=.6;const sw=tool==='paint'&&layer!==3?stamp.width:1,sh=tool==='paint'&&layer!==3?stamp.height:1;for(let y=0;y<sh;y++)for(let x=0;x<sw;x++){const px=(hover.x+x)*s.tilewidth,py=(hover.y+y)*s.tileheight;if(layer===3){ctx.fillStyle='#f2494b';ctx.fillRect(px,py,s.tilewidth,s.tileheight);}else if(tool!=='erase')paintTile(ctx,gid((stamp.y+y)*columns+stamp.x+x),px,py);}ctx.globalAlpha=1;ctx.strokeStyle=tool==='erase'?'#d33':'#1689bd';ctx.lineWidth=2/view.zoom;ctx.strokeRect(hover.x*s.tilewidth,hover.y*s.tileheight,sw*s.tilewidth,sh*s.tileheight);ctx.restore();}
+    if(hover&&['paint','erase','fill'].includes(tool)&&!hidden.includes(layer)&&(layer===3||tool==='erase'||!!basic||sheetCount>0)){ctx.save();ctx.globalAlpha=.6;const sw=tool==='paint'&&layer!==3?stamp.width:1,sh=tool==='paint'&&layer!==3?stamp.height:1;for(let y=0;y<sh;y++)for(let x=0;x<sw;x++){const px=(hover.x+x)*s.tilewidth,py=(hover.y+y)*s.tileheight;if(layer===3){ctx.fillStyle='#f2494b';ctx.fillRect(px,py,s.tilewidth,s.tileheight);}else if(tool!=='erase')paintTile(ctx,gid((stamp.y+y)*columns+stamp.x+x),px,py);}ctx.globalAlpha=1;ctx.strokeStyle=tool==='erase'?'#d33':'#1689bd';ctx.lineWidth=2/view.zoom;ctx.strokeRect(hover.x*s.tilewidth,hover.y*s.tileheight,sw*s.tilewidth,sh*s.tileheight);ctx.restore();}
     if(selection){ctx.strokeStyle='#138bca';ctx.lineWidth=2/view.zoom;ctx.strokeRect(Math.min(selection.x,selection.x2)*s.tilewidth,Math.min(selection.y,selection.y2)*s.tileheight,(Math.abs(selection.x-selection.x2)+1)*s.tilewidth,(Math.abs(selection.y-selection.y2)+1)*s.tileheight);}
     });
-  },[map,layerData,view,images,hidden,grid,hover,tool,selection,stamp,boundsVersion,creatingNow,layer,asset,tileset,frameImages,drawQueue,paletteColour,colourImages,artworkSources]);
+  },[map,layerData,view,images,hidden,grid,gridColour,gridThickness,hover,tool,selection,stamp,boundsVersion,creatingNow,layer,asset,tileset,frameImages,drawQueue,paletteColour,colourImages,artworkSources,basic]);
   async function submit(cells:TileCell[],targetLayer=layer){
     if(!map||!cells.length)return;const id=++serial.current,mapId=map.asset_id,sourceAsset=asset,sourceSheet=tileset;
     setPending(p=>[...p,{id,layer:targetLayer,cells}]);setError('');
@@ -212,7 +235,16 @@ export function MapWorkspace({focusToken,focusObject,selectObject,chooseScene,op
         let t=mapSheet(current,sourceAsset);
         if(!t){const path=await writeImage(await prepareTileSheet(d,current,sourceAsset));t=addMapSheet(current,sourceAsset,path);commands.push({kind:'map.tilesets.set',asset_id:mapId,tilesets:[...current.snapshot.tilesets,t]});}first=t.firstgid;
       }
-      commands.push(...paintCommands(mapId,targetLayer,cells.map(c=>({...c,tile:c.tile>=1000000?first+c.tile-1000000:c.tile}))));return commands;
+      let solidFirst=current.snapshot.tilesets.find(t=>t.name==='studio.basic:solid')?.firstgid;
+      if(cells.some(c=>c.tile===-1||c.tile===-2)&&solidFirst===undefined){
+        const w=current.snapshot.tilewidth,h=current.snapshot.tileheight,canvas=document.createElement('canvas');canvas.width=w*2;canvas.height=h;
+        const ctx=canvas.getContext('2d')!;ctx.fillStyle='black';ctx.fillRect(0,0,w,h);ctx.fillStyle='white';ctx.fillRect(w,0,w,h);
+        const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('Could not prepare solid tiles.')),'image/png'));
+        const path=await writeImage(toBase64(new Uint8Array(await blob.arrayBuffer())));
+        solidFirst=Math.max(1,...current.snapshot.tilesets.map(t=>t.firstgid+t.tilecount));
+        commands.push({kind:'map.tilesets.set',asset_id:mapId,tilesets:[...current.snapshot.tilesets,{name:'studio.basic:solid',firstgid:solidFirst,image:relativeResource(current.source_path,path),imagewidth:w*2,imageheight:h,tilewidth:w,tileheight:h,columns:2,tilecount:2}]});
+      }
+      commands.push(...paintCommands(mapId,targetLayer,cells.map(c=>({...c,tile:c.tile===-1?solidFirst!:c.tile===-2?solidFirst!+1:c.tile>=1000000?first+c.tile-1000000:c.tile}))));return commands;
     });
     setPending(p=>p.filter(p=>p.id!==id));if(!ok)setError('Stroke was not stored. Your previous map is unchanged.');
   }
@@ -226,18 +258,22 @@ export function MapWorkspace({focusToken,focusObject,selectObject,chooseScene,op
     {([['width','Columns'],['height','Rows'],['tile_width','Tile width'],['tile_height','Tile height']] as const).map(([key,label])=><label key={key}>{label}<input type="number" required min={1} max={key.startsWith('tile')?256:65535} value={size[key]} onChange={e=>setSize(s=>({...s,[key]:e.target.valueAsNumber}))}/></label>)}
     <label>Base colour<select value={colour} onChange={e=>setColour(e.target.value as 'white'|'black')}><option>white</option><option>black</option></select></label>
     <button className="primary" disabled={busy||!newName.trim()}>Create map</button></form></>:tool==='map'?<><MapProperties key={map.asset_id} map={map} name={names[map.asset_id]??map.asset_id} rename={name=>rename(map.asset_id,name)} commit={commit}/><button onClick={()=>{setCreating(true);setTool('map');}}>New map</button></>:tool==='paint'||tool==='fill'?<>
-    <h2>{layer===3?'Collision':'Map tiles'}</h2>{layer!==3&&<><label>Spritesheet<select value={asset?.asset_id??String(tileset?.firstgid??'')} onChange={e=>selectSheet(e.target.value)}><option value="" disabled>Choose a compatible sheet…</option>
+    <h2>{layer===3?'Collision':'Map tiles'}</h2>{layer!==3&&<><div className="map-basic-brushes" role="group" aria-label="Basic tiles">{(['black','white','transparent'] as const).map(value=><button type="button" key={value} aria-pressed={basic===value} onClick={()=>selectSheet(`@basic:${value}`)}><span className={`basic-tile-${value}`}/>{value[0].toUpperCase()+value.slice(1)}</button>)}</div><label>Spritesheet<select value={asset?.asset_id??String(tileset?.firstgid??'')} onChange={e=>selectSheet(e.target.value)}><option value="" disabled>Choose a compatible sheet…</option>
       {doc.document.assets?.map(a=><option key={a.asset_id} value={a.asset_id} disabled={!sheetCompatible(map,a)}>{a.display_name??a.asset_id}{sheetCompatible(map,a)?'':` · needs ${map.snapshot.tilewidth} × ${map.snapshot.tileheight}`}</option>)}
-      {map.snapshot.tilesets.filter(t=>!doc.document.assets?.some(a=>t.name===`studio.asset:${a.asset_id}`)).map(t=><option key={t.firstgid} value={String(t.firstgid)}>{t.name??'White / black'}</option>)}
+      {mapPaintingSheets(map).map(t=><option key={t.firstgid} value={String(t.firstgid)}>{t.name??'White / black'}</option>)}
     </select></label><div className="sheet-toolbar"><button aria-label="Zoom tiles out" onClick={()=>setTileZoom(z=>Math.max(1,z-1))}><Minus size={16}/></button><span>{tileZoom*100}%</span><button aria-label="Zoom tiles in" onClick={()=>setTileZoom(z=>Math.min(8,z+1))}><Plus size={16}/></button></div>
     {asset&&!colourSheet&&<small>Original colour artwork unavailable</small>}
-    <div className="map-tile-scroll"><div className="map-tiles" onPointerMove={e=>{if(tileDrag.current===null||!e.currentTarget.hasPointerCapture(e.pointerId))return;const r=e.currentTarget.getBoundingClientRect();const x=Math.floor((e.clientX-r.left)/(map.snapshot.tilewidth*tileZoom)),y=Math.floor((e.clientY-r.top)/(map.snapshot.tileheight*tileZoom)),i=y*columns+x;if(x>=0&&x<columns&&y>=0&&i<sheetCount&&tool!=="fill")setEndTile(i);}} onPointerUp={e=>{tileDrag.current=null;if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);}} onPointerCancel={()=>{tileDrag.current=null;}} style={{gridTemplateColumns:`repeat(${columns},${map.snapshot.tilewidth*tileZoom}px)`}}>
-      {Array.from({length:sheetCount},(_,i)=><button key={i} aria-label={`Tile ${i+1}`} aria-pressed={i%columns>=stamp.x&&i%columns<stamp.x+stamp.width&&Math.floor(i/columns)>=stamp.y&&Math.floor(i/columns)<stamp.y+stamp.height} className={i%columns>=stamp.x&&i%columns<stamp.x+stamp.width&&Math.floor(i/columns)>=stamp.y&&Math.floor(i/columns)<stamp.y+stamp.height?'selected':''} style={{width:map.snapshot.tilewidth*tileZoom,height:map.snapshot.tileheight*tileZoom}}
-        onPointerDown={e=>{e.preventDefault();tileDrag.current=i;setTile(i);setEndTile(i);if(map)(memory[map.asset_id]??={}).tile=i;e.currentTarget.parentElement!.setPointerCapture(e.pointerId);}} onClick={e=>{if(e.detail===0){if(!e.shiftKey||tool==='fill')setTile(i);setEndTile(i);}if(map)(memory[map.asset_id]??={}).tile=i;}}>
-        {showColour&&colourSheet&&paletteAsset?.frames[i]?.source_rect?<svg width="100%" height="100%" viewBox={`${paletteAsset.frames[i].source_rect!.x} ${paletteAsset.frames[i].source_rect!.y} ${paletteAsset.frames[i].source_rect!.width} ${paletteAsset.frames[i].source_rect!.height}`} aria-hidden="true"><image href={colourSheet.url} width={colourSheet.width} height={colourSheet.height} transform={`scale(${colourSheet.scale})`}/></svg>:asset?<img draggable={false} src={frameImages[asset.frames[i].frame_id]} alt=""/>:tileset&&images[tileset.image]?<span style={{display:'block',width:'100%',height:'100%',backgroundImage:`url("${images[tileset.image].src}")`,backgroundSize:`${tileset.imagewidth*tileZoom}px ${tileset.imageheight*tileZoom}px`,backgroundPosition:`-${((tileset.margin??0)+i%columns*(tileset.tilewidth+(tileset.spacing??0)))*tileZoom}px -${((tileset.margin??0)+Math.floor(i/columns)*(tileset.tileheight+(tileset.spacing??0)))*tileZoom}px`}}/>:null}
-      </button>)}
-    </div></div></>}
-  </>:<><h2>{tool==='erase'?'Erase tiles':'Selection'}</h2>{tool==='select'&&<button disabled={!selection} onClick={eraseSelection}><Trash2 size={16}/>Delete selected tiles</button>}</>,[creatingNow,map,names,doc,tool,layer,newName,size,colour,busy,commit,choose,rename,asset,tileset,sheetCount,columns,frameImages,images,tileZoom,stamp,tile,selection,memory,showColour,colourSheet,paletteAsset]);
+    <MapTilePicker columns={columns} count={sheetCount} tw={map.snapshot.tilewidth} th={map.snapshot.tileheight} zoom={tileZoom} stamp={stamp} single={tool==='fill'}
+      sources={Array.from({length:sheetCount},(_,i)=>{
+        const rect=paletteAsset?.frames[i]?.source_rect;
+        if(showColour&&colourSheet&&rect)return {url:colourSheet.url,x:rect.x/colourSheet.scale,y:rect.y/colourSheet.scale,width:rect.width/colourSheet.scale,height:rect.height/colourSheet.scale};
+        if(asset)return {url:frameImages[asset.frames[i].frame_id]};
+        if(tileset&&images[tileset.image])return {url:images[tileset.image].src,x:(tileset.margin??0)+i%columns*(tileset.tilewidth+(tileset.spacing??0)),y:(tileset.margin??0)+Math.floor(i/columns)*(tileset.tileheight+(tileset.spacing??0)),width:tileset.tilewidth,height:tileset.tileheight};
+        return {url:''};
+      })}
+      select={(i,extend)=>{if(!extend)setTile(i);setEndTile(i);if(!extend)(memory[map.asset_id]??={}).tile=i;}}/>
+    </>}
+  </>:<><h2>{tool==='erase'?'Erase tiles':'Selection'}</h2>{tool==='select'&&<button disabled={!selection} onClick={eraseSelection}><Trash2 size={16}/>Delete selected tiles</button>}</>,[creatingNow,map,names,doc,tool,layer,newName,size,colour,busy,commit,choose,rename,asset,tileset,sheetCount,columns,frameImages,images,tileZoom,stamp,tile,selection,memory,showColour,colourSheet,paletteAsset,basic]);
   return <section className="map-workspace">
     {inspector&&createPortal(layer===4&&tool!=='map'?<>
       <label>Scene<select aria-label="Object Scene" value={objectScene?.scene_id??''} onChange={e=>chooseScene(e.target.value)}><option value="" disabled>Choose Scene…</option>{attachedScenes.map(s=><option key={s.scene_id} value={s.scene_id}>{s.display_name}</option>)}</select></label>
@@ -254,7 +290,7 @@ export function MapWorkspace({focusToken,focusObject,selectObject,chooseScene,op
         if(tool==='object'){
           if(!busy&&objectScene){let id='';void editObjects(s=>{const made=createMapObject(s,p);id=made.id;return made.commands;}).then(ok=>{if(ok){setSelectedObjects([id]);selectObject?.(id,objectScene?.scene_id);setLayer(4);setTool('select');}});}return;
         }
-        if(hidden.includes(layer)||(layer!==3&&layer!==4&&tool!=='erase'&&tool!=='select'&&!sheetCount))return;
+        if(hidden.includes(layer)||(layer!==3&&layer!==4&&tool!=='erase'&&tool!=='select'&&!basic&&!sheetCount))return;
         if(layer===4&&tool!=='select')return;
         if(tool==='fill'){void submit(floodCells(layerData[layer],map.snapshot.width,map.snapshot.height,p.x,p.y,layer===3?1:gid(tile)));return;}
         if(tool==='paint'||tool==='erase'){gesture.current={kind:'paint',pointer:e.pointerId,x:e.clientX,y:e.clientY,origin:liveView.current,last:p,cells:new Map(),layer};stroke(p);}else if(tool==='select'){if(layer===4)setSelectedObjects([]);setSelection({x:p.x,y:p.y,x2:p.x,y2:p.y});gesture.current={kind:'select',pointer:e.pointerId,x:e.clientX,y:e.clientY,origin:liveView.current,last:p,cells:new Map(),layer};}else return;
@@ -262,7 +298,7 @@ export function MapWorkspace({focusToken,focusObject,selectObject,chooseScene,op
       onPointerMove={e=>{if(!map||creatingNow)return;
         if(objectDrag.current){const p=point(e),start=objectDrag.current.start;setObjectDelta({x:p.x-start.x,y:p.y-start.y});return;}
         if(pointers.current.has(e.pointerId))pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});
-        if(pinch.current&&pointers.current.size===2){const [a,b]=[...pointers.current.values()],r=e.currentTarget.getBoundingClientRect(),start=pinch.current;const raw=Math.max(.0625,Math.min(8,start.view.zoom*Math.hypot(a.x-b.x,a.y-b.y)/Math.max(1,start.distance))),z=raw>1?Math.max(1,Math.round(raw)):raw;rememberView({x:(a.x+b.x)/2-r.left-(start.center.x-start.view.x)*z/start.view.zoom,y:(a.y+b.y)/2-r.top-(start.center.y-start.view.y)*z/start.view.zoom,zoom:z});return;}
+        if(pinch.current&&pointers.current.size===2){const [a,b]=[...pointers.current.values()],r=e.currentTarget.getBoundingClientRect(),start=pinch.current;const raw=Math.max(.0625,Math.min(8,start.view.zoom*Math.hypot(a.x-b.x,a.y-b.y)/Math.max(1,start.distance))),z=raw;rememberView({x:(a.x+b.x)/2-r.left-(start.center.x-start.view.x)*z/start.view.zoom,y:(a.y+b.y)/2-r.top-(start.center.y-start.view.y)*z/start.view.zoom,zoom:z});return;}
         const p=point(e);const nextHover=inside(p)&&["paint","erase","fill"].includes(tool)?p:null;setHover(old=>old?.x===nextHover?.x&&old?.y===nextHover?.y?old:nextHover);const g=gesture.current;if(!g)return;if(g.kind==='pan')rememberView({...liveView.current,x:g.origin.x+e.clientX-g.x,y:g.origin.y+e.clientY-g.y});else if(g.kind==='paint'&&inside(p))stroke(p);else if(g.kind==='select'&&inside(p))setSelection(s=>s?{...s,x2:p.x,y2:p.y}:s);}}
       onPointerUp={e=>{
         if(objectDrag.current){const drag=objectDrag.current,p=point(e),dx=p.x-drag.start.x,dy=p.y-drag.start.y;objectDrag.current=null;setObjectDelta({x:0,y:0});if(dx||dy)void editObjects(s=>drag.positions.map(o=>setGridPosition(s,o.id,{x:o.x+dx,y:o.y+dy})));if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);return;}
@@ -288,7 +324,19 @@ export function MapWorkspace({focusToken,focusObject,selectObject,chooseScene,op
         })}
         <div className="canvas-options map-options">
           <div className="map-display-controls" role="group" aria-label="Map artwork display"><button aria-pressed={!paletteColour} onClick={()=>displayColour(false)}>Dither</button><button aria-pressed={paletteColour} onClick={()=>displayColour(true)}>Colour</button></div>
-          <button aria-label="Grid" aria-pressed={grid} title="Grid" onClick={()=>setGrid(v=>!v)}><Grid2X2 size={17}/></button>
+          <div className="map-grid-controls" onPointerDown={e=>e.stopPropagation()} onWheel={e=>e.stopPropagation()}>
+            <button aria-label="Grid" aria-pressed={grid} title="Grid" onClick={()=>setGrid(v=>!v)}><Grid2X2 size={17}/></button>
+            <details className="map-grid-settings" onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();e.currentTarget.open=false;e.currentTarget.querySelector('summary')?.focus();}}} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))e.currentTarget.open=false;}}>
+              <summary aria-label="Grid appearance" title="Grid appearance"><ChevronDown size={16}/></summary>
+              <div className="map-grid-dropdown">
+                <div className="grid-colour-swatches" role="group" aria-label="Grid colour presets">
+                    {([['Black','#000000'],['White','#ffffff'],['Grey','#688998'],['Yellow','#ffd83d'],['Cyan','#00cfff'],['Magenta','#ff4dc4'],['Red','#ff4545'],['Green','#36d66b']] as const).map(([name,value])=><button type="button" key={value} aria-label={`${name} grid`} title={name} aria-pressed={gridColour.toLowerCase()===value} onClick={()=>changeGridStyle(value,gridThickness)}><span style={{backgroundColor:value}}/></button>)}
+                  </div>
+                  <label>Custom colour<input aria-label="Custom grid colour" type="color" value={gridColour} onChange={e=>changeGridStyle(e.target.value,gridThickness)}/></label>
+                <label className="grid-thickness-slider"><span>Thickness <output>{gridThickness} px</output></span><input aria-label="Grid thickness" aria-valuetext={`${gridThickness} pixels`} type="range" min="1" max="4" step="1" value={gridThickness} onChange={e=>changeGridStyle(gridColour,Number(e.target.value))}/></label>
+              </div>
+            </details>
+          </div>
       <div className="map-layer-controls">{[[1,'BG1'],[2,'BG2'],[3,'Collision'],[4,'Objects']].map(([id,label])=><div key={id} className={layer===id?'active':''}>
         <button aria-pressed={layer===id} onClick={()=>{setLayer(Number(id));setSelection(null);if(Number(id)===4)setTool('select');else if(tool==='object')setTool('select');setHidden(h=>h.filter(n=>n!==id));}}>{id===3?<Shield size={16}/>:<Layers size={16}/>} {label}</button>
         <button aria-label={`${hidden.includes(Number(id))?'Show':'Hide'} ${label}`} onClick={()=>setHidden(h=>h.includes(Number(id))?h.filter(n=>n!==id):[...h,Number(id)])}>{hidden.includes(Number(id))?<EyeOff size={16}/>:<Eye size={16}/>}</button>
