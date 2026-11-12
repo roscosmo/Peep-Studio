@@ -1563,7 +1563,11 @@ small {
 [data-theme="dark"] .peep-state.runtime-active {border-color:#40c057;}
 [data-theme="dark"] :is(.peep-trigger,.trigger-row button) {background:#775d15;color:#fff0b8;}
 [data-theme="dark"] .peep-add {background:#3d3928;color:#e8ddbc;}
-[data-theme="dark"] .flow-check {color:#27302b;}
+/* Yellow condition surfaces retain dark text in both detail levels. */
+[data-theme="dark"] .flow-card :is(.flow-summary,.flow-check),
+[data-theme="dark"] .flow-card .flow-check:hover:not(:disabled) {color:#27302b;}
+[data-theme="dark"] .flow-card .flow-check {background:transparent;}
+[data-theme="dark"] .flow-card .flow-check:hover:not(:disabled) {background:transparent;}
 
 /* Icon tools retain their idle/hover/selected semantics in either theme. */
 [data-theme="dark"] :is(.app-bar button,.palette button) {background:transparent;border-color:transparent;}
