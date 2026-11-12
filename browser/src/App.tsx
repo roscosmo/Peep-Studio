@@ -181,6 +181,13 @@ export default function App() {
     [showProblems, setShowProblems] = useState(false),
     [preview, setPreview] = useState<Preview | null>(null),
     [isRunning, setRunning] = useState(false);
+  const [darkMode,setDarkMode]=useState(()=>{
+    try{return localStorage.getItem('peep-studio.theme')==='dark';}catch{return false;}
+  });
+  useEffect(()=>{
+    document.documentElement.dataset.theme=darkMode?'dark':'light';
+    try{localStorage.setItem('peep-studio.theme',darkMode?'dark':'light');}catch{/* Preference remains usable without storage. */}
+  },[darkMode]);
   const [chrome, setChrome] = useState(() => {
     try {
       const saved = localStorage.getItem("peep-studio.chrome-colour");
@@ -1142,6 +1149,8 @@ export default function App() {
           </>
         )}
         <StudioSettings
+          darkMode={darkMode}
+          changeDarkMode={setDarkMode}
           colour={chrome}
           changeColour={(value) => {
             setChrome(value);

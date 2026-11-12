@@ -3,9 +3,13 @@ import { createPortal } from "react-dom";
 
 /** Application preferences only; opening Settings does not change editing context. */
 export function StudioSettings({
+  darkMode,
+  changeDarkMode,
   colour,
   changeColour,
 }: {
+  darkMode: boolean;
+  changeDarkMode: (value:boolean)=>void;
   colour: string;
   changeColour: (value: string) => void;
 }) {
@@ -45,6 +49,10 @@ export function StudioSettings({
                 Close
               </button>
             </header>
+            <label className="settings-theme">
+              <span>Dark mode</span>
+              <input type="checkbox" role="switch" checked={darkMode} onChange={e=>changeDarkMode(e.target.checked)}/>
+            </label>
             <label className="settings-colour">
               Application colour
               <input

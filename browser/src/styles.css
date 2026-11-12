@@ -1402,8 +1402,8 @@ small {
 .sheet-scroll { overflow:auto; max-width:100%; padding:8px; }
 .sheet-preview,.sheet-frames { display:block; background:repeating-conic-gradient(#dae2dd 0% 25%,#f8faf9 0% 50%) 0 0/16px 16px; }
 .sheet-preview image,.sheet-frame img { image-rendering:pixelated; }
-.sheet-asset { margin-top:24px; padding:16px; border:1px solid var(--line); border-radius:8px; background:#f9fbfa; }
-.sheet-asset header { display:flex; justify-content:space-between; align-items:center; gap:16px; margin-bottom:12px; }
+.sheet-asset { width:fit-content; max-width:100%; min-width:0; margin-top:24px; padding:16px; border:1px solid var(--line); border-radius:8px; background:#f9fbfa; }
+.sheet-asset header { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:16px; margin-bottom:12px; }
 .sheet-asset h3 { margin:0 0 6px; }
 .sheet-frames { position:relative; touch-action:none; user-select:none; }
 .sheet-frame { position:absolute; padding:0; border:0; border-radius:0; background:none; min-width:0; min-height:0; }
@@ -1527,3 +1527,52 @@ small {
 .basic-tile-white {background:#fff;}
 .basic-tile-transparent {background:repeating-conic-gradient(#ccd4cf 0% 25%,#fff 0% 50%) 0 0/10px 10px;}
 .inspector .map-basic-brushes button[aria-pressed="true"] {outline:2px solid #1689bd;outline-offset:-2px;background:#e1eff7;}
+
+.settings-theme {display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:20px;}
+.settings-theme input {width:22px;min-height:22px;accent-color:var(--accent);}
+/* Editor theme only. Never filter artwork, map rasters, or the device display. */
+:root[data-theme="dark"] {color-scheme:dark;color:#e0e8e3;background:#171d1a;--line:#46554c;--panel:#252e29;--accent:#74c6a2;}
+[data-theme="dark"] :is(.studio,.workspace,.canvas,.assets-workspace,.placement-workspace,.open-panel,.welcome) {background:#1c2420;color:#e0e8e3;}
+[data-theme="dark"] :is(.inspector,.hierarchy,.project-panel,.settings-panel,.workspace-tabs,.canvas-options,.canvas-zoom,.map-grid-dropdown,.asset-grid article,.sheet-settings,.artwork-options) {background:#252e29;color:#e0e8e3;border-color:var(--line);}
+[data-theme="dark"] :is(.map-stage,.placement-scroll,.import-sheet-viewport) {background:#171e1a;}
+[data-theme="dark"] :is(input,select,textarea) {background:#18211c;color:#e0e8e3;border-color:#526358;}
+[data-theme="dark"] button {background-color:#303d35;color:#e0e8e3;border-color:#526358;}
+[data-theme="dark"] button:hover:not(:disabled) {background-color:#42574a;border-color:#85aa94;}
+[data-theme="dark"] :is(.palette button,.toolbar-icon,.hierarchy button,.map-tiles button,.grid-colour-swatches button) {background-color:transparent;}
+[data-theme="dark"] :is(.hierarchy button.current,.hierarchy button.tree-selected,.map-grid-settings[open] summary) {background:#354e41;color:#e2f6eb;}
+[data-theme="dark"] .react-flow__node-machine {background:#252e2980 !important;}
+[data-theme="dark"] .machine-handle {background:#303e34;}
+[data-theme="dark"] :is(.flow-card,.entry-node,.state-card) {color:#e0e8e3;--surface-fill:#28332d;--surface-stroke:#93aa9c;}
+[data-theme="dark"] .state-card {background:#28332d;}
+[data-theme="dark"] :is(.wire-action button,.wire-action small) {background:#303d35;color:#e0e8e3;}
+[data-theme="dark"] :is(.muted,.node-kind,.egg-entry,.hierarchy-footer,.hierarchy .tree-state,.inspector label,.inspector p,.inspector label span,.inspector-scroll>.section-title,.flow-outcomes,.flow-secondary summary,.empty-workspace,.welcome p,.open-panel p,.saved-list small) {color:#aebeb3;}
+[data-theme="dark"] :is(.welcome h1,.flow-inspector .flow-secondary summary) {color:#dfede4;}
+[data-theme="dark"] :is(.problems,.unfinished-card,.connection-notice,.inline-confirm,.map-error) {background:#373222;color:#f1dfb7;border-color:#8e794c;}
+[data-theme="dark"] :is(.problems small,.unfinished-card small,.unfinished-card summary) {color:#d5c7a7;}
+[data-theme="dark"] :is(.operation-error,.error-list article) {background:#3d2826;color:#ffd3cc;border-color:#9c655b;}
+[data-theme="dark"] :is(.issues-button,.errors-button) {color:#f5c97c !important;}
+[data-theme="dark"] .inspector .delete-button {color:#ffa89b;}
+[data-theme="dark"] .property-badge {background:#354735;color:#c6e2c7;}
+[data-theme="dark"] .react-flow__controls-button {background:#303d35;fill:#e0e8e3;}
+[data-theme="dark"] .react-flow__background {--xy-background-pattern-color:#506259;}
+[data-theme="dark"] :is(.app-bar,.statusbar) {background:#202e25 !important;color:#dbe7df;}
+[data-theme="dark"] :is(.grid-colour-swatches button[aria-pressed="true"],.inspector .map-basic-brushes button[aria-pressed="true"]) {background:#304c5a;}
+
+[data-theme="dark"] :is(.project-pane,.device-dock,.device-controls) {background:#252e29;color:#e0e8e3;}
+[data-theme="dark"] .peep-state {background:#28332d;color:#e0e8e3;border-color:#93aa9c;}
+[data-theme="dark"] .peep-state.runtime-active {border-color:#40c057;}
+[data-theme="dark"] :is(.peep-trigger,.trigger-row button) {background:#775d15;color:#fff0b8;}
+[data-theme="dark"] .peep-add {background:#3d3928;color:#e8ddbc;}
+[data-theme="dark"] .flow-check {color:#27302b;}
+
+/* Icon tools retain their idle/hover/selected semantics in either theme. */
+[data-theme="dark"] :is(.app-bar button,.palette button) {background:transparent;border-color:transparent;}
+[data-theme="dark"] :is(.app-bar button:hover:not(:disabled),.app-bar button[aria-pressed="true"],.palette button:hover:not(:disabled),.palette button.chosen,.palette button[aria-pressed="true"]) {background:#ffffff24;border-color:#ffffff3d;}
+[data-theme="dark"] .app-bar .workspace-tabs {background:transparent;}
+[data-theme="dark"] .sheet-asset {background:var(--panel);color:#e0e8e3;}
+[data-theme="dark"] .sheet-heading {background:transparent;border-color:transparent;}
+[data-theme="dark"] .sheet-heading[aria-pressed="true"] {background:#304c5a;border-color:#1689bd;}
+[data-theme="dark"] .sheet-frame {background:transparent;border-color:transparent;}
+[data-theme="dark"] .sheet-frame:hover:not(:disabled) {background:transparent;}
+[data-theme="dark"] .sheet-frame.selected {background:#1689bd33;}
+[data-theme="dark"] :is(.sheet-preview,.sheet-frames) {background:repeating-conic-gradient(#34443a 0% 25%,#27342c 0% 50%) 0 0/16px 16px;}
