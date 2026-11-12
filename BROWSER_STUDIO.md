@@ -452,10 +452,40 @@ remain the initial mapping until explicitly reassigned. Transparency is independ
 
 The library has Colour / PeepOS display and Edit import for newly imported sheets.
 Edit import reuses asset/frame IDs. Older sheets lack their original colour source
-and retain their existing display. Scene/map colour display is a later integration;
+and retain their existing display. Scene placement colour display is a later integration;
 the emulator continues to render the actual monochrome output.
 
 Tests cover palette formats/chunk bounds, exact tone assignments, transparency,
 unmatched colours, deterministic patterns, conversion limits, and original-source
 archive roundtrip above the old 1 MiB metadata limit. Mouse/touch usability still
 requires interactive acceptance; automated tests do not claim it.
+
+Map navigation batches view updates and canvas drawing with animation frames. The
+wheel listener stays attached across view changes, and rapid input accumulates
+against the latest view. The tile-picker inspector is memoized independently of
+pan/zoom/hover. Canvas buffers resize only with the viewport/device pixel ratio;
+brush hover and selection reuse a cached viewport raster. Map/source/layer/image
+changes invalidate that raster. Navigation remains local and sends no backend edits.
+Headless scheduling/buffer tests do not establish interactive performance on a
+particular user's map; verify that through Studio after saving and refreshing.
+
+Spritesheet headers select the whole asset, independently of frame selection.
+The asset inspector exposes its name and frame details; Edit import opens the
+source preview with slicing, conversion and palette controls in the inspector.
+Renaming uses the existing asset ID and preserves frames and references. Individual
+frames still select for placement. Dither/Colour are explicit library display modes;
+assets without a preserved original show Original colour artwork unavailable.
+Studio layout initialization and logic-edit cleanup preserve artworkSources.
+Regression coverage includes archive open -> initializeLayout -> logic cleanup ->
+undo/redo -> resave/reopen, not merely the ZIP sidecar roundtrip. If an older save
+already omitted the original, it cannot be reconstructed from monochrome pixels.
+
+Map mode has Dither / Colour buttons beside the top Grid and layer controls.
+They switch the map, paint cursor and sprite palette together. Colour crops the
+preserved original using frame rectangles and conversion scale, preserving margins,
+spacing, transparency, tile IDs and multi-tile selection. Tiles without a preserved
+original retain their monochrome appearance. The choice is remembered with the
+map viewport for this session. Decoded originals are cached and the map raster is
+invalidated when display mode or artwork changes, not decoded again on navigation.
+This changes editor display only: painting, atlas generation, preview and export
+continue to use the converted monochrome artwork.

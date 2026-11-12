@@ -225,6 +225,7 @@ export default function App() {
         token: ++focusSequence.current,
       });
   }
+  const [assetInspector,setAssetInspector]=useState<HTMLDivElement|null>(null);
   const [mapInspector, setMapInspector] = useState<HTMLDivElement|null>(null);
   const [selectedMap, setSelectedMap] = useState("");
   const mapMemory = useRef<MapMemory>({});
@@ -281,7 +282,7 @@ export default function App() {
       journal.current.record("backend", nextLayout);
       adopt(result);
       publishLayout();
-      selected({ kind: "asset", id: asset.frames[0].frame_id });
+      selected({ kind: "sheet", id: asset.asset_id });
       setStatus("Spritesheet imported · not saved");
       imported();
     });
@@ -831,11 +832,11 @@ export default function App() {
         ],
         () => selected({ kind: "scene", id: scene.scene_id }),
       );
-    else if (selection.kind === "asset")
+    else if (selection.kind === "asset" || selection.kind === "sheet")
       edit(
         (s, d) => {
           const asset = d.document.assets?.find((a) =>
-            a.frames.some((f) => f.frame_id === selection.id),
+            selection.kind === "sheet" ? a.asset_id === selection.id : a.frames.some((f) => f.frame_id === selection.id),
           );
           if (!asset) throw Error("Sprite no longer exists.");
           return [{ kind: "asset.delete", asset_id: asset.asset_id }];
@@ -1392,13 +1393,18 @@ export default function App() {
             )}
           </div>
         ) : doc && workspace === "map" ? (
-          <MapWorkspace key={root} doc={doc} names={layout.mapNames??{}} chosen={selectedMap || mapBinding(scene)?.asset_ref || ""} choose={id=>selected({kind:"map",id})}
+          <MapWorkspace key={root} artworkSources={layout.artworkSources??{}} doc={doc} names={layout.mapNames??{}} chosen={selectedMap || mapBinding(scene)?.asset_ref || ""} choose={id=>selected({kind:"map",id})}
             inspector={mapInspector} commit={commitMap} rename={renameMap} busy={busy||!newModel} memory={mapMemory.current}
             readImage={async path=>{const r=await runtime.current!.transport<{data_base64:string}>("file.read",{root,path});return `data:image/png;base64,${r.data_base64}`;}}
             writeImage={async data_base64=>{const path=`imports/map-sheet-${crypto.randomUUID()}.png`;await runtime.current!.transport("file.write",{root,path,data_base64});return path;}}/>
         ) : doc && workspace === "assets" ? (
           <AssetsWorkspace
             doc={doc}
+            inspector={assetInspector}
+            selectedSheet={selection.kind === "sheet" ? selection.id : ""}
+            selectSheet={id=>selected({kind:"sheet",id})}
+            renameSheet={(id,name)=>edit((_,d)=>{const asset=d.document.assets?.find(a=>a.asset_id===id);if(!asset)throw Error("Spritesheet no longer exists.");return [{kind:"asset.upsert",asset:{...asset,display_name:name}}];})}
+            deleteSheet={deleteSelected}
             selected={selection.kind === "asset" ? selection.id : ""}
             select={(id) => selected({ kind: "asset", id })}
             importPNG={importSprite}
@@ -1703,7 +1709,7 @@ export default function App() {
           selectionKey={`${workspace}:${sceneId}:${JSON.stringify(selection)}`}
         >
           <div className="section-title">INSPECTOR</div>
-          {workspace === "map" ? <div ref={setMapInspector} className="map-inspector-content"/> : scene && newModel ? (
+          {workspace === "map" ? <div ref={setMapInspector} className="map-inspector-content"/> : workspace === "assets" && newModel ? <div ref={setAssetInspector} className="asset-inspector-content"/> : scene && newModel ? (
             <>
               {selection.kind === "map" ? <><h2>{layout.mapNames?.[selection.id]??selection.id}</h2><button onClick={()=>switchWorkspace("map")}>Open in Map editor</button></> : selection.kind === "flow" ? (
                 <FlowInspector

@@ -1,15 +1,17 @@
+import type {ArtworkSource} from "./artworkConversion";
+import {frameQueue,prepareMapCanvas} from "./mapViewport";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Eye, EyeOff, Layers, Shield, Grid2X2, Minus, Plus, Trash2 } from "lucide-react";
 import type { Command, DocumentResult, SpriteAsset, SpriteFrame } from "./model";
 import type { Layout } from "./layout";
 import { frameURL } from "./VisualWorkspace";
-import { toBase64 } from "./runtime";
+import { fromBase64, toBase64 } from "./runtime";
 import { addMapSheet, floodCells, lineCells, mapSheet, paintCommands, resizeMap, resourcePath, sheetColumns, sheetCompatible, type MapAsset, type TileCell } from "./mapAuthoring";
 
 export type MapCommit = (build:(doc:DocumentResult)=>Command[]|Promise<Command[]>, layout?:(l:Layout,d:DocumentResult)=>Layout)=>Promise<boolean>;
 export type MapView = {x:number;y:number;zoom:number};
-export type MapMemory = Record<string,{view?:MapView;sheet?:string;tile?:number}>;
+export type MapMemory = Record<string,{view?:MapView;sheet?:string;tile?:number;paletteColour?:boolean}>;
 const icon=(name:string)=>`${import.meta.env.BASE_URL}tool-icons/${name}.png`;
 const image=(url:string)=>new Promise<HTMLImageElement>((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(Error('Could not read map artwork.'));im.src=url;});
 export async function prepareTileSheet(doc:DocumentResult,map:MapAsset,asset:SpriteAsset){
@@ -27,10 +29,10 @@ export async function prepareTileSheet(doc:DocumentResult,map:MapAsset,asset:Spr
   return toBase64(new Uint8Array(await blob.arrayBuffer()));
 }
 
-export function MapWorkspace({doc,names,chosen,choose,inspector,commit,rename,readImage,writeImage,memory,busy}: {
+export function MapWorkspace({doc,names,chosen,choose,inspector,commit,rename,readImage,writeImage,memory,busy,artworkSources}: {
   doc:DocumentResult;names:Record<string,string>;chosen:string;choose:(id:string)=>void;inspector:HTMLElement|null;
   commit:MapCommit;rename:(id:string,name:string)=>void;readImage:(path:string)=>Promise<string>;writeImage:(data:string)=>Promise<string>;
-  memory:MapMemory;busy:boolean;
+  memory:MapMemory;busy:boolean;artworkSources:Record<string,ArtworkSource>;
 }){
   const maps=doc.document.map_assets??[],map=maps.find(m=>m.asset_id===chosen)??maps[0];
   const [creating,setCreating]=useState(false),[tool,setTool]=useState<'map'|'select'|'paint'|'fill'|'erase'>('map');
@@ -38,7 +40,13 @@ export function MapWorkspace({doc,names,chosen,choose,inspector,commit,rename,re
   const [error,setError]=useState(''),[newName,setNewName]=useState('New map');
   const [size,setSize]=useState({width:32,height:24,tile_width:16,tile_height:16}),[colour,setColour]=useState<'white'|'black'>('white');
   const [sheet,setSheet]=useState(''),[tile,setTile]=useState(0),[endTile,setEndTile]=useState(0),[tileZoom,setTileZoom]=useState(2);
+  const [paletteColour,setPaletteColour]=useState(false);
   const [view,setView]=useState<MapView>({x:0,y:0,zoom:1}),[images,setImages]=useState<Record<string,HTMLImageElement>>({});
+  const liveView=useRef(view);
+  const viewQueue=useMemo(()=>frameQueue(requestAnimationFrame,cancelAnimationFrame),[]);
+  const mapRaster=useRef<{canvas:HTMLCanvasElement;key:unknown[]}|null>(null);
+  const drawQueue=useMemo(()=>frameQueue(requestAnimationFrame,cancelAnimationFrame),[]);
+  useEffect(()=>()=>{viewQueue.cancel();drawQueue.cancel();},[viewQueue,drawQueue]);
   const [hover,setHover]=useState<{x:number;y:number}|null>(null),[selection,setSelection]=useState<{x:number;y:number;x2:number;y2:number}|null>(null);
   const [pending,setPending]=useState<{id:number;layer:number;cells:TileCell[]}[]>([]),[draft,setDraft]=useState<TileCell[]>([]);
   const viewport=useRef<HTMLDivElement>(null),canvas=useRef<HTMLCanvasElement>(null),serial=useRef(0);
@@ -49,6 +57,35 @@ export function MapWorkspace({doc,names,chosen,choose,inspector,commit,rename,re
   const box=useRef({width:800,height:600}),[boundsVersion,resize]=useState(0);
   const asset=doc.document.assets?.find(a=>a.asset_id===sheet&&map&&sheetCompatible(map,a));
   const tileset=map?.snapshot.tilesets.find(t=>String(t.firstgid)===sheet)??(!asset?map?.snapshot.tilesets[0]:undefined);
+  const paletteAsset=asset??doc.document.assets?.find(a=>tileset?.name===`studio.asset:${a.asset_id}`);
+  const original=paletteAsset?artworkSources[paletteAsset.asset_id]:undefined;
+  const colourCache=useRef(new WeakMap<ArtworkSource,Promise<HTMLImageElement>>());
+  const [colourImages,setColourImages]=useState<Record<string,{source:ArtworkSource;asset:SpriteAsset;image:HTMLImageElement}>>({});
+  const colourAssets=useMemo(()=>{
+    const names=new Set(map?.snapshot.tilesets.map(t=>t.name));
+    return (doc.document.assets??[]).filter(a=>a===asset||names.has(`studio.asset:${a.asset_id}`));
+  },[map?.snapshot.tilesets,doc.document.assets,asset]);
+  useEffect(()=>{
+    let live=true;
+    if(!paletteColour)return;
+    void Promise.all(colourAssets.map(async a=>{
+      const source=artworkSources[a.asset_id];if(!source)return null;
+      let decoded=colourCache.current.get(source);
+      if(!decoded){decoded=image(`data:image/png;base64,${source.source_base64}`);colourCache.current.set(source,decoded);}
+      try{return [a.asset_id,{source,asset:a,image:await decoded}] as const;}
+      catch{return null;}
+    })).then(entries=>{if(live)setColourImages(Object.fromEntries(entries.filter(entry=>entry!==null)));});
+    return()=>{live=false;};
+  },[paletteColour,colourAssets,artworkSources]);
+  const colourSheet=useMemo(()=>{
+    if(!original)return null;
+    const bytes=fromBase64(original.source_base64.slice(0,32));
+    if(bytes.length<24)return null;
+    const header=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+    return {url:`data:image/png;base64,${original.source_base64}`,width:header.getUint32(16),height:header.getUint32(20),scale:original.settings.scale};
+  },[original]);
+  const showColour=paletteColour&&!!colourSheet;
+  function displayColour(value:boolean){setPaletteColour(value);if(map)(memory[map.asset_id]??={}).paletteColour=value;}
   const columns=asset?sheetColumns(asset):tileset?.columns??2;
   const frames=doc.document.compiled_asset_frames??[];
   const frameCache=useRef(new Map<string,{frame:SpriteFrame;url:string}>());
@@ -70,12 +107,17 @@ export function MapWorkspace({doc,names,chosen,choose,inspector,commit,rename,re
     return {x,y,width,height};
   },[tile,endTile,columns]);
   const creatingNow=creating||!map;
-  function rememberView(v:MapView){setView(v);if(map)(memory[map.asset_id]??={}).view=v;}
+  function rememberView(v:MapView){
+    const old=liveView.current;if(old.x===v.x&&old.y===v.y&&old.zoom===v.zoom)return;
+    liveView.current=v;
+    if(map)(memory[map.asset_id]??={}).view=v;
+    viewQueue.schedule(()=>setView(liveView.current));
+  }
   function fit(){if(!map)return;if(viewport.current)box.current={width:viewport.current.clientWidth,height:viewport.current.clientHeight};const s=map.snapshot,w=s.width*s.tilewidth,h=s.height*s.tileheight,z=Math.max(.05,Math.min(4,(box.current.width-64)/w,(box.current.height-64)/h));rememberView({x:(box.current.width-w*z)/2,y:(box.current.height-h*z)/2,zoom:z});}
-  useEffect(()=>{if(!viewport.current)return;const observer=new ResizeObserver(([entry])=>{box.current={width:entry.contentRect.width,height:entry.contentRect.height};resize(n=>n+1);});observer.observe(viewport.current);return()=>observer.disconnect();},[creatingNow]);
+  useEffect(()=>{if(!viewport.current)return;const observer=new ResizeObserver(([entry])=>{if(box.current.width===entry.contentRect.width&&box.current.height===entry.contentRect.height)return;box.current={width:entry.contentRect.width,height:entry.contentRect.height};resize(n=>n+1);});observer.observe(viewport.current);return()=>observer.disconnect();},[creatingNow]);
   useEffect(()=>{
-    if(!map)return;const saved=memory[map.asset_id];setSheet(saved?.sheet??doc.document.assets?.find(a=>sheetCompatible(map,a))?.asset_id??String(map.snapshot.tilesets[0]?.firstgid??''));setTile(saved?.tile??0);setEndTile(saved?.tile??0);setSelection(null);setDraft([]);setPending([]);gesture.current=null;
-    if(saved?.view)setView(saved.view);else fit();
+    if(!map)return;const saved=memory[map.asset_id];setPaletteColour(saved?.paletteColour??false);setSheet(saved?.sheet??doc.document.assets?.find(a=>sheetCompatible(map,a))?.asset_id??String(map.snapshot.tilesets[0]?.firstgid??''));setTile(saved?.tile??0);setEndTile(saved?.tile??0);setSelection(null);setDraft([]);setPending([]);gesture.current=null;
+    viewQueue.cancel();drawQueue.cancel();if(saved?.view){liveView.current=saved.view;setView(saved.view);}else fit();
   },[map?.asset_id]);
   useEffect(()=>{if(map&&!memory[map.asset_id]?.view)fit();},[boundsVersion]);
   useEffect(()=>{
@@ -85,10 +127,16 @@ export function MapWorkspace({doc,names,chosen,choose,inspector,commit,rename,re
     return()=>{live=false;};
   },[map?.asset_id,JSON.stringify(map?.snapshot.tilesets)]);
   function zoom(direction:number,at={x:box.current.width/2,y:box.current.height/2}){
-    const levels=[.0625,.125,.25,.5,.75,1,2,3,4,5,6,8];const z=direction>0?levels.find(z=>z>view.zoom+.001)??8:[...levels].reverse().find(z=>z<view.zoom-.001)??.0625;
-    rememberView({x:at.x-(at.x-view.x)*z/view.zoom,y:at.y-(at.y-view.y)*z/view.zoom,zoom:z});
+    const current=liveView.current;
+    const levels=[.0625,.125,.25,.5,.75,1,2,3,4,5,6,8];const z=direction>0?levels.find(z=>z>current.zoom+.001)??8:[...levels].reverse().find(z=>z<current.zoom-.001)??.0625;
+    rememberView({x:at.x-(at.x-current.x)*z/current.zoom,y:at.y-(at.y-current.y)*z/current.zoom,zoom:z});
   }
-  useEffect(()=>{const el=viewport.current;if(!el)return;const wheel=(e:WheelEvent)=>{e.preventDefault();const r=el.getBoundingClientRect();zoom(e.deltaY<0?1:-1,{x:e.clientX-r.left,y:e.clientY-r.top});};el.addEventListener('wheel',wheel,{passive:false});return()=>el.removeEventListener('wheel',wheel);},[view,creatingNow]);
+  const zoomHandler=useRef(zoom);zoomHandler.current=zoom;
+  useEffect(()=>{
+    const el=viewport.current;if(!el)return;
+    const wheel=(e:WheelEvent)=>{e.preventDefault();if(!e.deltaY||creatingNow)return;const r=el.getBoundingClientRect();zoomHandler.current(e.deltaY<0?1:-1,{x:e.clientX-r.left,y:e.clientY-r.top});};
+    el.addEventListener('wheel',wheel,{passive:false});return()=>el.removeEventListener('wheel',wheel);
+  },[creatingNow]);
   const layerData=useMemo(()=>{
     const layers=Object.fromEntries((map?.snapshot.layers??[]).filter(l=>l.type==='tilelayer').map(l=>[l.id,[...(l.data??[])]]));
     if(map){for(const p of pending)for(const c of p.cells)if(layers[p.layer])layers[p.layer][c.y*map.snapshot.width+c.x]=c.tile;for(const c of draft)if(layers[layer])layers[layer][c.y*map.snapshot.width+c.x]=c.tile;}return layers;
@@ -100,21 +148,43 @@ export function MapWorkspace({doc,names,chosen,choose,inspector,commit,rename,re
   }
   function paintTile(ctx:CanvasRenderingContext2D,tile:number,x:number,y:number){
     if(!map||!tile)return;const s=map.snapshot,t=s.tilesets.find(t=>tile>=t.firstgid&&tile<t.firstgid+t.tilecount);
+    if(paletteColour){
+      const id=t?.name?.startsWith('studio.asset:')?t.name.slice('studio.asset:'.length):!t&&tile>=1000000?asset?.asset_id:undefined;
+      const entry=id?colourImages[id]:undefined,index=t?tile-t.firstgid:tile-1000000;
+      const rect=entry?.asset.frames[index]?.source_rect,scale=entry?.source.settings.scale??1;
+      // Source rectangles describe converted pixels; the preserved PNG is unscaled.
+      if(entry&&entry.source===artworkSources[id!]&&rect&&scale>0&&rect.width===s.tilewidth&&rect.height===s.tileheight){
+        ctx.drawImage(entry.image,rect.x/scale,rect.y/scale,rect.width/scale,rect.height/scale,x,y,s.tilewidth,s.tileheight);return;
+      }
+    }
     if(!t){if(tile>=1000000&&asset){const url=frameImages[asset.frames[tile-1000000]?.frame_id];const im=brushImages.current[url];if(im)ctx.drawImage(im,x,y,s.tilewidth,s.tileheight);}return;}
     const im=images[t.image],i=tile-t.firstgid;if(im)ctx.drawImage(im,(t.margin??0)+(i%t.columns)*(t.tilewidth+(t.spacing??0)),(t.margin??0)+Math.floor(i/t.columns)*(t.tileheight+(t.spacing??0)),t.tilewidth,t.tileheight,x,y,s.tilewidth,s.tileheight);
   }
   const brushImages=useRef<Record<string,HTMLImageElement>>({});
   useEffect(()=>{let live=true;if(asset)void Promise.all(asset.frames.map(f=>image(frameImages[f.frame_id]).then(im=>{brushImages.current[frameImages[f.frame_id]]=im;}))).then(()=>{if(live)resize(n=>n+1);});return()=>{live=false;};},[asset?.asset_id,frameImages]);
   useEffect(()=>{
-    const c=canvas.current;if(!c||!map)return;const dpr=devicePixelRatio||1;c.width=Math.round(box.current.width*dpr);c.height=Math.round(box.current.height*dpr);const ctx=c.getContext('2d')!;ctx.setTransform(dpr*view.zoom,0,0,dpr*view.zoom,dpr*view.x,dpr*view.y);ctx.imageSmoothingEnabled=view.zoom<1;
-    const s=map.snapshot,w=s.width*s.tilewidth,h=s.height*s.tileheight;ctx.fillStyle=map.base_colour??'white';ctx.fillRect(0,0,w,h);
+    drawQueue.schedule(()=>{
+    const c=canvas.current;if(!c||!map||creatingNow)return;const dpr=devicePixelRatio||1;let ctx:CanvasRenderingContext2D;
+    const key=[map,layerData,view,images,hidden,grid,boundsVersion,dpr,asset,tileset,frameImages,paletteColour,colourImages,artworkSources];
+    if(!mapRaster.current)mapRaster.current={canvas:document.createElement('canvas'),key:[]};
+    const raster=mapRaster.current;
+    const s=map.snapshot;
+    if(key.some((value,i)=>value!==raster.key[i])){
+    ctx=prepareMapCanvas(raster.canvas,box.current.width,box.current.height,dpr);ctx.setTransform(dpr*view.zoom,0,0,dpr*view.zoom,dpr*view.x,dpr*view.y);ctx.imageSmoothingEnabled=view.zoom<1;
+    const w=s.width*s.tilewidth,h=s.height*s.tileheight;ctx.fillStyle=map.base_colour??'white';ctx.fillRect(0,0,w,h);
     const left=Math.max(0,Math.floor(-view.x/view.zoom/s.tilewidth)),top=Math.max(0,Math.floor(-view.y/view.zoom/s.tileheight));
     const right=Math.min(s.width,Math.ceil((box.current.width-view.x)/view.zoom/s.tilewidth)),bottom=Math.min(s.height,Math.ceil((box.current.height-view.y)/view.zoom/s.tileheight));
     for(const l of s.layers){if(l.type!=='tilelayer'||hidden.includes(l.id))continue;for(let y=top;y<bottom;y++)for(let x=left;x<right;x++){const tile=layerData[l.id]?.[y*s.width+x]??0;if(l.id===3){if(tile){ctx.fillStyle='#f2494b66';ctx.fillRect(x*s.tilewidth,y*s.tileheight,s.tilewidth,s.tileheight);}}else paintTile(ctx,tile,x*s.tilewidth,y*s.tileheight);}}
     if(grid){ctx.strokeStyle='#68899855';ctx.lineWidth=1/view.zoom;ctx.beginPath();for(let x=left;x<=right;x++){ctx.moveTo(x*s.tilewidth,top*s.tileheight);ctx.lineTo(x*s.tilewidth,bottom*s.tileheight);}for(let y=top;y<=bottom;y++){ctx.moveTo(left*s.tilewidth,y*s.tileheight);ctx.lineTo(right*s.tilewidth,y*s.tileheight);}ctx.stroke();}
+    raster.key=key;
+    }
+    ctx=prepareMapCanvas(c,box.current.width,box.current.height,dpr);
+    ctx.drawImage(raster.canvas,0,0);
+    ctx.setTransform(dpr*view.zoom,0,0,dpr*view.zoom,dpr*view.x,dpr*view.y);ctx.imageSmoothingEnabled=view.zoom<1;
     if(hover&&['paint','erase','fill'].includes(tool)&&!hidden.includes(layer)){ctx.save();ctx.globalAlpha=.6;const sw=tool==='paint'&&layer!==3?stamp.width:1,sh=tool==='paint'&&layer!==3?stamp.height:1;for(let y=0;y<sh;y++)for(let x=0;x<sw;x++){const px=(hover.x+x)*s.tilewidth,py=(hover.y+y)*s.tileheight;if(layer===3){ctx.fillStyle='#f2494b';ctx.fillRect(px,py,s.tilewidth,s.tileheight);}else if(tool!=='erase')paintTile(ctx,gid((stamp.y+y)*columns+stamp.x+x),px,py);}ctx.globalAlpha=1;ctx.strokeStyle=tool==='erase'?'#d33':'#1689bd';ctx.lineWidth=2/view.zoom;ctx.strokeRect(hover.x*s.tilewidth,hover.y*s.tileheight,sw*s.tilewidth,sh*s.tileheight);ctx.restore();}
     if(selection){ctx.strokeStyle='#138bca';ctx.lineWidth=2/view.zoom;ctx.strokeRect(Math.min(selection.x,selection.x2)*s.tilewidth,Math.min(selection.y,selection.y2)*s.tileheight,(Math.abs(selection.x-selection.x2)+1)*s.tilewidth,(Math.abs(selection.y-selection.y2)+1)*s.tileheight);}
-  },[map,layerData,view,images,hidden,grid,hover,tool,selection,stamp,boundsVersion]);
+    });
+  },[map,layerData,view,images,hidden,grid,hover,tool,selection,stamp,boundsVersion,creatingNow,layer,asset,tileset,frameImages,drawQueue,paletteColour,colourImages,artworkSources]);
   async function submit(cells:TileCell[],targetLayer=layer){
     if(!map||!cells.length)return;const id=++serial.current,mapId=map.asset_id,sourceAsset=asset,sourceSheet=tileset;
     setPending(p=>[...p,{id,layer:targetLayer,cells}]);setError('');
@@ -128,12 +198,12 @@ export function MapWorkspace({doc,names,chosen,choose,inspector,commit,rename,re
     });
     setPending(p=>p.filter(p=>p.id!==id));if(!ok)setError('Stroke was not stored. Your previous map is unchanged.');
   }
-  const point=(e:React.PointerEvent)=>{const r=viewport.current!.getBoundingClientRect(),s=map!.snapshot;return {x:Math.floor((e.clientX-r.left-view.x)/view.zoom/s.tilewidth),y:Math.floor((e.clientY-r.top-view.y)/view.zoom/s.tileheight)};};
+  const point=(e:React.PointerEvent)=>{const r=viewport.current!.getBoundingClientRect(),s=map!.snapshot,view=liveView.current;return {x:Math.floor((e.clientX-r.left-view.x)/view.zoom/s.tilewidth),y:Math.floor((e.clientY-r.top-view.y)/view.zoom/s.tileheight)};};
   const inside=(p:{x:number;y:number})=>!!map&&p.x>=0&&p.y>=0&&p.x<map.snapshot.width&&p.y<map.snapshot.height;
   function stroke(p:{x:number;y:number}){const g=gesture.current;if(!g||!map)return;for(const q of lineCells(g.last,p)){const sw=tool==='erase'||layer===3?1:stamp.width,sh=tool==='erase'||layer===3?1:stamp.height;for(let y=0;y<sh;y++)for(let x=0;x<sw;x++){const cell={x:q.x+x,y:q.y+y,tile:tool==='erase'?0:gid((stamp.y+y)*columns+stamp.x+x)};if(inside(cell))g.cells.set(`${cell.x},${cell.y}`,cell);}}g.last=p;setDraft([...g.cells.values()]);}
   function eraseSelection(){if(!selection||!map)return;const cells:TileCell[]=[];for(let y=Math.min(selection.y,selection.y2);y<=Math.max(selection.y,selection.y2);y++)for(let x=Math.min(selection.x,selection.x2);x<=Math.max(selection.x,selection.x2);x++)if(inside({x,y}))cells.push({x,y,tile:0});void submit(cells);setSelection(null);}
   function selectSheet(id:string){setSheet(id);setTile(0);setEndTile(0);if(map)Object.assign(memory[map.asset_id]??={}, {sheet:id,tile:0});}
-  const inspectorContent=creatingNow?<><h2>New map</h2><form onSubmit={e=>{e.preventDefault();let id='';void commit(d=>{let n=1;const used=[...(d.document.map_assets??[]),...(d.document.assets??[])].map(a=>a.asset_id);while(used.includes(`map_${n}`))n++;id=`map_${n}`;if(size.width*size.height*3>1048576)throw Error('Map exceeds the cell limit.');return [{kind:'map.create',asset_id:id,...size,base_colour:colour}];},l=>({...l,mapNames:{...l.mapNames,[id]:newName.trim()}})).then(ok=>{if(ok){choose(id);setCreating(false);setTool('map');}});}}>
+  const inspectorContent=useMemo(()=>creatingNow?<><h2>New map</h2><form onSubmit={e=>{e.preventDefault();let id='';void commit(d=>{let n=1;const used=[...(d.document.map_assets??[]),...(d.document.assets??[])].map(a=>a.asset_id);while(used.includes(`map_${n}`))n++;id=`map_${n}`;if(size.width*size.height*3>1048576)throw Error('Map exceeds the cell limit.');return [{kind:'map.create',asset_id:id,...size,base_colour:colour}];},l=>({...l,mapNames:{...l.mapNames,[id]:newName.trim()}})).then(ok=>{if(ok){choose(id);setCreating(false);setTool('map');}});}}>
     <label>Name<input required maxLength={512} value={newName} onChange={e=>setNewName(e.target.value)}/></label>
     {([['width','Columns'],['height','Rows'],['tile_width','Tile width'],['tile_height','Tile height']] as const).map(([key,label])=><label key={key}>{label}<input type="number" required min={1} max={key.startsWith('tile')?256:65535} value={size[key]} onChange={e=>setSize(s=>({...s,[key]:e.target.valueAsNumber}))}/></label>)}
     <label>Base colour<select value={colour} onChange={e=>setColour(e.target.value as 'white'|'black')}><option>white</option><option>black</option></select></label>
@@ -142,13 +212,14 @@ export function MapWorkspace({doc,names,chosen,choose,inspector,commit,rename,re
       {doc.document.assets?.map(a=><option key={a.asset_id} value={a.asset_id} disabled={!sheetCompatible(map,a)}>{a.display_name??a.asset_id}{sheetCompatible(map,a)?'':` · needs ${map.snapshot.tilewidth} × ${map.snapshot.tileheight}`}</option>)}
       {map.snapshot.tilesets.filter(t=>!doc.document.assets?.some(a=>t.name===`studio.asset:${a.asset_id}`)).map(t=><option key={t.firstgid} value={String(t.firstgid)}>{t.name??'White / black'}</option>)}
     </select></label><div className="sheet-toolbar"><button aria-label="Zoom tiles out" onClick={()=>setTileZoom(z=>Math.max(1,z-1))}><Minus size={16}/></button><span>{tileZoom*100}%</span><button aria-label="Zoom tiles in" onClick={()=>setTileZoom(z=>Math.min(8,z+1))}><Plus size={16}/></button></div>
+    {asset&&!colourSheet&&<small>Original colour artwork unavailable</small>}
     <div className="map-tile-scroll"><div className="map-tiles" onPointerMove={e=>{if(tileDrag.current===null||!e.currentTarget.hasPointerCapture(e.pointerId))return;const r=e.currentTarget.getBoundingClientRect();const x=Math.floor((e.clientX-r.left)/(map.snapshot.tilewidth*tileZoom)),y=Math.floor((e.clientY-r.top)/(map.snapshot.tileheight*tileZoom)),i=y*columns+x;if(x>=0&&x<columns&&y>=0&&i<sheetCount&&tool!=="fill")setEndTile(i);}} onPointerUp={e=>{tileDrag.current=null;if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);}} onPointerCancel={()=>{tileDrag.current=null;}} style={{gridTemplateColumns:`repeat(${columns},${map.snapshot.tilewidth*tileZoom}px)`}}>
       {Array.from({length:sheetCount},(_,i)=><button key={i} aria-label={`Tile ${i+1}`} aria-pressed={i%columns>=stamp.x&&i%columns<stamp.x+stamp.width&&Math.floor(i/columns)>=stamp.y&&Math.floor(i/columns)<stamp.y+stamp.height} className={i%columns>=stamp.x&&i%columns<stamp.x+stamp.width&&Math.floor(i/columns)>=stamp.y&&Math.floor(i/columns)<stamp.y+stamp.height?'selected':''} style={{width:map.snapshot.tilewidth*tileZoom,height:map.snapshot.tileheight*tileZoom}}
         onPointerDown={e=>{e.preventDefault();tileDrag.current=i;setTile(i);setEndTile(i);if(map)(memory[map.asset_id]??={}).tile=i;e.currentTarget.parentElement!.setPointerCapture(e.pointerId);}} onClick={e=>{if(e.detail===0){if(!e.shiftKey||tool==='fill')setTile(i);setEndTile(i);}if(map)(memory[map.asset_id]??={}).tile=i;}}>
-        {asset?<img draggable={false} src={frameImages[asset.frames[i].frame_id]} alt=""/>:tileset&&images[tileset.image]?<span style={{display:'block',width:'100%',height:'100%',backgroundImage:`url("${images[tileset.image].src}")`,backgroundSize:`${tileset.imagewidth*tileZoom}px ${tileset.imageheight*tileZoom}px`,backgroundPosition:`-${((tileset.margin??0)+i%columns*(tileset.tilewidth+(tileset.spacing??0)))*tileZoom}px -${((tileset.margin??0)+Math.floor(i/columns)*(tileset.tileheight+(tileset.spacing??0)))*tileZoom}px`}}/>:null}
+        {showColour&&colourSheet&&paletteAsset?.frames[i]?.source_rect?<svg width="100%" height="100%" viewBox={`${paletteAsset.frames[i].source_rect!.x} ${paletteAsset.frames[i].source_rect!.y} ${paletteAsset.frames[i].source_rect!.width} ${paletteAsset.frames[i].source_rect!.height}`} aria-hidden="true"><image href={colourSheet.url} width={colourSheet.width} height={colourSheet.height} transform={`scale(${colourSheet.scale})`}/></svg>:asset?<img draggable={false} src={frameImages[asset.frames[i].frame_id]} alt=""/>:tileset&&images[tileset.image]?<span style={{display:'block',width:'100%',height:'100%',backgroundImage:`url("${images[tileset.image].src}")`,backgroundSize:`${tileset.imagewidth*tileZoom}px ${tileset.imageheight*tileZoom}px`,backgroundPosition:`-${((tileset.margin??0)+i%columns*(tileset.tilewidth+(tileset.spacing??0)))*tileZoom}px -${((tileset.margin??0)+Math.floor(i/columns)*(tileset.tileheight+(tileset.spacing??0)))*tileZoom}px`}}/>:null}
       </button>)}
     </div></div></>}
-  </>:<><h2>{tool==='erase'?'Erase tiles':'Selection'}</h2>{tool==='select'&&<button disabled={!selection} onClick={eraseSelection}><Trash2 size={16}/>Delete selected tiles</button>}</>;
+  </>:<><h2>{tool==='erase'?'Erase tiles':'Selection'}</h2>{tool==='select'&&<button disabled={!selection} onClick={eraseSelection}><Trash2 size={16}/>Delete selected tiles</button>}</>,[creatingNow,map,names,doc,tool,layer,newName,size,colour,busy,commit,choose,rename,asset,tileset,sheetCount,columns,frameImages,images,tileZoom,stamp,tile,selection,memory,showColour,colourSheet,paletteAsset]);
   return <section className="map-workspace">
     {inspector&&createPortal(inspectorContent,inspector)}
     {error&&<div role="alert" className="map-error">{error}<button onClick={()=>setError('')}>Dismiss</button></div>}
@@ -156,17 +227,17 @@ export function MapWorkspace({doc,names,chosen,choose,inspector,commit,rename,re
       onPointerDown={e=>{if(!map||creatingNow||!(e.target instanceof HTMLCanvasElement))return;e.currentTarget.focus({preventScroll:true});
         if(e.pointerType==='touch'){
           pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});
-          if(pointers.current.size===2){const [a,b]=[...pointers.current.values()],r=e.currentTarget.getBoundingClientRect();pinch.current={distance:Math.hypot(a.x-b.x,a.y-b.y),center:{x:(a.x+b.x)/2-r.left,y:(a.y+b.y)/2-r.top},view};gesture.current=null;setDraft([]);e.currentTarget.setPointerCapture(e.pointerId);return;}
+          if(pointers.current.size===2){const [a,b]=[...pointers.current.values()],r=e.currentTarget.getBoundingClientRect();pinch.current={distance:Math.hypot(a.x-b.x,a.y-b.y),center:{x:(a.x+b.x)/2-r.left,y:(a.y+b.y)/2-r.top},view:liveView.current};gesture.current=null;setDraft([]);e.currentTarget.setPointerCapture(e.pointerId);return;}
         }
-        const p=point(e);if(e.button===1||(e.button===0&&tool==='select'&&!inside(p))){e.preventDefault();gesture.current={kind:'pan',pointer:e.pointerId,x:e.clientX,y:e.clientY,origin:view,last:p,cells:new Map(),layer};}else if(e.button===0&&inside(p)){
+        const p=point(e);if(e.button===1||(e.button===0&&tool==='select'&&!inside(p))){e.preventDefault();gesture.current={kind:'pan',pointer:e.pointerId,x:e.clientX,y:e.clientY,origin:liveView.current,last:p,cells:new Map(),layer};}else if(e.button===0&&inside(p)){
         if(hidden.includes(layer)||(layer!==3&&tool!=='erase'&&!sheetCount))return;
         if(tool==='fill'){void submit(floodCells(layerData[layer],map.snapshot.width,map.snapshot.height,p.x,p.y,layer===3?1:gid(tile)));return;}
-        if(tool==='paint'||tool==='erase'){gesture.current={kind:'paint',pointer:e.pointerId,x:e.clientX,y:e.clientY,origin:view,last:p,cells:new Map(),layer};stroke(p);}else if(tool==='select'){setSelection({x:p.x,y:p.y,x2:p.x,y2:p.y});gesture.current={kind:'select',pointer:e.pointerId,x:e.clientX,y:e.clientY,origin:view,last:p,cells:new Map(),layer};}else return;
+        if(tool==='paint'||tool==='erase'){gesture.current={kind:'paint',pointer:e.pointerId,x:e.clientX,y:e.clientY,origin:liveView.current,last:p,cells:new Map(),layer};stroke(p);}else if(tool==='select'){setSelection({x:p.x,y:p.y,x2:p.x,y2:p.y});gesture.current={kind:'select',pointer:e.pointerId,x:e.clientX,y:e.clientY,origin:liveView.current,last:p,cells:new Map(),layer};}else return;
       }else return;e.currentTarget.setPointerCapture(e.pointerId);}}
       onPointerMove={e=>{if(!map||creatingNow)return;
         if(pointers.current.has(e.pointerId))pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});
         if(pinch.current&&pointers.current.size===2){const [a,b]=[...pointers.current.values()],r=e.currentTarget.getBoundingClientRect(),start=pinch.current;const raw=Math.max(.0625,Math.min(8,start.view.zoom*Math.hypot(a.x-b.x,a.y-b.y)/Math.max(1,start.distance))),z=raw>1?Math.max(1,Math.round(raw)):raw;rememberView({x:(a.x+b.x)/2-r.left-(start.center.x-start.view.x)*z/start.view.zoom,y:(a.y+b.y)/2-r.top-(start.center.y-start.view.y)*z/start.view.zoom,zoom:z});return;}
-        const p=point(e);setHover(inside(p)?p:null);const g=gesture.current;if(!g)return;if(g.kind==='pan')rememberView({...view,x:g.origin.x+e.clientX-g.x,y:g.origin.y+e.clientY-g.y});else if(g.kind==='paint'&&inside(p))stroke(p);else if(g.kind==='select'&&inside(p))setSelection(s=>s?{...s,x2:p.x,y2:p.y}:s);}}
+        const p=point(e);const nextHover=inside(p)&&["paint","erase","fill"].includes(tool)?p:null;setHover(old=>old?.x===nextHover?.x&&old?.y===nextHover?.y?old:nextHover);const g=gesture.current;if(!g)return;if(g.kind==='pan')rememberView({...liveView.current,x:g.origin.x+e.clientX-g.x,y:g.origin.y+e.clientY-g.y});else if(g.kind==='paint'&&inside(p))stroke(p);else if(g.kind==='select'&&inside(p))setSelection(s=>s?{...s,x2:p.x,y2:p.y}:s);}}
       onPointerUp={e=>{pointers.current.delete(e.pointerId);if(pinch.current){if(pointers.current.size<2)pinch.current=null;if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);return;}const g=gesture.current;gesture.current=null;if(g?.kind==='paint'){const cells=[...g.cells.values()];setDraft([]);void submit(cells,g.layer);}if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);}}
       onPointerCancel={()=>{gesture.current=null;pointers.current.clear();pinch.current=null;setDraft([]);}} onPointerLeave={()=>setHover(null)}>
       {!creatingNow&&<canvas ref={canvas} aria-label="Map painting canvas"/>}
@@ -178,6 +249,7 @@ export function MapWorkspace({doc,names,chosen,choose,inspector,commit,rename,re
           <button onClick={fit}>Fit</button>
         </div>
         <div className="canvas-options map-options">
+          <div className="map-display-controls" role="group" aria-label="Map artwork display"><button aria-pressed={!paletteColour} onClick={()=>displayColour(false)}>Dither</button><button aria-pressed={paletteColour} onClick={()=>displayColour(true)}>Colour</button></div>
           <button aria-label="Grid" aria-pressed={grid} title="Grid" onClick={()=>setGrid(v=>!v)}><Grid2X2 size={17}/></button>
       <div className="map-layer-controls">{[[1,'BG1'],[2,'BG2'],[3,'Collision']].map(([id,label])=><div key={id} className={layer===id?'active':''}>
         <button aria-pressed={layer===id} onClick={()=>{setLayer(Number(id));setSelection(null);setHidden(h=>h.filter(n=>n!==id));}}>{id===3?<Shield size={16}/>:<Layers size={16}/>} {label}</button>

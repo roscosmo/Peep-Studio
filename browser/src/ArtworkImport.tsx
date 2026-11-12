@@ -1,3 +1,4 @@
+import {createPortal} from "react-dom";
 import {useEffect,useMemo,useState} from "react";
 import {ImportSheetViewport} from "./ImportSheetViewport";
 import {convertArtwork,extraColourTone,defaultConversion,patternsForScale,luminance,parsePalette,type Conversion,type Colour,type ArtworkSource} from "./artworkConversion";
@@ -8,7 +9,7 @@ export async function readArtwork(file:File){
  const bitmap=await createImageBitmap(file);
  try{if(bitmap.width*bitmap.height>16*1024*1024)throw Error("Choose an image with at most 16 million pixels.");const canvas=document.createElement("canvas");canvas.width=bitmap.width;canvas.height=bitmap.height;const ctx=canvas.getContext("2d")!;ctx.drawImage(bitmap,0,0);return {width:canvas.width,height:canvas.height,image:canvas.toDataURL(),pixels:ctx.getImageData(0,0,canvas.width,canvas.height).data};}finally{bitmap.close();}
 }
-export function ArtworkImport({file,zoom,onZoom,busy,cancel,commit,initial}:{initial?:ArtworkSource;file:File;zoom:number;onZoom:(z:number)=>void;busy:boolean;cancel:()=>void;commit:(slice:SheetSlice,prepared:PreparedArtwork)=>void}){
+export function ArtworkImport({file,zoom,onZoom,busy,cancel,commit,initial,inspector}:{inspector?:HTMLElement|null;initial?:ArtworkSource;file:File;zoom:number;onZoom:(z:number)=>void;busy:boolean;cancel:()=>void;commit:(slice:SheetSlice,prepared:PreparedArtwork)=>void}){
  const [source,setSource]=useState<Awaited<ReturnType<typeof readArtwork>>|null>(null),[error,setError]=useState("");
  const [settings,setSettings]=useState(()=>initial?.settings??defaultConversion()),[view,setView]=useState("compare");
  const [slice,setSlice]=useState<SheetSlice>({width:16,height:16,marginX:0,marginY:0,spacingX:0,spacingY:0});
@@ -24,8 +25,7 @@ export function ArtworkImport({file,zoom,onZoom,busy,cancel,commit,initial}:{ini
  <image href={colour?source!.image:valid?.url} width={source!.width} height={source!.height}/>
  {rects.map((r,i)=><rect key={i} {...r} fill="none" stroke="#1593c0" strokeWidth={1/(zoom*settings.scale)}/>)}
  </svg>;
- return <div className="artwork-import">
- <aside className="artwork-options">
+ const options=<aside className="artwork-options">
  <strong>{file.name}</strong>
  <details open><summary>Frames</summary><div className="sheet-fields">{Object.keys(slice).map(key=><label key={key}>{({width:"Width",height:"Height",marginX:"Margin X",marginY:"Margin Y",spacingX:"Spacing X",spacingY:"Spacing Y"} as Record<string,string>)[key]}<input type="number" min={key==="width"||key==="height"?1:0} value={slice[key as keyof SheetSlice]} disabled={busy} onChange={e=>setSlice(s=>({...s,[key]:e.target.valueAsNumber}))}/></label>)}</div></details>
  <details open><summary>Conversion</summary>
@@ -41,7 +41,9 @@ export function ArtworkImport({file,zoom,onZoom,busy,cancel,commit,initial}:{ini
  </div></>}
 
  </details>
- </aside>
+ </aside>;
+ return <div className={`artwork-import ${inspector?"inspector-options":""}`}>
+ {inspector?createPortal(options,inspector):options}
  <div className="artwork-preview"><div className="sheet-toolbar" role="group" aria-label="Artwork display">{["colour","peepos","compare"].map(v=><button key={v} aria-pressed={view===v} onClick={()=>setView(v)}>{v==="peepos"?"PeepOS":v[0].toUpperCase()+v.slice(1)}</button>)}</div>
  {source&&<ImportSheetViewport zoom={zoom} onZoom={onZoom}><div className="artwork-compare">{view!=="peepos"&&<div><strong>Colour</strong>{preview(true)}</div>}{view!=="colour"&&<div><strong>PeepOS</strong>{preview(false)}</div>}</div></ImportSheetViewport>}
  {(error||cutError||result?.error)&&<p className="sheet-error" role="alert">{error||cutError||result?.error}</p>}

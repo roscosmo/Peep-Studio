@@ -7,6 +7,7 @@ const {
   machineFrame,
   statePositions,
   pruneLayout,
+  initializeLayout,
 } = require("../dist-test/browser-model/layout.js");
 const {
   saveArchive,
@@ -213,4 +214,24 @@ test("machine frame includes measured local paths and labels; resizing is layout
     resized.scenes.main.machineSizes.main,
   );
   assert.equal(JSON.stringify(document), source);
+});
+
+test("colour originals survive the actual open initialization, logic cleanup, undo/redo and resave path",async()=>{
+ const {defaultConversion}=require("../dist-test/browser-model/artworkConversion.js");
+ const initial=emptyLayout();initial.artworkSources={sprite:{source_base64:"iVBORw0KGgo=",settings:{...defaultConversion(),colourTones:{"081b20":2}},slice:{width:16,height:16,marginX:0,marginY:0,spacingX:0,spacingY:0}}};
+ const opened=await openArchive(saveArchive(blankZip(),initial));
+ const initialized=initializeLayout(opened.layout,document);
+ assert.deepEqual(initialized.artworkSources,initial.artworkSources);
+ const changed=structuredClone(document);changed.document.scenes[0].machine_logic.machines.pop();
+ const cleaned=pruneLayout(initialized,changed);
+ assert.deepEqual(cleaned.artworkSources,initial.artworkSources);
+ // Cleanup must not share mutable source recipes with prior history entries.
+ cleaned.artworkSources.sprite.settings.colourTones["081b20"]=4;
+ assert.equal(initialized.artworkSources.sprite.settings.colourTones["081b20"],2);
+ const history=new EditHistory();history.reset(initialized);history.record("backend",cleaned);
+ history.finish("undo");assert.deepEqual(history.layout.artworkSources,initial.artworkSources);
+ history.finish("redo");assert.equal(history.layout.artworkSources.sprite.settings.colourTones["081b20"],4);
+ const reopened=await openArchive(saveArchive(opened.archive,history.layout));
+ const final=initializeLayout(reopened.layout,changed);
+ assert.deepEqual(final.artworkSources,cleaned.artworkSources);
 });

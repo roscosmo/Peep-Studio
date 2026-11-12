@@ -79,6 +79,7 @@ export type Selection = {
     | "route"
     | "entry"
     | "asset"
+    | "sheet"
     | "object"
     | "flow"
     | "action";

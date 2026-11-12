@@ -342,6 +342,7 @@ export function moveItem(
 export function pruneLayout(layout: Layout, document: DocumentResult): Layout {
   const copy = emptyLayout();
   if(layout.mapNames) copy.mapNames = {...layout.mapNames};
+  if(layout.artworkSources) copy.artworkSources = structuredClone(layout.artworkSources);
   for (const scene of document.document.scenes) {
     const old = layout.scenes[scene.scene_id];
     if (!old) continue;
