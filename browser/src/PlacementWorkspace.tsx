@@ -23,8 +23,8 @@ export function Artwork({object,urls,frameId}:{object:SceneObject;urls:Record<st
  }
  return null;
 }
-export function PlacementWorkspace({doc,scene,selected,select,tool,setTool,frameId,setFrame,place,move,remove,busy,inspector,edit,openAssets}:{
- doc:DocumentResult;scene:Scene;selected:string;select:(id:string)=>void;tool:PlacementTool;setTool:(t:PlacementTool)=>void;
+export function PlacementWorkspace({focusObject,doc,scene,selected,select,tool,setTool,frameId,setFrame,place,move,remove,busy,inspector,edit,openAssets}:{
+ focusObject?:{id:string;token:number}|null;doc:DocumentResult;scene:Scene;selected:string;select:(id:string)=>void;tool:PlacementTool;setTool:(t:PlacementTool)=>void;
  frameId:string;setFrame:(id:string)=>void;place:(request:PlacementRequest)=>void;move:(id:string,p:Point)=>void;remove:()=>void;busy:boolean;inspector:HTMLElement|null;edit:Edit;openAssets:()=>void;
 }){
  const [view,setView]=useState<PlacementView>({x:0,y:0,zoom:3}),[panning,setPanning]=useState(false);
@@ -47,6 +47,12 @@ export function PlacementWorkspace({doc,scene,selected,select,tool,setTool,frame
  const fit=()=>{if(area.current)changeView(fitPlacement(area.current.clientWidth,area.current.clientHeight));};
  const zoomTo=(value:number)=>{if(area.current)changeView(placementZoom(liveView.current,value,{x:area.current.clientWidth/2,y:area.current.clientHeight/2}));};
  useEffect(fit,[scene.scene_id]);
+ useEffect(()=>{
+  const o=objects.find(o=>o.object_id===focusObject?.id);
+  if(!o||!area.current)return;
+  const z=liveView.current.zoom;
+  changeView({zoom:z,x:area.current.clientWidth/2-(o.defaults.x+o.width/2)*z,y:area.current.clientHeight/2-(o.defaults.y+o.height/2)*z});
+ },[focusObject]);
  useEffect(()=>bindPlacementNavigation(area.current!,()=>liveView.current,changeView,()=>navigatingEdit.current,setPanning),[scene.scene_id]);
  const point=(e:React.PointerEvent)=>{const b=svg.current!.getBoundingClientRect();return{x:(e.clientX-b.left)*168/b.width,y:(e.clientY-b.top)*144/b.height};};
  const rounded=(p:Point)=>({x:Math.round(p.x/spacing)*spacing,y:Math.round(p.y/spacing)*spacing});

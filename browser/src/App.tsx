@@ -1,3 +1,4 @@
+import {removeInvalidObjectPermission} from "./authoringFeedback";
 import {VariableInspector} from "./VariableInspector";
 import {createPlacement,type PlacementTool} from "./placementAuthoring";
 import {gridEntities,objectEntity} from "./gridAuthoring";
@@ -794,10 +795,13 @@ export default function App() {
         lastTick.current = performance.now();
         setStatus("Preview running");
       } catch (error) {
-        setPreviewStatus({
-          mode: "error",
-          reason: `Could not run preview: ${String(error)}`,
-        });
+        if(operationError(error).showProblems){
+          setError("");setShowProblems(true);setRunning(false);running.current=false;
+          setPreviewStatus({mode:"error",reason:"Cannot run"});
+          setStatus("Preview stopped");
+          return;
+        }
+        setPreviewStatus({mode:"error",reason:"Preview failed"});
         throw error;
       }
     });
@@ -922,6 +926,7 @@ export default function App() {
       ? m.machine_id === selection.id
       : m.states.includes(selection.id),
   );
+  const [artworkFocus,setArtworkFocus]=useState<{id:string;token:number}|null>(null);
   const feedback = authoringFeedback(doc);
   const connectionNotice =
     scene && route ? unfinishedConnection(scene, route) : null;
@@ -1168,6 +1173,8 @@ export default function App() {
             <EmulatorDock
               preview={preview}
               status={previewStatus}
+              problemCount={feedback.errors.length+feedback.unfinished.length}
+              showProblems={()=>setShowProblems(true)}
               running={isRunning}
               busy={busy}
               canRun={!!doc && ready && newModel}
@@ -1440,6 +1447,7 @@ export default function App() {
           />
         ) : doc && scene && workspace === "scene" ? (
           <PlacementWorkspace
+            focusObject={artworkFocus}
             doc={doc}
             scene={scene}
             selected={selection.kind === "object" ? selection.id : ""}
@@ -1682,16 +1690,33 @@ export default function App() {
             )}
             {feedback.errors.length > 0 && (
               <div className="error-list">
-                <h3>Other problems</h3>
+
                 {feedback.errors.map((issue, i) => {
                   const target = doc ? issueTarget(doc, issue) : null;
                   return (
                     <article key={i}>
                       <strong>{issue.message}</strong>
-                      <small>
-                        {issue.code} · {issue.path}
-                      </small>
-                      {target && (
+                      {issue.artwork&&<button onClick={()=>{
+                        const a=issue.artwork!;
+                        setSceneId(a.sceneId);setInspector(true);setShowProblems(false);setError("");
+                        sessionEvent({type:"return"});
+                        if(a.entityId){setSelectedMap(mapBinding(doc!.document.scenes.find(s=>s.scene_id===a.sceneId))?.asset_ref??'');switchWorkspace("map");selected({kind:"mapObject",id:a.entityId});}
+                        else {switchWorkspace("scene");setPlacementTool("select");selected({kind:"object",id:a.objectId});setArtworkFocus({id:a.objectId,token:Date.now()});}
+                      }}>Select object</button>}
+                      <details><summary>Technical details</summary><small>{issue.code} · {issue.path}</small>{issue.technical?.map((t,j)=><small key={j}>{t.message} · {t.path}</small>)}</details>
+                      {issue.reference && <>
+                        <button onClick={()=>{
+                          const ref=issue.reference!;
+                          showConnection(ref.sceneId,ref.routeId);
+                          selected(ref.routeId?{kind:"action",id:ref.routeId,nodeId:ref.nodeId,index:ref.index}:{kind:"machine",id:ref.machineId});
+                        }}>{issue.reference.ownership?"Show machine":"Show action on canvas"}</button>
+                        {issue.reference.ownership&&<button disabled={busy} onClick={()=>edit((_,d)=>{
+                          const ref=issue.reference!;
+                          const s=d.document.scenes.find(s=>s.scene_id===ref.sceneId)!;
+                          return [removeInvalidObjectPermission(s,ref.machineId,ref.objectId)];
+                        })}>Remove invalid permission</button>}
+                      </>}
+                      {!issue.reference && target && (
                         <button
                           onClick={() =>
                             showConnection(target.sceneId, target.routeId)
@@ -2051,9 +2076,9 @@ export default function App() {
       )}
       <footer className="statusbar">
         <span className={error ? "error" : ""}>
-          {error || (busy ? "Updating…" : status)}
+          {busy ? "Updating…" : status}
         </span>
-        {error && <button onClick={() => setError("")}>Dismiss</button>}
+
         <span className="spacer" />
         <span>API 140 · Local browser execution</span>
       </footer>

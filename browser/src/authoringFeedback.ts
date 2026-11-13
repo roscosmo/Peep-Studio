@@ -4,6 +4,7 @@ import {
   type Issue,
   type Route,
   type Scene,
+  type Command,
 } from "./model";
 import { definitionFor, editableFlow, isGridFlow } from "./flowAuthoring";
 
@@ -83,12 +84,13 @@ export function issueTarget(document: DocumentResult, issue: Issue) {
   const route = scene.machine_logic?.routes.find((r) =>
     location.includes(`routes[${r.route_id}]`),
   );
-  return { sceneId: scene.scene_id, routeId: route?.route_id };
+  return route ? { sceneId: scene.scene_id, routeId: route.route_id } : null;
 }
 export function authoringFeedback(document: DocumentResult | null) {
   const unfinished: UnfinishedConnection[] = [];
-  const errors: Issue[] = [];
+  const errors: ObjectReferenceIssue[] = [];
   if (!document) return { unfinished, errors };
+  errors.push(...missingObjectReferences(document),...missingArtworkReferences(document));
   for (const scene of document.document.scenes) {
     for (const route of scene.machine_logic?.routes ?? []) {
       const item = unfinishedConnection(scene, route);
@@ -125,6 +127,11 @@ export function authoringFeedback(document: DocumentResult | null) {
     const key = JSON.stringify([issue.code, issue.path, issue.message]);
     if (seen.has(key)) continue;
     seen.add(key);
+    if (/frame does not exist/i.test(issue.message)) {
+      const matches=errors.filter(e=>e.artwork && (!issue.path || issue.path==='scenes' ||
+        issue.path.includes(`scenes[${e.artwork.sceneId}]`)&&(!issue.path.includes('objects[')||issue.path.includes(`objects[${e.artwork.objectId}]`))));
+      if(matches.length){for(const match of matches)(match.technical??=[]).push(issue);continue;}
+    }
     const target = issueTarget(document, issue);
     const missingBinding =
       /Arguments must bind each declared parameter exactly once/i.test(
@@ -152,4 +159,64 @@ export function authoringFeedback(document: DocumentResult | null) {
     else errors.push(issue);
   }
   return { unfinished, errors };
+}
+
+export type ObjectReferenceIssue = Issue & {artwork?:{sceneId:string;objectId:string;entityId?:string;stateId?:string};technical?:Issue[];reference?:{sceneId:string;machineId:string;routeId?:string;nodeId?:string;index?:number;objectId:string;ownership:boolean}};
+export function missingObjectReferences(document:DocumentResult):ObjectReferenceIssue[]{
+ const issues:ObjectReferenceIssue[]=[];
+ for(const scene of document.document.scenes){
+  const objects=new Set((scene.objects??[]).map(o=>o.object_id));
+  for(const machine of scene.machine_logic?.machines??[]){
+   for(const write of (machine.object_writes??[]) as {object_ref:string;properties:string[]}[]){
+    if(objects.has(write.object_ref)&&write.properties?.length)continue;
+    issues.push({code:'STUDIO_OBJECT_OWNERSHIP_INVALID',message:`${scene.display_name} / ${machine.display_name}: ${objects.has(write.object_ref)?'empty property permission':'permission references missing artwork'} “${write.object_ref}”`,
+     path:`scenes[${scene.scene_id}].machines[${machine.machine_id}].object_writes[${write.object_ref}]`,
+     reference:{sceneId:scene.scene_id,machineId:machine.machine_id,objectId:write.object_ref,ownership:true}});
+   }
+  }
+  for(const route of scene.machine_logic?.routes??[]){
+   const machine=scene.machine_logic.machines.find(m=>m.machine_id===route.machine_ref);
+   const states=route.from_states.map(id=>scene.states.find(s=>s.state_id===id)?.display_name??id).join(', ')||'Any State';
+   for(const node of route.response?.nodes??[]){
+    (Array.isArray(node.actions)?node.actions:[]).forEach((a:Record<string,unknown>,index:number)=>{
+     if(typeof a.object_ref!=='string'||objects.has(a.object_ref))return;
+     issues.push({code:'STUDIO_ACTION_OBJECT_MISSING',message:`${scene.display_name} / ${machine?.display_name??route.machine_ref} / ${states} / ${triggerLabel(scene,route)}: action ${index+1} references missing artwork “${a.object_ref}”`,
+      path:`scenes[${scene.scene_id}].routes[${route.route_id}].response.nodes[${node.node_id}].actions[${index}]`,
+      reference:{sceneId:scene.scene_id,machineId:route.machine_ref,routeId:route.route_id,nodeId:node.node_id,index,objectId:a.object_ref,ownership:false}});
+    });
+   }
+  }
+ }
+ return issues;
+}
+export function removeInvalidObjectPermission(scene:Scene,machineId:string,objectId:string):Command{
+ const machine=scene.machine_logic.machines.find(m=>m.machine_id===machineId);
+ if(!machine)throw Error('Machine no longer exists.');
+ const exists=scene.objects.some(o=>o.object_id===objectId);
+ return {kind:'scene.machine.set',scene_id:scene.scene_id,machine:{...machine,object_writes:machine.object_writes.filter(w=>{
+  const write=w as {object_ref:string;properties:string[]};
+  return write.object_ref!==objectId||(exists&&!!write.properties?.length);
+ })}};
+}
+
+export function missingArtworkReferences(document:DocumentResult):ObjectReferenceIssue[]{
+ const frames=new Set((document.document.assets??[]).flatMap(a=>a.frames.map(f=>f.frame_id)));
+ const issues:ObjectReferenceIssue[]=[];
+ for(const scene of document.document.scenes){
+  for(const object of scene.objects??[]){
+   if(object.kind!=='sprite')continue;
+   const variants=[{stateId:undefined as string|undefined,ref:object.defaults.visual_ref},
+    ...scene.states.flatMap(state=>(state.object_overrides as {object_ref:string;visual_ref?:string}[]??[])
+     .filter(o=>o.object_ref===object.object_id&&o.visual_ref).map(o=>({stateId:state.state_id,ref:o.visual_ref})))];
+   for(const variant of variants){
+    if(!variant.ref||frames.has(variant.ref))continue;
+    const entity=(scene.world as {entities?:{entity_id:string;visual_ref?:string;visual_bindings?:{object_ref:string}[]}[]}|undefined)?.entities?.find(e=>e.visual_ref===object.object_id||e.visual_bindings?.some(b=>b.object_ref===object.object_id));
+    issues.push({code:'STUDIO_SPRITE_MISSING',message:`${object.display_name??object.object_id} — missing sprite`,
+     path:`scenes[${scene.scene_id}].objects[${object.object_id}]${variant.stateId?`.states[${variant.stateId}]`:'.defaults'}.visual_ref`,
+     artwork:{sceneId:scene.scene_id,objectId:object.object_id,entityId:entity?.entity_id,stateId:variant.stateId},
+     technical:[{code:'MISSING_FRAME',message:`Missing sprite: ${variant.ref}`,path:scene.display_name}]});
+   }
+  }
+ }
+ return issues;
 }

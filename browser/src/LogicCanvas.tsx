@@ -1,3 +1,4 @@
+import {machineNodeDimensions} from "./machineBounds";
 import {actionFractions, clampActionFraction} from "./layout";
 import {TransitionActionIcon} from "./TransitionActionIcon";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -119,7 +120,7 @@ type Data = {
 type CanvasNode = Node<Data>;
 function MachineNode({ data, selected }: NodeProps<CanvasNode>) {
   return (
-    <div className="machine-frame">
+    <div className={`machine-frame ${data.canResize ? "machine-movable" : ""}`}>
       <NodeResizer
         isVisible={!!data.canResize}
         minWidth={240}
@@ -463,7 +464,7 @@ export function LogicCanvas({
         id: `m:${machine.machine_id}`,
         type: "machine",
         position: { x: left, y: top },
-        style: { width: right - left, height: bottom - top },
+        ...machineNodeDimensions({x:left,y:top,width:right-left,height:bottom-top}),
         data: {
           label: machine.display_name,
           tool,
@@ -477,7 +478,7 @@ export function LogicCanvas({
             resize(machine.machine_id, frame);
           },
         },
-        dragHandle: ".machine-handle",
+        dragHandle: ".machine-frame",
         selected:
           selection.kind === "machine" && selection.id === machine.machine_id,
       });
@@ -579,7 +580,10 @@ export function LogicCanvas({
     });
     setNodes((previous) => next.map((node) => {
       const old = previous.find((item) => item.id === node.id);
-      return node.type === "state" && old?.measured
+      // Rebuilding data/selection must not make a measured node disappear.
+      // Machines carry explicit geometry; content-sized nodes retain their
+      // last measurement until ResizeObserver reports a real size change.
+      return !node.measured && old?.type === node.type && old?.measured
         ? { ...node, measured: old.measured }
         : node;
     }));

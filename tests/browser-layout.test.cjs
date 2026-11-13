@@ -235,3 +235,19 @@ test("colour originals survive the actual open initialization, logic cleanup, un
  const final=initializeLayout(reopened.layout,changed);
  assert.deepEqual(final.artworkSources,cleaned.artworkSources);
 });
+
+
+test("machine rebuilds keep React Flow dimensions through containment and resize", async()=>{
+ const {machineNodeDimensions,expandMachineFrame}=require('../dist-test/browser-model/machineBounds.js');
+ const {adoptUserNodes,nodeHasDimensions}=await import('@xyflow/system');
+ const lookup=new Map(),parents=new Map();
+ let frame={x:80,y:80,width:610,height:350};
+ for(let i=0;i<60;i++){
+  if(i===20)frame=expandMachineFrame(frame,{x:60,y:60,width:800,height:500});
+  if(i===40)frame={...frame,width:1000,height:700};
+  const node={id:'m:main',type:'machine',position:{x:frame.x,y:frame.y},data:{},...machineNodeDimensions(frame)};
+  adoptUserNodes([node],lookup,parents);
+  assert.ok(nodeHasDimensions(lookup.get(node.id)));
+  assert.deepEqual(lookup.get(node.id).measured,{width:frame.width,height:frame.height});
+ }
+});

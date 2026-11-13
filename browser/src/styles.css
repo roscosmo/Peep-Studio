@@ -1620,3 +1620,13 @@ small {
 .sheet-library .sheet-asset header {gap:8px;}
 .sheet-library .sheet-heading {max-width:100%;min-width:0;}
 .sheet-library .sheet-heading strong {overflow-wrap:anywhere;}
+
+.problems {max-height:35vh;}
+.error-list article {display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;padding:8px 12px;margin:6px 0;}
+.error-list article > strong {flex:1;min-width:160px;font-size:13px;}
+.error-list article > button {margin:0;}
+.error-list article > details {flex-basis:100%;margin:0;font-size:12px;}
+.error-list article > details small {display:block;}
+
+.machine-frame.machine-movable {cursor:grab;}
+.react-flow__node-machine.dragging .machine-frame {cursor:grabbing;}

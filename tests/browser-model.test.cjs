@@ -183,3 +183,38 @@ test("row/column spinner values never round-trip through fractional tile sizes",
  }
  assert.ok(encounteredRounding,'exercise the rounding that previously cleared the spinner');
 });
+
+
+test("missing artwork diagnostics identify the exact action and stale machine permission",()=>{
+ const {missingObjectReferences,removeInvalidObjectPermission}=require('../dist-test/browser-model/authoringFeedback.js');
+ const scene={scene_id:'main',display_name:'Main',objects:[{object_id:'keep'}],input_actions:[],states:[{state_id:'idle',display_name:'Idle'}],machine_logic:{events:[],machines:[{machine_id:'player',display_name:'Player movement',object_writes:[{object_ref:'deleted',properties:['x','y']},{object_ref:'keep',properties:['x']}]}],routes:[{route_id:'right',machine_ref:'player',event_ref:'right',from_states:['idle'],response:{nodes:[{node_id:'move',kind:'actions',actions:[{kind:'object.move_by',object_ref:'deleted'}]}]}}]}};
+ const before=JSON.stringify(scene);
+ const issues=missingObjectReferences({document:{scenes:[scene]}});
+ assert.equal(issues.length,2);
+ const action=issues.find(i=>!i.reference.ownership);
+ assert.match(action.message,/Player movement \/ Idle/);
+ assert.deepEqual(action.reference,{sceneId:'main',machineId:'player',routeId:'right',nodeId:'move',index:0,objectId:'deleted',ownership:false});
+ const repair=removeInvalidObjectPermission(scene,'player','deleted');
+ assert.deepEqual(repair.machine.object_writes,[{object_ref:'keep',properties:['x']}]);
+ assert.equal(JSON.stringify(scene),before);
+ assert.deepEqual(removeInvalidObjectPermission(scene,'player','keep').machine.object_writes,scene.machine_logic.machines[0].object_writes);
+});
+
+
+test("missing sprite errors select the object and consolidate the generic backend diagnostic",()=>{
+ const {authoringFeedback,issueTarget}=require('../dist-test/browser-model/authoringFeedback.js');
+ const scene={scene_id:'main',display_name:'Main',objects:[{object_id:'player_art',display_name:'Player',kind:'sprite',defaults:{visual_ref:'deleted.frame'}}],states:[],machine_logic:{machines:[],routes:[]},world:{entities:[{entity_id:'player',visual_ref:'player_art'}]}};
+ const document={document:{assets:[],scenes:[scene]},execution_issues:[{code:'TERMINAL_ORDER_UNAVAILABLE',path:'scenes',message:'frame does not exist'}]};
+ const errors=authoringFeedback(document).errors;
+ assert.equal(errors.length,1);
+ assert.equal(errors[0].message,'Player — missing sprite');
+ assert.equal(errors[0].artwork.objectId,'player_art');
+ assert.equal(errors[0].artwork.entityId,'player');
+ assert.ok(errors[0].technical.some(t=>t.message==='frame does not exist'));
+ assert.equal(issueTarget(document,{path:'scenes[main]',message:'frame does not exist'}),null);
+ document.document.assets=[{frames:[{frame_id:'deleted.frame'}]}];
+ document.execution_issues=[];
+ assert.deepEqual(authoringFeedback(document).errors,[]);
+ document.execution_issues=[{code:'OTHER',path:'scenes',message:'unrelated failure'}];
+ assert.equal(authoringFeedback(document).errors[0].message,'unrelated failure');
+});

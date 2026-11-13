@@ -14,6 +14,7 @@ import {
   assignSprite,
   updateMoveAction,
   reorderAction,
+  removeMoveAction,
   moveActions,
   type MoveAction,
 } from "./visualAuthoring";
@@ -229,18 +230,20 @@ export function ActionInspector({
     <>
       <h2>Transition action</h2>
       {orderControls}
+      <button className="danger" onClick={()=>edit(s=>removeMoveAction(s,route.route_id,nodeId,index))}>Delete action</button>
       <label>
         Action
         <select
           value={action.kind}
-          onChange={(e) =>
+          onChange={(e) => {
+            const kind=e.target.value;
             edit((s) =>
               updateMoveAction(
                 s,
                 route.route_id,
                 nodeId,
                 index,
-                e.target.value === "destination.move" ? {kind:"destination.move",destination_ref:"choose_cell"} : e.target.value === "object.move_by"
+                kind === "destination.move" ? {kind:"destination.move",destination_ref:"choose_cell"} : kind === "object.move_by"
                   ? {
                       kind: "object.move_by",
                       object_ref: action.object_ref,
@@ -254,17 +257,18 @@ export function ActionInspector({
                       y: 0,
                     },
               ),
-            )
-          }
+            );
+          }}
         >
           <option value="destination.move">Move to checked cell</option>
-          <option value="object.move_by">Move object · pixels</option>
-          <option value="object.set_position">Set object position</option>
+          <option value="object.move_by">Move Scene artwork · pixels</option>
+          <option value="object.set_position">Set Scene artwork position</option>
         </select>
       </label>
       {action.kind==="destination.move"?<label>Checked cell<select value={action.destination_ref??""} onChange={e=>update({destination_ref:e.target.value})}><option value="choose_cell" disabled>Choose checked cell…</option>{gridDestinations(scene).map(d=><option key={d.destination_id} value={d.destination_id}>{destinationLabel(scene,d.destination_id)}</option>)}</select></label>:<>
+      {!object&&action.object_ref&&<p role="alert">Missing artwork: {action.object_ref}. Choose a replacement below, switch to Map movement, or delete this action.</p>}
       <label>
-        Object
+        Scene artwork
         <select
           value={object?.object_id ?? ""}
           onChange={(e) => update({ object_ref: e.target.value })}

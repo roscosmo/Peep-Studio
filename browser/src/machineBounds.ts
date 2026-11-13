@@ -24,3 +24,11 @@ export function containsMachineContent(
         frame.y + frame.height >= content.y + content.height - 0.5))
   );
 }
+
+// React Flow needs node dimensions, not just CSS width/height, to keep a
+// regenerated machine visible while its children/edges are being measured.
+export function machineNodeDimensions(frame: Bounds) {
+  return {width:frame.width,height:frame.height,
+    measured:{width:frame.width,height:frame.height},
+    style:{width:frame.width,height:frame.height}};
+}

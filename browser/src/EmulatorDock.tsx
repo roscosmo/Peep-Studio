@@ -9,6 +9,8 @@ type Status = {
   reason: string;
 };
 type Props = {
+  problemCount?:number;
+  showProblems?:()=>void;
   preview: Preview | null;
   status: Status;
   running: boolean;
@@ -165,14 +167,14 @@ export function EmulatorDock(props: Props) {
         data-mode={props.status.mode}
         role="status"
       >
-        <span>{props.sceneName}</span>
+        {props.status.mode==='error'&&props.status.reason==='Cannot run'?<button onClick={props.showProblems}>Cannot run · {props.problemCount??0} problem{props.problemCount===1?'':'s'}</button>:<><span>{props.sceneName}</span>
         <span>
           {props.status.mode === "running"
             ? "Running"
             : props.status.mode === "idle"
               ? "Ready"
               : props.status.reason}
-        </span>
+        </span></>}
       </div>
       {!!props.states.length && (
         <details className="device-state-details">
