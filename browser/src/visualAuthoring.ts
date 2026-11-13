@@ -358,3 +358,40 @@ export function reorderAction(scene: Scene, routeId: string, nodeId: string, ind
   [a[index], b[target.index]] = [b[target.index], a[index]];
   return {target, commands: [{kind:"scene.response.set", scene_id:scene.scene_id, route:{...route,response}}] as Command[]};
 }
+
+// Source-pixel grid geometry, independent of output/dither scale.
+export function sheetGrid(width:number,height:number,slice:SheetSlice){
+  return {columns:(width-2*slice.marginX+slice.spacingX)/(slice.width+slice.spacingX),
+    rows:(height-2*slice.marginY+slice.spacingY)/(slice.height+slice.spacingY)};
+}
+export function sliceFromCount(width:number,height:number,slice:SheetSlice,axis:"columns"|"rows",count:number):SheetSlice{
+  if(!Number.isSafeInteger(count)||count<1)throw Error("Rows and columns must be positive whole numbers.");
+  return axis==="columns"?{...slice,width:(width-2*slice.marginX-(count-1)*slice.spacingX)/count}
+    :{...slice,height:(height-2*slice.marginY-(count-1)*slice.spacingY)/count};
+}
+export function validateSheetGrid(width:number,height:number,slice:SheetSlice){
+  if(!Number.isInteger(slice.width)||!Number.isInteger(slice.height))throw Error("Rows and columns must divide the sheet into whole pixels, including gaps and borders.");
+  const grid=sheetGrid(width,height,slice);
+  if(!Number.isInteger(grid.columns)||!Number.isInteger(grid.rows))throw Error("Tile dimensions leave unused pixels. Adjust the tile size, gaps or outer border.");
+  return grid;
+}
+
+// Preview geometry must remain available even when the cuts are not importable.
+export function sheetCutGuides(width:number,height:number,slice:SheetSlice){
+  function cuts(extent:number,size:number,gap:number,margin:number){
+    if(!Number.isFinite(size)||size<=0||gap<0||margin<0)return [];
+    const stride=size+gap, count=Math.min(65535,Math.ceil((extent-margin)/stride));
+    const values=new Set<number>();
+    for(let i=0;i<count;i++)for(const x of [margin+i*stride,margin+i*stride+size])
+      if(x>=0&&x<=extent)values.add(x);
+    return [...values];
+  }
+  return {vertical:cuts(width,slice.width,slice.spacingX,slice.marginX),
+    horizontal:cuts(height,slice.height,slice.spacingY,slice.marginY)};
+}
+
+export function editSheetCount(width:number,height:number,slice:SheetSlice,axis:"columns"|"rows",text:string){
+  const count=Number(text);
+  const valid=text.trim()!==""&&Number.isSafeInteger(count)&&count>=1;
+  return {text,valid,slice:valid?sliceFromCount(width,height,slice,axis,count):slice};
+}

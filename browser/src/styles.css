@@ -1603,3 +1603,20 @@ small {
 
 .wire-action button:active { cursor: grabbing; }
 .action-order-controls { display:flex; gap:8px; margin-bottom:12px; }
+
+/* Import controls keep exact pixel dimensions compact and tonal adjustments tactile. */
+.artwork-options .import-dimensions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;}
+.artwork-options .import-dimensions label {display:flex;flex-direction:column;align-items:flex-start;gap:6px;font-size:13px;}
+.artwork-options .import-dimensions label span {display:flex;align-items:center;gap:6px;}
+.artwork-options .import-dimensions input[type=number] {width:76px;flex:none;}
+.artwork-options .import-adjustment {margin:14px 0;}
+.artwork-options .import-adjustment label {margin:0 0 6px;font-size:13px;}
+.artwork-options .import-adjustment > div {display:flex;align-items:center;gap:10px;}
+.artwork-options .import-adjustment input[type=range] {flex:1;width:0;min-width:0;height:32px;padding:0;margin:0;accent-color:var(--accent,#278667);cursor:pointer;}
+.artwork-options .import-adjustment input[type=number] {flex:none;width:76px;min-width:0;}
+
+.sheet-library {display:flex;flex-wrap:wrap;align-items:flex-start;align-content:flex-start;gap:20px;margin-top:20px;min-width:0;}
+.sheet-library > .sheet-asset {flex:0 0 auto;box-sizing:border-box;max-width:100%;margin:0;}
+.sheet-library .sheet-asset header {gap:8px;}
+.sheet-library .sheet-heading {max-width:100%;min-width:0;}
+.sheet-library .sheet-heading strong {overflow-wrap:anywhere;}

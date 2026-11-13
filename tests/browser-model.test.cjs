@@ -127,3 +127,59 @@ test("action reorder crosses action blocks but preserves the check and destinati
   assert.equal(JSON.stringify(scene),before);
   assert.throws(()=>reorderAction(scene,"r","one",0,-1));
 });
+
+
+test("sheet rows and columns synchronize source-pixel tile geometry and preview rectangles",()=>{
+ const {sheetGrid,sliceFromCount,validateSheetGrid,sheetRects}=require('../dist-test/browser-model/visualAuthoring.js');
+ const base={width:16,height:16,marginX:0,marginY:0,spacingX:0,spacingY:0};
+ assert.deepEqual(sheetGrid(128,64,base),{columns:8,rows:4});
+ const columns=sliceFromCount(128,64,base,'columns',4);
+ const both=sliceFromCount(128,64,columns,'rows',2);
+ assert.equal(both.width,32);assert.equal(both.height,32);
+ assert.deepEqual(validateSheetGrid(128,64,both),{columns:4,rows:2});
+ assert.equal(sheetRects(128,64,both).length,8);
+ assert.deepEqual(sheetRects(128,64,both).at(-1),{x:96,y:32,width:32,height:32});
+ const gaps={...base,marginX:1,marginY:1,spacingX:1};
+ assert.equal(sliceFromCount(35,18,gaps,'columns',2).width,16);
+ assert.deepEqual(validateSheetGrid(35,18,gaps),{columns:2,rows:1});
+ assert.throws(()=>validateSheetGrid(128,64,sliceFromCount(128,64,base,'columns',3)),/whole pixels/);
+ assert.throws(()=>validateSheetGrid(127,64,base),/unused pixels/);
+});
+
+
+test("invalid fractional and oversized import grids still expose preview cuts",()=>{
+ const {sheetCutGuides,sliceFromCount,validateSheetGrid,sheetRects}=require('../dist-test/browser-model/visualAuthoring.js');
+ const base={width:16,height:16,marginX:0,marginY:0,spacingX:0,spacingY:0};
+ const fractional=sliceFromCount(224,288,base,'columns',13);
+ fractional.height=288;
+ assert.throws(()=>validateSheetGrid(224,288,fractional));
+ const guides=sheetCutGuides(224,288,fractional);
+ assert.ok(guides.vertical.some(x=>Math.abs(x-224/13)<1e-9));
+ assert.ok(guides.horizontal.includes(288));
+ assert.throws(()=>sheetRects(224,288,{...base,height:288}));
+ assert.ok(sheetCutGuides(224,288,{...base,height:288}).vertical.length>1);
+ const gaps=sheetCutGuides(35,18,{...base,marginX:1,marginY:1,spacingX:1});
+ assert.deepEqual(gaps.vertical,[1,17,18,34]);
+ assert.ok(sheetCutGuides(127,64,base).vertical.includes(112));
+});
+
+
+test("row/column spinner values never round-trip through fractional tile sizes",()=>{
+ const {editSheetCount,sheetGrid}=require('../dist-test/browser-model/visualAuthoring.js');
+ const base={width:16,height:16,marginX:0,marginY:0,spacingX:0,spacingY:0};
+ let encounteredRounding=false;
+ for(const axis of ['columns','rows']){
+   let slice=base,text='1';
+   for(const direction of [1,-1])for(let i=0;i<499;i++){
+     const expected=Number(text)+direction;
+     const edit=editSheetCount(224,288,slice,axis,String(expected));
+     text=edit.text;slice=edit.slice;
+     assert.equal(text,String(expected));assert.ok(edit.valid);
+     if(!Number.isInteger(sheetGrid(224,288,slice)[axis]))encounteredRounding=true;
+   }
+   assert.equal(text,'1');
+   const empty=editSheetCount(224,288,slice,axis,'');
+   assert.equal(empty.text,'');assert.equal(empty.valid,false);assert.equal(empty.slice,slice);
+ }
+ assert.ok(encounteredRounding,'exercise the rounding that previously cleared the spinner');
+});

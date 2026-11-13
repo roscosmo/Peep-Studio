@@ -59,7 +59,7 @@ export function AssetsWorkspace({doc, selected, select, importPNG, busy, place,a
     </div></header>
     <input hidden ref={file} type="file" accept="image/png" onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(f)void choose(f);}}/>
     {error && <p role="alert" className="sheet-error">{error}</p>}
-    {draft ? <ArtworkImport inspector={inspector} key={draft.assetId??draft.file.name} initial={draft.initial} file={draft.file} zoom={zoom} onZoom={setZoom} busy={busy} cancel={()=>setDraft(null)} commit={(slice,prepared)=>importPNG(draft.file,slice,()=>setDraft(null),prepared,draft.assetId)}/> : <>
+    {draft ? <ArtworkImport inspector={inspector} key={draft.assetId??draft.file.name} initial={draft.initial} file={draft.file} zoom={zoom} onZoom={setZoom} busy={busy} cancel={()=>setDraft(null)} commit={(slice,prepared)=>importPNG(draft.file,slice,()=>setDraft(null),prepared,draft.assetId)}/> : <div className="sheet-library">
       {assets.map(asset=>{
         const available=asset.frames.filter(f=>urls[f.frame_id]);
         if (!available.length) return null;
@@ -67,7 +67,7 @@ export function AssetsWorkspace({doc, selected, select, importPNG, busy, place,a
         const height=Math.max(...available.map(f=>(f.source_rect?.y??0)+(f.source_rect?.height??frames.find(x=>x.frame_id===f.frame_id)!.height)));
         const chosen=group.filter(id=>available.some(f=>f.frame_id===id));
         const chooseFrame=(id:string, extend=false)=>{const ids=extend&&anchor.current?rectangularFrames(available,anchor.current,id):[id];setGroup(ids);select(id);};
-        return <article key={asset.asset_id} className={`sheet-asset ${selectedSheet===asset.asset_id?"selected-sheet":""}`}>
+        return <article key={asset.asset_id} style={{width:Math.max(260,width*zoom+34)}} className={`sheet-asset ${selectedSheet===asset.asset_id?"selected-sheet":""}`}>
           <header><button className="sheet-heading" aria-pressed={selectedSheet===asset.asset_id} onClick={()=>{anchor.current=null;setGroup([]);selectSheet(asset.asset_id);}}><strong>{asset.display_name??asset.asset_id}</strong><small>{available.length} frames{chosen.length?` · ${chosen.length} selected`:""}</small></button>
             {artworkSources[asset.asset_id]?<button disabled={busy} onClick={()=>editImport(asset.asset_id)}>Edit import</button>:<small>Original colour artwork unavailable</small>}
             <button disabled={busy||chosen.length!==1} onClick={()=>place(chosen[0])}>Place in Scene</button>
@@ -91,7 +91,7 @@ export function AssetsWorkspace({doc, selected, select, importPNG, busy, place,a
         </article>;
       })}
       {!assets.length&&<div className="empty-workspace"><ImagePlus size={40}/><h2>Artwork library</h2></div>}
-    </>}
+    </div>}
   </section>;
 }
 
