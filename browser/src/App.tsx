@@ -262,10 +262,8 @@ export default function App() {
         return;
       const source_base64=toBase64(new Uint8Array(await file.arrayBuffer()));
       const assets = current.current.document.assets ?? [];
-      const id = existingId ?? nextId(
-        "sprite",
-        assets.map((a) => a.asset_id),
-      );
+      // New imports never inherit the identity of a deleted spritesheet.
+      const id = existingId ?? `sprite_${crypto.randomUUID().replaceAll("-", "")}`;
       const nextLayout=structuredClone(journal.current.layout);
       (nextLayout.artworkSources??={})[id]={source_base64,settings:prepared.settings,slice:Object.fromEntries(Object.entries(slice).map(([k,v])=>[k,v/prepared.settings.scale])) as SheetSlice};
       if(new TextEncoder().encode(JSON.stringify(nextLayout)).length>48*1024*1024)throw Error("Original artwork storage exceeds 48 MiB for this project.");

@@ -12,7 +12,7 @@ import type { Command, DocumentResult, SpriteAsset, SpriteFrame, Scene } from ".
 import type { Layout } from "./layout";
 import { frameURL } from "./VisualWorkspace";
 import { fromBase64, toBase64 } from "./runtime";
-import { mapPaintingSheets, resolveMapBrush, addMapSheet, floodCells, lineCells, mapSheet, paintCommands, resizeMap, relativeResource, resourcePath, sheetColumns, sheetCompatible, type MapAsset, type TileCell } from "./mapAuthoring";
+import { mapArtworkKey, mapPaintingSheets, resolveMapBrush, addMapSheet, floodCells, lineCells, mapSheet, paintCommands, resizeMap, relativeResource, resourcePath, sheetColumns, sheetCompatible, type MapAsset, type TileCell } from "./mapAuthoring";
 
 export type MapCommit = (build:(doc:DocumentResult)=>Command[]|Promise<Command[]>, layout?:(l:Layout,d:DocumentResult)=>Layout)=>Promise<boolean>;
 export type MapView = {x:number;y:number;zoom:number};
@@ -80,14 +80,23 @@ export function MapWorkspace({focusToken,focusObject,selectObject,chooseScene,op
   const box=useRef({width:800,height:600}),[boundsVersion,resize]=useState(0);
   const basic=sheet.startsWith('@basic:')?sheet.slice(7):null;
   const {asset,tileset}=resolveMapBrush(map,doc.document.assets??[],sheet);
-  const paletteAsset=asset??doc.document.assets?.find(a=>tileset?.name===`studio.asset:${a.asset_id}`);
+  const [artworkKeys,setArtworkKeys]=useState<{assets:typeof doc.document.assets;frames:typeof doc.document.compiled_asset_frames;keys:Record<string,string>}|null>(null);
+  const keys=artworkKeys&&artworkKeys.assets===doc.document.assets&&artworkKeys.frames===doc.document.compiled_asset_frames?artworkKeys.keys:{};
+  useEffect(()=>{
+    let live=true;
+    void Promise.all((doc.document.assets??[]).map(async a=>[a.asset_id,await mapArtworkKey(a,doc.document.compiled_asset_frames??[])] as const))
+      .then(entries=>{if(live)setArtworkKeys({assets:doc.document.assets,frames:doc.document.compiled_asset_frames,keys:Object.fromEntries(entries)});})
+      .catch(e=>{if(live)setError(String(e.message??e));});
+    return()=>{live=false;};
+  },[doc.document.assets,doc.document.compiled_asset_frames]);
+  const paletteAsset=asset;
   const original=paletteAsset?artworkSources[paletteAsset.asset_id]:undefined;
   const colourCache=useRef(new WeakMap<ArtworkSource,Promise<HTMLImageElement>>());
   const [colourImages,setColourImages]=useState<Record<string,{source:ArtworkSource;asset:SpriteAsset;image:HTMLImageElement}>>({});
   const colourAssets=useMemo(()=>{
     const names=new Set(map?.snapshot.tilesets.map(t=>t.name));
-    return (doc.document.assets??[]).filter(a=>a===asset||names.has(`studio.asset:${a.asset_id}`));
-  },[map?.snapshot.tilesets,doc.document.assets,asset]);
+    return (doc.document.assets??[]).filter(a=>a===asset||!!keys[a.asset_id]&&names.has(keys[a.asset_id]));
+  },[map?.snapshot.tilesets,doc.document.assets,asset,artworkKeys]);
   useEffect(()=>{
     let live=true;
     if(!paletteColour)return;
@@ -175,12 +184,12 @@ export function MapWorkspace({focusToken,focusObject,selectObject,chooseScene,op
     if(layer===3)return 1;
     if(basic==='transparent')return 0;
     if(basic){const first=map!.snapshot.tilesets.find(t=>t.name==='studio.basic:solid')?.firstgid;const offset=basic==='black'?0:1;return first===undefined?-1-offset:first+offset;}
-    return ((asset?mapSheet(map!,asset)?.firstgid:tileset?.firstgid)??1000000)+index;
+    return ((asset?mapSheet(map!,asset,keys[asset.asset_id])?.firstgid:tileset?.firstgid)??1000000)+index;
   }
   function paintTile(ctx:CanvasRenderingContext2D,tile:number,x:number,y:number){
     if(!map||!tile)return;if(tile===-1||tile===-2){ctx.fillStyle=tile===-1?'black':'white';ctx.fillRect(x,y,map.snapshot.tilewidth,map.snapshot.tileheight);return;}const s=map.snapshot,t=s.tilesets.find(t=>tile>=t.firstgid&&tile<t.firstgid+t.tilecount);
     if(paletteColour){
-      const id=t?.name?.startsWith('studio.asset:')?t.name.slice('studio.asset:'.length):!t&&tile>=1000000?asset?.asset_id:undefined;
+      const id=t?Object.keys(keys).find(id=>keys[id]===t.name):tile>=1000000?asset?.asset_id:undefined;
       const entry=id?colourImages[id]:undefined,index=t?tile-t.firstgid:tile-1000000;
       const rect=entry?.asset.frames[index]?.source_rect,scale=entry?.source.settings.scale??1;
       // Source rectangles describe converted pixels; the preserved PNG is unscaled.
@@ -196,7 +205,7 @@ export function MapWorkspace({focusToken,focusObject,selectObject,chooseScene,op
   useEffect(()=>{
     drawQueue.schedule(()=>{
     const c=canvas.current;if(!c||!map||creatingNow)return;const dpr=devicePixelRatio||1;let ctx:CanvasRenderingContext2D;
-    const key=[map,layerData,view,images,hidden,grid,gridColour,gridThickness,boundsVersion,dpr,asset,tileset,frameImages,paletteColour,colourImages,artworkSources];
+    const key=[map,layerData,view,images,hidden,grid,gridColour,gridThickness,boundsVersion,dpr,asset,tileset,frameImages,paletteColour,colourImages,artworkSources,artworkKeys];
     if(!mapRaster.current)mapRaster.current={canvas:document.createElement('canvas'),scratch:document.createElement('canvas'),key:[]};
     const raster=mapRaster.current;
     const s=map.snapshot;
@@ -225,15 +234,18 @@ export function MapWorkspace({focusToken,focusObject,selectObject,chooseScene,op
     if(hover&&['paint','erase','fill'].includes(tool)&&!hidden.includes(layer)&&(layer===3||tool==='erase'||!!basic||sheetCount>0)){ctx.save();ctx.globalAlpha=.6;const sw=tool==='paint'&&layer!==3?stamp.width:1,sh=tool==='paint'&&layer!==3?stamp.height:1;for(let y=0;y<sh;y++)for(let x=0;x<sw;x++){const px=(hover.x+x)*s.tilewidth,py=(hover.y+y)*s.tileheight;if(layer===3){ctx.fillStyle='#f2494b';ctx.fillRect(px,py,s.tilewidth,s.tileheight);}else if(tool!=='erase')paintTile(ctx,gid((stamp.y+y)*columns+stamp.x+x),px,py);}ctx.globalAlpha=1;ctx.strokeStyle=tool==='erase'?'#d33':'#1689bd';ctx.lineWidth=2/view.zoom;ctx.strokeRect(hover.x*s.tilewidth,hover.y*s.tileheight,sw*s.tilewidth,sh*s.tileheight);ctx.restore();}
     if(selection){ctx.strokeStyle='#138bca';ctx.lineWidth=2/view.zoom;ctx.strokeRect(Math.min(selection.x,selection.x2)*s.tilewidth,Math.min(selection.y,selection.y2)*s.tileheight,(Math.abs(selection.x-selection.x2)+1)*s.tilewidth,(Math.abs(selection.y-selection.y2)+1)*s.tileheight);}
     });
-  },[map,layerData,view,images,hidden,grid,gridColour,gridThickness,hover,tool,selection,stamp,boundsVersion,creatingNow,layer,asset,tileset,frameImages,drawQueue,paletteColour,colourImages,artworkSources,basic]);
+  },[map,layerData,view,images,hidden,grid,gridColour,gridThickness,hover,tool,selection,stamp,boundsVersion,creatingNow,layer,asset,tileset,frameImages,drawQueue,paletteColour,colourImages,artworkSources,basic,artworkKeys]);
   async function submit(cells:TileCell[],targetLayer=layer){
     if(!map||!cells.length)return;const id=++serial.current,mapId=map.asset_id,sourceAsset=asset,sourceSheet=tileset;
     setPending(p=>[...p,{id,layer:targetLayer,cells}]);setError('');
     const ok=await commit(async d=>{
       const current=d.document.map_assets?.find(m=>m.asset_id===mapId);if(!current)throw Error('This map is no longer available.');let first=sourceSheet?.firstgid??0;const commands:Command[]=[];
       if(sourceAsset&&cells.some(c=>c.tile>=1000000)){
-        let t=mapSheet(current,sourceAsset);
-        if(!t){const path=await writeImage(await prepareTileSheet(d,current,sourceAsset));t=addMapSheet(current,sourceAsset,path);commands.push({kind:'map.tilesets.set',asset_id:mapId,tilesets:[...current.snapshot.tilesets,t]});}first=t.firstgid;
+        const latest=d.document.assets?.find(a=>a.asset_id===sourceAsset.asset_id);
+        if(!latest||latest.source_path!==sourceAsset.source_path||JSON.stringify(latest.frames)!==JSON.stringify(sourceAsset.frames))throw Error('The selected sheet changed before this stroke was stored. Select it again.');
+        const key=await mapArtworkKey(latest,d.document.compiled_asset_frames??[]);
+        let t=mapSheet(current,latest,key);
+        if(!t){const path=await writeImage(await prepareTileSheet(d,current,latest));t=addMapSheet(current,latest,path,key);commands.push({kind:'map.tilesets.set',asset_id:mapId,tilesets:[...current.snapshot.tilesets,t]});}first=t.firstgid;
       }
       let solidFirst=current.snapshot.tilesets.find(t=>t.name==='studio.basic:solid')?.firstgid;
       if(cells.some(c=>c.tile===-1||c.tile===-2)&&solidFirst===undefined){

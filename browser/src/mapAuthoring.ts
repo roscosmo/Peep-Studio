@@ -1,4 +1,4 @@
-import type { Command, Scene, SpriteAsset } from "./model";
+import type { Command, Scene, SpriteAsset, SpriteFrame } from "./model";
 export type TileCell = {x:number;y:number;tile:number};
 export type TileSet = {firstgid:number;name?:string;image:string;imagewidth:number;imageheight:number;tilewidth:number;tileheight:number;columns:number;tilecount:number;margin?:number;spacing?:number};
 export type MapAsset = {asset_id:string;source_path:string;source_kind?:string;base_colour?:"white"|"black";snapshot:{width:number;height:number;tilewidth:number;tileheight:number;tilesets:TileSet[];layers:{id:number;name:string;type:string;data?:number[];visible?:boolean}[]}};
@@ -16,12 +16,27 @@ export function resourcePath(source:string,image:string) {
 export function relativeResource(source:string,path:string){const a=source.split('/').slice(0,-1),b=path.split('/');while(a.length&&b.length&&a[0]===b[0]){a.shift();b.shift();}return [...a.map(()=> '..'),...b].join('/');}
 export function sheetCompatible(map:MapAsset,asset:SpriteAsset){return asset.frames.length>0&&asset.frames.every(f=>f.source_rect?.width===map.snapshot.tilewidth&&f.source_rect?.height===map.snapshot.tileheight);}
 export function sheetColumns(asset:SpriteAsset){return Math.max(1,new Set(asset.frames.map(f=>f.source_rect?.x??0)).size);}
-export function mapSheet(map:MapAsset,asset:SpriteAsset){return map.snapshot.tilesets.find(t=>t.name===`studio.asset:${asset.asset_id}`);}
-export function addMapSheet(map:MapAsset,asset:SpriteAsset,path:string):TileSet{
+// A library ID can be deleted/reused; only an exact artwork revision may reuse baked tiles.
+export async function mapArtworkKey(asset:SpriteAsset, frames:SpriteFrame[]):Promise<string>{
+  const byId=new Map(frames.map(f=>[f.frame_id,f]));
+  const content=asset.frames.map(f=>{
+    const compiled=byId.get(f.frame_id);
+    if(!compiled)throw Error('The selected sheet has an unavailable frame.');
+    return [f.source_rect,compiled.width,compiled.height,compiled.row_stride_bytes,compiled.pixels_base64,compiled.mask_base64,compiled.opaque];
+  });
+  const bytes=new TextEncoder().encode(JSON.stringify([asset.source_path,content]));
+  const digest=await crypto.subtle.digest('SHA-256',bytes);
+  return `studio.asset:${asset.asset_id}@${Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('')}`;
+}
+export function mapSheet(map:MapAsset,asset:SpriteAsset,key?:string){
+  if(!key?.startsWith(`studio.asset:${asset.asset_id}@`))return undefined;
+  return map.snapshot.tilesets.find(t=>t.name===key);
+}
+export function addMapSheet(map:MapAsset,asset:SpriteAsset,path:string,key:string):TileSet{
   if(!sheetCompatible(map,asset))throw Error(`Choose frames sized ${map.snapshot.tilewidth} × ${map.snapshot.tileheight}.`);
-  const columns=sheetColumns(asset),old=mapSheet(map,asset);
-  if(old&&old.tilecount!==asset.frames.length)throw Error('The sheet changed; existing painted tiles have been preserved.');
-  return {name:`studio.asset:${asset.asset_id}`,firstgid:old?.firstgid??Math.max(1,...map.snapshot.tilesets.map(t=>t.firstgid+t.tilecount)),image:relativeResource(map.source_path,path),imagewidth:columns*map.snapshot.tilewidth,imageheight:Math.ceil(asset.frames.length/columns)*map.snapshot.tileheight,tilewidth:map.snapshot.tilewidth,tileheight:map.snapshot.tileheight,columns,tilecount:asset.frames.length};
+  if(!key.startsWith(`studio.asset:${asset.asset_id}@`))throw Error('Missing map artwork identity.');
+  const columns=sheetColumns(asset),old=mapSheet(map,asset,key);
+  return {name:key,firstgid:old?.firstgid??Math.max(1,...map.snapshot.tilesets.map(t=>t.firstgid+t.tilecount)),image:relativeResource(map.source_path,path),imagewidth:columns*map.snapshot.tilewidth,imageheight:Math.ceil(asset.frames.length/columns)*map.snapshot.tileheight,tilewidth:map.snapshot.tilewidth,tileheight:map.snapshot.tileheight,columns,tilecount:asset.frames.length};
 }
 export function resizeMap(map:MapAsset,width:number,height:number):Command{
   const s=map.snapshot,layers=s.layers.filter(l=>l.type==='tilelayer');

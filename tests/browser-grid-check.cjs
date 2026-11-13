@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 module.exports=async function(win){
  const result=await win.webContents.executeJavaScript(`(async()=>{
-  const {BrowserRuntime,preparePNG,prepareTileSheet,addMapSheet,attachMap,grid,model,flows,visual,mapObjects}=await import('/test-host.mjs');
+  const {BrowserRuntime,preparePNG,prepareTileSheet,mapArtworkKey,addMapSheet,attachMap,grid,model,flows,visual,mapObjects}=await import('/test-host.mjs');
   const runtime=new BrowserRuntime();await runtime.initialize();const hello=await runtime.rpc('service.hello',{});
   const {root}=await runtime.transport('project.allocate');
   let doc=await runtime.rpc('project.create',{path:root,execution_semantics:'terminal_order_v1'});
@@ -15,7 +15,7 @@ module.exports=async function(win){
   await apply([{kind:'asset.upsert',asset:visual.spriteAsset('player','Player','imports/player.png',16,16)}]);
   const packed=await prepareTileSheet(doc,doc.document.map_assets[0],doc.document.assets[0]);
   await runtime.transport('file.write',{root,path:'imports/map-sheet.png',data_base64:packed});
-  await apply([{kind:'map.tilesets.set',asset_id:'world',tilesets:[addMapSheet(doc.document.map_assets[0],doc.document.assets[0],'imports/map-sheet.png')]}]);
+  await apply([{kind:'map.tilesets.set',asset_id:'world',tilesets:[addMapSheet(doc.document.map_assets[0],doc.document.assets[0],'imports/map-sheet.png',await mapArtworkKey(doc.document.assets[0],doc.document.compiled_asset_frames))]}]);
   const logicBefore=JSON.stringify(scene().machine_logic),mapBefore=JSON.stringify(doc.document.map_assets);
   const made=mapObjects.createMapObject(scene(),{x:1,y:1});await apply(made.commands);
   const noLogicAdded=logicBefore===JSON.stringify(scene().machine_logic)&&scene().objects.length===0&&scene().world.map.occupancy.length===0;

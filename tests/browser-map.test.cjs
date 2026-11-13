@@ -41,3 +41,25 @@ test('transparent bucket clears only the connected region on its selected layer'
  const commands=paintCommands('world',2,cells);
  assert.ok(commands.every(c=>c.layer_id===2));
 });
+
+
+test('reused sprite IDs and changed artwork never reuse a legacy baked range',async()=>{
+ const {mapArtworkKey,mapSheet,addMapSheet}=require('../dist-test/browser-model/mapAuthoring.js');
+ const asset={asset_id:'sprite_1',source_path:'imports/new.png',frames:[{frame_id:'sprite_1.frame',source_rect:{x:0,y:0,width:16,height:16}}]};
+ const frame={frame_id:'sprite_1.frame',width:16,height:16,row_stride_bytes:2,pixels_base64:'AAAA',mask_base64:'////',opaque:true};
+ const legacy={firstgid:1,name:'studio.asset:sprite_1',tilecount:1,image:'old.png'};
+ const old={...map,source_path:'maps/world.json',snapshot:{...map.snapshot,tilesets:[legacy]}};
+ const before=JSON.stringify(old);
+ const key=await mapArtworkKey(asset,[frame]);
+ assert.equal(mapSheet(old,asset,key),undefined);
+ const added=addMapSheet(old,asset,'imports/new-baked.png',key);
+ assert.equal(added.firstgid,2); assert.notEqual(added.image,legacy.image);
+ assert.equal(JSON.stringify(old),before);
+ const updated={...old,snapshot:{...old.snapshot,tilesets:[legacy,added]}};
+ assert.equal(mapSheet(updated,asset,key),added);
+ assert.equal(await mapArtworkKey({...asset,display_name:'Renamed'},[frame]),key);
+ assert.notEqual(await mapArtworkKey({...asset,source_path:'imports/another.png'},[frame]),key);
+ assert.notEqual(await mapArtworkKey(asset,[{...frame,pixels_base64:'////'}]),key);
+ assert.equal(mapSheet(updated,asset,await mapArtworkKey(asset,[{...frame,pixels_base64:'////'}])),undefined);
+ assert.equal(mapSheet(JSON.parse(JSON.stringify(updated)),asset,key).firstgid,2);
+});
