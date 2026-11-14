@@ -4,9 +4,9 @@ import {NumberField} from "./VisualInspector";
 import {mapBinding} from "./mapAuthoring";
 import {type GridEntity,setGridPosition} from "./gridAuthoring";
 import {objectArtwork,setObjectCollision,deleteMapObjects} from "./mapObjects";
-export function MapObjectInspector({doc,scene,object,edit,busy,openBehavior}:{doc:DocumentResult;scene:Scene;object:GridEntity;busy:boolean;openBehavior?:(id:string)=>void;edit:(make:(scene:Scene,doc:DocumentResult)=>Command[])=>void}){
+export function MapObjectInspector({duplicate,doc,scene,object,edit,busy,openBehavior}:{duplicate?:()=>void;doc:DocumentResult;scene:Scene;object:GridEntity;busy:boolean;openBehavior?:(id:string)=>void;edit:(make:(scene:Scene,doc:DocumentResult)=>Command[])=>void}){
  const instance=objectBehavior(scene,object.entity_id);
- const visual=scene.objects.find(o=>o.object_id===object.visual_ref);
+ const visual=scene.objects.find(o=>o.object_id===(object.visual_ref??object.visual_bindings?.[0]?.object_ref));
  const change=(changes:Record<string,unknown>)=>edit(s=>[{kind:"scene.entity.set",scene_id:s.scene_id,entity_id:object.entity_id,changes}]);
  return <fieldset disabled={busy} className="map-object-properties"><h2>Object</h2>
  <label>Name<input key={object.entity_id+object.display_name} defaultValue={object.display_name} maxLength={96} onBlur={e=>{const name=e.target.value.trim();if(name&&name!==object.display_name)change({display_name:name});}} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/></label>
@@ -16,5 +16,6 @@ export function MapObjectInspector({doc,scene,object,edit,busy,openBehavior}:{do
  <div className="field-pair"><button onClick={()=>edit(s=>attachBehavior(s,object.entity_id).commands)}>New behaviour</button>{instance&&<button onClick={()=>openBehavior?.(instance.behavior_ref)}>Edit behaviour</button>}</div>
  <details><summary>Logic connection</summary><label>Position controlled by<select value={object.position_writer??""} onChange={e=>change({position_writer:e.target.value||null})}><option value="">None</option>{scene.machine_logic.machines.filter(m=>!m.machine_id.startsWith("behavior.")).map(m=><option key={m.machine_id} value={m.machine_id}>{m.display_name}</option>)}</select></label></details>
  <label className="check-field"><input type="checkbox" checked={!!mapBinding(scene)?.occupancy.some(o=>(o as {entity_ref:string}).entity_ref===object.entity_id)} onChange={e=>{const checked=e.target.checked;edit(s=>[setObjectCollision(s,object.entity_id,checked)]);}}/>Occupies a collision cell</label>
+ {instance&&duplicate&&<button onClick={duplicate}>Duplicate object</button>}
  <button onClick={()=>edit(s=>deleteMapObjects(s,[object.entity_id]))}>Delete object</button></fieldset>;
 }

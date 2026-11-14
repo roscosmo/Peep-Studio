@@ -8,10 +8,11 @@ export function createMapObject(scene:Scene,position:{x:number;y:number}){
   return {id,commands:[{kind:"scene.entity.add",scene_id:scene.scene_id,entity_id:id,display_name:"New object",position}] as Command[]};
 }
 export function objectArtwork(doc:DocumentResult,scene:Scene,entity:GridEntity,frameId:string):Command[]{
-  if(!frameId)return [{kind:"scene.entity.set",scene_id:scene.scene_id,entity_id:entity.entity_id,changes:{visual_ref:null}}];
+  if(!frameId)return [{kind:"scene.entity.set",scene_id:scene.scene_id,entity_id:entity.entity_id,changes:{visual_ref:null,...(entity.visual_bindings?.length?{visual_bindings:[]}:{})}}];
   const frame=doc.document.compiled_asset_frames?.find(f=>f.frame_id===frameId);
   if(!frame)throw Error("Choose an imported sprite.");
-  if(entity.visual_ref&&scene.objects.some(o=>o.object_id===entity.visual_ref))return assignSprite(scene,entity.visual_ref,frame);
+  const visualId=entity.visual_ref??entity.visual_bindings?.[0]?.object_ref;
+  if(visualId&&scene.objects.some(o=>o.object_id===visualId))return assignSprite(scene,visualId,frame);
   const visual=placeObject(scene,{x:0,y:0},frame);
   return [...visual.commands,{kind:"scene.entity.set",scene_id:scene.scene_id,entity_id:entity.entity_id,changes:{visual_ref:visual.id}}];
 }

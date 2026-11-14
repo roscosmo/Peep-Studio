@@ -84,6 +84,7 @@ import {
 } from "./layout";
 export type Selection = {
   kind:
+    | "group"
     | "variable"
     | "newVariable"
     | "scene"

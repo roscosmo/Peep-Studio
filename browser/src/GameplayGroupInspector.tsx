@@ -1,0 +1,20 @@
+import type {Scene,Command} from './model';
+import {behaviors} from './behaviorAuthoring';
+import {gridEntities} from './gridAuthoring';
+import {gameplayGroups,groupInputs,setGroup,type GameplayGroup} from './gameplayGroups';
+export function GameplayGroupInspector({scene,id,busy,edit}:{scene:Scene;id:string;busy:boolean;edit:(build:(s:Scene)=>Command[])=>void}){
+ const g=gameplayGroups(scene).find(g=>g.group_id===id);if(!g)return <p>Group no longer exists.</p>;
+ const change=(fn:(g:GameplayGroup)=>GameplayGroup)=>edit(s=>[setGroup(s,fn(gameplayGroups(s).find(x=>x.group_id===id)!))]);
+ const all=behaviors(scene),objects=gridEntities(scene),inputs=groupInputs(scene,g);
+ const definitions=g.members.map(m=>all.behaviors.find(b=>b.behavior_id===all.instances.find(i=>i.instance_id===m.instance_ref)?.behavior_ref));
+ const properties=(definitions[0]?.properties??[]).filter(p=>p.value_type==='bool'&&definitions.every(b=>b?.properties.some(q=>q.name===p.name&&q.value_type==='bool')));
+ const reorder=(index:number,delta:number)=>change(v=>{const members=[...v.members];[members[index],members[index+delta]]=[members[index+delta],members[index]];return {...v,members};});
+ return <fieldset disabled={busy}><h2>Ordered group</h2>
+ <label>Name<input key={g.display_name} defaultValue={g.display_name} onBlur={e=>{const display_name=e.currentTarget.value.trim();if(display_name&&display_name!==g.display_name)change(v=>({...v,display_name}));}}/></label>
+ <h3>Objects · turn order</h3>
+ <ol>{g.members.map((m,index)=><li key={m.instance_ref}><span>{objects.find(o=>o.entity_id===m.entity_ref)?.display_name??m.entity_ref}</span><div className="field-pair"><button aria-label={`Move ${m.entity_ref} earlier`} disabled={!index} onClick={()=>reorder(index,-1)}>↑</button><button aria-label={`Move ${m.entity_ref} later`} disabled={index===g.members.length-1} onClick={()=>reorder(index,1)}>↓</button><button onClick={()=>change(v=>({...v,members:v.members.filter(x=>x.instance_ref!==m.instance_ref)}))}>Remove</button></div></li>)}</ol>
+ <label>Add object<select value="" disabled={g.members.length>=8} onChange={e=>{const instance_ref=e.currentTarget.value,instance=all.instances.find(i=>i.instance_id===instance_ref);if(instance)change(v=>({...v,members:[...v.members,{entity_ref:instance.entity.owner_id,instance_ref}]}));}}><option value="">Choose object…</option>{all.instances.filter(i=>!g.members.some(m=>m.instance_ref===i.instance_id)).map(i=><option key={i.instance_id} value={i.instance_id}>{objects.find(o=>o.entity_id===i.entity.owner_id)?.display_name??i.instance_id}</option>)}</select></label>
+ <label>Input<select value={g.input_ref} onChange={e=>{const input_ref=e.currentTarget.value;change(v=>({...v,input_ref}));}}><option value="unconfigured">Choose input…</option>{!inputs.some(i=>i.id===g.input_ref)&&g.input_ref!=='unconfigured'&&<option value={g.input_ref}>Unavailable · {g.input_ref}</option>}{inputs.map(i=><option key={i.id} value={i.id}>{i.name}</option>)}</select></label>
+ <details><summary>Eligibility</summary><label>Boolean property<select value={g.eligible_when?.property_ref??''} onChange={e=>{const property_ref=e.currentTarget.value;change(v=>{const n={...v};if(property_ref)n.eligible_when={property_ref,value:v.eligible_when?.value??true};else delete n.eligible_when;return n;});}}><option value="">All members</option>{g.eligible_when&&!properties.some(p=>p.name===g.eligible_when?.property_ref)&&<option value={g.eligible_when.property_ref}>Unavailable · {g.eligible_when.property_ref}</option>}{properties.map(p=><option key={String(p.name)} value={String(p.name)}>{String(p.display_name??p.name)}</option>)}</select></label>{g.eligible_when&&<label>Required value<select value={String(g.eligible_when.value)} onChange={e=>{const value=e.currentTarget.value==='true';change(v=>({...v,eligible_when:{...v.eligible_when!,value}}));}}><option value="true">True</option><option value="false">False</option></select></label>}</details>
+ <button className="danger" onClick={()=>edit(s=>[{kind:'scene.gameplay_group.remove',scene_id:s.scene_id,group_id:id}])}>Delete group</button></fieldset>;
+}

@@ -1,0 +1,37 @@
+const {app,BrowserWindow}=require('electron');
+const path=require('node:path');
+app.setPath('userData',path.resolve(__dirname,'../dist-test/map-colour/profile'));
+app.setPath('crashDumps',path.resolve(__dirname,'../dist-test/map-colour/crashes'));
+app.commandLine.appendSwitch('disable-gpu');
+setTimeout(()=>{console.error('Map colour test timed out');app.exit(1);},30000);
+app.whenReady().then(async()=>{
+ const w=new BrowserWindow({show:false,webPreferences:{offscreen:true,partition:'map-colour-test'}});
+ await w.loadURL('http://localhost:5174');
+ const result=await w.webContents.executeJavaScript(`(async()=>{
+ const entry=await (await fetch('/src/main.tsx')).text()+await (await fetch('/src/MapObjectArtwork.tsx')).text();
+ const urls=[...entry.matchAll(/from ["']([^"']+)["']/g)].map(m=>m[1]);
+ const reactModule=await import(urls.find(u=>u.includes('/react.js')));const React=reactModule.default??reactModule;
+ const domModule=await import(urls.find(u=>u.includes('react-dom_client.js')));const {createRoot}=domModule.default??domModule;
+ const {MapObjectArtwork}=await import('/src/MapObjectArtwork.tsx');
+ const host=document.createElement('div');document.body.append(host);const root=createRoot(host);
+ const canvas=document.createElement('canvas');canvas.width=4;canvas.height=2;
+ const ctx=canvas.getContext('2d');ctx.fillStyle='red';ctx.fillRect(0,0,2,2);ctx.fillStyle='#00ff00';ctx.fillRect(2,0,2,1);
+ const source={source_base64:canvas.toDataURL().split(',')[1],settings:{scale:2}};
+ const frame={asset_id:'object-only',frame_id:9,width:4,height:4};
+ const asset={asset_id:'object-only',frames:[{frame_id:9,source_rect:{x:4,y:0,width:4,height:4}}]};
+ const render=async(props)=>{root.render(React.createElement(MapObjectArtwork,{frame,asset,source,colour:true,ditherURL:'data:image/png;base64,dither',...props}));await new Promise(r=>setTimeout(r,80));};
+ await render({});let svg=host.querySelector('svg');
+ if(!svg||svg.getAttribute('viewBox')!=='4 0 4 4'||svg.querySelector('image').getAttribute('transform')!=='scale(2)')throw Error('Incorrect crop/scale');
+ const copy=svg.cloneNode(true);copy.setAttribute('xmlns','http://www.w3.org/2000/svg');copy.setAttribute('width','4');copy.setAttribute('height','4');
+ const image=new Image();image.src='data:image/svg+xml;base64,'+btoa(new XMLSerializer().serializeToString(copy));await image.decode();
+ const out=document.createElement('canvas');out.width=4;out.height=4;const c=out.getContext('2d');c.drawImage(image,0,0);
+ const top=[...c.getImageData(1,0,1,1).data],bottom=[...c.getImageData(1,3,1,1).data];
+ if(top.join(',')!=='0,255,0,255'||bottom[3]!==0)throw Error('Wrong colour/alpha '+JSON.stringify({top,bottom}));
+ await render({colour:false});if(!host.querySelector('img')||host.querySelector('svg'))throw Error('Dither toggle failed');
+ await render({source:undefined});if(!host.querySelector('img'))throw Error('Missing colour fallback failed');
+ await render({source:{...source,settings:{scale:3}},asset:{...asset,frames:[{frame_id:9,source_rect:{x:6,y:0,width:6,height:6}}]}});
+ if(host.querySelector('svg').getAttribute('viewBox')!=='6 0 6 6'||host.querySelector('image').getAttribute('transform')!=='scale(3)')throw Error('Scale3 failed');
+ root.unmount();host.remove();return {nonFirstFrame:true,scale2:true,scale3:true,transparency:true,ditherToggle:true,missingSourceFallback:true};
+ })()`);
+ console.log(JSON.stringify(result));app.exit(0);
+}).catch(e=>{console.error(e);app.exit(1);});

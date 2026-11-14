@@ -1,0 +1,31 @@
+import {nextId,type Scene,type Command,type Route} from './model';
+import {behaviors,objectBehavior} from './behaviorAuthoring';
+export type GameplayGroup={group_id:string;display_name:string;input_ref:string;members:{entity_ref:string;instance_ref:string}[];eligible_when?:{property_ref:string;value:boolean}};
+export const gameplayGroups=(s:Scene):GameplayGroup[]=>(s.gameplay_groups as {groups:GameplayGroup[]}|undefined)?.groups??[];
+export function groupInputs(s:Scene,g:GameplayGroup){
+ const all=behaviors(s),defs=g.members.map(m=>all.behaviors.find(b=>b.behavior_id===all.instances.find(i=>i.instance_id===m.instance_ref)?.behavior_ref));
+ const first=defs[0];return (first?.interface.inputs??[]).filter(id=>defs.every(b=>b?.interface.inputs.includes(id))).map(id=>({id,name:(first!.machine_logic.events as {event_id:string;display_name:string}[]).find(e=>e.event_id===id)?.display_name??id}));
+}
+export function setGroup(s:Scene,group:GameplayGroup):Command{return {kind:'scene.gameplay_group.set',scene_id:s.scene_id,group};}
+export function newGroup(s:Scene){const group:GameplayGroup={group_id:nextId('group',gameplayGroups(s).map(g=>g.group_id)),display_name:'New group',input_ref:'unconfigured',members:[]};return {group,commands:[setGroup(s,group)]};}
+export function duplicateEnemy(s:Scene,entityId:string,position:{x:number;y:number}):Command[]{
+ const source=objectBehavior(s,entityId);if(!source)throw Error('Choose an object with a behaviour to duplicate its complete setup.');
+ return [{kind:'scene.actor.duplicate',scene_id:s.scene_id,source_instance_ref:source.instance_id,instance_id:nextId('instance',behaviors(s).instances.map(i=>i.instance_id)),position:{column:position.x,row:position.y},copy_connections:false}];
+}
+// Group dispatch is a response node in the public source, presented as an action diamond.
+// This projection never reaches the worker; ordinary event sends remain queued sends.
+export function projectGroupActions(s:Scene):Scene{return {...s,machine_logic:{...s.machine_logic,routes:s.machine_logic.routes.map(r=>({...r,response:r.response?{...r.response,nodes:r.response.nodes.map(n=>n.kind==='group'?{node_id:n.node_id,kind:'actions',actions:[{kind:'studio.group',group_ref:n.group_ref}],next:n.next}:n)}:undefined}))}};}
+export function serializeGroupActions(commands:Command[]):Command[]{
+ const result=structuredClone(commands);
+ const convert=(r:Route)=>{if(!r.response)return;const used=r.response.nodes.map(n=>n.node_id);
+ r.response.nodes=r.response.nodes.flatMap(n=>{
+  if(n.kind!=='actions'||!Array.isArray(n.actions)||!n.actions.some(a=>a.kind==='studio.group'))return [n];
+  const chunks:typeof r.response.nodes=[];let pending:Record<string,unknown>[]=[];
+  const push=(node:typeof n)=>{const id=chunks.length?nextId('group_segment',used):n.node_id;used.push(id);chunks.push({...node,node_id:id});};
+  for(const a of n.actions){if(a.kind==='studio.group'){if(pending.length){push({node_id:'',kind:'actions',actions:pending});pending=[];}push({node_id:'',kind:'group',group_ref:a.group_ref});}else pending.push(a);}
+  if(pending.length)push({node_id:'',kind:'actions',actions:pending});
+  chunks.forEach((c,i)=>c.next=chunks[i+1]?.node_id??n.next);return chunks;
+ });};
+ for(const c of result){if(c.kind==='scene.response.set')convert(c.route as Route);if(c.kind==='scene.machines.set')for(const r of (c.machine_logic as Scene['machine_logic']).routes)convert(r);}
+ return result;
+}

@@ -1,3 +1,5 @@
+import {gameplayGroups,newGroup} from './gameplayGroups';
+import {GameplayGroupInspector} from './GameplayGroupInspector';
 import {withActionDrafts,extractActionDrafts} from "./actionDrafts";
 import {duplicateBehaviorInputs,consolidateBehaviorInputs} from "./behaviorInputs";
 import {cleanUnusedCells} from "./checkedCells";
@@ -591,6 +593,7 @@ export default function App() {
       adopt(result);
       publishLayout();
       after?.();
+      setSelection(previous=>{if(previous.kind!=='action')return previous;const moved=drafted.actionRemap[previous.id+':'+previous.nodeId+':'+previous.index];return moved?{...previous,...moved}:previous;});
       setStatus("Edited · not saved");
     });
   }
@@ -1322,6 +1325,7 @@ export default function App() {
                 {(doc.document.map_assets??[]).filter(m=>!doc.document.scenes.some(s=>mapBinding(s)?.asset_ref===m.asset_id)).length>0 && <div className="tree-machine"><small>MAP ASSETS</small>
                   {(doc.document.map_assets??[]).filter(m=>!doc.document.scenes.some(s=>mapBinding(s)?.asset_ref===m.asset_id)).map(m=><button key={m.asset_id} draggable onDragStart={e=>e.dataTransfer.setData("application/x-peep-map",m.asset_id)} onClick={()=>selected({kind:"map",id:m.asset_id})} onDoubleClick={()=>{setSelectedMap(m.asset_id);switchWorkspace("map");}}><img className="tree-map-icon" src={studioIcon("maps")} alt=""/>{layout.mapNames?.[m.asset_id]??m.asset_id}</button>)}
                 </div>}
+                {scene&&<div className="tree-machine"><div className="tree-group-heading"><small>GROUPS</small><button title="Add group" aria-label="Add group" disabled={busy||gameplayGroups(scene).length>=8} onClick={()=>{let id='';edit(s=>{const made=newGroup(s);id=made.group.group_id;return made.commands;},()=>selected({kind:'group',id}));}}><Plus size={14}/></button></div>{gameplayGroups(scene).map(g=><button key={g.group_id} className={selection.kind==='group'&&selection.id===g.group_id?'tree-selected':''} onClick={()=>selected({kind:'group',id:g.group_id})}>{g.display_name}</button>)}</div>}
                 <div className="tree-machine tree-variables">
                   <div className="tree-group-heading"><small>VARIABLES</small><button className={selection.kind==='newVariable'?'tree-selected':''} aria-label="Add variable" title="Add variable" disabled={busy||!newModel} onClick={()=>selected({kind:'newVariable',id:''})}><Plus size={14}/></button></div>
                   {(doc.document.project.package_variables??[]).map(v=><button key={v.variable_id} className={selection.kind==='variable'&&selection.id===v.variable_id?'tree-selected':''} onClick={()=>selected({kind:'variable',id:v.variable_id})}><span>{v.value_type==='bool'?'◉':'#'}</span>{v.variable_id}</button>)}
@@ -1768,7 +1772,7 @@ export default function App() {
           selectionKey={`${workspace}:${sceneId}:${JSON.stringify(selection)}`}
         >
           <div className="section-title">INSPECTOR</div>
-          {selection.kind==="camera"&&workspace!=="map"&&scene?<CameraInspector scene={scene} busy={busy} edit={make=>edit(make)} openMap={()=>{setSelectedMap(mapBinding(scene)?.asset_ref??"");switchWorkspace("map");}}/>:selection.kind==='variable'||selection.kind==='newVariable' ? (()=>{
+          {selection.kind==='group'&&scene?<GameplayGroupInspector scene={scene} id={selection.id} busy={busy} edit={edit}/>:selection.kind==="camera"&&workspace!=="map"&&scene?<CameraInspector scene={scene} busy={busy} edit={make=>edit(make)} openMap={()=>{setSelectedMap(mapBinding(scene)?.asset_ref??"");switchWorkspace("map");}}/>:selection.kind==='variable'||selection.kind==='newVariable' ? (()=>{
             const variable=doc?.document.project.package_variables?.find(v=>v.variable_id===selection.id);
             return doc&&(selection.kind==='newVariable'||variable)?<VariableInspector key={selection.kind+JSON.stringify(variable)} doc={doc} variable={variable} busy={busy} edit={(make,after)=>edit((_s,d)=>make(d),after)} created={id=>selected({kind:'variable',id})}/>:<p>Variable no longer exists.</p>;
           })() : workspace === "scene" && placementTool!=="select" ? <div ref={setPlacementInspector} className="placement-inspector-content"/> : workspace === "map" ? <div ref={setMapInspector} className="map-inspector-content"/> : workspace === "assets" && newModel ? <div ref={setAssetInspector} className="asset-inspector-content"/> : scene && newModel ? (

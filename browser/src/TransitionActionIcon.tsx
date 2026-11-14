@@ -4,7 +4,7 @@ export function TransitionActionIcon({kind}:{kind:string}){
  if(kind==='studio.unconfigured')return <span>?</span>;
  if(kind==='set_variable')return <span>Xy</span>;
  const Icon=kind==='run_flowchart'?GitBranch:
- ['send_event','emit_output'].includes(kind)?Network:
+ ['studio.group','send_event','emit_output'].includes(kind)?Network:
  kind==='start_timer'?Hourglass:kind==='restart_timer'?RotateCcw:kind==='cancel_timer'?X:
  kind==='play_sfx'?Volume2:
  ['set_element_visibility','object.set_visibility'].includes(kind)?Eye:

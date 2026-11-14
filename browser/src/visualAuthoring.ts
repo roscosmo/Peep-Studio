@@ -1,3 +1,4 @@
+import {gameplayGroups,groupInputs} from './gameplayGroups';
 import {behaviorSelection,behaviors} from './behaviorAuthoring';
 import {gridDestinations,gridEntities,destinationLabel,objectEntity,setGridPosition} from "./gridAuthoring";
 import {
@@ -155,8 +156,9 @@ export function assignSprite(
   return commands;
 }
 export type MoveAction = {
+  group_ref?:string;
   _studioDraft?: boolean;
-  kind: "studio.unconfigured" | "object.move_by" | "object.set_position" | "destination.move" | "send_event";
+  kind: "studio.group" | "studio.unconfigured" | "object.move_by" | "object.set_position" | "destination.move" | "send_event";
   instance_ref?:string; event_ref?:string;
   object_ref?: string;
   destination_ref?: string;
@@ -256,7 +258,7 @@ export function updateMoveAction(
     throw Error("Action no longer exists.");
   if((node.actions[index] as Record<string,unknown>)._studioDraft===true){
     const selected=action.kind==="send_event"?behaviors(scene).instances.find(i=>i.instance_id===action.instance_ref):undefined;
-    const complete=action.kind==="send_event"?!!selected&&!!behaviors(scene).behaviors.find(b=>b.behavior_id===selected.behavior_ref)?.interface.inputs.includes(action.event_ref??""):
+    const complete=action.kind==='studio.group'?!!(scene.gameplay_groups as {groups:{group_id:string}[]}|undefined)?.groups.some(g=>g.group_id===action.group_ref):action.kind==="send_event"?!!selected&&!!behaviors(scene).behaviors.find(b=>b.behavior_id===selected.behavior_ref)?.interface.inputs.includes(action.event_ref??""):
       action.kind==="destination.move"?gridDestinations(scene).some(d=>d.destination_id===action.destination_ref)||!!behaviorSelection(scene,routeId)?.behavior.destinations?.some(d=>d.destination_id===action.destination_ref):
       (action.kind==="object.move_by"||action.kind==="object.set_position")&&scene.objects.some(o=>o.object_id===action.object_ref);
     action={...action};if(complete)delete action._studioDraft;else action._studioDraft=true;
@@ -356,6 +358,7 @@ export function removeMoveAction(
 }
 export function moveLabel(action: Record<string, unknown>, scene: Scene) {
   if(action._studioDraft)return "Unconfigured action";
+  if(action.kind==='studio.group'){const g=gameplayGroups(scene).find(g=>g.group_id===action.group_ref);return g?`${g.display_name} → ${groupInputs(scene,g).find(i=>i.id===g.input_ref)?.name??g.input_ref}`:'Missing group';}
   if(action.kind==='send_event'){const i=behaviors(scene).instances.find(i=>i.instance_id===action.instance_ref),b=behaviors(scene).behaviors.find(b=>b.behavior_id===i?.behavior_ref),e=(b?.machine_logic.events as {event_id:string;display_name:string}[]|undefined)?.find(e=>e.event_id===action.event_ref);return `${gridEntities(scene).find(x=>x.entity_id===i?.entity.owner_id)?.display_name??'Choose object'} → ${e?.display_name??'Choose input'}`;}
 
   if(action.kind==="destination.move")return `Move ${destinationLabel(scene,String(action.destination_ref??""))} · 1 cell`;
