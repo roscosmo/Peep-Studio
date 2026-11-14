@@ -95,6 +95,7 @@ export type Selection = {
     | "state"
     | "route"
     | "entry"
+    | "animation"
     | "asset"
     | "sheet"
     | "object"

@@ -12,7 +12,7 @@ export function objectArtwork(doc:DocumentResult,scene:Scene,entity:GridEntity,f
   const frame=doc.document.compiled_asset_frames?.find(f=>f.frame_id===frameId);
   if(!frame)throw Error("Choose an imported sprite.");
   const visualId=entity.visual_ref??entity.visual_bindings?.[0]?.object_ref;
-  if(visualId&&scene.objects.some(o=>o.object_id===visualId))return assignSprite(scene,visualId,frame);
+  if(visualId&&scene.objects.some(o=>o.object_id===visualId))return [...(scene.objects.find(o=>o.object_id===visualId)?.animation_ref?[{kind:'object.clear_animation',scene_id:scene.scene_id,object_id:visualId}]:[]),...assignSprite({...scene,objects:scene.objects.map(o=>{if(o.object_id!==visualId)return o;const copy={...o};delete copy.animation_ref;return copy;})},visualId,frame)];
   const visual=placeObject(scene,{x:0,y:0},frame);
   return [...visual.commands,{kind:"scene.entity.set",scene_id:scene.scene_id,entity_id:entity.entity_id,changes:{visual_ref:visual.id}}];
 }

@@ -1,3 +1,7 @@
+import {MapObjectArtwork} from "./MapObjectArtwork";
+import {AnimationEditor} from "./AnimationEditor";
+import {AnimationPreview} from "./AnimationPreview";
+import {newAnimation,animationCommand} from "./animationAuthoring";
 import {createPortal} from "react-dom";
 import {fromBase64} from "./runtime";
 import type {ArtworkSource} from "./artworkConversion";
@@ -5,18 +9,21 @@ import {ArtworkImport,type PreparedArtwork} from "./ArtworkImport";
 import { sheetZoomStep } from "./ImportSheetViewport";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ImagePlus, Minus, Plus } from "lucide-react";
-import type { DocumentResult } from "./model";
+import type { DocumentResult,Command } from "./model";
 import { frameURL } from "./VisualWorkspace";
 import { rectangularFrames, type SheetSlice } from "./visualAuthoring";
 
 type ImportDraft = { file: File; image: string; width: number; height: number; assetId?:string; initial?:ArtworkSource };
-export function AssetsWorkspace({doc, selected, select, importPNG, busy, place,artworkSources,inspector,selectedSheet,selectSheet,renameSheet,deleteSheet}: {
+export function AssetsWorkspace({animationId,selectAnimation,edit,doc, selected, select, importPNG, busy, place,artworkSources,inspector,selectedSheet,selectSheet,renameSheet,deleteSheet}: {
+  animationId:string;selectAnimation:(id:string)=>void;
+  edit:(commands:Command[],after?:()=>void)=>void;
   inspector:HTMLElement|null; selectedSheet:string; selectSheet:(id:string)=>void; renameSheet:(id:string,name:string)=>void; deleteSheet:()=>void;
   doc: DocumentResult; selected: string; select: (id: string) => void;
   importPNG: (file: File, slice: SheetSlice, imported: () => void, prepared: PreparedArtwork, existingId?:string) => void;
   artworkSources:Record<string,ArtworkSource>;
   busy: boolean; place: (frame: string) => void;
 }) {
+  const animation=doc.document.animations?.find(a=>a.animation_id===animationId);
   const file = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState<ImportDraft | null>(null);
   const [colour,setColour]=useState(false);
@@ -33,7 +40,7 @@ export function AssetsWorkspace({doc, selected, select, importPNG, busy, place,a
     return [id,{url:`data:image/png;base64,${source.source_base64}`,width:view.getUint32(16),height:view.getUint32(20),scale:source.settings.scale}];
   })),[artworkSources]);
   const urls = useMemo(() => Object.fromEntries(frames.map(f => [f.frame_id, frameURL(f)])), [frames]);
-  useEffect(() => { if (!group.includes(selected)) setGroup(selected ? [selected] : []); }, [selected]);
+  useEffect(() => { if (selected && !group.includes(selected)) setGroup([selected]); else if(selectedSheet) setGroup([]); }, [selected,selectedSheet]);
   async function choose(f: File) {
     setLoading(true); setError("");
     try {
@@ -48,7 +55,13 @@ export function AssetsWorkspace({doc, selected, select, importPNG, busy, place,a
   }
   const activeSheet=assets.find(a=>a.asset_id===selectedSheet);
   const frameSheet=assets.find(a=>a.frames.some(f=>f.frame_id===selected));
-  const inspectorContent=activeSheet?<SheetProperties key={activeSheet.asset_id} name={activeSheet.display_name??activeSheet.asset_id} frames={activeSheet.frames.length} source={artworkSources[activeSheet.asset_id]} busy={busy} rename={name=>renameSheet(activeSheet.asset_id,name)} edit={()=>editImport(activeSheet.asset_id)} remove={deleteSheet}/>:frameSheet?<><h2>Sprite</h2><p>{frameSheet.frames.find(f=>f.frame_id===selected)?.display_name??selected}</p><button onClick={()=>place(selected)}>Place in Scene</button><button onClick={()=>selectSheet(frameSheet.asset_id)}>Select spritesheet</button></>:<h2>Sprites</h2>;
+  const selectedFrames=group.flatMap(id=>frames.find(f=>f.frame_id===id)??[]);
+  const createAnimation=()=>{try{const clip=newAnimation(doc,selectedFrames.map(f=>f.frame_id));const command=animationCommand(doc,clip);setError('');edit([command],()=>selectAnimation(clip.animation_id));}catch(e){setError((e as Error).message);}};
+  const inspectorContent=animation?<AnimationEditor key={animation.animation_id} clip={animation} doc={doc} sources={artworkSources} colour={colour} busy={busy} edit={edit} selectedFrames={group} onDeleted={()=>selectAnimation('')}/>:activeSheet?<SheetProperties key={activeSheet.asset_id} name={activeSheet.display_name??activeSheet.asset_id} frames={activeSheet.frames.length} source={artworkSources[activeSheet.asset_id]} busy={busy} rename={name=>renameSheet(activeSheet.asset_id,name)} edit={()=>editImport(activeSheet.asset_id)} remove={deleteSheet}/> :frameSheet?<><h2>{selectedFrames.length===1?'Sprite':`${selectedFrames.length} frames selected`}</h2>
+    <div className="selected-frame-previews" aria-label="Selected frames">{selectedFrames.map(frame=><figure key={frame.frame_id}><div><MapObjectArtwork frame={frame} asset={frameSheet} source={artworkSources[frameSheet.asset_id]} colour={colour} ditherURL={urls[frame.frame_id]}/></div><figcaption>{frameSheet.frames.find(f=>f.frame_id===frame.frame_id)?.display_name??frame.frame_id}</figcaption></figure>)}</div>
+    <button disabled={busy||!selectedFrames.length} onClick={createAnimation}>Create animation</button>
+    {selectedFrames.length===1&&<button onClick={()=>place(selectedFrames[0].frame_id)}>Place in Scene</button>}
+    <button onClick={()=>selectSheet(frameSheet.asset_id)}>Select spritesheet</button></>:<h2>Sprites</h2>;
   return <section className="assets-workspace sheet-workspace">
     {!draft&&inspector&&createPortal(inspectorContent,inspector)}
     <header><h2>{draft ? "Import spritesheet" : "Sprites"}</h2><div className="sheet-toolbar">
@@ -60,6 +73,7 @@ export function AssetsWorkspace({doc, selected, select, importPNG, busy, place,a
     <input hidden ref={file} type="file" accept="image/png" onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(f)void choose(f);}}/>
     {error && <p role="alert" className="sheet-error">{error}</p>}
     {draft ? <ArtworkImport inspector={inspector} key={draft.assetId??draft.file.name} initial={draft.initial} file={draft.file} zoom={zoom} onZoom={setZoom} busy={busy} cancel={()=>setDraft(null)} commit={(slice,prepared)=>importPNG(draft.file,slice,()=>setDraft(null),prepared,draft.assetId)}/> : <div className="sheet-library">
+      {(doc.document.animations??[]).map(clip=><article className={`sheet-asset animation-asset ${animationId===clip.animation_id?"selected-sheet":""}`} key={clip.animation_id}><button className="sheet-heading" aria-pressed={animationId===clip.animation_id} onClick={()=>selectAnimation(clip.animation_id)}><strong>{clip.display_name??clip.animation_id}</strong><small>{clip.frame_refs.length} frames</small></button><button aria-label={`Edit ${clip.display_name??clip.animation_id}`} className="animation-preview" onClick={()=>selectAnimation(clip.animation_id)}><AnimationPreview clip={clip} doc={doc} sources={artworkSources} colour={colour} playing={animationId===clip.animation_id}/></button></article>)}
       {assets.map(asset=>{
         const available=asset.frames.filter(f=>urls[f.frame_id]);
         if (!available.length) return null;

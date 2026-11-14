@@ -1439,6 +1439,9 @@ export default function App() {
             writeImage={async data_base64=>{const path=`imports/map-sheet-${crypto.randomUUID()}.png`;await runtime.current!.transport("file.write",{root,path,data_base64});return path;}}/>
         ) : doc && workspace === "assets" ? (
           <AssetsWorkspace
+            animationId={selection.kind==="animation"?selection.id:""}
+            selectAnimation={id=>selected(id?{kind:"animation",id}:{kind:"scene",id:scene?.scene_id??"main"})}
+            edit={(commands,after)=>edit(()=>commands,after)}
             doc={doc}
             inspector={assetInspector}
             selectedSheet={selection.kind === "sheet" ? selection.id : ""}
