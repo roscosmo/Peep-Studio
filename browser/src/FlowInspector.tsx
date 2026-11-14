@@ -1,5 +1,6 @@
+import {setObjectCollision} from "./mapObjects";
 import {bindCheckVariable} from "./variableTypeChange";
-import {bindGridCheck,gridEntities,gridDestinations,gridObjectLabel} from "./gridAuthoring";
+import {collisionOccupancyCount,bindGridCheck,gridEntities,gridDestinations,gridObjectLabel} from "./gridAuthoring";
 import { useState } from "react";
 import type { Command, DocumentResult, Scene } from "./model";
 import { connectRoute, disconnectRoute, routeDestination } from "./model";
@@ -468,11 +469,17 @@ function GridCheckFields({scene,alias,busy,edit}:Pick<Props,"scene"|"alias"|"bus
   const destination=gridDestinations(scene).find(d=>d.destination_id===id);
   const [direction,setDirection]=useState("right");
   const objects=gridEntities(scene);
+  const object=objects.find(o=>o.entity_id===destination?.entity_ref);
+  const occupancy=object?collisionOccupancyCount(scene,object.entity_id):1;
   const change=(entity=destination?.entity_ref,dir=destination?.cell.direction??direction,include=destination?.include_actors??true)=>{
     if(entity)edit(s=>bindGridCheck(s,alias,entity,dir,include));
   };
   return <><h3>Cell clear</h3>{!use?<p>Input not connected.</p>:<>
     <label>Object<select disabled={busy} value={destination?.entity_ref??""} onChange={e=>change(e.target.value)}><option value="" disabled>Choose object…</option>{objects.map(o=><option key={o.entity_id} value={o.entity_id}>{gridObjectLabel(scene,o)}</option>)}</select></label>
+    {object&&occupancy!==1&&<div className="issue-inline" role="status">
+      <p>{object.display_name}{occupancy===0?" isn’t configured for collision checks.":" has duplicate collision settings."}</p>
+      <button disabled={busy} onClick={()=>edit(s=>[setObjectCollision(s,object.entity_id,true)])}>{occupancy===0?"Enable collision occupancy":"Repair collision occupancy"}</button>
+    </div>}
     {!objects.length&&<p>Set an object's position to Map grid in its inspector.</p>}
     <label>Adjacent cell<select disabled={busy} value={destination?.cell.direction??direction} onChange={e=>{setDirection(e.target.value);change(undefined,e.target.value);}}>{["left","right","up","down"].map(d=><option key={d} value={d}>{d[0].toUpperCase()+d.slice(1)}</option>)}</select></label>
     <label className="check-field"><input type="checkbox" disabled={busy||!destination} checked={destination?.include_actors??true} onChange={e=>change(undefined,undefined,e.target.checked)}/>Check other objects</label>

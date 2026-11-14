@@ -1,3 +1,4 @@
+import {collisionOccupancyCount,gridDestinations,gridEntities} from "./gridAuthoring";
 import {
   linearResponse,
   type DocumentResult,
@@ -90,7 +91,7 @@ export function authoringFeedback(document: DocumentResult | null) {
   const unfinished: UnfinishedConnection[] = [];
   const errors: ObjectReferenceIssue[] = [];
   if (!document) return { unfinished, errors };
-  errors.push(...missingObjectReferences(document),...missingArtworkReferences(document));
+  errors.push(...missingObjectReferences(document),...missingArtworkReferences(document),...collisionCheckIssues(document));
   for (const scene of document.document.scenes) {
     for (const route of scene.machine_logic?.routes ?? []) {
       const item = unfinishedConnection(scene, route);
@@ -132,6 +133,11 @@ export function authoringFeedback(document: DocumentResult | null) {
         issue.path.includes(`scenes[${e.artwork.sceneId}]`)&&(!issue.path.includes('objects[')||issue.path.includes(`objects[${e.artwork.objectId}]`))));
       if(matches.length){for(const match of matches)(match.technical??=[]).push(issue);continue;}
     }
+    if (/collision query actor must have exactly one occupancy declaration/i.test(issue.message)) {
+      const matches=errors.filter(e=>e.collision && issue.message.startsWith(`${e.collision.destinationId}:`) &&
+        (!issue.path || issue.path==='scenes' || issue.path.includes(`scenes[${e.collision.sceneId}]`)));
+      if(matches.length){for(const match of matches)(match.technical??=[]).push(issue);continue;}
+    }
     const target = issueTarget(document, issue);
     const missingBinding =
       /Arguments must bind each declared parameter exactly once/i.test(
@@ -161,7 +167,7 @@ export function authoringFeedback(document: DocumentResult | null) {
   return { unfinished, errors };
 }
 
-export type ObjectReferenceIssue = Issue & {artwork?:{sceneId:string;objectId:string;entityId?:string;stateId?:string};technical?:Issue[];reference?:{sceneId:string;machineId:string;routeId?:string;nodeId?:string;index?:number;objectId:string;ownership:boolean}};
+export type ObjectReferenceIssue = Issue & {collision?:{sceneId:string;routeId:string;flowId:string;entityId:string;destinationId:string};artwork?:{sceneId:string;objectId:string;entityId?:string;stateId?:string};technical?:Issue[];reference?:{sceneId:string;machineId:string;routeId?:string;nodeId?:string;index?:number;objectId:string;ownership:boolean}};
 export function missingObjectReferences(document:DocumentResult):ObjectReferenceIssue[]{
  const issues:ObjectReferenceIssue[]=[];
  for(const scene of document.document.scenes){
@@ -219,4 +225,28 @@ export function missingArtworkReferences(document:DocumentResult):ObjectReferenc
   }
  }
  return issues;
+}
+
+export function collisionCheckIssues(document:DocumentResult):ObjectReferenceIssue[]{
+  const issues:ObjectReferenceIssue[]=[];
+  for(const scene of document.document.scenes){
+    for(const route of scene.machine_logic?.routes??[]){
+      for(const call of route.response?.nodes??[]){
+        if(call.kind!=="call")continue;
+        const flowId=String(call.flowchart_ref);
+        const def=definitionFor(document,scene,flowId);
+        if(!isGridFlow(def))continue;
+        const cell=(call.arguments as {cell?:string}|undefined)?.cell;
+        const destination=gridDestinations(scene).find(d=>d.destination_id===cell);
+        const object=gridEntities(scene).find(o=>o.entity_id===destination?.entity_ref);
+        if(!destination||!object)continue;
+        const count=collisionOccupancyCount(scene,object.entity_id);
+        if(count===1)continue;
+        issues.push({code:"STUDIO_COLLISION_OCCUPANCY",message:`${object.display_name} — ${count===0?"enable collision occupancy":"repair duplicate collision occupancy"} for ${def?.display_name??"Cell clear"} (${destination.cell.direction}, ${triggerLabel(scene,route)})`,
+          path:`scenes[${scene.scene_id}].routes[${route.route_id}].response.nodes[${call.node_id}]`,
+          collision:{sceneId:scene.scene_id,routeId:route.route_id,flowId,entityId:object.entity_id,destinationId:destination.destination_id}});
+      }
+    }
+  }
+  return issues;
 }

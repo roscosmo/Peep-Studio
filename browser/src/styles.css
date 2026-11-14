@@ -1630,3 +1630,18 @@ small {
 
 .machine-frame.machine-movable {cursor:grab;}
 .react-flow__node-machine.dragging .machine-frame {cursor:grabbing;}
+
+.tree-group-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:32px;}
+.hierarchy .tree-group-heading button {width:28px;min-height:28px;flex:0 0 28px;padding:5px;justify-content:center;}
+.tree-variables {margin-top:16px;}
+
+.wire-section-hit {pointer-events:stroke;touch-action:none;}
+.wire-arrow-hit {position:absolute;pointer-events:all;border:0;background:transparent;padding:0;cursor:grab;touch-action:none;}
+.wire-bend-tools {position:absolute;display:flex;gap:4px;pointer-events:all;z-index:12;background:var(--panel,#eef2f0);padding:4px;border-radius:6px;}
+.wire-bend-tools button {font-size:11px;padding:4px 7px;}
+
+/* Arrow hit areas are invisible controls, never panel surfaces (including dark mode). */
+html body .wire-arrow-hit,
+html body .wire-arrow-hit:hover:not(:disabled),
+html body .wire-arrow-hit:active,
+html body .wire-arrow-hit:focus-visible {background:transparent;border:0;box-shadow:none;outline:0;min-height:0;min-width:0;border-radius:0;}

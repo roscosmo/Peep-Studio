@@ -251,3 +251,119 @@ test("machine rebuilds keep React Flow dimensions through containment and resize
   assert.deepEqual(lookup.get(node.id).measured,{width:frame.width,height:frame.height});
  }
 });
+
+
+test("transition sections stay orthogonal, persist and undo as layout only",()=>{
+ const {routePoints,moveSection,insertBend,removeBend,compactPoints}=require('../dist-test/browser-model/transitionRouting.js');
+ const {setWireRoute,readLayout}=require('../dist-test/browser-model/layout.js');
+ const source={x:20,y:30},target={x:300,y:160};
+ const orthogonal=points=>{for(let i=1;i<points.length;i++)assert.ok(points[i].x===points[i-1].x||points[i].y===points[i-1].y);};
+ for(const from of ['left','right','top','bottom'])for(const to of ['left','right','top','bottom']){
+  const initial=routePoints(source,target,from,to);orthogonal(initial);
+  const bent=insertBend(initial,0,from,to);orthogonal(bent);
+  const moved=moveSection(bent,Math.min(1,bent.length-2),{x:123,y:234},from,to);orthogonal(moved);
+  orthogonal(removeBend(bent,Math.min(1,bent.length-2),from,to));
+  const saved={source,points:compactPoints(moved.slice(1,-1))};
+  orthogonal(routePoints({x:40,y:50},{x:320,y:180},from,to,saved));
+ }
+ const route={source,points:[{x:80,y:30},{x:80,y:160}]};
+ const original=JSON.stringify(document);
+ const layout=setWireRoute(emptyLayout(),'main','entry:main',route);
+ assert.deepEqual(readLayout(JSON.parse(JSON.stringify(layout))).scenes.main.wireRoutes['entry:main'],route);
+ assert.deepEqual(pruneLayout(layout,document).scenes.main.wireRoutes['entry:main'],route);
+ assert.equal(JSON.stringify(document),original);
+ const history=new EditHistory();history.reset(emptyLayout());history.record('layout',layout);
+ assert.equal(history.peek('undo').kind,'layout');history.finish('undo');assert.deepEqual(history.layout,emptyLayout());history.finish('redo');assert.deepEqual(history.layout,layout);
+ assert.deepEqual(setWireRoute(layout,'main','entry:main',null).scenes.main.wireRoutes,{});
+ assert.throws(()=>readLayout({version:1,scenes:{main:{machines:{},states:{},wireRoutes:{'entry:main':{source,points:[{x:NaN,y:0}]}}}}}));
+});
+test("desktop arrow fan gives each incoming wire a distinct tip and hit polygon",()=>{
+ const {incomingArrow}=require('../dist-test/browser-model/graphArrowGeometry.js');
+ const socket={center:{x:100,y:100},width:20,height:29,rotation:Math.PI/6};
+ const ids=['a','b','c','d'];
+ const arrows=ids.map(id=>incomingArrow(socket,'left',ids,id));
+ assert.equal(new Set(arrows.map(a=>JSON.stringify(a.tip))).size,4);
+ assert.ok(arrows.every(a=>a.hitPolygon.length>=3&&a.arrowPath.endsWith('Z')));
+});
+
+test("rendered SVG never skips a duplicated corner into a diagonal",()=>{
+ const {routePoints,renderedRoute}=require('../dist-test/browser-model/transitionRouting.js');
+ function verify(path){
+  let previous;
+  for(const match of path.matchAll(/([MLQ]) ([^MLQ]+)/g)){
+   const nums=match[2].trim().split(/\s+/).map(Number),end={x:nums.at(-2),y:nums.at(-1)};
+   if(match[1]==='L')assert.ok(Math.abs(previous.x-end.x)<1e-7||Math.abs(previous.y-end.y)<1e-7,`Diagonal in ${path}`);
+   if(match[1]==='Q'){
+    const control={x:nums[0],y:nums[1]};
+    assert.ok(Math.abs(previous.x-control.x)<1e-7||Math.abs(previous.y-control.y)<1e-7);
+    assert.ok(Math.abs(end.x-control.x)<1e-7||Math.abs(end.y-control.y)<1e-7);
+   }
+   previous=end;
+  }
+ }
+ const bad=[{x:400,y:300},{x:430,y:300},{x:510,y:300},{x:510,y:130},{x:510,y:130},{x:480,y:130}];
+ verify(renderedRoute(bad,'right').path);
+ const saved={source:bad[0],points:bad.slice(1,-1)};
+ for(const source of [{x:400,y:300},{x:390,y:630}])for(const target of [{x:480,y:130},{x:480.25,y:160.75}])for(const from of ['left','right','top','bottom'])for(const to of ['left','right','top','bottom']){
+  for(const wire of [undefined,saved]){
+   const route=renderedRoute(routePoints(source,target,from,to,wire),to);
+   verify(route.path);
+   for(let i=1;i<route.points.length-1;i++){
+    const a=route.points[i-1],b=route.points[i],c=route.points[i+1];
+    assert.ok(!((a.x===b.x&&b.x===c.x)||(a.y===b.y&&b.y===c.y)), 'Redundant/reversing segment');
+   }
+  }
+ }
+});
+
+test("machine moves carry wired and unwired flow placements without changing source",()=>{
+ const s=structuredClone(scene);
+ s.machine_logic.flowchart_links=[{flowchart_id:'wired'},{flowchart_id:'loose'},{flowchart_id:'outside'}];
+ s.machine_logic.routes=[{route_id:'r',machine_ref:'main',from_states:[],response:{nodes:[{kind:'call',flowchart_ref:'wired'}]}}];
+ const doc={document:{project:{},scenes:[s]}};
+ const layout=initializeLayout(emptyLayout(),doc),frame=machineFrame(doc,s,layout,'main');
+ layout.scenes.main.flows={wired:{x:frame.x+120,y:frame.y+100},loose:{x:frame.x+180,y:frame.y+120},outside:{x:5000,y:5000}};
+ const before=JSON.stringify(doc);
+ const moved=moveItem(layout,doc,s,'machine','main',{x:frame.x+100,y:frame.y+80},{x:frame.x,y:frame.y});
+ for(const id of ['wired','loose'])assert.deepEqual(moved.scenes.main.flows[id],{x:layout.scenes.main.flows[id].x+100,y:layout.scenes.main.flows[id].y+80});
+ assert.deepEqual(moved.scenes.main.flows.outside,layout.scenes.main.flows.outside);
+ assert.equal(JSON.stringify(doc),before);
+ const h=new EditHistory();h.reset(layout);h.record('layout',moved);h.finish('undo');assert.deepEqual(h.layout,layout);h.finish('redo');assert.deepEqual(h.layout,moved);
+});
+test("arrow placement and order persist as a single undoable layout edit",()=>{
+ const {setArrowPlacement,readLayout}=require('../dist-test/browser-model/layout.js');
+ const key='start:entry-top-left:left',order=['route:b:start','route:a:start'];
+ const layout=setArrowPlacement(emptyLayout(),'main','route:a:start','start','entry-top-left:left',order);
+ assert.deepEqual(readLayout(JSON.parse(JSON.stringify(layout))).scenes.main.arrowOrders[key],order);
+ assert.deepEqual(pruneLayout(layout,document).scenes.main.arrowOrders[key],order);
+ const h=new EditHistory();h.reset(emptyLayout());h.record('layout',layout);h.finish('undo');assert.deepEqual(h.layout,emptyLayout());h.finish('redo');assert.deepEqual(h.layout,layout);
+});
+
+test("clicked action insertion preserves existing diamonds and one history step",()=>{
+ const {actionInsertion,placeInsertedAction,readLayout}=require('../dist-test/browser-model/layout.js');
+ const original=[.2,.5,.8];
+ for(const click of [.1,.35,.65,.9,.5]){
+  const inserted=actionInsertion(original,3,click);
+  assert.deepEqual(inserted.positions.filter((_,i)=>i!==inserted.index),original);
+  assert.ok(inserted.positions.every((p,i)=>i===0||p>inserted.positions[i-1]));
+  if(click!==.5)assert.equal(inserted.positions[inserted.index],click);
+ }
+ const s=structuredClone(scene);s.machine_logic.routes=[{route_id:'r',from_states:['start','other']}];
+ const layout=emptyLayout();layout.scenes.main={machines:{},states:{},actionPositions:{'route:r:start':[.2,.8],'route:r:other':[.3,.7]}};
+ const next=placeInsertedAction(layout,s,'r','route:r:start',1,[.2,.6,.8],2);
+ assert.deepEqual(next.scenes.main.actionPositions['route:r:other'],[.3,.5,.7]);
+ assert.deepEqual(readLayout(JSON.parse(JSON.stringify(next))),next);
+ const h=new EditHistory();h.reset(layout);h.record('backend',next);
+ assert.equal(h.peek('undo').kind,'backend');h.finish('undo');assert.deepEqual(h.layout,layout);assert.equal(h.canUndo,false);h.finish('redo');assert.deepEqual(h.layout,next);
+});
+
+test("before-check placement stays independent from after-check diamonds",()=>{
+ const {placeInsertedAction,readLayout}=require('../dist-test/browser-model/layout.js');
+ const s=structuredClone(scene);s.machine_logic.routes=[{route_id:'r',from_states:['start','other']}];
+ const layout=emptyLayout();layout.scenes.main={machines:{},states:{},actionPositions:{'route:r:start':[.7],'flow-in:r:start':[.2],'flow-in:r:other':[.3]}};
+ const next=placeInsertedAction(layout,s,'r','flow-in:r:start',1,[.2,.6],1);
+ assert.deepEqual(next.scenes.main.actionPositions['route:r:start'],[.7]);
+ assert.deepEqual(next.scenes.main.actionPositions['flow-in:r:start'],[.2,.6]);
+ assert.deepEqual(readLayout(JSON.parse(JSON.stringify(next))),next);
+ const h=new EditHistory();h.reset(layout);h.record('backend',next);h.finish('undo');assert.deepEqual(h.layout,layout);h.finish('redo');assert.deepEqual(h.layout,next);
+});

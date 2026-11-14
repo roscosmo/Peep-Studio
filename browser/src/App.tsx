@@ -1,3 +1,7 @@
+import {actionInsertion,placeInsertedAction} from "./layout";
+import {setArrowPlacement} from "./layout";
+import {setWireRoute} from "./layout";
+import {flowHierarchy} from "./hierarchy";
 import {removeInvalidObjectPermission} from "./authoringFeedback";
 import {VariableInspector} from "./VariableInspector";
 import {createPlacement,type PlacementTool} from "./placementAuthoring";
@@ -300,15 +304,20 @@ export default function App() {
       imported();
     });
   }
-  function addAction(routeId: string) {
-    let nodeId = "";
+  function addAction(routeId: string, placement?:{edgeId:string;fraction:number}) {
+    let nodeId = "",actionIndex=0,oldCount=0;
+    let insertion:ReturnType<typeof actionInsertion>|undefined;
     edit(
       (s) => {
-        const result = addMoveAction(s, routeId);
-        nodeId = result.id;
+        const route=s.machine_logic.routes.find(r=>r.route_id===routeId)!;
+        oldCount=moveActions(route,placement?.edgeId.startsWith("flow-in:")?"before":"after").length;
+        insertion=placement?actionInsertion(journal.current.layout.scenes[s.scene_id]?.actionPositions?.[placement.edgeId],oldCount,placement.fraction):undefined;
+        const result = addMoveAction(s, routeId,insertion?.index,placement?.edgeId.startsWith("flow-in:")?"before":"after");
+        nodeId = result.id;actionIndex=result.index;
         return result.commands;
       },
-      () => selected({ kind: "action", id: routeId, nodeId, index: 0 }),
+      () => selected({ kind: "action", id: routeId, nodeId, index: actionIndex }),
+      placement?(layout,result)=>placeInsertedAction(layout,result.document.scenes.find(s=>s.scene_id===sceneId)!,routeId,placement.edgeId,insertion!.index,insertion!.positions,oldCount):undefined,
     );
   }
 
@@ -1258,8 +1267,10 @@ export default function App() {
                                 ?.display_name ?? id}
                             </button>
                           ))}
+                          {flowHierarchy(doc,s,layout).filter(f=>f.machineIds.includes(m.machine_id)).map(f=><button key={`flow:${f.id}`} className={`tree-state ${selection.kind==='flow'&&selection.id===f.id?'tree-selected':''}`} onClick={()=>selected({kind:'flow',id:f.id})}><GitBranch size={14}/>{definitionFor(doc,s,f.id)?.display_name??"Missing flowchart"}</button>)}
                         </div>
                       ))}
+                    {s.scene_id===scene?.scene_id&&flowHierarchy(doc,s,layout).filter(f=>!f.machineIds.length).map(f=><button key={`flow:${f.id}`} className={`tree-state ${selection.kind==='flow'&&selection.id===f.id?'tree-selected':''}`} onClick={()=>selected({kind:'flow',id:f.id})}><GitBranch size={14}/>{definitionFor(doc,s,f.id)?.display_name??"Missing flowchart"}</button>)}
                   </div>
                 ))}
                 {scene && (
@@ -1289,37 +1300,10 @@ export default function App() {
                   {(doc.document.map_assets??[]).filter(m=>!doc.document.scenes.some(s=>mapBinding(s)?.asset_ref===m.asset_id)).map(m=><button key={m.asset_id} draggable onDragStart={e=>e.dataTransfer.setData("application/x-peep-map",m.asset_id)} onClick={()=>selected({kind:"map",id:m.asset_id})} onDoubleClick={()=>{setSelectedMap(m.asset_id);switchWorkspace("map");}}><img className="tree-map-icon" src={studioIcon("maps")} alt=""/>{layout.mapNames?.[m.asset_id]??m.asset_id}</button>)}
                 </div>}
                 <div className="tree-machine tree-variables">
-                  <small>VARIABLES</small>
+                  <div className="tree-group-heading"><small>VARIABLES</small><button className={selection.kind==='newVariable'?'tree-selected':''} aria-label="Add variable" title="Add variable" disabled={busy||!newModel} onClick={()=>selected({kind:'newVariable',id:''})}><Plus size={14}/></button></div>
                   {(doc.document.project.package_variables??[]).map(v=><button key={v.variable_id} className={selection.kind==='variable'&&selection.id===v.variable_id?'tree-selected':''} onClick={()=>selected({kind:'variable',id:v.variable_id})}><span>{v.value_type==='bool'?'◉':'#'}</span>{v.variable_id}</button>)}
-                  <button disabled={busy||!newModel} onClick={()=>selected({kind:'newVariable',id:''})}><Plus size={14}/>Add variable</button>
                 </div>
-                <div className="hierarchy-footer">
-                  {scene && (
-                    <div className="tree-machine">
-                      <small>FLOWCHARTS</small>
-                      {(scene.machine_logic.flowchart_links ?? []).map(
-                        (link) => (
-                          <button
-                            key={link.flowchart_id}
-                            className={
-                              selection.kind === "flow" &&
-                              selection.id === link.flowchart_id
-                                ? "tree-selected"
-                                : ""
-                            }
-                            onClick={() =>
-                              selected({ kind: "flow", id: link.flowchart_id })
-                            }
-                          >
-                            <GitBranch size={14} />
-                            {definitionFor(doc, scene, link.flowchart_id)
-                              ?.display_name ?? "Missing flowchart"}
-                          </button>
-                        ),
-                      )}
-                    </div>
-                  )}
-                </div>
+
               </>
             ) : (
               <p className="muted">Create or open a project.</p>
@@ -1563,19 +1547,21 @@ export default function App() {
                   publishLayout();
                   setStatus("Layout edited · not saved");
                 }}
+                positionWire={(edgeId, route)=>{journal.current.record("layout",setWireRoute(journal.current.layout,scene.scene_id,edgeId,route));publishLayout();}}
                 positionActions={(edgeId, fractions) => {
                   journal.current.record("layout", setActionPositions(journal.current.layout, scene.scene_id, edgeId, fractions));
                   publishLayout();
                 }}
-                pinEntry={(edgeId, target, port) => {
+                pinEntry={(edgeId, target, port, order) => {
                   journal.current.record(
                     "layout",
-                    setConnectionPort(
+                    setArrowPlacement(
                       journal.current.layout,
                       scene.scene_id,
                       edgeId,
                       target,
                       port,
+                      order,
                     ),
                   );
                   publishLayout();
@@ -1696,6 +1682,10 @@ export default function App() {
                   return (
                     <article key={i}>
                       <strong>{issue.message}</strong>
+                      {issue.collision&&<>
+                        <button onClick={()=>{const c=issue.collision!;setInspector(true);setError("");showConnection(c.sceneId,c.routeId,c.flowId);}}>Show collision check</button>
+                        <button onClick={()=>{const c=issue.collision!;setSceneId(c.sceneId);setInspector(true);setShowProblems(false);setError("");sessionEvent({type:"return"});setSelectedMap(mapBinding(doc!.document.scenes.find(s=>s.scene_id===c.sceneId))?.asset_ref??'');switchWorkspace("map");selected({kind:"mapObject",id:c.entityId});}}>Select object</button>
+                      </>}
                       {issue.artwork&&<button onClick={()=>{
                         const a=issue.artwork!;
                         setSceneId(a.sceneId);setInspector(true);setShowProblems(false);setError("");
@@ -1716,7 +1706,7 @@ export default function App() {
                           return [removeInvalidObjectPermission(s,ref.machineId,ref.objectId)];
                         })}>Remove invalid permission</button>}
                       </>}
-                      {!issue.reference && target && (
+                      {!issue.reference && !issue.collision && target && (
                         <button
                           onClick={() =>
                             showConnection(target.sceneId, target.routeId)

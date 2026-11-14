@@ -218,3 +218,76 @@ test("missing sprite errors select the object and consolidate the generic backen
  document.execution_issues=[{code:'OTHER',path:'scenes',message:'unrelated failure'}];
  assert.equal(authoringFeedback(document).errors[0].message,'unrelated failure');
 });
+
+
+test("collision checks identify their object and flow before Run, and repair only that object's occupancy",()=>{
+ const {authoringFeedback}=require('../dist-test/browser-model/authoringFeedback.js');
+ const {gridCheckFlow,blankFlow}=require('../dist-test/browser-model/flowAuthoring.js');
+ const {setObjectCollision}=require('../dist-test/browser-model/mapObjects.js');
+ const def={...gridCheckFlow(blankFlow('clear')),display_name:'Check right'};
+ const scene={scene_id:'main',display_name:'Main',objects:[],states:[],input_actions:[],world:{entities:[{entity_id:'player',display_name:'Player'}],map:{asset_ref:'map',occupancy:[{entity_ref:'enemy'}]}},machine_logic:{machines:[],events:[],flowchart_links:[{flowchart_id:'check',definition_ref:'clear'}],destinations:[{destination_id:'cell_1',entity_ref:'player',cell:{direction:'right'}}],routes:[{route_id:'right',event_ref:'Right',from_states:[],response:{root:'call',nodes:[{node_id:'call',kind:'call',flowchart_ref:'check',arguments:{cell:'cell_1'}}]}}]}};
+ const doc={document:{project:{flowchart_definitions:[def]},scenes:[scene]}};
+ const before=JSON.stringify(doc);
+ let errors=authoringFeedback(doc).errors;
+ assert.equal(errors.length,1);
+ assert.match(errors[0].message,/Player.*enable collision occupancy.*Check right/);
+ assert.deepEqual(errors[0].collision,{sceneId:'main',routeId:'right',flowId:'check',entityId:'player',destinationId:'cell_1'});
+ assert.equal(JSON.stringify(doc),before);
+ doc.execution_issues=[{code:'TERMINAL_ORDER_UNAVAILABLE',path:'scenes',message:'cell_1: collision query actor must have exactly one occupancy declaration'},{code:'OTHER',message:'unrelated failure'}];
+ errors=authoringFeedback(doc).errors;
+ assert.equal(errors.length,2);
+ assert.equal(errors[0].technical.length,1);
+ assert.equal(errors[1].message,'unrelated failure');
+ const command=setObjectCollision(scene,'player',true);
+ assert.equal(command.kind,'scene.map.attach');
+ assert.deepEqual(command.map.occupancy,[{entity_ref:'enemy'},{entity_ref:'player'}]);
+ scene.world.map=command.map;doc.execution_issues=[];
+ assert.equal(authoringFeedback(doc).errors.length,0);
+ scene.world.map.occupancy.push({entity_ref:'player'});
+ assert.match(authoringFeedback(doc).errors[0].message,/repair duplicate/);
+ assert.deepEqual(setObjectCollision(scene,'player',true).map.occupancy,[{entity_ref:'enemy'},{entity_ref:'player'}]);
+});
+
+test("action insertion uses clicked sequence position without losing calls, actions or destination",()=>{
+ const {addMoveAction,moveActions}=require('../dist-test/browser-model/visualAuthoring.js');
+ const route={route_id:'r',machine_ref:'m',from_states:['start'],response:{root:'call',nodes:[{node_id:'call',kind:'call',flowchart_ref:'check',arguments:{},continuations:{out:'actions'}},{node_id:'actions',kind:'actions',actions:[{kind:'a'},{kind:'b'}],next:'last'},{node_id:'last',kind:'actions',actions:[{kind:'c'}],next:'end'},{node_id:'end',kind:'return',target_state:'start'}]}};
+ const scene={scene_id:'main',objects:[],machine_logic:{routes:[route]}};
+ const before=JSON.stringify(scene);
+ for(let index=0;index<=3;index++){
+  const result=addMoveAction(scene,'r',index),next=result.commands[0].route;
+  const actions=moveActions(next);
+  assert.deepEqual(actions.filter((_,i)=>i!==index).map(a=>a.action.kind),['a','b','c']);
+  assert.equal(actions[index].action.kind,'object.move_by');
+  assert.equal(actions[index].nodeId,result.id);assert.equal(actions[index].index,result.index);
+  assert.deepEqual(next.response.nodes.find(n=>n.node_id==='call'),route.response.nodes[0]);
+  assert.deepEqual(next.response.nodes.find(n=>n.node_id==='end'),route.response.nodes.at(-1));
+ }
+ assert.equal(JSON.stringify(scene),before);
+});
+
+ test("actions before and after checks preserve their separate execution paths",()=>{
+ const {addMoveAction,moveActions,reorderAction,removeMoveAction}=require('../dist-test/browser-model/visualAuthoring.js');
+ const {linearResponse,disconnectRoute}=require('../dist-test/browser-model/model.js');
+ const {removeFlowFromRoute}=require('../dist-test/browser-model/flowAuthoring.js');
+ const route={route_id:'r',machine_ref:'m',from_states:['start'],response:{root:'call',nodes:[{node_id:'call',kind:'call',flowchart_ref:'check',arguments:{},continuations:{out:'after',blocked:'blocked'}},{node_id:'after',kind:'actions',actions:[{kind:'post'}],next:'end'},{node_id:'blocked',kind:'return'},{node_id:'end',kind:'return',target_state:'start'}]}};
+ const scene={scene_id:'main',objects:[],machine_logic:{routes:[route]}};
+ const set=commands=>{scene.machine_logic.routes[0]=commands[0].route;};
+ const first=addMoveAction(scene,'r',0,'before');set(first.commands);
+ const second=addMoveAction(scene,'r',0,'before');set(second.commands);
+ let r=scene.machine_logic.routes[0];
+ assert.equal(moveActions(r,'before').length,2);assert.equal(moveActions(r,'after').length,1);
+ assert.equal(r.response.root,first.id);
+ assert.equal(r.response.nodes.find(n=>n.node_id===first.id).next,'call');
+ assert.equal(linearResponse(r).calls.length,1);
+ assert.throws(()=>reorderAction(scene,'r',first.id,1,1));
+ assert.throws(()=>reorderAction(scene,'r','after',0,-1));
+ const disconnected=disconnectRoute(scene,'r').route;
+ assert.equal(linearResponse(disconnected).beforeActions.length,1);
+ assert.equal(disconnected.response.nodes.find(n=>n.node_id===first.id).next,'call');
+ const bare=removeFlowFromRoute(scene,'r','check')[0].route;
+ assert.deepEqual(moveActions(bare).map(a=>a.action.kind),['object.move_by','object.move_by','post']);
+ assert.equal(bare.response.nodes.find(n=>n.node_id===first.id).next,'after');
+ set(removeMoveAction(scene,'r',second.id,second.index));
+ set(removeMoveAction(scene,'r',first.id,0));
+ assert.equal(scene.machine_logic.routes[0].response.root,'call');
+ });

@@ -44,3 +44,7 @@ export function bindGridCheck(scene:Scene,alias:string,entityId:string,direction
     return {kind:"scene.response.set",scene_id:scene.scene_id,route:{...route,response}};
   })];
 }
+
+export function collisionOccupancyCount(scene:Scene,entityId:string):number{
+  return (mapBinding(scene)?.occupancy??[]).filter(o=>(o as {entity_ref:string}).entity_ref===entityId).length;
+}

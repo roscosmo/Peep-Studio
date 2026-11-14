@@ -317,7 +317,8 @@ export function removeFlowFromRoute(
     );
   const response = structuredClone(route.response!);
   const exits = call.continuations as Record<string, string>;
-  response.root = exits.out;
+  if(response.root===call.node_id)response.root=exits.out;
+  response.nodes.forEach(n=>{if(n.next===call.node_id)n.next=exits.out;});
   response.nodes = response.nodes.filter(
     (n) => n.node_id !== call.node_id && n.node_id !== exits.blocked,
   );

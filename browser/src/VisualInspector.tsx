@@ -1,3 +1,4 @@
+import {linearResponse} from "./model";
 import {replacePlacement,setPlacementText} from "./placementAuthoring";
 import {normalizePrimitiveBounds,shapeKindWithFill} from "../../src/placementGeometry";
 import {gridDestinations,destinationLabel} from "./gridAuthoring";
@@ -195,7 +196,8 @@ export function ActionInspector({
     (a) => a.nodeId === nodeId && a.index === index,
   );
   if (!found) return <p>This action no longer exists.</p>;
-  const ordered = moveActions(route);
+  const chain=linearResponse(route);
+  const ordered = moveActions(route,chain?.calls.length?(chain.beforeActions.some(n=>n.node_id===nodeId)?"before":"after"):undefined);
   const ordinal = ordered.findIndex(a => a.nodeId === nodeId && a.index === index);
   const reorder = (direction: -1 | 1) => {
     let target: {nodeId: string; index: number} | undefined;

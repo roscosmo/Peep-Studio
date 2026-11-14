@@ -240,15 +240,16 @@ export function linearResponse(route: Route) {
   const visited = new Set<string>();
   const actions: typeof response.nodes = [];
   const calls: typeof response.nodes = [];
+  const beforeActions:typeof response.nodes=[],afterActions:typeof response.nodes=[];
   let id = response.root;
   while (!visited.has(id)) {
     if (id === "unconnected") {
-      const terminal = response.nodes.find((n) => n.kind === "return");
+      const terminal = response.nodes.find((n) => n.kind === "return" && !visited.has(n.node_id));
       return terminal &&
         !terminal.target_scene &&
         !terminal.scene_exit_ref &&
         visited.size + 1 === response.nodes.length
-        ? { actions, calls, terminal, connected: false }
+        ? { actions, beforeActions, afterActions, calls, terminal, connected: false }
         : null;
     }
     visited.add(id);
@@ -258,11 +259,11 @@ export function linearResponse(route: Route) {
       return !node.target_scene &&
         !node.scene_exit_ref &&
         visited.size === response.nodes.length
-        ? { actions, calls, terminal: node, connected: true }
+        ? { actions, beforeActions, afterActions, calls, terminal: node, connected: true }
         : null;
     // The first flow slice admits an explicit Pass path and optional Blocked
     // terminal. Arbitrary branching calls remain preserved, never flattened.
-    if (node.kind === "call" && calls.length === 0 && actions.length === 0) {
+    if (node.kind === "call" && calls.length === 0) {
       const exits = node.continuations as Record<string, string> | undefined;
       if (
         !exits ||
@@ -294,6 +295,7 @@ export function linearResponse(route: Route) {
     )
       return null;
     actions.push(node);
+    (calls.length?afterActions:beforeActions).push(node);
     id = node.next;
   }
   return null;
@@ -429,7 +431,7 @@ export function disconnectRoute(scene: Scene, id: string): Command {
     );
   const response = structuredClone(route.response!);
   const chain = linearResponse(route)!;
-  const last = chain.actions.at(-1);
+  const last = (chain.calls.length?chain.afterActions:chain.actions).at(-1);
   if (last)
     response.nodes.find((n) => n.node_id === last.node_id)!.next =
       "unconnected";

@@ -711,6 +711,31 @@ app
       !black(passResult, 24, 32) && black(passResult, 32, 32),
       "Passing check runs existing move action",
     );
+    const preAction=visual.addMoveAction(scene(),input.id,0,'before');
+    await apply(preAction.commands);
+    await apply(visual.updateMoveAction(scene(),input.id,preAction.id,preAction.index,{kind:'object.move_by',object_ref:obj.id,dx:0,dy:8}));
+    const preResponse=structuredClone(scene().machine_logic.routes[0].response);
+    document=await rpc('project.undo',{project_revision:document.project_revision});
+    document=await rpc('project.redo',{project_revision:document.project_revision});
+    assert.deepEqual(scene().machine_logic.routes[0].response,preResponse);
+    await rpc('project.save',{project_revision:document.project_revision});
+    for(const [limit,expectedX,expectedState] of [[1,24,'start'],[0,32,second.id]]){
+      await apply(flows.setArguments(scene(),placedFlow.id,{limit}));
+      const reset=await rpc('project.preview_reset',{project_revision:document.project_revision,scene_id:'main'});
+      const result=await rpc('project.preview_input',{project_revision:document.project_revision,preview_revision:reset.preview_revision,logical_source:'BUTTON_A',event_kind:'press'});
+      assert.equal(result.machines.find(m=>m.machine_id==='main').state_id,expectedState);
+      await fs.writeFile(path.join(output,'pre-action-'+limit+'.json'),JSON.stringify({reset,result,response:scene().machine_logic.routes[0].response},null,2));
+      assert.ok(black(result,expectedX,24)&&!black(result,24,32),'Pre-check action runs before either outcome; post-check action runs only on Pass');
+    }
+    await rpc('project.save',{project_revision:document.project_revision});
+    const preArchive=await win.webContents.executeJavaScript("testSend({kind:'transport',request:{operation:'project.export',root:visualRoot}})");
+    const preReopened=await win.webContents.executeJavaScript(`(async()=>{
+      const {BrowserRuntime}=await import('/test-host.mjs');const runtime=new BrowserRuntime();
+      try{await runtime.initialize();const imported=await runtime.transport('project.import',{data_base64:${JSON.stringify(preArchive.data_base64)}});return await runtime.rpc('project.load',{path:imported.root});}finally{runtime.close();}
+    })()`);
+    assert.deepEqual(preReopened.document.scenes[0].machine_logic.routes[0].response,scene().machine_logic.routes[0].response,'Fresh worker reopens before/after execution order unchanged');
+    await apply(visual.removeMoveAction(scene(),input.id,preAction.id,preAction.index));
+    console.log('PASS: before-check actions execute on both outcomes; after-check actions only on Pass, with save/reopen and undo/redo.');
     const {planVariableTypeChange}=require('../dist-test/browser-model/variableTypeChange.js');
     const oldVariable=structuredClone(document.document.project.package_variables.find(v=>v.variable_id===variable.id));
     await apply([{kind:'package_variable.update',variable:{variable_id:variable.id,value_type:'bool',initial:false}},...planVariableTypeChange(document,variable.id,'bool').commands]);

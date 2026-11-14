@@ -1,3 +1,6 @@
+import {flowHierarchy} from "./hierarchy";
+import {incomingArrow,type EntrySocket} from "./graphArrowGeometry";
+import {renderedRoute,compactPoints,routePoints,moveSection,insertBend,removeBend,type WireLayout} from "./transitionRouting";
 import {machineNodeDimensions} from "./machineBounds";
 import {actionFractions, clampActionFraction} from "./layout";
 import {TransitionActionIcon} from "./TransitionActionIcon";
@@ -32,6 +35,7 @@ import {
   cardRoutes,
   STATE_WIDTH,
   nearestPort,
+  statePorts,
   outputPoint,
   isStatePort,
   canConnectState,
@@ -218,6 +222,16 @@ type ActionEdgeData = {
   actions: { kind: string; label: string; selected: boolean; select: () => void }[];
   fractions?: number[];
   commitPositions: (fractions: number[]) => void;
+  wire?:WireLayout;
+  commitWire:(wire:WireLayout|null)=>void;
+  editable:boolean;
+  active:boolean;
+  peers:string[];
+  socket?:EntrySocket;
+  otherTips?:Point[];
+  selectWire:()=>void;
+  moveArrow?:(point:Point)=>void;
+  previewArrow?:(point:Point)=>Point;
   self: boolean;
   bounds?: Bounds;
   lane?: number;
@@ -225,20 +239,18 @@ type ActionEdgeData = {
 };
 function ActionEdge(props: EdgeProps<Edge<ActionEdgeData>>) {
   const { sourceX: sx, sourceY: sy, targetX: tx, targetY: ty, data } = props;
-  const [normal] = getSmoothStepPath(props);
-  const path =
-    data?.self && data.bounds
-      ? roundedPath(
-          loopPoints(
-            { x: sx, y: sy },
-            { x: tx, y: ty },
-            props.sourcePosition as Side,
-            props.targetPosition as Side,
-            data.bounds,
-            60 + (data.lane ?? 0) * 24,
-          ),
-        )
-      : normal;
+  const [wireDraft,setWireDraft]=useState<Point[]|null>(null);
+  const [section,setSection]=useState<number|null>(null);
+  const [arrowDrag,setArrowDrag]=useState<Point|null>(null);
+  const [arrowHover,setArrowHover]=useState(false);
+  const arrow=incomingArrow(data?.socket??{center:{x:tx,y:ty},width:8,height:8},props.targetPosition as Side,data?.peers??[props.id],props.id,data?.otherTips);
+  const source={x:sx,y:sy},target=arrow.routeTarget;
+  const rawControls=wireDraft??(data?.wire?routePoints(source,target,props.sourcePosition as Side,props.targetPosition as Side,data.wire):data?.self&&data.bounds?loopPoints(source,target,props.sourcePosition as Side,props.targetPosition as Side,data.bounds,60+(data.lane??0)*24):routePoints(source,target,props.sourcePosition as Side,props.targetPosition as Side));
+  const rendered=renderedRoute(rawControls,props.targetPosition as Side);
+  const controls=rendered.controlPoints;
+  const path=rendered.path+arrow.leadPath;
+  useEffect(()=>{if(!data?.active)setSection(null);},[data?.active]);
+  const saveWire=(points:Point[])=>data?.commitWire({source,points:compactPoints(points.slice(1,-1))});
   const ref = useRef<SVGPathElement>(null);
   const {screenToFlowPosition} = useReactFlow();
   const [draft, setDraft] = useState<number[] | null>(null);
@@ -281,6 +293,24 @@ function ActionEdge(props: EdgeProps<Edge<ActionEdgeData>>) {
     window.addEventListener("pointercancel",finish);
     cleanup.current=()=>{window.removeEventListener("pointermove",move);window.removeEventListener("pointerup",finish);window.removeEventListener("pointercancel",finish);};
   }
+  function dragSection(event:React.PointerEvent,index:number){
+    if(event.button!==0||!data?.editable)return;
+    event.preventDefault();event.stopPropagation();data.selectWire();setSection(index);
+    const start={x:event.clientX,y:event.clientY},original=controls.map(p=>({...p}));
+    let next=original,moved=false;
+    const move=(e:PointerEvent)=>{if(e.pointerId!==event.pointerId)return;e.preventDefault();if(!moved&&Math.hypot(e.clientX-start.x,e.clientY-start.y)<3)return;moved=true;next=moveSection(original,index,screenToFlowPosition({x:e.clientX,y:e.clientY}),props.sourcePosition as Side,props.targetPosition as Side);setWireDraft(next);};
+    const end=(e:PointerEvent)=>{if(e.pointerId!==event.pointerId)return;cleanup.current?.();cleanup.current=null;if(moved&&e.type!=="pointercancel")saveWire(next);setWireDraft(null);};
+    cleanup.current?.();window.addEventListener("pointermove",move,{passive:false});window.addEventListener("pointerup",end);window.addEventListener("pointercancel",end);
+    cleanup.current=()=>{window.removeEventListener("pointermove",move);window.removeEventListener("pointerup",end);window.removeEventListener("pointercancel",end);};
+  }
+  function dragArrow(event:React.PointerEvent){
+    if(event.button!==0||!data?.editable||!data.moveArrow)return;
+    event.preventDefault();event.stopPropagation();data.selectWire();const start={x:event.clientX,y:event.clientY};
+    let moved=false;
+    const move=(e:PointerEvent)=>{if(e.pointerId!==event.pointerId)return;e.preventDefault();if(!moved&&Math.hypot(e.clientX-start.x,e.clientY-start.y)<3)return;moved=true;const p=screenToFlowPosition({x:e.clientX,y:e.clientY});setArrowDrag(data.previewArrow?.(p)??p);};
+    const end=(e:PointerEvent)=>{if(e.pointerId!==event.pointerId)return;cleanup.current?.();cleanup.current=null;if(e.type!=="pointercancel"&&moved)data.moveArrow?.(screenToFlowPosition({x:e.clientX,y:e.clientY}));setArrowDrag(null);};
+    cleanup.current?.();window.addEventListener("pointermove",move,{passive:false});window.addEventListener("pointerup",end);window.addEventListener("pointercancel",end);cleanup.current=()=>{window.removeEventListener("pointermove",move);window.removeEventListener("pointerup",end);window.removeEventListener("pointercancel",end);};
+  }
   const [points, setPoints] = useNodesState<Node>([]);
   useEffect(() => {
     if (!ref.current) return;
@@ -296,9 +326,18 @@ function ActionEdge(props: EdgeProps<Edge<ActionEdgeData>>) {
   }, [path, data?.actions.length, fractionKey]);
   return (
     <>
-      <BaseEdge {...props} path={path} />
+      <BaseEdge {...props} markerEnd={undefined} path={path} />
+      <path d={arrow.arrowPath} fill={String(props.style?.stroke??"#4c9ce5")} stroke={arrowHover?"#fff":undefined} strokeWidth={arrowHover?2:0} pointerEvents="none" />
+      {arrowDrag&&<g pointerEvents="none"><path d={`M ${arrow.tip.x} ${arrow.tip.y} L ${arrowDrag.x} ${arrowDrag.y}`} stroke="#4c9ce5" strokeDasharray="4 4"/><circle cx={arrowDrag.x} cy={arrowDrag.y} r={9} fill="none" stroke="#4c9ce5" strokeWidth={3}/></g>}
+      {data?.editable&&controls.slice(0,-1).map((a,index)=>{const b=controls[index+1];if(a.x===b.x&&a.y===b.y)return null;return <path key={index} d={`M ${a.x} ${a.y} L ${b.x} ${b.y}`} fill="none" stroke="transparent" strokeWidth={14} className="nodrag nopan wire-section-hit" style={{cursor:a.y===b.y?'ns-resize':'ew-resize'}} onPointerDown={e=>dragSection(e,index)} onDoubleClick={e=>{e.stopPropagation();saveWire(insertBend(controls,index,props.sourcePosition as Side,props.targetPosition as Side));}}/>;})}
       <path d={path} ref={ref} fill="none" stroke="none" />
       <EdgeLabelRenderer>
+        {data?.editable&&data.moveArrow&&<button className="wire-arrow-hit nodrag nopan" aria-label="Move arrow to another corner of this State" style={arrow.hitStyle} onPointerEnter={()=>setArrowHover(true)} onPointerLeave={()=>setArrowHover(false)} onPointerDown={dragArrow}/>}
+        {data?.editable&&data.active&&section!==null&&controls[section]&&<div className="wire-bend-tools nodrag nopan" style={{transform:`translate(${controls[section].x+12}px,${controls[section].y-38}px)`}}>
+          <button onClick={e=>{e.stopPropagation();saveWire(insertBend(controls,section,props.sourcePosition as Side,props.targetPosition as Side));setSection(null);}}>Add bend</button>
+          <button onClick={e=>{e.stopPropagation();saveWire(removeBend(controls,section,props.sourcePosition as Side,props.targetPosition as Side));setSection(null);}}>Remove bend</button>
+          <button onClick={e=>{e.stopPropagation();data.commitWire(null);setSection(null);}}>Reset path</button>
+        </div>}
         {data?.actions.map((a, i) => (
           <div
             key={i}
@@ -346,6 +385,7 @@ export function LogicCanvas({
   focusConnection,
   pinEntry,
   positionActions,
+  positionWire,
   resize,
 }: {
   document: DocumentResult;
@@ -357,11 +397,12 @@ export function LogicCanvas({
   setTool: (tool: Tool) => void;
   select: (s: Selection) => void;
   addTrigger: (state: string, source?: string, event?: string) => void;
-  addAction: (routeId: string) => void;
+  addAction: (routeId: string, placement?:{edgeId:string;fraction:number}) => void;
   layout: Layout;
   positionActions: (edgeId: string, fractions: number[]) => void;
+  positionWire:(edgeId:string,wire:WireLayout|null)=>void;
   resize: (id: string, frame: Bounds) => void;
-  pinEntry: (edgeId: string, target: string, port: StatePort) => void;
+  pinEntry: (edgeId: string, target: string, port: StatePort, order?:string[]) => void;
   busy: boolean;
   focusConnection: { routeId: string; flowId?: string; token: number } | null;
   move: (
@@ -386,6 +427,7 @@ export function LogicCanvas({
   const viewport = useViewport();
   const [nodes, setNodes, onNodesChange] = useNodesState<CanvasNode>([]);
   const dragStart = useRef<Point | null>(null);
+  const draggedFlows=useRef<{id:string;position:Point}[]>([]);
   const reconnectTarget = useRef<string | null>(null);
   const nodesInitialized = useNodesInitialized();
   const focused = useRef<number | null>(null);
@@ -662,6 +704,7 @@ export function LogicCanvas({
           source === "s:" + target,
         );
   }
+  const [activeWire,setActiveWire]=useState<string|null>(null);
   const edges: Edge[] = [];
   scene.machine_logic.machines.forEach((m) => {
     if (m.entry_state && scene.states.some((s) => s.state_id === m.entry_state))
@@ -698,11 +741,14 @@ export function LogicCanvas({
       scene.machine_logic.flowchart_links?.some(
         (l) => l.flowchart_id === alias,
       );
+    const actionData=(phase:"before"|"after")=>moveActions(r,phase).map(a=>({kind:a.action.kind,label:moveLabel(a.action,scene),selected:selection.kind==="action"&&selection.id===r.route_id&&selection.nodeId===a.nodeId&&selection.index===a.index,select:()=>select({kind:"action",id:r.route_id,nodeId:a.nodeId,index:a.index})}));
     if (shownFlow)
       r.from_states.forEach((source) =>
         edges.push({
           id: `flow-in:${r.route_id}:${source}`,
-          data: { machineId: r.machine_ref },
+          data: { machineId: r.machine_ref,actions:actionData("before"),
+            fractions:layout.scenes[scene.scene_id]?.actionPositions?.[`flow-in:${r.route_id}:${source}`],
+            commitPositions:(fractions:number[])=>positionActions(`flow-in:${r.route_id}:${source}`,fractions)},
           reconnectable: false,
           source: "s:" + source,
           sourceHandle: r.route_id,
@@ -745,22 +791,7 @@ export function LogicCanvas({
           lane: scene.machine_logic.routes
             .filter((x) => x.from_states.includes(source))
             .findIndex((x) => x.route_id === r.route_id),
-          actions: moveActions(r).map((a) => ({
-            kind: a.action.kind,
-            label: moveLabel(a.action, scene),
-            selected:
-              selection.kind === "action" &&
-              selection.id === r.route_id &&
-              selection.nodeId === a.nodeId &&
-              selection.index === a.index,
-            select: () =>
-              select({
-                kind: "action",
-                id: r.route_id,
-                nodeId: a.nodeId,
-                index: a.index,
-              }),
-          })),
+          actions:actionData("after"),
         },
         style: {
           stroke: "#4c9ce5",
@@ -773,6 +804,35 @@ export function LogicCanvas({
       }),
     );
   });
+  const orderedPeers=(target:string,handle:string)=>{
+    const ids=edges.filter(e=>e.target===target&&e.targetHandle===handle).map(e=>e.id).sort();
+    const saved=layout.scenes[scene.scene_id]?.arrowOrders?.[`${target.slice(2)}:${handle}`]??[];
+    return [...saved.filter(id=>ids.includes(id)),...ids.filter(id=>!saved.includes(id))];
+  };
+  for(const edge of edges){
+    const targetBox=bounds(edge.target),handle=edge.targetHandle??"";
+    const state=edge.target.startsWith("s:"),top=handle.startsWith("entry-top"),left=handle.includes("-left:");
+    const corner=handle.split(":")[0];
+    const peers=orderedPeers(edge.target,handle);
+    const socket=state?{center:{x:targetBox.x+(left?8:targetBox.width-8),y:targetBox.y+(top?9:targetBox.height-9)},width:20,height:29,rotation:(top===left?30:-30)*Math.PI/180}:undefined;
+    const otherTips=socket?edges.filter(e=>e.target===edge.target&&e.targetHandle!==edge.targetHandle&&e.targetHandle?.split(":")[0]===corner).map(e=>incomingArrow(socket,e.targetHandle!.split(":")[1] as Side,orderedPeers(e.target,e.targetHandle!),e.id).tip):[];
+    const proposal=(point:Point)=>{
+      const port=nearestPort(point,targetBox);
+      const top=port.startsWith("entry-top"),left=port.includes("-left:");
+      const s={center:{x:targetBox.x+(left?8:targetBox.width-8),y:targetBox.y+(top?9:targetBox.height-9)},width:20,height:29,rotation:(top===left?30:-30)*Math.PI/180};
+      const others=orderedPeers(edge.target,port).filter(id=>id!==edge.id);
+      let best={port,order:[...others,edge.id],tip:s.center},distance=Infinity;
+      for(let i=0;i<=others.length;i++){
+        const order=[...others.slice(0,i),edge.id,...others.slice(i)];
+        const tip=incomingArrow(s,port.split(":")[1] as Side,order,edge.id).tip;
+        const d=(point.x-tip.x)**2+(point.y-tip.y)**2;if(d<distance){distance=d;best={port,order,tip};}
+      }
+      return best;
+    };
+    edge.type="actions";
+    edge.data={actions:[],commitPositions:()=>{},self:false,...edge.data,wire:layout.scenes[scene.scene_id]?.wireRoutes?.[edge.id],commitWire:(wire:WireLayout|null)=>positionWire(edge.id,wire),editable:tool==='select'&&!busy,active:activeWire===edge.id&&selection.id===edge.id.split(':')[1]&&(selection.kind==='entry'||selection.kind==='route'),peers,socket,otherTips,selectWire:()=>{setActiveWire(edge.id);select({kind:edge.id.startsWith('entry:')?'entry':'route',id:edge.id.split(':')[1]});},
+      previewArrow:state?(point:Point)=>proposal(point).tip:undefined,moveArrow:state?(point:Point)=>{const p=proposal(point);pinEntry(edge.id,edge.target.slice(2),p.port,p.order);}:undefined};
+  }
   measureContent.current = () => {
     if (!canvasRoot.current || resizing.current || dragStart.current) return;
     const gathered: Record<string, Bounds> = {};
@@ -1148,9 +1208,16 @@ export function LogicCanvas({
             flow.screenToFlowPosition({ x: event.clientX, y: event.clientY }),
             id,
           );
-        } else if (tool === "action" && edge.id.startsWith("route:")) {
+        } else if (tool === "action" && (edge.id.startsWith("route:")||edge.id.startsWith("flow-in:"))) {
+          const element=(event.target as Element).closest('.react-flow__edge')?.querySelector<SVGPathElement>('.react-flow__edge-path');
+          if(!element)return;
+          const point=flow.screenToFlowPosition({x:event.clientX,y:event.clientY});
+          const length=element.getTotalLength();
+          let fraction=.5,distance=Infinity;
+          const samples=Math.max(400,Math.min(4000,Math.ceil(length)));
+          for(let i=0;i<=samples;i++){const p=element.getPointAtLength(length*i/samples),d=(p.x-point.x)**2+(p.y-point.y)**2;if(d<distance){distance=d;fraction=i/samples;}}
           setTool("select");
-          addAction(id);
+          addAction(id,{edgeId:edge.id,fraction});
         } else
           select({
             kind: edge.id.startsWith("entry:") ? "entry" : "route",
@@ -1159,6 +1226,7 @@ export function LogicCanvas({
       }}
       onNodeDragStart={(_, node) => {
         dragStart.current = { ...node.position };
+        draggedFlows.current=node.type==='machine'?flowHierarchy(document,scene,layout).filter(f=>f.machineIds.length===1&&f.machineIds[0]===node.id.slice(2)).flatMap(f=>{const n=flow.getNode(`f:${f.id}`);return n?[{id:n.id,position:{...n.position}}]:[];}):[];
         select({
           kind:
             node.type === "machine"
@@ -1170,6 +1238,11 @@ export function LogicCanvas({
                   : "state",
           id: node.id.slice(2),
         });
+      }}
+      onNodeDrag={(_,node)=>{
+        if(node.type!=='machine'||!dragStart.current)return;
+        const dx=node.position.x-dragStart.current.x,dy=node.position.y-dragStart.current.y;
+        setNodes(current=>current.map(n=>{const original=draggedFlows.current.find(f=>f.id===n.id);return original?{...n,position:{x:original.position.x+dx,y:original.position.y+dy}}:n;}));
       }}
       onNodeDragStop={(_, node) => {
         if (

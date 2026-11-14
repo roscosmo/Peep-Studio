@@ -171,9 +171,11 @@ export function actionChain(
   const chain = linearResponse(route);
   return chain ? { nodes: chain.actions, terminal: chain.terminal } : null;
 }
-export function moveActions(route: Route) {
+export function moveActions(route: Route, phase?:"before"|"after") {
+  const chain=linearResponse(route);
+  const nodes=phase&&chain?.calls.length?(phase==="before"?chain.beforeActions:chain.afterActions):chain?.actions;
   return (
-    actionChain(route)?.nodes.flatMap((n) =>
+    nodes?.flatMap((n) =>
       (n.actions as Record<string, unknown>[]).map((action, index) => ({
         nodeId: n.node_id,
         index,
@@ -182,7 +184,7 @@ export function moveActions(route: Route) {
     ) ?? []
   );
 }
-export function addMoveAction(scene: Scene, routeId: string) {
+export function addMoveAction(scene: Scene, routeId: string, insertion?:number,phase:"before"|"after"="after") {
   const route = scene.machine_logic.routes.find((r) => r.route_id === routeId)!;
   const chain = actionChain(route);
   if (!chain || routeDestination(route) === undefined)
@@ -198,22 +200,31 @@ export function addMoveAction(scene: Scene, routeId: string) {
     scene.objects.map((o) => o.object_id),
   );
   const response = structuredClone(route.response!);
-  const last = chain.nodes.at(-1);
-  if (last) response.nodes.find((n) => n.node_id === last.node_id)!.next = id;
-  else if (linearResponse(route)!.calls.length) {
-    const call = response.nodes.find(
-      (n) => n.node_id === linearResponse(route)!.calls[0].node_id,
-    )!;
-    (call.continuations as Record<string, string>).out = id;
-  } else response.root = id;
+  const actions=moveActions(route,phase);
+  if(insertion!==undefined&&(!Number.isInteger(insertion)||insertion<0||insertion>actions.length))throw Error("Invalid action position.");
+  const before=insertion===undefined?undefined:actions[insertion];
+  if(before){
+    const node=response.nodes.find(n=>n.node_id===before.nodeId)!;
+    (node.actions as Record<string,unknown>[]).splice(before.index,0,{kind:"object.move_by",object_ref:missing,dx:0,dy:0});
+    return {id:before.nodeId,index:before.index,commands:[{kind:"scene.response.set",scene_id:scene.scene_id,route:{...route,response}}] as Command[]};
+  }
+  const linear=linearResponse(route)!;
+  const call=linear.calls[0];
+  const segment=call?(phase==="before"?linear.beforeActions:linear.afterActions):linear.actions;
+  const last=segment.at(-1);
+  const next=call&&phase==="before"?call.node_id:chain.terminal.node_id;
+  if(last)response.nodes.find(n=>n.node_id===last.node_id)!.next=id;
+  else if(call&&phase==="after")(response.nodes.find(n=>n.node_id===call.node_id)!.continuations as Record<string,string>).out=id;
+  else response.root=id;
   response.nodes.push({
     node_id: id,
     kind: "actions",
     actions: [{ kind: "object.move_by", object_ref: missing, dx: 0, dy: 0 }],
-    next: chain.terminal.node_id,
+    next,
   });
   return {
     id,
+    index:0,
     commands: [
       {
         kind: "scene.response.set",
@@ -348,7 +359,9 @@ export function movePlacedObject(scene:Scene,id:string,p:{x:number;y:number}):Co
 
 export function reorderAction(scene: Scene, routeId: string, nodeId: string, index: number, direction: -1 | 1) {
   const route = scene.machine_logic.routes.find(r => r.route_id === routeId)!;
-  const actions = moveActions(route);
+  const linear=linearResponse(route);
+  const phase=linear?.calls.length?(linear.beforeActions.some(n=>n.node_id===nodeId)?"before":"after"):undefined;
+  const actions = moveActions(route,phase);
   const from = actions.findIndex(a => a.nodeId === nodeId && a.index === index);
   const target = actions[from + direction];
   if (from < 0 || !target) throw Error("Action cannot move further in this response.");
