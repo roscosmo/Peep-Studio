@@ -918,6 +918,7 @@ app
     );
     await require("./browser-map-check.cjs")(win);
     await require("./browser-grid-check.cjs")(win);
+    await require("./browser-camera-check.cjs")(win);
     await require("./browser-placement-check.cjs")(win);
     await require("./browser-session-check.cjs")(win, model);
     assert.deepEqual(

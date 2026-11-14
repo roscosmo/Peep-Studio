@@ -22,3 +22,7 @@ export * as mapObjects from "../browser/src/mapObjects";
 export * as placement from "../browser/src/placementAuthoring";
 
 export {workspaceMarkup} from "./browser-workspace-markup";
+
+export * as camera from "../browser/src/cameraAuthoring";
+
+export {cameraInteractionCheck} from "./browser-camera-interactions";

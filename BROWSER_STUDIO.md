@@ -552,3 +552,28 @@ delete/undo/redo, archive reopen in a fresh worker, Map object separation, and a
 changed rendered framebuffer. Static component markup checks the actual Scene
 tool buttons and that Objects stays present in both attached and standalone Map
 contexts. These checks do not automate Studio or prove pointer/touch usability.
+
+## Camera authoring
+
+In Map, select Camera in the palette. This selects the Scene camera; it does not
+create gameplay logic. Camera also appears beneath its Scene in the hierarchy.
+Hierarchy selection opens its inspector without switching workspaces; Open in
+Map editor shows the viewport. The Camera viewport toggle beside Grid keeps the
+outline visible while other tools or objects are selected; the passive outline
+does not intercept clicks. This visibility preference is remembered per map for
+the current browser session and does not edit the project.
+
+Fixed mode has a draggable 168 × 144 viewport and numeric centre coordinates.
+Follow object accepts a Scene object reference or the map eyedropper. Choosing a
+new follow target initially centres on its grid cell. Offset and Keep inside map
+use the public camera component; editor pan/zoom remains independent of runtime.
+A fixed viewport drag submits one scene.map.attach transaction, preserving every
+other attachment setting. Camera edits use normal revision checks, undo/redo and
+explicit Save. They do not change the shared map asset or generate machine logic.
+
+Camera acceptance exercises the mounted palette/picker/drag controls, then public
+worker follow during checked movement, edge clamping, Fixed, undo/redo and a
+fresh-worker archive reopen. Delayed/failed transaction tests verify that camera
+and object drops retain their displayed position until acknowledged, or roll back
+on failure, without applying the drag offset twice. This does not claim physical
+tablet acceptance.

@@ -1,3 +1,6 @@
+import {CameraInspector} from "./CameraInspector";
+import {MapCameraOverlay} from "./MapCameraOverlay";
+import {followCamera,sceneCamera,setCamera} from "./cameraAuthoring";
 import {MapTilePicker} from "./MapTilePicker";
 import {MapObjectInspector} from "./MapObjectInspector";
 import {gridEntities,setGridPosition} from "./gridAuthoring";
@@ -7,7 +10,7 @@ import type {ArtworkSource} from "./artworkConversion";
 import {frameQueue,prepareMapCanvas,drawNativeMap} from "./mapViewport";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Eye, EyeOff, Layers, Shield, Grid2X2, ChevronDown, Minus, Plus, Trash2 } from "lucide-react";
+import { Camera, Eye, EyeOff, Layers, Shield, Grid2X2, ChevronDown, Minus, Plus, Trash2 } from "lucide-react";
 import type { Command, DocumentResult, SpriteAsset, SpriteFrame, Scene } from "./model";
 import type { Layout } from "./layout";
 import { frameURL } from "./VisualWorkspace";
@@ -16,7 +19,7 @@ import { mapArtworkKey, mapPaintingSheets, resolveMapBrush, addMapSheet, floodCe
 
 export type MapCommit = (build:(doc:DocumentResult)=>Command[]|Promise<Command[]>, layout?:(l:Layout,d:DocumentResult)=>Layout)=>Promise<boolean>;
 export type MapView = {x:number;y:number;zoom:number};
-export type MapMemory = Record<string,{view?:MapView;sheet?:string;tile?:number;paletteColour?:boolean;gridColour?:string;gridThickness?:number}>;
+export type MapMemory = Record<string,{view?:MapView;sheet?:string;tile?:number;paletteColour?:boolean;gridColour?:string;gridThickness?:number;cameraVisible?:boolean}>;
 const icon=(name:string)=>`${import.meta.env.BASE_URL}tool-icons/${name}.png`;
 const image=(url:string)=>new Promise<HTMLImageElement>((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(Error('Could not read map artwork.'));im.src=url;});
 export async function prepareTileSheet(doc:DocumentResult,map:MapAsset,asset:SpriteAsset){
@@ -34,13 +37,16 @@ export async function prepareTileSheet(doc:DocumentResult,map:MapAsset,asset:Spr
   return toBase64(new Uint8Array(await blob.arrayBuffer()));
 }
 
-export function MapWorkspace({focusToken,focusObject,selectObject,chooseScene,openScene,showInspector,sceneId,doc,names,chosen,choose,inspector,commit,rename,readImage,writeImage,memory,busy,artworkSources}: {
-  focusToken?:unknown;focusObject?:string;selectObject?:(id:string,sceneId?:string)=>void;chooseScene:(id:string)=>void;openScene:()=>void;showInspector:()=>void;sceneId?:string;doc:DocumentResult;names:Record<string,string>;chosen:string;choose:(id:string)=>void;inspector:HTMLElement|null;
+export function MapWorkspace({focusCamera,selectCamera,focusToken,focusObject,selectObject,chooseScene,openScene,showInspector,sceneId,doc,names,chosen,choose,inspector,commit,rename,readImage,writeImage,memory,busy,artworkSources}: {
+  focusCamera?:boolean;selectCamera:(sceneId:string)=>void;focusToken?:unknown;focusObject?:string;selectObject?:(id:string,sceneId?:string)=>void;chooseScene:(id:string)=>void;openScene:()=>void;showInspector:()=>void;sceneId?:string;doc:DocumentResult;names:Record<string,string>;chosen:string;choose:(id:string)=>void;inspector:HTMLElement|null;
   commit:MapCommit;rename:(id:string,name:string)=>void;readImage:(path:string)=>Promise<string>;writeImage:(data:string)=>Promise<string>;
   memory:MapMemory;busy:boolean;artworkSources:Record<string,ArtworkSource>;
 }){
   const maps=doc.document.map_assets??[],map=maps.find(m=>m.asset_id===chosen)??maps[0];
-  const [creating,setCreating]=useState(false),[tool,setTool]=useState<'map'|'select'|'paint'|'fill'|'erase'|'object'>('map');
+  const [creating,setCreating]=useState(false),[tool,setTool]=useState<'map'|'select'|'paint'|'fill'|'erase'|'object'|'camera'>('map');
+  const [pickingCamera,setPickingCamera]=useState(false),[cameraVisible,setCameraVisible]=useState(false);
+  function showCamera(value:boolean){setCameraVisible(value);if(map)(memory[map.asset_id]??={}).cameraVisible=value;}
+  useEffect(()=>{if(focusCamera){showCamera(true);setTool('camera');setCreating(false);setSelectedObjects([]);}else if(tool==='camera'){setTool('map');}setPickingCamera(false);},[focusCamera,focusToken]);
   const [layer,setLayer]=useState(1),[hidden,setHidden]=useState<number[]>([]),[grid,setGrid]=useState(true);
   const [gridColour,setGridColour]=useState('#688998'),[gridThickness,setGridThickness]=useState(1);
   function changeGridStyle(colour:string,thickness:number){
@@ -53,8 +59,10 @@ export function MapWorkspace({focusToken,focusObject,selectObject,chooseScene,op
   const [selectedObjects,setSelectedObjects]=useState<string[]>([]);
   const selectedObject=objects.find(o=>o.entity_id===selectedObjects[0]);
   const objectDrag=useRef<{start:{x:number;y:number};positions:{id:string;x:number;y:number}[]}|null>(null);
+  const [pendingObjects,setPendingObjects]=useState<{id:string;x:number;y:number}[]|null>(null);
+  useEffect(()=>{if(pendingObjects&&pendingObjects.every(p=>objects.some(o=>o.entity_id===p.id&&o.position.x===p.x&&o.position.y===p.y)))setPendingObjects(null);},[objects,pendingObjects]);
   const [objectDelta,setObjectDelta]=useState({x:0,y:0});
-  useEffect(()=>{setSelectedObjects([]);objectDrag.current=null;setObjectDelta({x:0,y:0});},[objectScene?.scene_id,map?.asset_id]);
+  useEffect(()=>{setPendingObjects(null);setSelectedObjects([]);objectDrag.current=null;setObjectDelta({x:0,y:0});},[objectScene?.scene_id,map?.asset_id]);
   useEffect(()=>{if(focusObject&&objects.some(o=>o.entity_id===focusObject)){setSelectedObjects([focusObject]);setLayer(4);setTool('select');setHidden(h=>h.filter(n=>n!==4));}},[focusObject,focusToken,sceneId]);
   async function editObjects(make:(s:Scene,d:DocumentResult)=>Command[]){
     return commit(d=>{const scene=d.document.scenes.find(s=>s.scene_id===objectScene?.scene_id&&mapBinding(s)?.asset_ref===map?.asset_id);if(!scene)throw Error("Select the map attached to a Scene to edit its objects.");return make(scene,d);});
@@ -154,7 +162,7 @@ export function MapWorkspace({focusToken,focusObject,selectObject,chooseScene,op
     if(map)Object.assign(memory[map.asset_id]??={}, {sheet:'',tile:0});
   },[sheet,basic,asset,tileset,map?.asset_id]);
   useEffect(()=>{
-    if(!map)return;const saved=memory[map.asset_id];setGridColour(saved?.gridColour??'#688998');setGridThickness(saved?.gridThickness??1);setPaletteColour(saved?.paletteColour??false);setSheet(saved?.sheet??doc.document.assets?.find(a=>sheetCompatible(map,a))?.asset_id??'@basic:black');setTile(saved?.tile??0);setEndTile(saved?.tile??0);setSelection(null);setDraft([]);setPending([]);gesture.current=null;
+    if(!map)return;const saved=memory[map.asset_id];setCameraVisible(focusCamera||saved?.cameraVisible===true);setGridColour(saved?.gridColour??'#688998');setGridThickness(saved?.gridThickness??1);setPaletteColour(saved?.paletteColour??false);setSheet(saved?.sheet??doc.document.assets?.find(a=>sheetCompatible(map,a))?.asset_id??'@basic:black');setTile(saved?.tile??0);setEndTile(saved?.tile??0);setSelection(null);setDraft([]);setPending([]);gesture.current=null;
     viewQueue.cancel();drawQueue.cancel();if(saved?.view){liveView.current=saved.view;setView(saved.view);}else fit();
   },[map?.asset_id]);
   useEffect(()=>{if(map&&!memory[map.asset_id]?.view)fit();},[boundsVersion]);
@@ -286,14 +294,14 @@ export function MapWorkspace({focusToken,focusObject,selectObject,chooseScene,op
       select={(i,extend)=>{if(!extend)setTile(i);setEndTile(i);if(!extend)(memory[map.asset_id]??={}).tile=i;}}/>
     </>}
   </>:<><h2>{tool==='erase'?'Erase tiles':'Selection'}</h2>{tool==='select'&&<button disabled={!selection} onClick={eraseSelection}><Trash2 size={16}/>Delete selected tiles</button>}</>,[creatingNow,map,names,doc,tool,layer,newName,size,colour,busy,commit,choose,rename,asset,tileset,sheetCount,columns,frameImages,images,tileZoom,stamp,tile,selection,memory,showColour,colourSheet,paletteAsset,basic]);
-  return <section className="map-workspace">
-    {inspector&&createPortal(layer===4&&tool!=='map'?<>
+  return <section className={`map-workspace ${pickingCamera?"picking-camera":""}`}>
+    {inspector&&createPortal(tool==='camera'?objectScene?<CameraInspector scene={objectScene} busy={busy} picking={pickingCamera} pick={()=>{setPickingCamera(v=>!v);setHidden(h=>h.filter(n=>n!==4));}} edit={make=>{void editObjects(make);}}/>:<><h2>Camera</h2><p>Select a Scene with an attached map.</p><select aria-label="Camera Scene" value="" onChange={e=>selectCamera(e.target.value)}><option value="">Choose Scene…</option>{attachedScenes.map(s=><option key={s.scene_id} value={s.scene_id}>{s.display_name}</option>)}</select></>:layer===4&&tool!=='map'?<>
       <label>Scene<select aria-label="Object Scene" value={objectScene?.scene_id??''} onChange={e=>chooseScene(e.target.value)}><option value="" disabled>Choose Scene…</option>{attachedScenes.map(s=><option key={s.scene_id} value={s.scene_id}>{s.display_name}</option>)}</select></label>
       {!attachedScenes.length?<><p>This map is not attached to a Scene.</p><button onClick={openScene}>Open Scene properties</button></>:!objectScene?<p>Choose which Scene's objects to edit.</p>:selectedObject?<><MapObjectInspector doc={doc} scene={objectScene} object={selectedObject} busy={busy} edit={make=>{void editObjects(make);}}/>{selectedObjects.length>1&&<button onClick={deleteObjects}>Delete {selectedObjects.length} selected objects</button>}</>:<h2>Objects</h2>}
     </>:inspectorContent,inspector)}
     {error&&<div role="alert" className="map-error">{error}<button onClick={()=>setError('')}>Dismiss</button></div>}
-    <div className="map-stage" ref={viewport} tabIndex={0} onKeyDown={e=>{if(e.key==='Delete'&&tool==='select'){e.preventDefault();e.stopPropagation();if(layer===4)deleteObjects();else eraseSelection();}if(e.key==='Escape'){e.stopPropagation();objectDrag.current=null;setObjectDelta({x:0,y:0});gesture.current=null;setDraft([]);setSelection(null);}}}
-      onPointerDown={e=>{if(!map||creatingNow||!(e.target instanceof HTMLCanvasElement)&&!(e.button===1&&(e.target as Element).closest(".map-object")))return;e.currentTarget.focus({preventScroll:true});
+    <div className="map-stage" ref={viewport} tabIndex={0} onKeyDown={e=>{if(e.key==='Delete'&&tool==='select'){e.preventDefault();e.stopPropagation();if(layer===4)deleteObjects();else eraseSelection();}if(e.key==='Escape'){setPickingCamera(false);e.stopPropagation();objectDrag.current=null;setObjectDelta({x:0,y:0});gesture.current=null;setDraft([]);setSelection(null);}}}
+      onPointerDown={e=>{if(!map||creatingNow||!(e.target instanceof HTMLCanvasElement)&&!(e.button===1&&(e.target as Element).closest(".map-object, .map-camera")))return;e.currentTarget.focus({preventScroll:true});
         if(e.pointerType==='touch'){
           pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});
           if(pointers.current.size===2){const [a,b]=[...pointers.current.values()],r=e.currentTarget.getBoundingClientRect();pinch.current={distance:Math.hypot(a.x-b.x,a.y-b.y),center:{x:(a.x+b.x)/2-r.left,y:(a.y+b.y)/2-r.top},view:liveView.current};gesture.current=null;setDraft([]);e.currentTarget.setPointerCapture(e.pointerId);return;}
@@ -313,7 +321,7 @@ export function MapWorkspace({focusToken,focusObject,selectObject,chooseScene,op
         if(pinch.current&&pointers.current.size===2){const [a,b]=[...pointers.current.values()],r=e.currentTarget.getBoundingClientRect(),start=pinch.current;const raw=Math.max(.0625,Math.min(8,start.view.zoom*Math.hypot(a.x-b.x,a.y-b.y)/Math.max(1,start.distance))),z=raw;rememberView({x:(a.x+b.x)/2-r.left-(start.center.x-start.view.x)*z/start.view.zoom,y:(a.y+b.y)/2-r.top-(start.center.y-start.view.y)*z/start.view.zoom,zoom:z});return;}
         const p=point(e);const nextHover=inside(p)&&["paint","erase","fill"].includes(tool)?p:null;setHover(old=>old?.x===nextHover?.x&&old?.y===nextHover?.y?old:nextHover);const g=gesture.current;if(!g)return;if(g.kind==='pan')rememberView({...liveView.current,x:g.origin.x+e.clientX-g.x,y:g.origin.y+e.clientY-g.y});else if(g.kind==='paint'&&inside(p))stroke(p);else if(g.kind==='select'&&inside(p))setSelection(s=>s?{...s,x2:p.x,y2:p.y}:s);}}
       onPointerUp={e=>{
-        if(objectDrag.current){const drag=objectDrag.current,p=point(e),dx=p.x-drag.start.x,dy=p.y-drag.start.y;objectDrag.current=null;setObjectDelta({x:0,y:0});if(dx||dy)void editObjects(s=>drag.positions.map(o=>setGridPosition(s,o.id,{x:o.x+dx,y:o.y+dy})));if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);return;}
+        if(objectDrag.current){const drag=objectDrag.current,p=point(e),dx=p.x-drag.start.x,dy=p.y-drag.start.y;objectDrag.current=null;setObjectDelta({x:0,y:0});if(dx||dy){const positions=drag.positions.map(o=>({id:o.id,x:o.x+dx,y:o.y+dy}));setPendingObjects(positions);void editObjects(s=>positions.map(o=>setGridPosition(s,o.id,{x:o.x,y:o.y}))).then(ok=>{if(!ok)setPendingObjects(current=>current===positions?null:current);},()=>setPendingObjects(current=>current===positions?null:current));}if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);return;}
         if(layer===4&&gesture.current?.kind==='select'&&selection){const end=point(e);setSelectedObjects(objects.filter(o=>o.position.x>=Math.min(selection.x,end.x)&&o.position.x<=Math.max(selection.x,end.x)&&o.position.y>=Math.min(selection.y,end.y)&&o.position.y<=Math.max(selection.y,end.y)).map(o=>o.entity_id));setSelection(null);}
         pointers.current.delete(e.pointerId);if(pinch.current){if(pointers.current.size<2)pinch.current=null;if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);return;}const g=gesture.current;gesture.current=null;if(g?.kind==='paint'){const cells=[...g.cells.values()];setDraft([]);void submit(cells,g.layer);}if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);}}
       onPointerCancel={()=>{objectDrag.current=null;setObjectDelta({x:0,y:0});gesture.current=null;pointers.current.clear();pinch.current=null;setDraft([]);}} onPointerLeave={()=>setHover(null)}>
@@ -327,18 +335,21 @@ export function MapWorkspace({focusToken,focusObject,selectObject,chooseScene,op
         </div>
         {objectScene&&!hidden.includes(4)&&objects.map(o=>{
           const visual=objectScene.objects.find(v=>v.object_id===o.visual_ref),frame=frames.find(f=>f.frame_id===visual?.defaults.visual_ref);
+          const position=pendingObjects?.find(p=>p.id===o.entity_id)??o.position;
           const delta=objectDrag.current?.positions.some(p=>p.id===o.entity_id)?objectDelta:{x:0,y:0};
           return <button key={o.entity_id} className={`map-object ${selectedObjects.includes(o.entity_id)?'selected':''}`} aria-label={o.display_name}
-            style={{left:view.x+(o.position.x+delta.x)*map.snapshot.tilewidth*view.zoom,top:view.y+(o.position.y+delta.y)*map.snapshot.tileheight*view.zoom,width:(frame?.width??map.snapshot.tilewidth)*view.zoom,height:(frame?.height??map.snapshot.tileheight)*view.zoom,pointerEvents:layer===4&&tool==='select'?'auto':'none'}}
-            onPointerDown={e=>{if(e.button!==0||busy)return;e.preventDefault();e.stopPropagation();viewport.current?.focus({preventScroll:true});const ids=selectedObjects.includes(o.entity_id)?selectedObjects:e.shiftKey?[...selectedObjects,o.entity_id]:[o.entity_id];setSelectedObjects(ids);if(ids.length===1)selectObject?.(o.entity_id,objectScene?.scene_id);objectDrag.current={start:point(e),positions:objects.filter(o=>ids.includes(o.entity_id)).map(o=>({id:o.entity_id,...o.position}))};viewport.current?.setPointerCapture(e.pointerId);}}>
+            style={{left:view.x+(position.x+delta.x)*map.snapshot.tilewidth*view.zoom,top:view.y+(position.y+delta.y)*map.snapshot.tileheight*view.zoom,width:(frame?.width??map.snapshot.tilewidth)*view.zoom,height:(frame?.height??map.snapshot.tileheight)*view.zoom,pointerEvents:(layer===4&&tool==='select')||pickingCamera?'auto':'none'}}
+            onPointerDown={e=>{if(e.button!==0||busy||pendingObjects)return;e.preventDefault();e.stopPropagation();if(pickingCamera){void editObjects(s=>[setCamera(s,followCamera(s,o.entity_id))]).then(ok=>{if(ok)setPickingCamera(false);});return;}viewport.current?.focus({preventScroll:true});const ids=selectedObjects.includes(o.entity_id)?selectedObjects:e.shiftKey?[...selectedObjects,o.entity_id]:[o.entity_id];setSelectedObjects(ids);if(ids.length===1)selectObject?.(o.entity_id,objectScene?.scene_id);objectDrag.current={start:point(e),positions:objects.filter(o=>ids.includes(o.entity_id)).map(o=>({id:o.entity_id,...o.position}))};viewport.current?.setPointerCapture(e.pointerId);}}>
             {frame?<img src={frameImages[frame.frame_id]} alt="" draggable={false}/>:<span>{o.display_name}</span>}
           </button>;
         })}
+        {cameraVisible&&objectScene&&<MapCameraOverlay editable={tool==='camera'} scene={objectScene} map={map} view={view} busy={busy} picking={pickingCamera} move={position=>editObjects(s=>[setCamera(s,{mode:"manual",position,clamp:sceneCamera(s)?.clamp!==false})])}/>}
         <div className="canvas-options map-options">
           <div className="map-display-controls" role="group" aria-label="Map artwork display"><button aria-pressed={!paletteColour} onClick={()=>displayColour(false)}>Dither</button><button aria-pressed={paletteColour} onClick={()=>displayColour(true)}>Colour</button></div>
+          <button aria-label="Camera viewport" title="Camera viewport" aria-pressed={cameraVisible} disabled={!objectScene} onClick={()=>showCamera(!cameraVisible)}><Camera size={17}/></button>
           <div className="map-grid-controls" onPointerDown={e=>e.stopPropagation()} onWheel={e=>e.stopPropagation()}>
             <button aria-label="Grid" aria-pressed={grid} title="Grid" onClick={()=>setGrid(v=>!v)}><Grid2X2 size={17}/></button>
-            <details className="map-grid-settings" onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();e.currentTarget.open=false;e.currentTarget.querySelector('summary')?.focus();}}} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))e.currentTarget.open=false;}}>
+            <details className="map-grid-settings" onKeyDown={e=>{if(e.key==='Escape'){setPickingCamera(false);e.stopPropagation();e.currentTarget.open=false;e.currentTarget.querySelector('summary')?.focus();}}} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))e.currentTarget.open=false;}}>
               <summary aria-label="Grid appearance" title="Grid appearance"><ChevronDown size={16}/></summary>
               <div className="map-grid-dropdown">
                 <div className="grid-colour-swatches" role="group" aria-label="Grid colour presets">
@@ -356,7 +367,7 @@ export function MapWorkspace({focusToken,focusObject,selectObject,chooseScene,op
         </div>
       </>}
 
-      <nav className="palette map-palette" aria-label="Map tools">{(['map','select','paint','fill','erase','object'] as const).map(t=><button key={t} aria-label={t==='map'?'Map properties':t==='select'?'Select':t==='paint'?'Paint tile':t==='fill'?'Paint bucket':t==='object'?'Objects':'Erase tile'} aria-pressed={tool===t} className={tool===t?'active':''} disabled={t!=='map'&&creatingNow} onClick={()=>{showInspector();setTool(t);setSelection(null);if(t==='object'){setLayer(4);setSelectedObjects([]);setHidden(h=>h.filter(n=>n!==4));}else if(['paint','fill','erase'].includes(t)&&layer===4)setLayer(1);}}><img src={icon(t==='select'?'map-select':t)} alt=""/></button>)}</nav>
+      <nav className="palette map-palette" aria-label="Map tools">{(['map','select','paint','fill','erase','object','camera'] as const).map(t=><button key={t} aria-label={t==='map'?'Map properties':t==='select'?'Select':t==='paint'?'Paint tile':t==='fill'?'Paint bucket':t==='object'?'Objects':t==='camera'?'Camera':'Erase tile'} aria-pressed={tool===t} className={tool===t?'active':''} disabled={t!=='map'&&creatingNow} onClick={()=>{showInspector();setTool(t);setPickingCamera(false);setSelection(null);if(t==='camera'){showCamera(true);if(objectScene)selectCamera(objectScene.scene_id);}if(t==='object'){setLayer(4);setSelectedObjects([]);setHidden(h=>h.filter(n=>n!==4));}else if(['paint','fill','erase'].includes(t)&&layer===4)setLayer(1);}}><img src={icon(t==='select'?'map-select':t)} alt=""/></button>)}</nav>
     </div>
   </section>;
 }

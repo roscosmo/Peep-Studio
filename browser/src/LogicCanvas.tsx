@@ -84,6 +84,7 @@ export type Selection = {
     | "scene"
     | "map"
     | "mapObject"
+    | "camera"
     | "machine"
     | "state"
     | "route"
