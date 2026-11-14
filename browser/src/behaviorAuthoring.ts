@@ -1,3 +1,4 @@
+import {enableBehaviorFacing} from "./facingAuthoring";
 import {nextId,graphCommand,type Scene,type Logic,type State,type Route,type Command,type DocumentResult} from './model';
 import {gridEntities} from './gridAuthoring';
 import {mapBinding} from './mapAuthoring';
@@ -19,7 +20,9 @@ export function attachBehavior(s:Scene,entityId:string,ref?:string){
  if(!all.behaviors.some(b=>b.behavior_id===id))throw Error('Choose an existing behaviour.');
  const instance:Instance={...old,instance_id:old?.instance_id??nextId('instance',all.instances.map(i=>i.instance_id)),behavior_ref:id,entity:{asset_id:map.asset_ref,owner_id:entityId,field:'entity_x',value_type:'int32'},writer_ref:writer,target:old?.target??null};
  all.instances=[...all.instances.filter(i=>i.instance_id!==instance.instance_id),instance];
- return {id,commands:[{kind:'scene.entity.set',scene_id:s.scene_id,entity_id:entityId,changes:{position_writer:writer}},graphCommand(s,{...s.machine_logic,instance_behaviors:all})] as Command[]};
+ const base:Command={kind:'scene.entity.set',scene_id:s.scene_id,entity_id:entityId,changes:{position_writer:writer}};
+ const staged={...s,machine_logic:{...s.machine_logic,instance_behaviors:all}};
+ return {id,commands:[base,...(all.behaviors.find(b=>b.behavior_id===id)!.properties.some(p=>p.semantic==='facing')?enableBehaviorFacing(staged,id):[graphCommand(s,staged.machine_logic)])]};
 }
 // Presentation IDs are scoped to the definition. They never enter authored runtime graphs.
 export function behaviorScene(s:Scene):Scene{

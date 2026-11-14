@@ -1,3 +1,4 @@
+import {facingArtwork} from "./facingAuthoring";
 import {AnimationPreview} from "./AnimationPreview";
 import {MapObjectArtwork} from "./MapObjectArtwork";
 import {mapSelectionLayer,mapEntryLayer} from './mapSelection';
@@ -340,13 +341,13 @@ export function MapWorkspace({openBehavior,focusCamera,selectCamera,focusToken,f
           <button onClick={fit}>Fit</button>
         </div>
         {objectScene&&!hidden.includes(4)&&objects.map(o=>{
-          const visual=objectScene.objects.find(v=>v.object_id===(o.visual_ref??o.visual_bindings?.[0]?.object_ref)),frame=frames.find(f=>f.frame_id===visual?.defaults.visual_ref);
+          const visual=objectScene.objects.find(v=>v.object_id===(o.visual_ref??o.visual_bindings?.[0]?.object_ref)),directional=facingArtwork(objectScene,o),animationId=directional?directional.animation_ref:visual?.animation_ref,frame=frames.find(f=>f.frame_id===(directional?.visual_ref??visual?.defaults.visual_ref));
           const position=pendingObjects?.find(p=>p.id===o.entity_id)??o.position;
           const delta=objectDrag.current?.positions.some(p=>p.id===o.entity_id)?objectDelta:{x:0,y:0};
           return <button key={o.entity_id} className={`map-object ${selectedObjects.includes(o.entity_id)?'selected':''}`} aria-label={o.display_name}
             style={{left:view.x+(position.x+delta.x)*map.snapshot.tilewidth*view.zoom,top:view.y+(position.y+delta.y)*map.snapshot.tileheight*view.zoom,width:(frame?.width??map.snapshot.tilewidth)*view.zoom,height:(frame?.height??map.snapshot.tileheight)*view.zoom,pointerEvents:tool==='select'||pickingCamera?'auto':'none'}}
             onPointerDown={e=>{if(e.button!==0||busy||pendingObjects)return;e.preventDefault();e.stopPropagation();if(pickingCamera){void editObjects(s=>[setCamera(s,followCamera(s,o.entity_id))]).then(ok=>{if(ok)setPickingCamera(false);});return;}setLayer(4);setSelection(null);showInspector();viewport.current?.focus({preventScroll:true});const ids=selectedObjects.includes(o.entity_id)?selectedObjects:e.shiftKey?[...selectedObjects,o.entity_id]:[o.entity_id];setSelectedObjects(ids);if(ids.length===1)selectObject?.(o.entity_id,objectScene?.scene_id);objectDrag.current={start:point(e),positions:objects.filter(o=>ids.includes(o.entity_id)).map(o=>({id:o.entity_id,...o.position}))};viewport.current?.setPointerCapture(e.pointerId);}}>
-            {visual?.animation_ref&&doc.document.animations?.some(a=>a.animation_id===visual.animation_ref)?<AnimationPreview clip={doc.document.animations.find(a=>a.animation_id===visual.animation_ref)!} doc={doc} sources={artworkSources} colour={paletteColour}/>:frame?<MapObjectArtwork frame={frame} asset={doc.document.assets?.find(a=>a.asset_id===frame.asset_id)} source={artworkSources[frame.asset_id]} colour={paletteColour} ditherURL={frameImages[frame.frame_id]}/>:<span>{o.display_name}</span>}
+            {animationId&&doc.document.animations?.some(a=>a.animation_id===animationId)?<AnimationPreview clip={doc.document.animations.find(a=>a.animation_id===animationId)!} doc={doc} sources={artworkSources} colour={paletteColour}/>:frame?<MapObjectArtwork frame={frame} asset={doc.document.assets?.find(a=>a.asset_id===frame.asset_id)} source={artworkSources[frame.asset_id]} colour={paletteColour} ditherURL={frameImages[frame.frame_id]}/>:<span>{o.display_name}</span>}
           </button>;
         })}
         {cameraVisible&&objectScene&&<MapCameraOverlay editable={tool==='camera'} scene={objectScene} map={map} view={view} busy={busy} picking={pickingCamera} move={position=>editObjects(s=>[setCamera(s,{mode:"manual",position,clamp:sceneCamera(s)?.clamp!==false})])}/>}

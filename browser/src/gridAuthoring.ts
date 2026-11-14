@@ -1,6 +1,6 @@
 import {nextId, type Command, type Scene} from "./model";
 import {mapBinding} from "./mapAuthoring";
-export type GridEntity={entity_id:string;display_name:string;position:{x:number;y:number};visual_ref:string|null;position_writer:string|null;visual_bindings?:{object_ref:string;offset_x:number;offset_y:number}[]};
+export type GridEntity={entity_id:string;display_name:string;position:{x:number;y:number};properties?:{name:string;type:string;value:unknown}[];visual_ref:string|null;position_writer:string|null;visual_bindings?:{object_ref:string;offset_x:number;offset_y:number}[]};
 export type GridDestination={destination_id:string;entity_ref:string;cell:{kind:"adjacent";direction:string};include_actors:boolean};
 export const gridEntities=(scene:Scene):GridEntity[] => (scene.world as {entities?:GridEntity[]}|undefined)?.entities??[];
 export const gridDestinations=(scene:Scene):GridDestination[] => (scene.machine_logic.destinations as GridDestination[]|undefined)??[];

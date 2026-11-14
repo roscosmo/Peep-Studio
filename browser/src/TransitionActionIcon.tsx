@@ -1,9 +1,9 @@
-import {GitBranch,Network,Hourglass,RotateCcw,X,Volume2,Eye,Move,Image,Play,ExternalLink,LogOut,Route} from "lucide-react";
+import {Compass,GitBranch,Network,Hourglass,RotateCcw,X,Volume2,Eye,Move,Image,Play,ExternalLink,LogOut,Route} from "lucide-react";
 // Match the desktop SceneInspection action symbols. Keep browser actions independent of desktop code.
 export function TransitionActionIcon({kind}:{kind:string}){
  if(kind==='studio.unconfigured')return <span>?</span>;
  if(kind==='set_variable')return <span>Xy</span>;
- const Icon=kind==='run_flowchart'?GitBranch:
+ const Icon=kind==='facing.set'?Compass:kind==='run_flowchart'?GitBranch:
  ['studio.group','send_event','emit_output'].includes(kind)?Network:
  kind==='start_timer'?Hourglass:kind==='restart_timer'?RotateCcw:kind==='cancel_timer'?X:
  kind==='play_sfx'?Volume2:

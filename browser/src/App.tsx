@@ -165,6 +165,7 @@ export default function App() {
     lastTick = useRef(0);
   const [ready, setReady] = useState(false),
     [busy, setBusy] = useState(false),
+    [updating, setUpdating] = useState(0),
     [error, setError] = useState(""),
     [status, setStatus] = useState("Loading browser runtime…");
   const sessionRef = useRef<ProjectSession<DocumentResult>>({ phase: "empty" });
@@ -339,11 +340,11 @@ export default function App() {
     setUnsaved(result.dirty || nameDirty.current || journal.current.dirty);
   }
   const perform = useCallback(
-    (work: () => Promise<void>, quiet = false, requiresProject = true) => {
+    (work: () => Promise<void>, quiet = false, requiresProject = true, routineEdit = false) => {
       const generation = sessionGeneration.current;
       if (!quiet) {
-        pending.current++;
-        setBusy(true);
+        if(routineEdit)setUpdating(count=>count+1);
+        else {pending.current++;setBusy(true);}
         setError("");
       }
       const job = queue.current
@@ -403,8 +404,8 @@ export default function App() {
         })
         .finally(() => {
           if (!quiet) {
-            pending.current--;
-            setBusy(pending.current > 0);
+            if(routineEdit)setUpdating(count=>count-1);
+            else {pending.current--;setBusy(pending.current > 0);}
           }
         });
       queue.current = job;
@@ -595,7 +596,7 @@ export default function App() {
       after?.();
       setSelection(previous=>{if(previous.kind!=='action')return previous;const moved=drafted.actionRemap[previous.id+':'+previous.nodeId+':'+previous.index];return moved?{...previous,...moved}:previous;});
       setStatus("Edited · not saved");
-    });
+    }, false, true, true);
   }
   const commitMap: MapCommit = async (build, layoutChange) => {
     let success = false;
@@ -610,7 +611,7 @@ export default function App() {
       const next = layoutChange ? layoutChange(journal.current.layout,result) : journal.current.layout;
       if(result.project_revision!==document.project_revision)journal.current.record("backend",next);
       adopt(result);publishLayout();setStatus("Map edited · not saved");success=true;
-    });
+    }, false, true, true);
     return success;
   };
   function configureFlowCheck(alias:string, draft:FlowCheckDraft) {
@@ -2102,7 +2103,7 @@ export default function App() {
       )}
       <footer className="statusbar">
         <span className={error ? "error" : ""}>
-          {busy ? "Updating…" : status}
+          {busy || updating > 0 ? "Updating…" : status}
         </span>
 
         <span className="spacer" />
