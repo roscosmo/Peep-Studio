@@ -1,3 +1,5 @@
+import type {FlowCheckDraft} from "./layout";
+import {blockedDestination,connectBlockedOutput} from "./flowAuthoring";
 import {setObjectCollision} from "./mapObjects";
 import {bindCheckVariable} from "./variableTypeChange";
 import {collisionOccupancyCount,bindGridCheck,gridEntities,gridDestinations,gridObjectLabel} from "./gridAuthoring";
@@ -24,14 +26,17 @@ type Props = {
   document: DocumentResult;
   scene: Scene;
   alias: string;
+  gridDraft?: FlowCheckDraft;
+  configureGrid?: (draft:FlowCheckDraft)=>void;
   busy: boolean;
   edit: (
     build: (s: Scene, d: DocumentResult) => Command[],
     after?: () => void,
   ) => void;
 };
-export function FlowInspector({ document, scene, alias, busy, edit }: Props) {
+export function FlowInspector({ document, scene, alias, busy, edit,gridDraft,configureGrid }: Props) {
   const [newVariable, setNewVariable] = useState(false);
+  const [showUnused,setShowUnused]=useState(false);
   const def = definitionFor(document, scene, alias);
   const instances = uses(scene, alias),
     use = instances[0];
@@ -68,18 +73,19 @@ export function FlowInspector({ document, scene, alias, busy, edit }: Props) {
           }
         >
           {!def && <option value="">Choose definition</option>}
-          {(document.document.project.flowchart_definitions ?? []).map((f) => (
+          {(document.document.project.flowchart_definitions ?? []).filter(f=>showUnused||f.flowchart_id===def?.flowchart_id||document.document.scenes.some(s=>s.machine_logic.flowchart_links?.some(l=>l.definition_ref===f.flowchart_id))).map((f,index) => (
             <option
               key={f.flowchart_id}
               value={f.flowchart_id}
               disabled={!editableFlow(f)}
             >
-              {f.display_name}
+              {f.display_name}{(() => {const refs=document.document.scenes.flatMap(s=>(s.machine_logic.flowchart_links??[]).filter(l=>l.definition_ref===f.flowchart_id).map(()=>s.display_name??s.scene_id));return refs.length?` — ${[...new Set(refs)].join(", ")}`:` — unused ${index+1}`;})()}
             </option>
           ))}
         </select>
       </label>
 
+      <label className="check-field"><input type="checkbox" checked={showUnused} onChange={e=>setShowUnused(e.target.checked)}/>Show unused definitions</label>
       <button
         disabled={busy}
         onClick={() => edit((s, d) => createCheckPreset(d, s, alias))}
@@ -132,7 +138,7 @@ export function FlowInspector({ document, scene, alias, busy, edit }: Props) {
               This definition has more complex logic. It is preserved; this
               first editor supports a single variable check.
             </p>
-          ) : isGridFlow(def) ? (<GridCheckFields scene={scene} alias={alias} busy={busy} edit={edit}/>) : check ? (
+          ) : isGridFlow(def) ? (<GridCheckFields scene={scene} alias={alias} busy={busy} edit={edit} gridDraft={gridDraft} configureGrid={configureGrid}/>) : check ? (
             <>
               <h3>If</h3>
               {use ? (
@@ -346,10 +352,6 @@ export function FlowInspector({ document, scene, alias, busy, edit }: Props) {
                   <p>Input not connected.</p>
                 </>
               )}
-              <div className="flow-outcomes">
-                <span>Pass → actions</span>
-                <span>Blocked · no State change</span>
-              </div>
             </>
           ) : (
             <>
@@ -406,6 +408,14 @@ export function FlowInspector({ document, scene, alias, busy, edit }: Props) {
                       ))}
                   </select>
                 </label>
+                {check && <label>Blocked destination
+                  <select disabled={busy} value={blockedDestination(use.route,alias)??""}
+                    onChange={e=>{const target=e.target.value;edit(s=>connectBlockedOutput(s,alias,target||undefined));}}>
+                    <option value="">Stop response</option>
+                    {scene.machine_logic.machines.find(m=>m.machine_id===use.route.machine_ref)?.states.map(id=>
+                      <option key={id} value={id}>{scene.states.find(s=>s.state_id===id)?.display_name??id}</option>)}
+                  </select>
+                </label>}
                 <button
                   disabled={busy}
                   onClick={() =>
@@ -430,6 +440,7 @@ export function FlowInspector({ document, scene, alias, busy, edit }: Props) {
                         alias,
                         definitionFor(d, s, alias)!,
                         e.target.value,
+                        gridDraft,
                       ),
                     )
                   }
@@ -463,25 +474,28 @@ export function FlowInspector({ document, scene, alias, busy, edit }: Props) {
   );
 }
 
-function GridCheckFields({scene,alias,busy,edit}:Pick<Props,"scene"|"alias"|"busy"|"edit">){
+function GridCheckFields({scene,alias,busy,edit,gridDraft,configureGrid}:Pick<Props,"scene"|"alias"|"busy"|"edit"|"gridDraft"|"configureGrid">){
   const use=uses(scene,alias)[0];
   const id=(use?.call.arguments as {cell?:string})?.cell;
   const destination=gridDestinations(scene).find(d=>d.destination_id===id);
-  const [direction,setDirection]=useState("right");
+  const direction=destination?.cell.direction??gridDraft?.direction??"right";
+  const entityId=destination?.entity_ref??gridDraft?.entityId;
+  const includeObjects=destination?.include_actors??gridDraft?.includeObjects??true;
   const objects=gridEntities(scene);
-  const object=objects.find(o=>o.entity_id===destination?.entity_ref);
+  const object=objects.find(o=>o.entity_id===entityId);
   const occupancy=object?collisionOccupancyCount(scene,object.entity_id):1;
-  const change=(entity=destination?.entity_ref,dir=destination?.cell.direction??direction,include=destination?.include_actors??true)=>{
-    if(entity)edit(s=>bindGridCheck(s,alias,entity,dir,include));
+  const change=(entity=entityId,dir=direction,include=includeObjects)=>{
+    if(configureGrid)configureGrid({entityId:entity,direction:dir,includeObjects:include});
+    else if(entity&&use)edit(s=>bindGridCheck(s,alias,entity,dir,include));
   };
-  return <><h3>Cell clear</h3>{!use?<p>Input not connected.</p>:<>
-    <label>Object<select disabled={busy} value={destination?.entity_ref??""} onChange={e=>change(e.target.value)}><option value="" disabled>Choose object…</option>{objects.map(o=><option key={o.entity_id} value={o.entity_id}>{gridObjectLabel(scene,o)}</option>)}</select></label>
+  return <><h3>Cell clear</h3><>
+    <label>Object<select disabled={busy} value={entityId??""} onChange={e=>change(e.target.value)}><option value="" disabled>Choose object…</option>{objects.map(o=><option key={o.entity_id} value={o.entity_id}>{gridObjectLabel(scene,o)}</option>)}</select></label>
     {object&&occupancy!==1&&<div className="issue-inline" role="status">
       <p>{object.display_name}{occupancy===0?" isn’t configured for collision checks.":" has duplicate collision settings."}</p>
       <button disabled={busy} onClick={()=>edit(s=>[setObjectCollision(s,object.entity_id,true)])}>{occupancy===0?"Enable collision occupancy":"Repair collision occupancy"}</button>
     </div>}
     {!objects.length&&<p>Set an object's position to Map grid in its inspector.</p>}
-    <label>Adjacent cell<select disabled={busy} value={destination?.cell.direction??direction} onChange={e=>{setDirection(e.target.value);change(undefined,e.target.value);}}>{["left","right","up","down"].map(d=><option key={d} value={d}>{d[0].toUpperCase()+d.slice(1)}</option>)}</select></label>
-    <label className="check-field"><input type="checkbox" disabled={busy||!destination} checked={destination?.include_actors??true} onChange={e=>change(undefined,undefined,e.target.checked)}/>Check other objects</label>
-  </>}</>;
+    <label>Adjacent cell<select disabled={busy} value={direction} onChange={e=>change(undefined,e.target.value)}>{["left","right","up","down"].map(d=><option key={d} value={d}>{d[0].toUpperCase()+d.slice(1)}</option>)}</select></label>
+    <label className="check-field"><input type="checkbox" disabled={busy} checked={includeObjects} onChange={e=>change(undefined,undefined,e.target.checked)}/>Check other objects</label>
+  </></>;
 }

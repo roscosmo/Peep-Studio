@@ -26,3 +26,6 @@ export {workspaceMarkup} from "./browser-workspace-markup";
 export * as camera from "../browser/src/cameraAuthoring";
 
 export {cameraInteractionCheck} from "./browser-camera-interactions";
+
+export * as behavior from '../browser/src/behaviorAuthoring';
+export {ordinaryFlowCanvasCheck,behaviorCanvasCheck} from './browser-behavior-interactions';

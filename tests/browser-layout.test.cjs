@@ -367,3 +367,18 @@ test("before-check placement stays independent from after-check diamonds",()=>{
  assert.deepEqual(readLayout(JSON.parse(JSON.stringify(next))),next);
  const h=new EditHistory();h.reset(layout);h.record('backend',next);h.finish('undo');assert.deepEqual(h.layout,layout);h.finish('redo');assert.deepEqual(h.layout,next);
 });
+
+test("action positions on every branch survive layout serialization and history", () => {
+  const {readLayout,setActionPositions,actionInsertion}=require("../dist-test/browser-model/layout.js");
+  let layout=emptyLayout();
+  for(const prefix of ["route","flow-in","blocked","check","when_true","when_false"]){
+    const key=prefix+":behavior.patrol.turn:behavior.patrol.left";
+    const inserted=actionInsertion([.2,.8],2,.6);
+    assert.deepEqual(inserted.positions,[.2,.6,.8]);
+    layout=setActionPositions(layout,"main",key,inserted.positions);
+  }
+  assert.deepEqual(readLayout(JSON.parse(JSON.stringify(layout))),layout);
+  const history=new EditHistory();history.reset(emptyLayout());history.record("backend",layout);
+  history.finish("undo");assert.deepEqual(history.layout,emptyLayout());
+  history.finish("redo");assert.deepEqual(history.layout,layout);
+});

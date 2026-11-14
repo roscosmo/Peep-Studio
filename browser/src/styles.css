@@ -1637,8 +1637,6 @@ small {
 
 .wire-section-hit {pointer-events:stroke;touch-action:none;}
 .wire-arrow-hit {position:absolute;pointer-events:all;border:0;background:transparent;padding:0;cursor:grab;touch-action:none;}
-.wire-bend-tools {position:absolute;display:flex;gap:4px;pointer-events:all;z-index:12;background:var(--panel,#eef2f0);padding:4px;border-radius:6px;}
-.wire-bend-tools button {font-size:11px;padding:4px 7px;}
 
 /* Arrow hit areas are invisible controls, never panel surfaces (including dark mode). */
 html body .wire-arrow-hit,
@@ -1655,3 +1653,17 @@ html body .wire-arrow-hit:focus-visible {background:transparent;border:0;box-sha
 .map-camera>span { position:absolute; bottom:100%; left:-2px; padding:3px 8px; color:#072e35; background:#74e2ee; font-size:12px; font-weight:600; white-space:nowrap; }
 
 .picking-camera .map-object {cursor:crosshair;outline:2px solid #24c7db;outline-offset:2px;}
+
+.behavior-properties { border:0;padding:0;min-width:0; }
+.behavior-decision { width:240px;min-height:126px;padding:12px 20px 12px 16px;position:relative;color:var(--text); }
+.behavior-decision .behavior-check {position:relative;display:block;width:155px;min-height:44px;margin:12px 0;border:0;border-radius:0;background:transparent;color:#202820;padding:8px;}
+.behavior-decision .behavior-check .canvas-surface-body {fill:#ffe16a;stroke:#947824;}
+.behavior-decision .behavior-check span {position:relative;}
+
+.behavior-properties .check-field {display:flex;flex-direction:row;align-items:center;gap:8px;}
+.behavior-properties .check-field input {width:auto;margin:0;}
+
+.problems button.repair-inputs { border: 1px solid var(--border, #78988d); background: var(--panel, #eef5f1); color: inherit; border-radius: 6px; padding: 10px 14px; margin: 8px 0; cursor: pointer; }
+.problems button.repair-inputs:hover { filter: brightness(.94); }
+
+.wire-action.unconfigured-action button { color: #b42318; background: #ffe5e2; border-color: #d92d20; }

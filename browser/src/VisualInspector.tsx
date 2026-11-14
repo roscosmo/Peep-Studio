@@ -1,3 +1,6 @@
+import {checkedCells} from "./checkedCells";
+import {gridEntities} from './gridAuthoring';
+import {behaviors} from './behaviorAuthoring';
 import {linearResponse} from "./model";
 import {replacePlacement,setPlacementText} from "./placementAuthoring";
 import {normalizePrimitiveBounds,shapeKindWithFill} from "../../src/placementGeometry";
@@ -15,6 +18,7 @@ import {
   assignSprite,
   updateMoveAction,
   reorderAction,
+  actionPhase,
   removeMoveAction,
   moveActions,
   type MoveAction,
@@ -178,6 +182,7 @@ export function ObjectInspector({
   );
 }
 export function ActionInspector({
+  document,
   scene,
   route,
   nodeId,
@@ -185,6 +190,7 @@ export function ActionInspector({
   index,
   edit,
 }: {
+  document: DocumentResult;
   scene: Scene;
   route: Route;
   selectAction: (nodeId: string, index: number) => void;
@@ -196,8 +202,7 @@ export function ActionInspector({
     (a) => a.nodeId === nodeId && a.index === index,
   );
   if (!found) return <p>This action no longer exists.</p>;
-  const chain=linearResponse(route);
-  const ordered = moveActions(route,chain?.calls.length?(chain.beforeActions.some(n=>n.node_id===nodeId)?"before":"after"):undefined);
+  const ordered = moveActions(route,actionPhase(route,nodeId));
   const ordinal = ordered.findIndex(a => a.nodeId === nodeId && a.index === index);
   const reorder = (direction: -1 | 1) => {
     let target: {nodeId: string; index: number} | undefined;
@@ -209,7 +214,9 @@ export function ActionInspector({
     <button disabled={ordinal===ordered.length-1} onClick={()=>reorder(1)}>↓ Later</button>
   </div>;
   const action = found.action as MoveAction;
-  if (!["object.move_by", "object.set_position", "destination.move"].includes(action.kind))
+  const cells=checkedCells(document,scene,route,nodeId);
+  const unavailable=action.destination_ref&&action.destination_ref!=="choose_cell"&&!cells.some(c=>c.id===action.destination_ref);
+  if (!["studio.unconfigured", "object.move_by", "object.set_position", "destination.move", "send_event"].includes(action.kind))
     return (
       <>{orderControls}<p>This action is preserved. Its editor is not part of this slice.</p></>
     );
@@ -245,7 +252,7 @@ export function ActionInspector({
                 route.route_id,
                 nodeId,
                 index,
-                kind === "destination.move" ? {kind:"destination.move",destination_ref:"choose_cell"} : kind === "object.move_by"
+                kind === "send_event" ? {kind:"send_event",instance_ref:"choose_instance",event_ref:"choose_input"} : kind === "destination.move" ? {kind:"destination.move",destination_ref:"choose_cell"} : kind === "object.move_by"
                   ? {
                       kind: "object.move_by",
                       object_ref: action.object_ref,
@@ -262,12 +269,14 @@ export function ActionInspector({
             );
           }}
         >
+          <option value="studio.unconfigured" disabled>Choose action…</option>
+          <option value="send_event">Send input to object</option>
           <option value="destination.move">Move to checked cell</option>
           <option value="object.move_by">Move Scene artwork · pixels</option>
           <option value="object.set_position">Set Scene artwork position</option>
         </select>
       </label>
-      {action.kind==="destination.move"?<label>Checked cell<select value={action.destination_ref??""} onChange={e=>update({destination_ref:e.target.value})}><option value="choose_cell" disabled>Choose checked cell…</option>{gridDestinations(scene).map(d=><option key={d.destination_id} value={d.destination_id}>{destinationLabel(scene,d.destination_id)}</option>)}</select></label>:<>
+      {action.kind==='studio.unconfigured'?null:action.kind==='send_event'?<><label>Object<select value={action.instance_ref??''} onChange={e=>{const instance_ref=e.currentTarget.value;update({instance_ref,event_ref:'choose_input'});}}><option value="choose_instance">Choose object…</option>{behaviors(scene).instances.map(i=><option key={i.instance_id} value={i.instance_id}>{gridEntities(scene).find(e=>e.entity_id===i.entity.owner_id)?.display_name??i.instance_id}</option>)}</select></label><label>Input<select value={action.event_ref??''} onChange={e=>update({event_ref:e.target.value})}><option value="choose_input">Choose input…</option>{(()=>{const i=behaviors(scene).instances.find(i=>i.instance_id===action.instance_ref),b=behaviors(scene).behaviors.find(b=>b.behavior_id===i?.behavior_ref);return b?.interface.inputs.map(id=><option key={id} value={id}>{(b.machine_logic.events as {event_id:string;display_name:string}[]).find(e=>e.event_id===id)?.display_name??id}</option>);})()}</select></label></>:action.kind==="destination.move"?<label>Checked cell<select value={action.destination_ref??""} onChange={e=>update({destination_ref:e.target.value})}><option value="choose_cell" disabled>Choose checked cell…</option>{unavailable&&<option value={action.destination_ref} disabled>Unavailable on this path · {destinationLabel(scene,action.destination_ref)==="Choose checked cell"?action.destination_ref:destinationLabel(scene,action.destination_ref)}</option>}{cells.map(c=><option key={c.id} value={c.id}>{c.label}</option>)}</select></label>:<>
       {!object&&action.object_ref&&<p role="alert">Missing artwork: {action.object_ref}. Choose a replacement below, switch to Map movement, or delete this action.</p>}
       <label>
         Scene artwork

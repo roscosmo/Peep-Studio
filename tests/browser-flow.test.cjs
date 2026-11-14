@@ -106,7 +106,7 @@ test("layout round-trips independent flow positions without gameplay changes", (
   assert.deepEqual(layout.pruneLayout(moved, doc), moved);
   assert.equal(JSON.stringify(doc), before);
 });
-test("unsupported flow bodies and extra branch destinations are never flattened", () => {
+test("unsupported flow bodies and Scene destinations are never flattened", () => {
   const doc = fixture(),
     s = doc.document.scenes[0],
     def = flow.checkFlow(flow.blankFlow("check"));
@@ -122,7 +122,7 @@ test("unsupported flow bodies and extra branch destinations are never flattened"
     /preserved/,
   );
   const r = flow.attachFlow(s, "check", def, "r")[0].route;
-  r.response.nodes.find((n) => n.node_id === "blocked_1").target_state = "a";
+  r.response.nodes.find((n) => n.node_id === "blocked_1").target_scene = "other_scene";
   assert.equal(model.linearResponse(r), null);
 });
 
@@ -171,4 +171,107 @@ test('Boolean labels express the checked truth value without rewriting logic',()
    assert.equal(JSON.stringify({def,call}),before);
  }
  assert.equal(flow.conditionLabel(def,{arguments:{limit:true}}),'Choose variable');
+});
+
+test("Blocked output connects independently and can be disconnected without changing Pass", () => {
+ const doc=fixture(),s=doc.document.scenes[0],def=flow.checkFlow(flow.blankFlow("check"));
+ s.machine_logic.routes=[flow.attachFlow(s,"check",def,"r")[0].route];
+ const original=structuredClone(s.machine_logic.routes[0]);
+ const connected=flow.connectBlockedOutput(s,"check","a")[0].route;
+ assert.equal(flow.blockedDestination(connected,"check"),"a");
+ assert.equal(model.routeDestination(connected),"b");
+ assert.deepEqual(model.linearResponse(connected).actions,model.linearResponse(original).actions);
+ assert.deepEqual(s.machine_logic.routes[0],original);
+ s.machine_logic.routes=[connected];
+ const disconnected=flow.connectBlockedOutput(s,"check")[0].route;
+ assert.deepEqual(disconnected,original);
+ assert.throws(()=>flow.connectBlockedOutput(s,"check","missing"),/same machine/);
+});
+
+test("Blocked output arrow and bend placement survive layout serialization",()=>{
+ const doc=fixture(),s=doc.document.scenes[0];
+ let saved=layout.emptyLayout();
+ saved.scenes.main={machines:{},states:{},connections:{"blocked:r:a":{target:"b",port:"entry-top-left:left"}},
+   arrowOrders:{"b:entry-top-left:left":["blocked:r:a"]},
+   wireRoutes:{"blocked:r:a":{source:{x:10,y:20},points:[{x:10,y:70},{x:80,y:70}]}}};
+ assert.deepEqual(layout.readLayout(saved),saved);
+ assert.deepEqual(layout.pruneLayout(saved,doc),saved);
+});
+
+test("changing a check definition preserves its Blocked destination",()=>{
+ const doc=fixture(),s=doc.document.scenes[0],def=flow.checkFlow(flow.blankFlow("check"));
+ doc.document.project.flowchart_definitions=[def,flow.blankFlow("blank")];
+ s.machine_logic.flowchart_links=[{flowchart_id:"check",definition_ref:"check"}];
+ s.machine_logic.routes=[flow.attachFlow(s,"check",def,"r")[0].route];
+ s.machine_logic.routes=[flow.connectBlockedOutput(s,"check","a")[0].route];
+ const changes=flow.chooseDefinition(doc,s,"check","check");
+ assert.equal(flow.blockedDestination(changes.filter(c=>c.kind==='scene.response.set').at(-1).route,"check"),"a");
+ assert.throws(()=>flow.chooseDefinition(doc,s,"check","blank"),/Disconnect the Blocked output/);
+});
+
+test("unwired grid settings survive history and serialization then bind only on explicit connection",()=>{
+ const doc=fixture(),scene=doc.document.scenes[0];
+ scene.world={entities:[{entity_id:'enemy',display_name:'Enemy'}]};
+ scene.machine_logic.flowchart_links=[{flowchart_id:'check',definition_ref:'check'}];
+ const def=flow.gridCheckFlow(flow.blankFlow('check'));
+ doc.document.project.flowchart_definitions=[def];
+ const before=JSON.stringify(scene);
+ const journal=new layout.EditHistory();journal.reset(layout.emptyLayout());
+ const saved={version:1,scenes:{main:{machines:{},states:{},flowChecks:{check:{entityId:'enemy',direction:'left',includeObjects:false}}}}};
+ journal.record('layout',saved);
+ journal.finish('undo');assert.deepEqual(journal.layout,layout.emptyLayout());
+ journal.finish('redo');assert.deepEqual(journal.layout,saved);
+ assert.deepEqual(layout.readLayout(saved),saved);
+ assert.deepEqual(layout.pruneLayout(saved,doc),saved);
+ assert.equal(JSON.stringify(scene),before,'Configuration does not generate a route or edit source');
+ const commands=flow.attachFlow(scene,'check',def,'r',saved.scenes.main.flowChecks.check);
+ const graph=commands.find(c=>c.kind==='scene.machines.set').machine_logic;
+ assert.deepEqual(graph.destinations[0],{destination_id:'cell_1',entity_ref:'enemy',cell:{kind:'adjacent',direction:'left'},include_actors:false});
+ const route=commands.find(c=>c.kind==='scene.response.set').route;
+ assert.equal(route.response.nodes.find(n=>n.kind==='call').arguments.cell,'cell_1');
+ assert.equal(model.routeDestination(route),'b');
+ assert.deepEqual(model.linearResponse(route).actions,model.linearResponse(scene.machine_logic.routes[0]).actions);
+ assert.throws(()=>flow.attachFlow(scene,'check',def,'r',{entityId:'deleted',direction:'left',includeObjects:true}),/Choose an object/);
+});
+
+
+test("Blocked actions preserve both paths, reorder locally, and survive reconnect/delete",()=>{
+ const doc=fixture(),s=doc.document.scenes[0],def=flow.checkFlow(flow.blankFlow('check'));
+ s.machine_logic.flowchart_links=[{flowchart_id:'check',definition_ref:'check'}];
+ s.machine_logic.routes=[flow.attachFlow(s,'check',def,'r')[0].route];
+ s.machine_logic.routes=[flow.connectBlockedOutput(s,'check','a')[0].route];
+ const apply=result=>{s.machine_logic.routes=[result.commands[0].route];return result;};
+ const before=JSON.stringify(model.linearResponse(s.machine_logic.routes[0]).actions);
+ const first=apply(visual.addMoveAction(s,'r',0,'blocked'));
+ apply(visual.addMoveAction(s,'r',1,'blocked'));
+ const r=()=>s.machine_logic.routes[0];
+ assert.equal(visual.moveActions(r(),'blocked').length,2);
+ assert.equal(JSON.stringify(model.linearResponse(r()).actions),before);
+ assert.equal(flow.blockedDestination(r(),'check'),'a');
+ assert.equal(model.routeDestination(r()),'b');
+ const [a,b]=visual.moveActions(r(),'blocked');
+ s.machine_logic.routes=[visual.updateMoveAction(s,'r',a.nodeId,a.index,{kind:'object.move_by',object_ref:'one',dx:1,dy:0}).at(-1).route];
+ s.machine_logic.routes=[visual.updateMoveAction(s,'r',b.nodeId,b.index,{kind:'object.move_by',object_ref:'two',dx:2,dy:0}).at(-1).route];
+ apply(visual.reorderAction(s,'r',a.nodeId,a.index,1));
+ assert.deepEqual(visual.moveActions(r(),'blocked').map(a=>a.action.object_ref),['two','one']);
+ assert.throws(()=>visual.reorderAction(s,'r',b.nodeId,b.index,1),/cannot move further/);
+ s.machine_logic.routes=[flow.connectBlockedOutput(s,'check','b')[0].route];
+ assert.equal(visual.moveActions(r(),'blocked').length,2);
+ assert.equal(flow.blockedDestination(r(),'check'),'b');
+ s.machine_logic.routes=[visual.removeMoveAction(s,'r',first.id,0)[0].route];
+ assert.equal(visual.moveActions(r(),'blocked').length,1);
+ assert.equal(model.routeDestination(r()),'b');
+ assert.equal(flow.blockedDestination(r(),'check'),'b');
+});
+
+test("direct decision paths use the same action tools without crossing outcomes",()=>{
+ const s=fixture().document.scenes[0];s.machine_logic.routes[0].response={root:'check',nodes:[
+ {node_id:'check',kind:'decision',condition:{kind:'destination.clear',destination_ref:'left'},when_true:{label:'Clear',next:'yes'},when_false:{label:'Blocked',next:'no'}},
+ {node_id:'yes',kind:'return',target_state:'a'},{node_id:'no',kind:'return',target_state:'b'}]};
+ for(const phase of ['before','after','blocked'])s.machine_logic.routes=[visual.addMoveAction(s,'r',0,phase).commands[0].route];
+ const route=s.machine_logic.routes[0];
+ for(const phase of ['before','after','blocked']){const a=visual.moveActions(route,phase);assert.equal(a.length,1);assert.equal(visual.actionPhase(route,a[0].nodeId),phase);assert.throws(()=>visual.reorderAction(s,'r',a[0].nodeId,0,1),/cannot move further/);}
+ assert.equal(model.linearResponse(route).blockedTerminal.target_state,'b');
+ const a=visual.moveActions(route,'blocked')[0];s.machine_logic.routes=[visual.removeMoveAction(s,'r',a.nodeId,a.index)[0].route];
+ assert.equal(model.linearResponse(s.machine_logic.routes[0]).decision.when_false.next,'no');
 });

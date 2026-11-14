@@ -1,0 +1,20 @@
+import React from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {FlowInspector} from '../browser/src/FlowInspector';
+import {blankFlow,gridCheckFlow} from '../browser/src/flowAuthoring';
+test('unwired Cell clear offers object and direction controls and hides unused definitions',()=>{
+ const def=gridCheckFlow(blankFlow('check'));def.display_name='Current check';
+ const unused=blankFlow('unused');unused.display_name='Abandoned blank';
+ const scene:any={scene_id:'main',display_name:'Main',states:[],objects:[],world:{entities:[{entity_id:'enemy',display_name:'Enemy'}]},machine_logic:{machines:[],routes:[],flowchart_links:[{flowchart_id:'placed',definition_ref:'check'}]}};
+ const doc:any={document:{project:{flowchart_definitions:[def,unused]},scenes:[scene]}};
+ const before=JSON.stringify(doc);
+ const html=renderToStaticMarkup(<FlowInspector document={doc} scene={scene} alias="placed" busy={false} edit={()=>{}} gridDraft={{entityId:'enemy',direction:'left',includeObjects:false}} configureGrid={()=>{}}/>);
+ assert.match(html,/<option value="enemy" selected="">Enemy/);
+ assert.match(html,/<option value="left" selected="">Left/);
+ assert.ok(!html.includes('Input not connected.'));
+ assert.ok(!html.includes('Abandoned blank'));
+ assert.ok(html.includes('Show unused definitions'));
+ assert.equal(JSON.stringify(doc),before);
+});

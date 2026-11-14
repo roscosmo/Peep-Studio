@@ -691,6 +691,28 @@ app
       blockedStart.framebuffer.data_base64,
       "Failed check never runs move action",
     );
+    const beforeBlockedWiring=structuredClone(scene().machine_logic.routes.find(r=>r.route_id===input.id));
+    await apply(flows.connectBlockedOutput(scene(),placedFlow.id,second.id));
+    const connectedBlocked=structuredClone(scene().machine_logic.routes.find(r=>r.route_id===input.id));
+    await win.webContents.executeJavaScript(`import('/test-host.mjs').then(m=>m.ordinaryFlowCanvasCheck(${JSON.stringify(document)},${JSON.stringify(placedFlow.id)}))`);
+    document=await rpc('project.undo',{project_revision:document.project_revision});
+    assert.deepEqual(scene().machine_logic.routes.find(r=>r.route_id===input.id),beforeBlockedWiring);
+    document=await rpc('project.redo',{project_revision:document.project_revision});
+    assert.deepEqual(scene().machine_logic.routes.find(r=>r.route_id===input.id),connectedBlocked);
+    const branchStart=await rpc('project.preview_reset',{project_revision:document.project_revision,scene_id:'main'});
+    const branchResult=await rpc('project.preview_input',{project_revision:document.project_revision,preview_revision:branchStart.preview_revision,logical_source:'BUTTON_A',event_kind:'press'});
+    assert.equal(branchResult.machines.find(m=>m.machine_id==='main').state_id,second.id,'Blocked output reaches authored State');
+    assert.equal(branchResult.framebuffer.data_base64,branchStart.framebuffer.data_base64,'Blocked output skips Pass movement');
+    await rpc('project.save',{project_revision:document.project_revision});
+    const branchArchive=await win.webContents.executeJavaScript("testSend({kind:'transport',request:{operation:'project.export',root:visualRoot}})");
+    const branchReopened=await win.webContents.executeJavaScript(`(async()=>{
+      const {BrowserRuntime}=await import('/test-host.mjs');const runtime=new BrowserRuntime();
+      try{await runtime.initialize();const imported=await runtime.transport('project.import',{data_base64:${JSON.stringify(branchArchive.data_base64)}});return await runtime.rpc('project.load',{path:imported.root});}finally{runtime.close();}
+    })()`);
+    assert.deepEqual(branchReopened.document.scenes[0].machine_logic.routes.find(r=>r.route_id===input.id),connectedBlocked);
+    await apply(flows.connectBlockedOutput(scene(),placedFlow.id));
+    assert.deepEqual(scene().machine_logic.routes.find(r=>r.route_id===input.id),beforeBlockedWiring);
+    console.log('PASS: ordinary flow Blocked State destination, unchanged Pass actions, disconnect, undo/redo and fresh-worker reopen.');
     await apply(flows.setArguments(scene(), placedFlow.id, { limit: 0 }));
     const passStart = await rpc("project.preview_reset", {
       project_revision: document.project_revision,
@@ -942,4 +964,4 @@ setTimeout(() => {
   console.error("Worker acceptance timed out");
   server?.close();
   app.exit(1);
-}, 90000).unref();
+}, 120000).unref();

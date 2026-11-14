@@ -20,6 +20,9 @@ function run(executable, args) {
 }
 (async () => {
   await require("../scripts/install-browser-runtime.cjs").verify();
+  await run(process.execPath, ["--test", "tests/browser-watcher.test.mjs"]);
+  await run(process.execPath, ["node_modules/typescript/bin/tsc", "--ignoreConfig", "tests/browser-flow-inspector.test.tsx", "--jsx", "react-jsx", "--esModuleInterop", "--module", "commonjs", "--target", "ES2022", "--types", "node", "--outDir", "dist-test/flow-inspector", "--skipLibCheck"]);
+  await run(process.execPath, ["--test", "dist-test/flow-inspector/tests/browser-flow-inspector.test.js"]);
   await run(process.execPath, [
     "node_modules/typescript/bin/tsc",
     "-p",
@@ -58,6 +61,7 @@ function run(executable, args) {
     "tests/browser-artwork.test.cjs",
     "tests/browser-map.test.cjs",
     "tests/browser-camera.test.cjs",
+    "tests/browser-behavior.test.cjs",
     "tests/browser-variables.test.cjs",
     "tests/browser-map-viewport.test.cjs",
     "tests/browser-placement-viewport.test.cjs",
@@ -89,6 +93,7 @@ function run(executable, args) {
     },
   });
   await run(require("electron"), ["tests/browser-runtime-check.cjs"]);
+  await run(require("electron"), ["tests/browser-behavior-check.cjs"]);
 })().catch((error) => {
   console.error(error.message);
   process.exitCode = 1;

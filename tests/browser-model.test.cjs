@@ -257,7 +257,7 @@ test("action insertion uses clicked sequence position without losing calls, acti
   const result=addMoveAction(scene,'r',index),next=result.commands[0].route;
   const actions=moveActions(next);
   assert.deepEqual(actions.filter((_,i)=>i!==index).map(a=>a.action.kind),['a','b','c']);
-  assert.equal(actions[index].action.kind,'object.move_by');
+  assert.equal(actions[index].action.kind,'studio.unconfigured');
   assert.equal(actions[index].nodeId,result.id);assert.equal(actions[index].index,result.index);
   assert.deepEqual(next.response.nodes.find(n=>n.node_id==='call'),route.response.nodes[0]);
   assert.deepEqual(next.response.nodes.find(n=>n.node_id==='end'),route.response.nodes.at(-1));
@@ -285,7 +285,7 @@ test("action insertion uses clicked sequence position without losing calls, acti
  assert.equal(linearResponse(disconnected).beforeActions.length,1);
  assert.equal(disconnected.response.nodes.find(n=>n.node_id===first.id).next,'call');
  const bare=removeFlowFromRoute(scene,'r','check')[0].route;
- assert.deepEqual(moveActions(bare).map(a=>a.action.kind),['object.move_by','object.move_by','post']);
+ assert.deepEqual(moveActions(bare).map(a=>a.action.kind),['studio.unconfigured','studio.unconfigured','post']);
  assert.equal(bare.response.nodes.find(n=>n.node_id===first.id).next,'after');
  set(removeMoveAction(scene,'r',second.id,second.index));
  set(removeMoveAction(scene,'r',first.id,0));

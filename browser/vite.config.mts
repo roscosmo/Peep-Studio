@@ -6,6 +6,8 @@ import path from "node:path";
 const root = fileURLToPath(new URL(".", import.meta.url));
 export default defineConfig({
   root,
+  // Keep browser development dependencies separate from desktop and test servers.
+  cacheDir: path.join(root, "node_modules/.vite-studio"),
   base: "./",
   plugins: [
     react(),
@@ -42,6 +44,12 @@ export default defineConfig({
     host: "127.0.0.1",
     port: 5174,
     strictPort: true,
+    // Editors may truncate a file before writing its replacement. Invalidate
+    // transformed modules only once the complete write has settled.
+    watch: {
+      atomic: true,
+      awaitWriteFinish: { stabilityThreshold: 300, pollInterval: 50 },
+    },
     fs: { allow: [fileURLToPath(new URL("..", import.meta.url))] },
   },
   build: { outDir: "../dist-browser", emptyOutDir: true },

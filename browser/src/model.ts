@@ -209,10 +209,8 @@ export function createState(scene: Scene, machineId: string, point: Point) {
     (m) => m.machine_id === machineId,
   );
   if (!owner) throw Error("Choose a machine for the State.");
-  const id = nextId(
-    "state",
-    scene.states.map((s) => s.state_id),
-  );
+  const scope = machineId.startsWith("behavior.") ? machineId.slice(0,machineId.lastIndexOf(".")+1) : "";
+  const id = scope + nextId("state",scene.states.filter(s=>s.state_id.startsWith(scope)).map(s=>s.state_id.slice(scope.length)));
   const graph = { ...scene.machine_logic };
   graph.machines = graph.machines.map((m) =>
     m === owner ? { ...m, states: [...m.states, id] } : m,
@@ -234,69 +232,54 @@ export function createState(scene: Scene, machineId: string, point: Point) {
     ],
   };
 }
+// Recognize the editable response: ordered actions, one check, and independent
+// success/failure action paths. Reject cycles and unrelated nodes rather than flattening them.
 export function linearResponse(route: Route) {
-  const response = route.response;
-  if (!response) return null;
-  const visited = new Set<string>();
-  const actions: typeof response.nodes = [];
-  const calls: typeof response.nodes = [];
-  const beforeActions:typeof response.nodes=[],afterActions:typeof response.nodes=[];
-  let id = response.root;
-  while (!visited.has(id)) {
-    if (id === "unconnected") {
-      const terminal = response.nodes.find((n) => n.kind === "return" && !visited.has(n.node_id));
-      return terminal &&
-        !terminal.target_scene &&
-        !terminal.scene_exit_ref &&
-        visited.size + 1 === response.nodes.length
-        ? { actions, beforeActions, afterActions, calls, terminal, connected: false }
-        : null;
+  const response=route.response;
+  if(!response)return null;
+  type N=typeof response.nodes[number];
+  const visited=new Set<string>(),beforeActions:N[]=[],afterActions:N[]=[],blockedActions:N[]=[],calls:N[]=[];
+  let decision:N|undefined,blockedTerminal:N|undefined,blockedConnected=false;
+  const walk=(start:string,actions:N[])=>{
+    let id=start;
+    while(!visited.has(id)){
+      if(id==='unconnected')return {connected:false,terminal:undefined};
+      const node=response.nodes.find(n=>n.node_id===id);if(!node)return null;
+      visited.add(id);
+      if(node.kind==='return')return !node.target_scene&&!node.scene_exit_ref?{connected:true,terminal:node}:null;
+      if(node.kind!=='actions'||!Array.isArray(node.actions)||typeof node.next!=='string')return null;
+      actions.push(node);id=node.next;
     }
-    visited.add(id);
-    const node = response.nodes.find((n) => n.node_id === id);
-    if (!node) return null;
-    if (node.kind === "return")
-      return !node.target_scene &&
-        !node.scene_exit_ref &&
-        visited.size === response.nodes.length
-        ? { actions, beforeActions, afterActions, calls, terminal: node, connected: true }
-        : null;
-    // The first flow slice admits an explicit Pass path and optional Blocked
-    // terminal. Arbitrary branching calls remain preserved, never flattened.
-    if (node.kind === "call" && calls.length === 0) {
-      const exits = node.continuations as Record<string, string> | undefined;
-      if (
-        !exits ||
-        typeof exits.out !== "string" ||
-        Object.keys(exits).some((k) => k !== "out" && k !== "blocked")
-      )
-        return null;
-      if (exits.blocked) {
-        const blocked = response.nodes.find((n) => n.node_id === exits.blocked);
-        if (
-          !blocked ||
-          blocked.kind !== "return" ||
-          blocked.target_state ||
-          blocked.target_scene ||
-          blocked.scene_exit_ref ||
-          exits.blocked === exits.out
-        )
-          return null;
-        visited.add(blocked.node_id);
+    return null;
+  };
+  let id=response.root;
+  while(!visited.has(id)){
+    const node=response.nodes.find(n=>n.node_id===id);
+    if(node?.kind==='actions'){
+      if(!Array.isArray(node.actions)||typeof node.next!=='string')return null;
+      visited.add(id);beforeActions.push(node);id=node.next;continue;
+    }
+    let pass=id;
+    if(node?.kind==='call'||node?.kind==='decision'){
+      visited.add(id);
+      let blocked:string|undefined;
+      if(node.kind==='call'){
+        const exits=node.continuations as Record<string,string>|undefined;
+        if(!exits||typeof exits.out!=='string'||Object.keys(exits).some(k=>k!=='out'&&k!=='blocked'))return null;
+        calls.push(node);pass=exits.out;blocked=exits.blocked;
+      }else{
+        decision=node;pass=(node.when_true as {next:string})?.next;blocked=(node.when_false as {next:string})?.next;
+        if(typeof pass!=='string'||typeof blocked!=='string')return null;
       }
-      calls.push(node);
-      id = exits.out;
-      continue;
+      if(blocked){const path=walk(blocked,blockedActions);if(!path)return null;blockedTerminal=path.terminal;blockedConnected=path.connected;}
     }
-    if (
-      node.kind !== "actions" ||
-      !Array.isArray(node.actions) ||
-      typeof node.next !== "string"
-    )
-      return null;
-    actions.push(node);
-    (calls.length?afterActions:beforeActions).push(node);
-    id = node.next;
+    const path=walk(pass,afterActions);if(!path)return null;
+    let terminal=path.terminal;
+    // Retain the existing disconnected-terminal representation without connecting it.
+    if(!terminal)terminal=response.nodes.find(n=>n.kind==='return'&&!visited.has(n.node_id));
+    if(terminal&&!path.connected)visited.add(terminal.node_id);
+    if(!terminal||terminal.target_scene||terminal.scene_exit_ref||visited.size!==response.nodes.length)return null;
+    return {actions:[...beforeActions,...afterActions],beforeActions,afterActions,blockedActions,calls,decision,terminal,blockedTerminal,connected:path.connected,blockedConnected};
   }
   return null;
 }

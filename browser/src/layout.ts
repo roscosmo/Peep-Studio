@@ -1,3 +1,5 @@
+import type {DraftEntries} from "./actionDrafts";
+import {behaviorScene,behaviorDocument} from './behaviorAuthoring';
 import type {WireLayout} from "./transitionRouting";
 import {validateConversion,type ArtworkSource} from "./artworkConversion";
 import {
@@ -12,6 +14,7 @@ import { expandMachineFrame } from "./machineBounds";
 import type { Bounds } from "./stateConnections";
 import type { DocumentResult, Scene, Point } from "./model";
 
+export type FlowCheckDraft = {entityId?:string;direction:string;includeObjects:boolean};
 export type Layout = {
   version: 1;
   artworkSources?: Record<string,ArtworkSource>;
@@ -22,6 +25,8 @@ export type Layout = {
       machines: Record<string, Point>;
       states: Record<string, Point>;
       flows?: Record<string, Point>;
+      flowChecks?: Record<string, FlowCheckDraft>;
+      actionDrafts?: DraftEntries;
       entries?: Record<string, Point>;
       machineSizes?: Record<string, { width: number; height: number }>;
       exposed?: Record<string, string[]>;
@@ -51,6 +56,8 @@ export function readLayout(value: unknown): Layout {
       machines: Record<string, Point>;
       states: Record<string, Point>;
       flows?: Record<string, Point>;
+      flowChecks?: Record<string, FlowCheckDraft>;
+      actionDrafts?: DraftEntries;
       entries?: Record<string, Point>;
       machineSizes?: Record<string, { width: number; height: number }>;
       exposed?: Record<string, string[]>;
@@ -102,10 +109,17 @@ export function readLayout(value: unknown): Layout {
         copy.machineSizes[id] = { width: size.width, height: size.height };
       }
     }
+    if(scene.flowChecks!==undefined){
+      copy.flowChecks={};
+      for(const [key,value] of Object.entries(scene.flowChecks)){
+        if(!/^[a-z][a-z0-9_.-]{0,63}$/.test(key)||!value||!["left","right","up","down"].includes(value.direction)||typeof value.includeObjects!=="boolean"||(value.entityId!==undefined&&typeof value.entityId!=="string"))throw Error("Invalid flowchart check settings.");
+        copy.flowChecks[key]={...value};
+      }
+    }
     if(scene.arrowOrders!==undefined){
       copy.arrowOrders={};
       for(const [key,ids] of Object.entries(scene.arrowOrders)){
-        if(!/^[a-z0-9_.:-]+$/.test(key)||!Array.isArray(ids)||ids.some(id=>typeof id!=="string"||!/^(route|entry):[a-z0-9_.:-]+$/.test(id))||new Set(ids).size!==ids.length)throw Error("Invalid arrow order.");
+        if(!/^[a-z0-9_.:-]+$/.test(key)||!Array.isArray(ids)||ids.some(id=>typeof id!=="string"||!/^(route|blocked|entry):[a-z0-9_.:-]+$/.test(id))||new Set(ids).size!==ids.length)throw Error("Invalid arrow order.");
         copy.arrowOrders[key]=[...ids];
       }
     }
@@ -113,14 +127,22 @@ export function readLayout(value: unknown): Layout {
       copy.wireRoutes={};
       for(const [key,value] of Object.entries(scene.wireRoutes)){
         const valid=(p:Point)=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&Math.abs(p.x)<1e7&&Math.abs(p.y)<1e7;
-        if(!/^(route|flow-in|entry):[a-z0-9_.:-]+$/.test(key)||!value||!valid(value.source)||!Array.isArray(value.points)||value.points.length>256||!value.points.every(valid))throw Error("Invalid transition layout.");
+        if(!/^(route|blocked|flow-in|entry|check|when_true|when_false):[a-z0-9_.:-]+$/.test(key)||!value||!valid(value.source)||!Array.isArray(value.points)||value.points.length>256||!value.points.every(valid))throw Error("Invalid transition layout.");
         copy.wireRoutes[key]={source:{...value.source},points:value.points.map(p=>({...p}))};
+      }
+    }
+    if(scene.actionDrafts!==undefined){
+      if(!scene.actionDrafts||typeof scene.actionDrafts!=="object"||Array.isArray(scene.actionDrafts))throw Error("Invalid action drafts.");
+      copy.actionDrafts={};
+      for(const [key,values] of Object.entries(scene.actionDrafts)){
+        if(!/^[a-z0-9_.-]+:[a-z0-9_.-]+$/.test(key)||!Array.isArray(values)||!values.every((d,i)=>Number.isInteger(d.index)&&d.index>=0&&d.index<256&&(!i||d.index>values[i-1].index)&&d.action&&typeof d.action.kind==="string"&&d.action._studioDraft===true))throw Error("Invalid action draft.");
+        copy.actionDrafts[key]=structuredClone(values);
       }
     }
     if (scene.actionPositions !== undefined) {
       copy.actionPositions = {};
       for (const [key, fractions] of Object.entries(scene.actionPositions)) {
-        if (!/^(?:route|flow-in):[a-z][a-z0-9_.-]{0,63}:[a-z][a-z0-9_.-]{0,63}$/.test(key) ||
+        if (!/^(?:route|flow-in|blocked|check|when_true|when_false):[a-z][a-z0-9_.-]{0,63}:[a-z][a-z0-9_.-]{0,63}$/.test(key) ||
             !Array.isArray(fractions) || fractions.some((v, i) => !Number.isFinite(v) || v < .02 || v > .98 || (i > 0 && v <= fractions[i-1])))
           throw Error("Invalid action positions.");
         copy.actionPositions[key] = [...fractions];
@@ -136,7 +158,7 @@ export function readLayout(value: unknown): Layout {
       copy.connections = {};
       for (const [key, value] of Object.entries(scene.connections)) {
         if (
-          !/^(?:entry:[a-z][a-z0-9_.-]{0,63}|route:[a-z][a-z0-9_.-]{0,63}:[a-z][a-z0-9_.-]{0,63})$/.test(
+          !/^(?:entry:[a-z][a-z0-9_.-]{0,63}|(?:route|blocked):[a-z][a-z0-9_.-]{0,63}:[a-z][a-z0-9_.-]{0,63})$/.test(
             key,
           ) ||
           !value ||
@@ -344,6 +366,7 @@ export function moveItem(
         };
       }
     });
+    scene.machine_logic.routes.filter(r=>r.machine_ref===id&&r.route_id.startsWith('behavior.')).forEach(r=>{const old=result.flows?.[r.route_id];if(old)(result.flows??={})[r.route_id]={x:old.x+next.x-frame.x,y:old.y+next.y-frame.y};});
     if (result.entries?.[id])
       result.entries[id] = {
         x: result.entries[id].x + next.x - frame.x,
@@ -360,6 +383,7 @@ export function moveItem(
   return copy;
 }
 export function pruneLayout(layout: Layout, document: DocumentResult): Layout {
+  document=behaviorDocument(document);
   const copy = emptyLayout();
   if(layout.mapNames) copy.mapNames = {...layout.mapNames};
   if(layout.artworkSources) copy.artworkSources = structuredClone(layout.artworkSources);
@@ -367,6 +391,8 @@ export function pruneLayout(layout: Layout, document: DocumentResult): Layout {
     const old = layout.scenes[scene.scene_id];
     if (!old) continue;
     copy.scenes[scene.scene_id] = {
+      ...(old.flowChecks ? {flowChecks:Object.fromEntries(Object.entries(old.flowChecks).filter(([id])=>scene.machine_logic.flowchart_links?.some(l=>l.flowchart_id===id)))} : {}),
+      ...(old.actionDrafts?{actionDrafts:Object.fromEntries(Object.entries(old.actionDrafts).filter(([key])=>scene.machine_logic.routes.some(r=>r.response?.nodes.some(n=>key===r.route_id+":"+n.node_id))))}:{}),
       ...(old.arrowOrders ? {arrowOrders:structuredClone(old.arrowOrders)} : {}),
       ...(old.wireRoutes ? {wireRoutes:structuredClone(old.wireRoutes)} : {}),
       ...(old.actionPositions ? {actionPositions: structuredClone(old.actionPositions)} : {}),
@@ -420,7 +446,7 @@ export function pruneLayout(layout: Layout, document: DocumentResult): Layout {
         ? {
             flows: Object.fromEntries(
               Object.entries(old.flows).filter(([id]) =>
-                scene.machine_logic.flowchart_links?.some(
+                scene.machine_logic.routes.some(r=>r.route_id===id&&id.startsWith("behavior.")) || scene.machine_logic.flowchart_links?.some(
                   (l) => l.flowchart_id === id,
                 ),
               ),
@@ -578,9 +604,9 @@ export function actionInsertion(stored:number[]|undefined,count:number,clicked:n
 }
 export function placeInsertedAction(layout:Layout,scene:Scene,routeId:string,edgeId:string,index:number,clickedPositions:number[],oldCount:number){
  let next=layout;
- const route=scene.machine_logic.routes.find(r=>r.route_id===routeId)!;
+ const route=behaviorScene(scene).machine_logic.routes.find(r=>r.route_id===routeId)!;
  for(const source of route.from_states){
-  const key=`${edgeId.startsWith("flow-in:")?"flow-in":"route"}:${routeId}:${source}`;
+  const key=`${edgeId.split(":")[0]}:${routeId}:${source}`;
   const old=actionFractions(layout.scenes[scene.scene_id]?.actionPositions?.[key],oldCount);
   const positions=key===edgeId?clickedPositions:[...old.slice(0,index),((old[index-1]??.02)+(old[index]??.98))/2,...old.slice(index)];
   next=setActionPositions(next,scene.scene_id,key,positions);

@@ -1,3 +1,4 @@
+import {behaviorSelection,behaviors} from './behaviorAuthoring';
 import {gridDestinations,gridEntities,destinationLabel,objectEntity,setGridPosition} from "./gridAuthoring";
 import {
   nextId,
@@ -154,7 +155,9 @@ export function assignSprite(
   return commands;
 }
 export type MoveAction = {
-  kind: "object.move_by" | "object.set_position" | "destination.move";
+  _studioDraft?: boolean;
+  kind: "studio.unconfigured" | "object.move_by" | "object.set_position" | "destination.move" | "send_event";
+  instance_ref?:string; event_ref?:string;
   object_ref?: string;
   destination_ref?: string;
   dx?: number;
@@ -171,23 +174,24 @@ export function actionChain(
   const chain = linearResponse(route);
   return chain ? { nodes: chain.actions, terminal: chain.terminal } : null;
 }
-export function moveActions(route: Route, phase?:"before"|"after") {
-  const chain=linearResponse(route);
-  const nodes=phase&&chain?.calls.length?(phase==="before"?chain.beforeActions:chain.afterActions):chain?.actions;
-  return (
-    nodes?.flatMap((n) =>
-      (n.actions as Record<string, unknown>[]).map((action, index) => ({
-        nodeId: n.node_id,
-        index,
-        action,
-      })),
-    ) ?? []
-  );
+export type ActionPhase="before"|"after"|"blocked";
+export function actionPhaseForEdge(id?:string):ActionPhase {
+  return id?.startsWith('flow-in:')||id?.startsWith('check:')?'before':id?.startsWith('blocked:')||id?.startsWith('when_false:')?'blocked':'after';
 }
-export function addMoveAction(scene: Scene, routeId: string, insertion?:number,phase:"before"|"after"="after") {
+export function actionPhase(route:Route,nodeId:string):ActionPhase {
+  const chain=linearResponse(route);
+  return chain?.blockedActions.some(n=>n.node_id===nodeId)?'blocked':chain?.beforeActions.some(n=>n.node_id===nodeId)&&!!(chain.calls.length||chain.decision)?'before':'after';
+}
+export function moveActions(route:Route,phase?:ActionPhase) {
+  const chain=linearResponse(route);
+  const branched=!!(chain?.calls.length||chain?.decision);
+  const nodes=!chain?[]:phase==='blocked'?chain.blockedActions:phase&&branched?(phase==='before'?chain.beforeActions:chain.afterActions):phase?chain.actions:[...chain.actions,...chain.blockedActions];
+  return nodes.flatMap(n=>(n.actions as Record<string,unknown>[]).map((action,index)=>({nodeId:n.node_id,index,action})));
+}
+export function addMoveAction(scene: Scene, routeId: string, insertion?:number,phase:ActionPhase="after") {
   const route = scene.machine_logic.routes.find((r) => r.route_id === routeId)!;
   const chain = actionChain(route);
-  if (!chain || routeDestination(route) === undefined)
+  if (!chain || (phase!=="blocked" && routeDestination(route) === undefined))
     throw Error(
       "Connect this response before placing an action. Branching responses are preserved.",
     );
@@ -195,31 +199,33 @@ export function addMoveAction(scene: Scene, routeId: string, insertion?:number,p
     "action",
     route.response!.nodes.map((n) => n.node_id),
   );
-  const missing = nextId(
-    "choose_object",
-    scene.objects.map((o) => o.object_id),
-  );
+  const placeholder:Record<string,unknown>={kind:"studio.unconfigured",_studioDraft:true};
   const response = structuredClone(route.response!);
   const actions=moveActions(route,phase);
   if(insertion!==undefined&&(!Number.isInteger(insertion)||insertion<0||insertion>actions.length))throw Error("Invalid action position.");
   const before=insertion===undefined?undefined:actions[insertion];
   if(before){
     const node=response.nodes.find(n=>n.node_id===before.nodeId)!;
-    (node.actions as Record<string,unknown>[]).splice(before.index,0,{kind:"object.move_by",object_ref:missing,dx:0,dy:0});
+    (node.actions as Record<string,unknown>[]).splice(before.index,0,placeholder);
     return {id:before.nodeId,index:before.index,commands:[{kind:"scene.response.set",scene_id:scene.scene_id,route:{...route,response}}] as Command[]};
   }
   const linear=linearResponse(route)!;
-  const call=linear.calls[0];
-  const segment=call?(phase==="before"?linear.beforeActions:linear.afterActions):linear.actions;
+  const branch=linear.calls[0]??linear.decision;
+  const segment=phase==='blocked'?linear.blockedActions:branch?(phase==='before'?linear.beforeActions:linear.afterActions):linear.actions;
   const last=segment.at(-1);
-  const next=call&&phase==="before"?call.node_id:chain.terminal.node_id;
+  const terminal=phase==='blocked'?linear.blockedTerminal:chain.terminal;
+  if(!terminal)throw Error("Connect this output before placing an action.");
+  const next=branch&&phase==='before'?branch.node_id:terminal.node_id;
   if(last)response.nodes.find(n=>n.node_id===last.node_id)!.next=id;
-  else if(call&&phase==="after")(response.nodes.find(n=>n.node_id===call.node_id)!.continuations as Record<string,string>).out=id;
-  else response.root=id;
+  else if(branch&&phase!=='before'){
+    const node=response.nodes.find(n=>n.node_id===branch.node_id)!;
+    if(node.kind==='call')(node.continuations as Record<string,string>)[phase==='blocked'?'blocked':'out']=id;
+    else (node[phase==='blocked'?'when_false':'when_true'] as {next:string}).next=id;
+  }else response.root=id;
   response.nodes.push({
     node_id: id,
     kind: "actions",
-    actions: [{ kind: "object.move_by", object_ref: missing, dx: 0, dy: 0 }],
+    actions: [placeholder],
     next,
   });
   return {
@@ -248,12 +254,20 @@ export function updateMoveAction(
   const node = response.nodes.find((n) => n.node_id === nodeId);
   if (!node || !Array.isArray(node.actions) || !node.actions[index])
     throw Error("Action no longer exists.");
+  if((node.actions[index] as Record<string,unknown>)._studioDraft===true){
+    const selected=action.kind==="send_event"?behaviors(scene).instances.find(i=>i.instance_id===action.instance_ref):undefined;
+    const complete=action.kind==="send_event"?!!selected&&!!behaviors(scene).behaviors.find(b=>b.behavior_id===selected.behavior_ref)?.interface.inputs.includes(action.event_ref??""):
+      action.kind==="destination.move"?gridDestinations(scene).some(d=>d.destination_id===action.destination_ref)||!!behaviorSelection(scene,routeId)?.behavior.destinations?.some(d=>d.destination_id===action.destination_ref):
+      (action.kind==="object.move_by"||action.kind==="object.set_position")&&scene.objects.some(o=>o.object_id===action.object_ref);
+    action={...action};if(complete)delete action._studioDraft;else action._studioDraft=true;
+  }
   node.actions[index] = action;
+  if(action._studioDraft)return [{kind:"scene.response.set",scene_id:scene.scene_id,route:{...route,response}}];
   const commands: Command[] = [];
   if(action.kind==="destination.move"){
     const destination=gridDestinations(scene).find(d=>d.destination_id===action.destination_ref);
     const entity=gridEntities(scene).find(e=>e.entity_id===destination?.entity_ref);
-    if(entity){
+    if(entity&&!behaviorSelection(scene,routeId)){
       if(entity.position_writer&&entity.position_writer!==route.machine_ref)throw Error("Another machine controls this object's grid position.");
       commands.push({kind:"scene.entity.set",scene_id:scene.scene_id,entity_id:entity.entity_id,changes:{position_writer:route.machine_ref}});
     }
@@ -320,6 +334,7 @@ export function removeMoveAction(
     if (response.root === nodeId) response.root = node.next as string;
     response.nodes.forEach((n) => {
       if (n.next === nodeId) n.next = node.next;
+      if(n.kind==="decision")for(const key of ["when_true","when_false"]){const edge=n[key] as {next:string};if(edge.next===nodeId)edge.next=node.next as string;}
       if (n.kind === "call")
         for (const [key, value] of Object.entries(
           n.continuations as Record<string, string>,
@@ -340,6 +355,9 @@ export function removeMoveAction(
   ];
 }
 export function moveLabel(action: Record<string, unknown>, scene: Scene) {
+  if(action._studioDraft)return "Unconfigured action";
+  if(action.kind==='send_event'){const i=behaviors(scene).instances.find(i=>i.instance_id===action.instance_ref),b=behaviors(scene).behaviors.find(b=>b.behavior_id===i?.behavior_ref),e=(b?.machine_logic.events as {event_id:string;display_name:string}[]|undefined)?.find(e=>e.event_id===action.event_ref);return `${gridEntities(scene).find(x=>x.entity_id===i?.entity.owner_id)?.display_name??'Choose object'} → ${e?.display_name??'Choose input'}`;}
+
   if(action.kind==="destination.move")return `Move ${destinationLabel(scene,String(action.destination_ref??""))} · 1 cell`;
   const object = scene.objects.find((o) => o.object_id === action.object_ref);
   if (!object) return "Choose object";
@@ -359,8 +377,7 @@ export function movePlacedObject(scene:Scene,id:string,p:{x:number;y:number}):Co
 
 export function reorderAction(scene: Scene, routeId: string, nodeId: string, index: number, direction: -1 | 1) {
   const route = scene.machine_logic.routes.find(r => r.route_id === routeId)!;
-  const linear=linearResponse(route);
-  const phase=linear?.calls.length?(linear.beforeActions.some(n=>n.node_id===nodeId)?"before":"after"):undefined;
+  const phase=actionPhase(route,nodeId);
   const actions = moveActions(route,phase);
   const from = actions.findIndex(a => a.nodeId === nodeId && a.index === index);
   const target = actions[from + direction];

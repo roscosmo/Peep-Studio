@@ -34,7 +34,7 @@ export function FlowCardView({
             role="img"
             aria-label={
               hasCheck
-                ? "Entry to condition. Match exits right; rejection ends below."
+                ? "Entry to condition. Clear exits right; Blocked exits below."
                 : "Entry to condition placeholder, then output."
             }
           >
@@ -45,12 +45,11 @@ export function FlowCardView({
             {hasCheck && (
               <g className="flow-reject">
                 <title>Condition not met</title>
-                <path d="M150 96 V118" />
+                <path d="M150 96 V140" />
                 <path
                   className="flow-reject-arrow"
-                  d="M146 111 L150 119 L154 111 Z"
+                  d="M146 132 L150 140 L154 132 Z"
                 />
-                <path className="flow-stop" d="M142 128 H158" />
               </g>
             )}
           </svg>

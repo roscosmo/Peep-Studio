@@ -1,3 +1,5 @@
+import type {FlowCheckDraft} from "./layout";
+import {bindGridCheck} from "./gridAuthoring";
 import {destinationLabel} from "./gridAuthoring";
 import {
   nextId,
@@ -204,6 +206,7 @@ export function attachFlow(
   alias: string,
   def: FlowDefinition,
   routeId: string,
+  draft?: FlowCheckDraft,
 ): Command[] {
   if (!editableFlow(def))
     throw Error(
@@ -241,7 +244,12 @@ export function attachFlow(
     continuations,
   });
   response.root = id;
-  return [routeCommand(scene, { ...route, response })];
+  const connected = {...route,response};
+  if(isGridFlow(def)&&draft?.entityId){
+    const staged={...scene,machine_logic:{...scene.machine_logic,routes:scene.machine_logic.routes.map(r=>r.route_id===routeId?connected:r)}};
+    return bindGridCheck(staged,alias,draft.entityId,draft.direction,draft.includeObjects);
+  }
+  return [routeCommand(scene, connected)];
 }
 // Adding a condition deliberately gives every use the same two output meanings:
 // Pass preserves its authored continuation; Blocked ends without a State change.
@@ -315,6 +323,7 @@ export function removeFlowFromRoute(
     throw Error(
       "This response has additional branching logic. It has been preserved.",
     );
+  if(chain.blockedActions.length)throw Error("Remove the Blocked branch actions before removing or replacing this flowchart.");
   const response = structuredClone(route.response!);
   const exits = call.continuations as Record<string, string>;
   if(response.root===call.node_id)response.root=exits.out;
@@ -361,6 +370,8 @@ export function chooseDefinition(
       "This definition needs a broader flow editor. It has been preserved.",
     );
   const currentUses = uses(scene, alias);
+  if (!def.outputs.some(o=>o.output_id==="blocked") && currentUses.some(u=>blockedDestination(u.route,alias)))
+    throw Error("Disconnect the Blocked output before choosing a flowchart without that output.");
   const commands: Command[] = currentUses.flatMap((u) =>
     removeFlowFromRoute(scene, u.route.route_id, alias),
   );
@@ -385,7 +396,13 @@ export function chooseDefinition(
         ),
       },
     };
-    commands.push(...attachFlow(s, alias, def, u.route.route_id));
+    const attached = attachFlow(s, alias, def, u.route.route_id);
+    const blockedTarget = blockedDestination(u.route,alias);
+    if (blockedTarget) {
+      const route = attached[0].route as Route;
+      const nextScene = {...s,machine_logic:{...s.machine_logic,routes:s.machine_logic.routes.map(r=>r.route_id===route.route_id?route:r)}};
+      commands.push(...connectBlockedOutput(nextScene,alias,blockedTarget));
+    } else commands.push(...attached);
   }
   return commands;
 }
@@ -471,4 +488,27 @@ export function conditionLabel(
     return `if ${positive?'':'not '}${args.value.variable_ref}`;
   }
   return `${args?.value?.variable_ref ?? "Choose variable"} ${operators[op] ?? "?"} ${args?.limit ?? 0}`;
+}
+
+// Blocked is a separate continuation: changing it never edits the Pass chain.
+export function blockedDestination(route: Route, alias: string): string | undefined {
+  const call = route.response?.nodes.find(n => n.kind === "call" && n.flowchart_ref === alias);
+  const end = call ? linearResponse(route)?.blockedTerminal : undefined;
+  return end?.kind === "return" ? end.target_state : undefined;
+}
+export function connectBlockedOutput(scene: Scene, alias: string, target?: string): Command[] {
+  const instances = uses(scene, alias);
+  if (!instances.length) throw Error("Connect the flowchart input first.");
+  return instances.map(({route,call}) => {
+    const owner = scene.machine_logic.machines.find(m => m.machine_id === route.machine_ref);
+    if (target && !owner?.states.includes(target)) throw Error("Choose a State in the same machine.");
+    const response = structuredClone(route.response!);
+    const id = linearResponse(route)?.blockedTerminal?.node_id;
+    const end = response.nodes.find(n => n.node_id === id);
+    if (!end || end.kind !== "return" || end.target_scene || end.scene_exit_ref)
+      throw Error("This output contains other logic; its wiring was preserved.");
+    delete end.target_state;
+    if (target) end.target_state = target;
+    return routeCommand(scene, {...route,response});
+  });
 }

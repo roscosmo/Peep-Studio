@@ -28,7 +28,14 @@ module.exports=async function(win){
   await apply(flows.attachFlow(scene(),flow.id,flows.definitionFor(doc,scene(),flow.id),input.id));
   await runtime.rpc('project.save',{project_revision:doc.project_revision});
   const unfinished=doc.execution_issues.length>0;
-  await apply(grid.bindGridCheck(scene(),flow.id,entity.entity_id,'right',true));
+  await apply(flows.removeFlowFromRoute(scene(),input.id,flow.id));
+  const beforeAttach=JSON.stringify(scene().machine_logic.routes);
+  await apply(flows.attachFlow(scene(),flow.id,flows.definitionFor(doc,scene(),flow.id),input.id,{entityId:entity.entity_id,direction:'right',includeObjects:true}));
+  const afterAttach=JSON.stringify(scene().machine_logic.routes);
+  doc=await runtime.rpc('project.undo',{project_revision:doc.project_revision});
+  if(JSON.stringify(scene().machine_logic.routes)!==beforeAttach)throw Error('Draft attachment undo changed existing route');
+  doc=await runtime.rpc('project.redo',{project_revision:doc.project_revision});
+  if(JSON.stringify(scene().machine_logic.routes)!==afterAttach)throw Error('Draft attachment redo lost settings');
   const action=visual.addMoveAction(scene(),input.id);await apply(action.commands);
   const cell=grid.gridDestinations(scene())[0];await apply(visual.updateMoveAction(scene(),input.id,action.id,0,{kind:'destination.move',destination_ref:cell.destination_id}));
   await apply([{kind:'map.paint',asset_id:'world',layer_id:3,cells:[{x:3,y:1,tile:1}]}]);

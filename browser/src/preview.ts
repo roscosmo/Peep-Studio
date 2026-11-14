@@ -6,6 +6,7 @@ export type Preview = {
   preview_revision: number;
   next_update_ms?: number;
   machines?: { machine_id: string; state_id: string }[];
+  instances?: {instance_id:string;behavior_id:string;state_id:string;properties:Record<string,number|boolean>}[];
   framebuffer?: {
     width: number;
     height: number;
