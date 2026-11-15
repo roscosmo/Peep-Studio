@@ -158,7 +158,7 @@ def records(value, key, limit):
     return result
 
 
-def validate(project, scene):
+def validate(project, scene, *, _extra_actions=()):
     from .actor_output_response import describe_error
     from .project import ProjectCommandError
     authored_scene = scene
@@ -174,7 +174,7 @@ def validate(project, scene):
             # Ordinary menu actions still need authored machine ownership after
             # world lowering removes instance partition metadata.
             scene['machine_logic']['execution_scopes'] = scopes
-        _validate(project, scene)
+        _validate(project, scene, _extra_actions=_extra_actions)
     except (InstanceEventError, DestinationError, InteractionError, CameraError, VisibilityError, ExecutionScopeError) as exc:
         fail(describe_error(authored_scene, str(exc)), exc.code)
     except ImportedPropertyError as exc:
@@ -185,7 +185,7 @@ def validate(project, scene):
         fail(f"malformed machine source: {exc}")
 
 
-def _validate(project, scene):
+def _validate(project, scene, *, _extra_actions=()):
     """Validate machine structure; existing validators check projected guards/actions."""
     from .scene_objects import PROPERTY_KEYS
     from .scoped_variables import enabled
@@ -291,7 +291,8 @@ def _validate(project, scene):
     if 'time_reconcile' in graph and not flowcharts.uses_local_time(scene):
         fail('time_reconcile requires local-time flowchart or response conditions')
     from .presentation_selectors import validate as validate_selectors
-    validate_selectors(project, scene, writers)
+    validate_selectors(project, scene, writers, clip_overlays={a['object_ref'] for _, a in _extra_actions
+        if a['kind'] in ('object.play_clip', 'object.cancel_clip')})
     from .machine_startup import enabled as startup_enabled
     if not startup_enabled(project) and not any(m["entry_state"] == scene["entry_state"] for m in machines.values()):
         fail("scene entry_state must also be its owning machine's entry_state")
@@ -401,6 +402,8 @@ def _validate(project, scene):
         elif isinstance(owner, tuple) and kind not in {'play_sfx', 'request_render'}:
             fail('unsupported flowchart action')
 
+    for owner, action in _extra_actions:
+        check_action(action, owner)
     for ref, chart in definitions.items():
         for action in flowcharts.actions(chart):
             check_action(action, ('flowchart', ref))

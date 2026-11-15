@@ -1,5 +1,22 @@
 # Shared instance metadata layout — private ISM1
 
+## Instance presentation transport (API143)
+
+ISM1 revision 6 extends the revision-5 header from 64 to 68 bytes. The uint32 at
+64 is the presentation binding count. After the outgoing endpoint table, each
+12-byte row contains instance index, local effect index and enclosing Scene effect
+index. Rows are complete, ordered by instance then local effect, with no duplicates
+or gaps. Revision-6 cells retain revision-5's 32-byte interaction policy layout.
+Older revisions still reject behaviour effect catalogs. Local and enclosing effect
+counts retain the existing bounded SMG1 limits; materialization checks actual
+catalog membership and writer ownership before exposing receivers.
+
+Receivers borrow binding rows from immutable retained metadata. Local evaluation
+collects effects in the bounded instance workspace, then stages the mapped Scene
+presentation requests in the private whole-chain transaction. Receipt compatibility
+10 invalidates older native budgets. No heap, extra event forwarding or peripheral
+ownership changes. See [the public contract](Reusable_Behavior_Presentation.md).
+
 ## Content-sized native definition storage (2026-11-03)
 
 ISM1 source/wire revisions are unchanged. Native layout changes are covered by

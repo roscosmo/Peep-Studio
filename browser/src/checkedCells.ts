@@ -1,7 +1,7 @@
 import {linearResponse,graphCommand,type Scene,type Route,type DocumentResult,type Command,type Logic} from "./model";
 import {gridDestinations,destinationLabel} from "./gridAuthoring";
 import {behaviorSelection} from "./behaviorAuthoring";
-import {isGridFlow} from "./flowAuthoring";
+import {isGridFlow,definitionFor} from "./flowAuthoring";
 
 // Only a successful check on this path can supply a checked movement destination.
 export function checkedCells(doc:DocumentResult,scene:Scene,route:Route,nodeId:string){
@@ -12,8 +12,8 @@ export function checkedCells(doc:DocumentResult,scene:Scene,route:Route,nodeId:s
  if(chain.decision&&(chain.decision.condition as {kind?:string})?.kind==="destination.clear")
    id=(chain.decision.condition as {destination_ref?:unknown}).destination_ref;
  else if(chain.calls[0]){
-   const call=chain.calls[0],link=(owner?.machine_logic.flowchart_links??scene.machine_logic.flowchart_links)?.find(l=>l.flowchart_id===call.flowchart_ref);
-   const def=doc.document.project.flowchart_definitions?.find(d=>d.flowchart_id===link?.definition_ref);
+   const call=chain.calls[0];
+   const def=definitionFor(doc,scene,String(call.flowchart_ref));
    if(isGridFlow(def))id=(call.arguments as {cell?:unknown})?.cell;
  }
  if(typeof id!=="string")return [];

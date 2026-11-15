@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "joystick-profile-command-v1.schema.json",
+  "title": "Scene joystick profile command",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "scene_id",
+    "joystick_profile"
+  ],
+  "properties": {
+    "kind": {
+      "const": "scene.set_joystick_profile"
+    },
+    "scene_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "joystick_profile": {
+      "enum": [
+        null,
+        "legacy_events",
+        "neutral_gesture_v1"
+      ]
+    },
+    "command_id": {
+      "type": "string"
+    }
+  }
+}

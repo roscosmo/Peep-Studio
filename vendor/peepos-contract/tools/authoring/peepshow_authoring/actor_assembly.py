@@ -249,7 +249,8 @@ def duplicate(scene, catalogs, command):
     for state in scene['states']:
         state['object_overrides'].extend(remap([r for r in state['object_overrides'] if r['object_ref'] in a['visuals']], maps))
     for owner in [*g['machines'], *g.get('flowcharts', [])]:
-        owner['object_writes'].extend(remap([r for r in owner['object_writes'] if r['object_ref'] in a['visuals']], maps))
+        if 'object_writes' in owner:
+            owner['object_writes'].extend(remap([r for r in owner['object_writes'] if r['object_ref'] in a['visuals']], maps))
         if 'effect_writes' in owner:
             owner['effect_writes'].extend(object_ids[r] for r in list(owner['effect_writes']) if r in object_ids)
     new_instance = remap(a['instance'], maps)

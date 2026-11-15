@@ -84,7 +84,7 @@ def predicate_tokens(value, machines, states, depth=0, *, variables=None, world_
     return tokens
 
 
-def validate(project, scene, writers):
+def validate(project, scene, writers, *, clip_overlays=()):
     from .scene_machines import fail, shape, records
     graph = scene["machine_logic"]
     selectors = records(graph.get("presentation_selectors", []), "selector_id", 8)
@@ -97,7 +97,7 @@ def validate(project, scene, writers):
         ref = selector["object_ref"]
         if not isinstance(ref, str) or ref not in objects or objects[ref]["kind"] != "sprite" or ref in seen:
             fail("selector must exclusively target one existing sprite")
-        if ("object", ref, "visual_ref") in writers:
+        if ("object", ref, "visual_ref") in writers and ref not in clip_overlays:
             fail("selector conflicts with machine visual writer", "MACHINE_WRITER_CONFLICT")
         seen.add(ref)
         rules = selector["rules"]

@@ -29,3 +29,5 @@ export {cameraInteractionCheck} from "./browser-camera-interactions";
 
 export * as behavior from '../browser/src/behaviorAuthoring';
 export {ordinaryFlowCanvasCheck,behaviorCanvasCheck} from './browser-behavior-interactions';
+
+export {feedbackInspectorCheck} from './browser-feedback-interactions';

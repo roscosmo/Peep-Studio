@@ -447,6 +447,9 @@
             "string",
             "null"
           ]
+        },
+        "visual_bindings": {
+          "$ref": "instance-behaviors-v3.schema.json#/$defs/instance/properties/visual_bindings"
         }
       }
     },

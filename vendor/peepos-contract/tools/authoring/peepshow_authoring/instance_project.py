@@ -6,8 +6,11 @@ from .facing_source import CAPABILITY as FACING_CAPABILITY
 from .behavior_response import CAPABILITY as RESPONSE_CAPABILITY
 from .behavior_destinations import CAPABILITY as DESTINATION_CAPABILITY
 
+from .behavior_presentation import CAPABILITY as PRESENTATION_CAPABILITY
+
 FIELD = 'instance_behaviors'
 CAPABILITY = {
+    'presentation': PRESENTATION_CAPABILITY,
     'destinations': DESTINATION_CAPABILITY,
     'event_responses': RESPONSE_CAPABILITY,
     'event_addressing': EVENT_CAPABILITY,
@@ -100,7 +103,7 @@ def validate_bundle(bundle):
             from .response_conditions import structural_bundle
             compile_instance_source(structural_bundle(projected), scene['scene_id'], world, source.routes,
                                     source.instance_source, queue_capacity=64,
-                                    flow_attachments=source.flows, authoring_scene_exits=True)
+                                    flow_attachments=source.flows, authoring_scene_exits=True, _presentation_positions=source.positions)
         except (ValueError, KeyError, TypeError, AttributeError, IndexError, OverflowError) as exc:
             from .actor_output_response import describe_error
             issues.append(ValidationIssue('INSTANCE_SOURCE_INVALID',

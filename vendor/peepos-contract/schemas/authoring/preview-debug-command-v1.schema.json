@@ -553,6 +553,71 @@
           "minimum": 0
         }
       }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "command",
+        "debug_revision",
+        "x",
+        "y",
+        "direction",
+        "dominant",
+        "sequence",
+        "focus_generation"
+      ],
+      "properties": {
+        "command": {
+          "const": "joystick_sample"
+        },
+        "debug_revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "x": {
+          "type": "integer",
+          "minimum": -1000,
+          "maximum": 1000
+        },
+        "y": {
+          "type": "integer",
+          "minimum": -1000,
+          "maximum": 1000
+        },
+        "direction": {
+          "enum": [
+            "none",
+            "left",
+            "right",
+            "up",
+            "up_left",
+            "up_right",
+            "down",
+            "down_left",
+            "down_right"
+          ]
+        },
+        "dominant": {
+          "enum": [
+            "none",
+            "left",
+            "right",
+            "up",
+            "down"
+          ]
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "focus_generation": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        }
+      }
     }
   ]
 }

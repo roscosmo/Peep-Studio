@@ -1823,3 +1823,12 @@ html body .wire-arrow-hit:focus-visible {background:transparent;border:0;box-sha
 .placement-animation-mark{position:absolute;bottom:0;right:0;background:var(--panel,#f6faf7);}
 .placement-artwork-picker button[aria-pressed="true"]{border-color:#2685c0;box-shadow:inset 0 0 0 1px #2685c0;}
 .placement-tool-properties:has(.placement-artwork-picker){min-width:0;}
+
+.group-members {min-height:32px; border-radius:5px;}
+.group-empty {padding:6px 10px;color:var(--muted);font-size:12px;}
+.group-drop-active {outline:2px solid #469bd4;outline-offset:-2px;background:rgba(70,155,212,.12);}
+.group-member {display:flex;align-items:center;gap:3px;min-width:0;padding:2px 0;}
+.group-member .group-member-name {flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;}
+.group-member>button {width:auto;flex-shrink:0;padding:5px;border:0;background:transparent;}
+.group-member>svg {flex-shrink:0;opacity:.5;}
+.group-candidates {display:flex;flex-direction:column;gap:6px;padding:8px 0;}

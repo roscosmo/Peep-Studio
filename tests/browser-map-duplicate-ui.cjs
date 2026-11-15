@@ -1,0 +1,45 @@
+const {app,BrowserWindow}=require('electron'),fs=require('fs'),path=require('path'),assert=require('assert/strict');
+app.setPath('userData',path.resolve('dist-test/duplicate-ui-profile'));app.setPath('crashDumps',path.resolve('dist-test/browser/crashes'));app.commandLine.appendSwitch('disable-gpu');
+app.whenReady().then(async()=>{try{
+const w=new BrowserWindow({show:false,width:1600,height:1000,webPreferences:{backgroundThrottling:false,offscreen:true,partition:'duplicate-ui'}});const js=s=>w.webContents.executeJavaScript(s);const wait=async s=>{for(let n=0;n<160;n++){if(await js(s))return;await new Promise(r=>setTimeout(r,100));}throw Error('Timeout '+s+' '+await js('document.body.innerText.slice(-1200)'));};
+const click=async(x,y)=>{w.webContents.sendInputEvent({type:'mouseMove',x:Math.round(x),y:Math.round(y)});w.webContents.sendInputEvent({type:'mouseDown',x:Math.round(x),y:Math.round(y),button:'left',clickCount:1});w.webContents.sendInputEvent({type:'mouseUp',x:Math.round(x),y:Math.round(y),button:'left',clickCount:1});};
+await w.loadURL('http://localhost:5174');await wait(`!!document.querySelector('input[type=file][accept=".zip"]')`);
+const fixture=JSON.parse(fs.readFileSync('dist-test/browser/callable-duplicate-acceptance.json','utf8'));
+const open=async archive=>{await js(`(()=>{const raw=atob(${JSON.stringify(archive)}),dt=new DataTransfer();dt.items.add(new File([Uint8Array.from(raw,c=>c.charCodeAt(0))],'duplicate-ui.zip'));const input=document.querySelector('input[type=file][accept=".zip"]');input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);await wait(`document.querySelector('footer')?.textContent.includes('Opened saved project')`);};
+await open(fixture.archive);
+const logicSnapshot=async()=>{await js(`document.querySelector('button[aria-label="Logic"]').click()`);await wait(`document.querySelectorAll('.react-flow__node-flow').length===2 && document.querySelectorAll('.react-flow__edge[data-id^="blocked:"]').length===2`);return js(`JSON.stringify([...document.querySelectorAll('.react-flow__node-flow')].map(n=>({id:n.dataset.id,position:n.style.transform})).sort((a,b)=>a.id.localeCompare(b.id)))`);};
+const originalFlowLayout=await logicSnapshot();await js(`document.querySelector('button[aria-label="Map"]').click()`);await wait(`document.querySelectorAll('.map-object').length===2`);
+const rect=await js(`(()=>{const e=document.querySelector('.map-object'),r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height};})()`);await click(rect.x,rect.y);await wait(`[...document.querySelectorAll('button')].some(b=>b.textContent==='Duplicate object')`);
+await js(`[...document.querySelectorAll('button')].find(b=>b.textContent==='Duplicate object').click()`);await wait(`document.body.innerText.includes('Place duplicate on the map')`);
+// Original is at cell 2,2. Place the duplicate at cell 6,5 using its visible cell size.
+await click(rect.x+4*rect.w,rect.y+3*rect.h);await wait(`document.querySelectorAll('.map-object').length===3`);
+await js(`document.querySelector('button[title="Undo"]').click()`);await wait(`document.querySelectorAll('.map-object').length===2`);
+await js(`document.querySelector('button[title="Redo"]').click()`);await wait(`document.querySelectorAll('.map-object').length===3`);
+assert.equal(await logicSnapshot(),originalFlowLayout,'Duplicate changed flow positions');
+// Use the existing hierarchy, including the real drag/drop handlers.
+await js(`document.querySelector('button[aria-label="Add group"]').click()`);
+await wait(`document.querySelectorAll('.group-tree').length===1`);
+const groupId=await js(`document.querySelector('.group-tree').dataset.groupId`);
+const drag=async(id,index)=>{await js(`(()=>{const dt=new DataTransfer();dt.setData('application/x-peep-object',JSON.stringify({sceneId:'main',entityId:${JSON.stringify(id)}}));const el=${index===undefined?"document.querySelector('.group-tree')":`document.querySelectorAll('.group-tree .group-member')[${index}]`};el.dispatchEvent(new DragEvent('dragover',{bubbles:true,dataTransfer:dt}));el.dispatchEvent(new DragEvent('drop',{bubbles:true,dataTransfer:dt,clientY:el.getBoundingClientRect().top+1}));})()`);};
+await drag('entity_1');await wait(`document.querySelectorAll('.group-tree .group-member').length===1`);
+await drag('enemy_copy');await wait(`document.querySelectorAll('.group-tree .group-member').length===2`);
+await drag('enemy_copy',0);await wait(`document.querySelector('.group-tree .group-member').dataset.entityId==='enemy_copy'`);
+await js(`document.querySelector('button[title="Undo"]').click()`);await wait(`document.querySelector('.group-tree .group-member').dataset.entityId==='entity_1'`);
+await js(`document.querySelector('button[title="Redo"]').click()`);await wait(`document.querySelector('.group-tree .group-member').dataset.entityId==='enemy_copy'`);
+await js(`document.querySelector('.group-tree .group-member button[title="Remove from group"]').click()`);await wait(`document.querySelectorAll('.group-tree .group-member').length===1`);
+await js(`document.querySelector('button[title="Undo"]').click()`);await wait(`document.querySelectorAll('.group-tree .group-member').length===2`);
+await js(`document.querySelector('button[aria-label="Add group"]').click()`);await wait(`document.querySelectorAll('.group-tree').length===2`);
+await js(`(()=>{const dt=new DataTransfer();dt.setData('application/x-peep-object',JSON.stringify({sceneId:'main',entityId:'entity_1'}));document.querySelectorAll('.group-tree')[1].dispatchEvent(new DragEvent('drop',{bubbles:true,dataTransfer:dt}));})()`);await wait(`document.querySelectorAll('.group-tree .group-member').length===3`);
+await js(`document.querySelector('button[title="Save"]').click()`);await wait(`document.querySelector('footer')?.textContent.includes('Saved')`);
+const saved=await js(`(async()=>{const {savedProjects}=await import('/src/storage.ts');return (await savedProjects())[0]})()`);
+const content=await js(`(async()=>{const {BrowserRuntime}=await import('/src/runtime.ts');const r=new BrowserRuntime();await r.initialize();try{const imported=await r.transport('project.import',{data_base64:${JSON.stringify(saved.archive)}});return await r.rpc('project.load',{path:imported.root});}finally{r.close();}})()`);
+const scene=content.document.scenes[0];assert.deepEqual(scene.gameplay_groups.groups[0].members.map(m=>m.entity_ref),['enemy_copy','entity_1']);assert.equal(scene.gameplay_groups.groups[1].members[0].entity_ref,'entity_1');const instances=scene.machine_logic.instance_behaviors.instances;assert.equal(instances.length,3);assert.equal(new Set(instances.map(i=>i.behavior_ref)).size,1);assert.equal(new Set(instances.map(i=>i.entity.owner_id)).size,3);const added=instances.find(i=>!fixture.document.document.scenes[0].machine_logic.instance_behaviors.instances.some(o=>o.instance_id===i.instance_id));const entity=scene.world.entities.find(e=>e.entity_id===added.entity.owner_id);assert.equal(entity.display_name,"New object 2");assert.deepEqual(entity.position,{x:6,y:5});assert.ok(entity.visual_ref||entity.visual_bindings?.length);assert.ok(scene.world.map.occupancy.some(o=>o.entity_ref===entity.entity_id));
+const originalScene=fixture.document.document.scenes[0],originalInstance=originalScene.machine_logic.instance_behaviors.instances[0];assert.equal(added.writer_ref,originalInstance.writer_ref);assert.deepEqual(added.target,originalInstance.target);assert.deepEqual(entity.properties,originalScene.world.entities[0].properties);
+assert.deepEqual(scene.machine_logic.instance_behaviors.behaviors,originalScene.machine_logic.instance_behaviors.behaviors);assert.deepEqual(scene.machine_logic.instance_behaviors.bridges,originalScene.machine_logic.instance_behaviors.bridges);
+for(const oldEntity of originalScene.world.entities)assert.deepEqual(scene.world.entities.find(e=>e.entity_id===oldEntity.entity_id),oldEntity);
+const sourceVisual=originalScene.objects.find(o=>o.object_id===originalScene.world.entities[0].visual_ref),copyVisual=scene.objects.find(o=>o.object_id===(entity.visual_ref??entity.visual_bindings[0].object_ref));assert.deepEqual(copyVisual.defaults,sourceVisual.defaults);
+
+await w.reload();await wait(`!!document.querySelector('input[type=file][accept=".zip"]')`);await open(saved.archive);await js(`document.querySelector('button[aria-label="Map"]').click()`);await wait(`document.querySelectorAll('.map-object').length===3`);
+assert.equal(await logicSnapshot(),originalFlowLayout,'Reopen changed flow positions');assert.equal(await js(`document.querySelectorAll('.group-tree .group-member').length`),3);
+fs.writeFileSync('dist-test/browser/duplicate-ui.png',(await w.webContents.capturePage()).toPNG());console.log('PASS group drag/drop, reorder, remove, multiple memberships, undo/redo and save/reopen; duplicate name; actual Map selection -> Duplicate -> pointer placement at 6,5 -> Undo -> Redo -> Save -> fresh reopen; shared behaviour, independent entities, artwork and callable flow layout retained');app.exit(0);
+}catch(e){console.error(e);app.exit(1);}});

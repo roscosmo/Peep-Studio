@@ -207,3 +207,7 @@ Before freezing the corresponding rules, check:
 Record unknowns rather than blocking all progress. Stage 1 can first make current
 combat visible and expose the accepted input intents; uncertain rules remain clearly
 marked until confirmed. No implementation is authorized by this document alone.
+
+## Shared input and continuous-movement roadmap
+
+See [[Input_Active_Gameplay_Plan]] for the coordinated roadmap. Its first two stages share normalized joystick and eight-direction foundations with C1-01/C1-02. Chapter 1 remains discrete and neutral-latched; continuous gameplay is an explicit alternative, not a change to reference rules. Later Chapter 1 milestones remain required.

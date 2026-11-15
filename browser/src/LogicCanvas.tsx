@@ -1,3 +1,4 @@
+import {flowPlacements} from "./flowPlacements";
 import {gridEntities} from "./gridAuthoring";
 import {activeBehaviorState,behaviorSelection,connectBehaviorBranch,addBehaviorCheck,setBehaviorMove} from './behaviorAuthoring';
 import {flowHierarchy} from "./hierarchy";
@@ -599,7 +600,7 @@ export function LogicCanvas({
         });
       }
     });
-    (scene.machine_logic.flowchart_links ?? []).forEach((link, i) => {
+    flowPlacements(scene).forEach((link, i) => {
       const def = definitionFor(document, scene, link.flowchart_id);
       const instance = uses(scene, link.flowchart_id)[0];
       next.push({
@@ -765,7 +766,7 @@ export function LogicCanvas({
     const alias = call?.flowchart_ref as string | undefined;
     const shownFlow =
       alias &&
-      scene.machine_logic.flowchart_links?.some(
+      flowPlacements(scene).some(
         (l) => l.flowchart_id === alias,
       );
     if (shownFlow)

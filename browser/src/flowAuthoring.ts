@@ -1,3 +1,5 @@
+import {flowPlacements} from "./flowPlacements";
+import {behaviors, behaviorSelection, changeBehavior} from "./behaviorAuthoring";
 import type {FlowCheckDraft} from "./layout";
 import {bindGridCheck} from "./gridAuthoring";
 import {destinationLabel} from "./gridAuthoring";
@@ -26,13 +28,25 @@ export function definitionFor(
   scene: Scene,
   alias: string,
 ) {
-  const link = scene.machine_logic.flowchart_links?.find(
-    (l) => l.flowchart_id === alias,
-  );
-  return doc.document.project.flowchart_definitions?.find(
-    (f) => f.flowchart_id === link?.definition_ref,
-  );
+  const owner = uses(scene, alias).map(u => behaviorSelection(scene, u.route.route_id)?.behavior).find(Boolean);
+  const graph = owner?.machine_logic ?? scene.machine_logic;
+  const embedded = graph.flowcharts?.find(f => f.flowchart_id === alias);
+  if (embedded) return embedded;
+  const link = graph.flowchart_links?.find(l => l.flowchart_id === alias)
+    ?? scene.machine_logic.flowchart_links?.find(l => l.flowchart_id === alias);
+  return doc.document.project.flowchart_definitions?.find(f => f.flowchart_id === link?.definition_ref)
+    ?? behaviors(scene).behaviors.flatMap(b => b.machine_logic.flowcharts ?? []).find(f => f.flowchart_id === alias);
 }
+export function updateFlowDefinition(scene: Scene, alias: string, definition: FlowDefinition): Command[] {
+  const owner = behaviors(scene).behaviors.find(b => b.machine_logic.flowcharts?.some(f => f.flowchart_id === alias));
+  if (owner) return changeBehavior(scene, owner.behavior_id, b => {
+    b.machine_logic.flowcharts = b.machine_logic.flowcharts!.map(f => f.flowchart_id === alias ? {...definition, flowchart_id: alias} : f);
+  });
+  if (scene.machine_logic.flowcharts?.some(f => f.flowchart_id === alias)) return [{kind:'scene.machines.set', scene_id:scene.scene_id,
+    machine_logic:{...scene.machine_logic, flowcharts:scene.machine_logic.flowcharts.map(f => f.flowchart_id === alias ? {...definition, flowchart_id:alias} : f)}}];
+  return [{kind:'project.flowchart.set', definition}];
+}
+
 export function uses(scene: Scene, alias: string) {
   return scene.machine_logic.routes.flatMap((route) =>
     (route.response?.nodes ?? [])
@@ -178,7 +192,7 @@ export function placeFlow(doc: DocumentResult, scene: Scene) {
     ),
   );
   const id = nextId("flow", [
-    ...(scene.machine_logic.flowchart_links ?? []).map((l) => l.flowchart_id),
+    ...flowPlacements(scene).map((l) => l.flowchart_id),
     ...(scene.machine_logic.flowcharts ?? []).map((f) => f.flowchart_id),
   ]);
   return {
@@ -333,8 +347,15 @@ export function removeFlowFromRoute(
   );
   return [routeCommand(scene, { ...route, response })];
 }
+function removeEmbeddedFlow(scene: Scene, alias: string): Command[] {
+  const owner=behaviors(scene).behaviors.find(b=>b.machine_logic.flowcharts?.some(f=>f.flowchart_id===alias));
+  if(owner)return changeBehavior(scene,owner.behavior_id,b=>{b.machine_logic.flowcharts=b.machine_logic.flowcharts!.filter(f=>f.flowchart_id!==alias);});
+  if(scene.machine_logic.flowcharts?.some(f=>f.flowchart_id===alias))return [{kind:"scene.machines.set",scene_id:scene.scene_id,machine_logic:{...scene.machine_logic,flowcharts:scene.machine_logic.flowcharts.filter(f=>f.flowchart_id!==alias)}}];
+  return [];
+}
 export function removePlacement(scene: Scene, alias: string): Command[] {
   return [
+    ...removeEmbeddedFlow(scene, alias),
     ...uses(scene, alias).map((u) => {
       const bare = removeFlowFromRoute(scene, u.route.route_id, alias)[0]
         .route as Route;
@@ -349,11 +370,8 @@ export function removePlacement(scene: Scene, alias: string): Command[] {
       };
       return disconnectRoute(next, u.route.route_id);
     }),
-    {
-      kind: "scene.flowchart.unlink",
-      scene_id: scene.scene_id,
-      flowchart_id: alias,
-    },
+    ...(scene.machine_logic.flowchart_links?.some(l=>l.flowchart_id===alias)
+      ? [{kind:"scene.flowchart.unlink",scene_id:scene.scene_id,flowchart_id:alias}] : []),
   ];
 }
 export function chooseDefinition(
@@ -372,9 +390,9 @@ export function chooseDefinition(
   const currentUses = uses(scene, alias);
   if (!def.outputs.some(o=>o.output_id==="blocked") && currentUses.some(u=>blockedDestination(u.route,alias)))
     throw Error("Disconnect the Blocked output before choosing a flowchart without that output.");
-  const commands: Command[] = currentUses.flatMap((u) =>
+  const commands: Command[] = [...removeEmbeddedFlow(scene,alias), ...currentUses.flatMap((u) =>
     removeFlowFromRoute(scene, u.route.route_id, alias),
-  );
+  )];
   commands.push({
     kind: "scene.flowchart.link",
     scene_id: scene.scene_id,

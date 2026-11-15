@@ -20,7 +20,9 @@
   "$id": "https://peepshow.dev/schema/authoring/incremental-scene-v1.schema.json",
   "title": "incremental-scene-v1",
   "properties": {
-    "gameplay_groups": {"$ref": "gameplay-groups-v1.schema.json"},
+    "gameplay_groups": {
+      "$ref": "gameplay-groups-v1.schema.json"
+    },
     "pickups": {
       "$ref": "state-scene-v2.schema.json#/properties/pickups"
     },
@@ -151,6 +153,13 @@
     },
     "world": {
       "$ref": "incremental-world-v1.schema.json"
+    },
+    "joystick_profile": {
+      "enum": [
+        "legacy_events",
+        "neutral_gesture_v1"
+      ],
+      "default": "legacy_events"
     }
   }
 }

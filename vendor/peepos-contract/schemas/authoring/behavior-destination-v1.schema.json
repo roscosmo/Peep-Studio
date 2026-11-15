@@ -9,7 +9,7 @@
     "include_actors": {"type": "boolean"},
     "cell": {"oneOf": [
       {"type": "object", "additionalProperties": false, "required": ["kind", "direction"], "properties": {
-        "kind": {"const": "adjacent"}, "direction": {"enum": ["up", "down", "left", "right"]}
+        "kind": {"const": "adjacent"}, "direction": {"enum": ["up", "down", "left", "right", "up_left", "up_right", "down_left", "down_right"]}
       }},
       {"type": "object", "additionalProperties": false, "required": ["kind", "direction", "facing_ref"], "properties": {
         "kind": {"const": "adjacent"}, "direction": {"const": "facing"}, "facing_ref": {"$ref": "#/$defs/name"}

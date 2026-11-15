@@ -502,3 +502,40 @@ with sleep returns before selecting a fix.
 8. missing calibration routes to safe-mode calibration
 9. encoder and L/R navigation works in joystick safe mode
 10. I2C/config fault routes to recovery or safe mode
+
+## Opt-in eight-way gesture selection window
+
+For `neutral_gesture_v1` eight-way gameplay only, the Input-owned stream defers
+publication for `KNOB_INPUT_JOYSTICK_EIGHT_WAY_SETTLE_MS` (initial 100 ms). A fixed
+window starts at the first qualifying acquisition and chooses the latest qualifying
+candidate, committing on the first valid sample at/after expiry or earlier neutral
+release. It is not restarted by direction changes. Wake samples and normal awake
+samples feed the same window; no new polling or blocking wait is introduced.
+Focus/Scene invalidation or acquisition failure discards it. After publication,
+neutral is still required before another gesture. Four-way, legacy, menu and shell
+selection are unchanged. This supplements the wake-only hardware confirmation above;
+it does not change calibration, thresholds, drivers, or STOP2 admission policy.
+The final angular/window implementation passed operator fixture testing on
+2026-11-15 (see [[Joystick_Profile_Hardware_Qualification]]); preview sample injection does
+not simulate this Platform acquisition delay.
+
+### Angular selection for opt-in eight-way hardware gestures
+
+The existing nonzero candidate mask still gates activation. Once admitted, only
+`neutral_gesture_v1` eight-way device input classifies the calibrated X/Y vector
+by angle, rather than requiring both axes to cross separate activation thresholds.
+The minor/major axis boundary is the Platform knob
+`input_joystick_eight_way_sector_ratio_per_mille` (414 by default, approximating
+tan(22.5 degrees)). Below that ratio the major-axis cardinal wins; otherwise the
+result is diagonal. Boundary ties select diagonal. Integer products are bounded
+by the validated -1000..1000 vector; no floating-point or trigonometric runtime
+work is needed. Classification uses the validated acquisition vector before radial
+rounding, so direction does not depend on rounding at the unit-disk boundary.
+
+Four-way and legacy candidates/dominant selection, calibrated activation and
+neutral requirements, focus quarantine and the fixed settling window are unchanged.
+Both wake and awake stream publication use the angular classification. Preview's
+explicit direction injection remains unchanged; this is device acquisition policy,
+not a change to package input identities or authored gameplay logic.
+HW6 fixture acceptance was reported on 2026-11-15; native regressions cover the reported vectors
+(-675,-441) and (-680,-450), all eight sectors and boundary ties.

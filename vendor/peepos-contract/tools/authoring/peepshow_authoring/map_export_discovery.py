@@ -19,9 +19,11 @@ def annotate(machine, menu, inventory):
     device(machine['event_addressing'], queued=True)
     device(machine['facing'], cardinal=True)
     device(machine['destinations'], cell_kinds=['adjacent'],
-           directions=['left', 'right', 'up', 'down'], facing_relative=False)
+           directions=['left', 'right', 'up', 'down', 'up_left', 'up_right', 'down_left', 'down_right'],
+           corner_policy='destination_and_both_sides_clear', facing_relative=False)
     device(machine['instance_behaviors']['destinations'], cell_kinds=['adjacent'],
-           directions=['left', 'right', 'up', 'down'], facing_relative=False)
+           directions=['left', 'right', 'up', 'down', 'up_left', 'up_right', 'down_left', 'down_right'],
+           corner_policy='destination_and_both_sides_clear', facing_relative=False)
     device(machine['instance_behaviors']['event_responses'], shared=True)
     device(machine['instance_behaviors']['event_addressing'], queued=True)
     device(machine['instance_behaviors']['interfaces'], named_outputs=True)
@@ -30,7 +32,10 @@ def annotate(machine, menu, inventory):
     device(machine['camera'], modes=['manual', 'follow'], action_kinds=[])
     machine['map_scene']['camera_component'] = deepcopy(machine['camera'])
     device(machine['world_properties'], existing_world_operands=True)
-    device(machine['collision_queries'], terrain=True, bounds=True, occupancy=True)
+    device(machine['collision_queries'], terrain=True, bounds=True, occupancy=True,
+           directions=['left', 'right', 'up', 'down', 'up_left', 'up_right', 'down_left', 'down_right'],
+           corner_policy='destination_and_both_sides_clear', facing_relative=False, explicit_cell=False)
+    machine['collision_queries']['diagonal_hardware_validation']='ordinary_fixture_tested'
     device(machine['actor_assembly'], expanded_source_admitted=True)
     device(menu, source_versions=[2], presentation=['scene_objects', 'list'], modes=['pause'],
            all_scenes_require_component=True, inventory=True)
@@ -96,5 +101,8 @@ def terminal_facilities(facilities, contract):
     behavior['interfaces']['typed_inputs']=deepcopy(contract['targeted_inputs'])
     for key in ('event_addressing','interfaces','facing','destinations'):
         terminal_device(behavior[key], **behavior[key].get('device_subset', {}))
+    from .behavior_presentation import CAPABILITY as presentation
+    behavior['presentation']=deepcopy(presentation)
+    behavior['presentation']['export_profile_id']=PROFILE_ID
     facilities['map_scene']['camera_component']=deepcopy(facilities['camera'])
     return facilities

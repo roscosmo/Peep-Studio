@@ -4,7 +4,9 @@ from dataclasses import replace
 from .imported_properties import ImportedPropertyError
 from .world_operands_wire import decode_typed_operands, compile_query_operands
 
-DIRECTIONS = {'left': (-1, 0), 'right': (1, 0), 'up': (0, -1), 'down': (0, 1)}
+DIRECTIONS = {'left': (-1, 0), 'right': (1, 0), 'up': (0, -1), 'down': (0, 1),
+              'up_left': (-1, -1), 'up_right': (1, -1),
+              'down_left': (-1, 1), 'down_right': (1, 1)}
 CAPABILITY = {
     'host_editing': True, 'persisted': True, 'undo_redo': True, 'host_preview': True,
     'runtime': False, 'export': False, 'status': 'host_preview',
@@ -51,7 +53,7 @@ def declarations(scene, refs):
             raise ImportedPropertyError('invalid or duplicate collision query_id')
         if (type(entity) is not str or (not absolute and (type(direction) is not str or (not facing and direction not in DIRECTIONS)))
                 or type(row['include_actors']) is not bool):
-            raise ImportedPropertyError('collision query requires entity, cardinal direction and Boolean include_actors')
+            raise ImportedPropertyError('collision query requires entity, named eight-way direction and Boolean include_actors')
         candidates = [r for r in occupants if isinstance(r, dict) and r.get('entity_ref') == entity]
         if len(candidates) != 1:
             raise ImportedPropertyError('collision query actor must have exactly one occupancy declaration')

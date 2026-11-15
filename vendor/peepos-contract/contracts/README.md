@@ -1,6 +1,6 @@
 # PeepOS contract snapshot for Studio
 
-Read this file first, then [the API140 combat handoff](../docs/03%20Engine%20API/Combat_API140_GUI_Handoff.md)
+Read this file first and [API143 reusable actor presentation](../docs/03%20Engine%20API/Reusable_Behavior_Presentation.md), then [the API140 combat handoff](../docs/03%20Engine%20API/Combat_API140_GUI_Handoff.md)
 and [the current authoring/debugger handoff](../docs/11%20Development%20Tools/Preview_Debugger_API134_GUI_Handoff.md).
 The [general backend handoff](../docs/11%20Development%20Tools/Peep_Studio_Current_Backend_Handoff.md)
 contains chronological API increments: older unsupported statements are historical,

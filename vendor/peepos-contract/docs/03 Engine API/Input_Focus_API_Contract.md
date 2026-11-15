@@ -478,3 +478,7 @@ Related:
 - [[PeepOS_Capability_Registry]]
 - [[Digital_Twin_Host_Runtime_Contract]]
 - [[Scene_Runtime_and_Interaction_Model]]
+
+## Shared analog/eight-direction extension (specified, not implemented)
+
+See [[Shared_Joystick_Input_Contract]] for the opt-in coherent vector and gesture contract. Existing joystick_policy and input IDs remain unchanged. The conceptual joystick_vector source above is not evidence of an implemented public analog gameplay operand; eight_way input bindings do not establish eight-direction map movement.

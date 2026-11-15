@@ -1,3 +1,5 @@
+import {objectName,type ObjectNameModes} from "./objectNames";
+import {gameplayGroups,groupInputs,setGroup} from "./gameplayGroups";
 import {SoundAudition} from "./SoundAudition";
 import {facingChoices} from "./facingAuthoring";
 import {DirectionOptions} from "./FacingFields";
@@ -69,18 +71,21 @@ export function NumberField({
   );
 }
 export function ObjectInspector({
+  nameModes,
   doc,
   object,
   scene,
   edit,
 }: {
+  nameModes?:ObjectNameModes;
   doc: DocumentResult;
   object: SceneObject;
   scene: Scene;
   edit: Edit;
 }) {
-  const [name, setName] = useState(object.display_name ?? object.object_id);
-  useEffect(() => setName(object.display_name ?? object.object_id), [object]);
+  const resolvedName=objectName(doc,scene.scene_id,object,nameModes);
+  const [name, setName] = useState(resolvedName);
+  useEffect(() => setName(resolvedName), [object.object_id,resolvedName]);
   const frames = doc.document.compiled_asset_frames ?? [];
   const [text,setText]=useState(typeof object.text==='string'?object.text:'');
   useEffect(()=>setText(typeof object.text==='string'?object.text:''),[object]);
@@ -103,7 +108,7 @@ export function ObjectInspector({
           maxLength={96}
           onChange={(e) => setName(e.target.value)}
           onBlur={() => {
-            if (name.trim() && name !== object.display_name)
+            if (name.trim() && name !== resolvedName)
               edit((s) => [
                 {
                   kind: "object.rename",
@@ -219,7 +224,7 @@ export function ActionInspector({
   const action = found.action as MoveAction;
   const cells=checkedCells(document,scene,route,nodeId);
   const unavailable=action.destination_ref&&action.destination_ref!=="choose_cell"&&!cells.some(c=>c.id===action.destination_ref);
-  if (!["play_sfx", "facing.set", "studio.group", "studio.unconfigured", "object.move_by", "object.set_position", "destination.move", "send_event"].includes(action.kind))
+  if (!["object.play_effect", "object.play_clip", "object.cancel_clip", "play_sfx", "facing.set", "studio.group", "studio.unconfigured", "object.move_by", "object.set_position", "destination.move", "send_event"].includes(action.kind))
     return (
       <>{orderControls}<p>This action is preserved. Its editor is not part of this slice.</p></>
     );
@@ -255,7 +260,7 @@ export function ActionInspector({
                 route.route_id,
                 nodeId,
                 index,
-                kind === "play_sfx" ? {kind:"play_sfx",cue_ref:"",_studioDraft:true} : kind === "facing.set" ? {kind:"facing.set",direction:"down",...(route.machine_ref.startsWith("behavior.")?{property_ref:""}:{reference_ref:""}),_studioDraft:true} : kind === "studio.group" ? {kind:"studio.group",group_ref:"choose_group"} : kind === "send_event" ? {kind:"send_event",instance_ref:"choose_instance",event_ref:"choose_input"} : kind === "destination.move" ? {kind:"destination.move",destination_ref:"choose_cell"} : kind === "object.move_by"
+                kind === "object.play_effect" ? {kind,object_ref:"",effect:"shake",duration_ms:250,step_ms:50,amplitude:2,_studioDraft:true} : kind === "object.play_clip" ? {kind,object_ref:"",animation_ref:"",end_policy:"restore",_studioDraft:true} : kind === "object.cancel_clip" ? {kind,object_ref:"",_studioDraft:true} : kind === "play_sfx" ? {kind:"play_sfx",cue_ref:"",_studioDraft:true} : kind === "facing.set" ? {kind:"facing.set",direction:"down",...(route.machine_ref.startsWith("behavior.")?{property_ref:""}:{reference_ref:""}),_studioDraft:true} : kind === "studio.group" ? {kind:"studio.group",group_ref:"choose_group"} : kind === "send_event" ? {kind:"send_event",instance_ref:"choose_instance",event_ref:"choose_input"} : kind === "destination.move" ? {kind:"destination.move",destination_ref:"choose_cell"} : kind === "object.move_by"
                   ? {
                       kind: "object.move_by",
                       object_ref: action.object_ref,
@@ -273,15 +278,20 @@ export function ActionInspector({
           }}
         >
           <option value="studio.unconfigured" disabled>Choose action…</option>
-          <option value="send_event">Send input to object</option>{!route.machine_ref.startsWith("behavior.")&&<option value="studio.group">Send input to ordered group</option>}
+          <option value="send_event">Send event to object</option>{!route.machine_ref.startsWith("behavior.")&&<option value="studio.group">Send event to group</option>}
           <option value="facing.set">Set Facing</option>
-          {!route.machine_ref.startsWith("behavior.")&&<option value="play_sfx">Play SFX</option>}
+          <option value="play_sfx">Play SFX</option>
+          {route.machine_ref.startsWith("behavior.")&&<><option value="object.play_effect">Play effect</option><option value="object.play_clip">Play clip</option><option value="object.cancel_clip">Cancel clip</option></>}
           <option value="destination.move">Move to checked cell</option>
           <option value="object.move_by">Move Scene artwork · pixels</option>
           <option value="object.set_position">Set Scene artwork position</option>
         </select>
       </label>
-      {action.kind==='studio.unconfigured'?null:action.kind==='play_sfx'?<><label>Sound<select aria-label="Sound" value={action.cue_ref??''} onChange={e=>update({cue_ref:e.target.value})}><option value="">Choose sound…</option>{action.cue_ref&&!document.document.audio_cues?.some(c=>c.cue_id===action.cue_ref)&&<option value={action.cue_ref} disabled>Missing sound</option>}{document.document.audio_cues?.map(c=><option key={c.cue_id} value={c.cue_id}>{c.display_name??c.cue_id}</option>)}</select></label>{action.cue_ref&&<SoundAudition cue={action.cue_ref} revision={document.project_revision}/>}</>:action.kind==='facing.set'?<><label>Object<select aria-label="Facing object" value={action.property_ref??action.reference_ref??''} onChange={e=>update(route.machine_ref.startsWith('behavior.')?{property_ref:e.target.value}:{reference_ref:e.target.value})}><option value="">Choose object…</option>{(action.property_ref??action.reference_ref)&&!facingChoices(scene,route.route_id).some(c=>c.id===(action.property_ref??action.reference_ref))&&<option value={action.property_ref??action.reference_ref} disabled>Unavailable object reference</option>}{facingChoices(scene,route.route_id).map(c=><option key={c.id} value={c.id}>{c.label}</option>)}</select></label><label>Direction<select value={action.direction??'down'} onChange={e=>update({direction:e.target.value})}><DirectionOptions/></select></label></>:action.kind==='studio.group'?<label>Group<select value={action.group_ref??'choose_group'} onChange={e=>update({group_ref:e.currentTarget.value})}><option value="choose_group">Choose group…</option>{((scene.gameplay_groups as {groups:{group_id:string;display_name:string}[]}|undefined)?.groups??[]).map(g=><option key={g.group_id} value={g.group_id}>{g.display_name}</option>)}</select></label>:action.kind==='send_event'?<><label>Object<select value={action.instance_ref??''} onChange={e=>{const instance_ref=e.currentTarget.value;update({instance_ref,event_ref:'choose_input'});}}><option value="choose_instance">Choose object…</option>{behaviors(scene).instances.map(i=><option key={i.instance_id} value={i.instance_id}>{gridEntities(scene).find(e=>e.entity_id===i.entity.owner_id)?.display_name??i.instance_id}</option>)}</select></label><label>Input<select value={action.event_ref??''} onChange={e=>update({event_ref:e.target.value})}><option value="choose_input">Choose input…</option>{(()=>{const i=behaviors(scene).instances.find(i=>i.instance_id===action.instance_ref),b=behaviors(scene).behaviors.find(b=>b.behavior_id===i?.behavior_ref);return b?.interface.inputs.map(id=><option key={id} value={id}>{(b.machine_logic.events as {event_id:string;display_name:string}[]).find(e=>e.event_id===id)?.display_name??id}</option>);})()}</select></label></>:action.kind==="destination.move"?<label>Checked cell<select value={action.destination_ref??""} onChange={e=>update({destination_ref:e.target.value})}><option value="choose_cell" disabled>Choose checked cell…</option>{unavailable&&<option value={action.destination_ref} disabled>Unavailable on this path · {destinationLabel(scene,action.destination_ref)==="Choose checked cell"?action.destination_ref:destinationLabel(scene,action.destination_ref)}</option>}{cells.map(c=><option key={c.id} value={c.id}>{c.label}</option>)}</select></label>:<>
+      {action.kind==='studio.unconfigured'?null:['object.play_effect','object.play_clip','object.cancel_clip'].includes(action.kind)?<>
+      <label>Object<select value={action.object_ref??''} onChange={e=>update({object_ref:e.target.value})}><option value="">Choose visual…</option>{behaviors(scene).instances.filter(i=>route.machine_ref.startsWith(`behavior.${i.behavior_ref}.`)).every(i=>{const entity=gridEntities(scene).find(e=>e.entity_id===i.entity.owner_id);return new Set([entity?.visual_ref,...(entity?.visual_bindings??[]).map(b=>b.object_ref)].filter(Boolean)).size===1;})&&<option value="self">Self</option>}{Array.from(new Set(behaviors(scene).instances.filter(i=>route.machine_ref.startsWith(`behavior.${i.behavior_ref}.`)).flatMap(i=>(i as typeof i & {visual_bindings?:{binding_ref:string}[]}).visual_bindings?.map(b=>b.binding_ref)??[]))).map(ref=><option key={ref} value={ref}>{ref}</option>)}</select></label>
+      {action.kind==='object.play_effect'&&<><label>Effect<select value={action.effect??'shake'} onChange={e=>update({effect:e.target.value as 'shake'|'invert',amplitude:e.target.value==='shake'?2:undefined})}><option value="shake">Shake</option><option value="invert">Invert</option></select></label>{(['duration_ms','step_ms',...(action.effect==='shake'?['amplitude']:[])] as const).map(field=><label key={field}>{field==='duration_ms'?'Duration (ms)':field==='step_ms'?'Interval (ms)':'Amplitude'}<input type="number" min={1} value={Number((action as unknown as Record<string,unknown>)[field]??1)} onChange={e=>{if(Number.isInteger(e.target.valueAsNumber)&&e.target.valueAsNumber>0)update({[field]:e.target.valueAsNumber});}}/></label>)}</>}
+      {action.kind==='object.play_clip'&&<><label>Animation<select value={action.animation_ref??''} onChange={e=>update({animation_ref:e.target.value})}><option value="">Choose animation…</option>{document.document.animations?.map(a=><option key={a.animation_id} value={a.animation_id}>{a.display_name??a.animation_id}</option>)}</select></label><label>When finished<select value={action.end_policy??'restore'} onChange={e=>update({end_policy:e.target.value as 'restore'|'hold_last'})}><option value="restore">Restore appearance</option><option value="hold_last">Hold last frame</option></select></label></>}
+      </>:action.kind==='play_sfx'?<><label>Sound<select aria-label="Sound" value={action.cue_ref??''} onChange={e=>update({cue_ref:e.target.value})}><option value="">Choose sound…</option>{action.cue_ref&&!document.document.audio_cues?.some(c=>c.cue_id===action.cue_ref)&&<option value={action.cue_ref} disabled>Missing sound</option>}{document.document.audio_cues?.map(c=><option key={c.cue_id} value={c.cue_id}>{c.display_name??c.cue_id}</option>)}</select></label>{action.cue_ref&&<SoundAudition cue={action.cue_ref} revision={document.project_revision}/>}</>:action.kind==='facing.set'?<><label>Object<select aria-label="Facing object" value={action.property_ref??action.reference_ref??''} onChange={e=>update(route.machine_ref.startsWith('behavior.')?{property_ref:e.target.value}:{reference_ref:e.target.value})}><option value="">Choose object…</option>{(action.property_ref??action.reference_ref)&&!facingChoices(scene,route.route_id).some(c=>c.id===(action.property_ref??action.reference_ref))&&<option value={action.property_ref??action.reference_ref} disabled>Unavailable object reference</option>}{facingChoices(scene,route.route_id).map(c=><option key={c.id} value={c.id}>{c.label}</option>)}</select></label><label>Direction<select value={action.direction??'down'} onChange={e=>update({direction:e.target.value})}><DirectionOptions/></select></label></>:action.kind==='studio.group'?<><label>Group<select value={action.group_ref??'choose_group'} onChange={e=>update({group_ref:e.currentTarget.value})}><option value="choose_group">Choose group…</option>{((scene.gameplay_groups as {groups:{group_id:string;display_name:string}[]}|undefined)?.groups??[]).map(g=><option key={g.group_id} value={g.group_id}>{g.display_name}</option>)}</select></label>{(()=>{const group=gameplayGroups(scene).find(g=>g.group_id===action.group_ref);if(!group)return null;const events=groupInputs(scene,group);return <label>Group event<select aria-label="Group event" value={group.input_ref} onChange={e=>{const input_ref=e.currentTarget.value;edit(s=>{const current=gameplayGroups(s).find(g=>g.group_id===group.group_id)!;return [setGroup(s,{...current,input_ref})];});}}><option value="unconfigured">Choose event…</option>{group.input_ref!=='unconfigured'&&!events.some(i=>i.id===group.input_ref)&&<option value={group.input_ref}>Unavailable · {group.input_ref}</option>}{events.map(i=><option key={i.id} value={i.id}>{i.name}</option>)}</select><small>Used by every send to this group.</small></label>;})()}</>:action.kind==='send_event'?<><label>Object<select value={action.instance_ref??''} onChange={e=>{const instance_ref=e.currentTarget.value;update({instance_ref,event_ref:'choose_input'});}}><option value="choose_instance">Choose object…</option>{behaviors(scene).instances.map(i=><option key={i.instance_id} value={i.instance_id}>{gridEntities(scene).find(e=>e.entity_id===i.entity.owner_id)?.display_name??i.instance_id}</option>)}</select></label><label>Input<select value={action.event_ref??''} onChange={e=>update({event_ref:e.target.value})}><option value="choose_input">Choose input…</option>{(()=>{const i=behaviors(scene).instances.find(i=>i.instance_id===action.instance_ref),b=behaviors(scene).behaviors.find(b=>b.behavior_id===i?.behavior_ref);return b?.interface.inputs.map(id=><option key={id} value={id}>{(b.machine_logic.events as {event_id:string;display_name:string}[]).find(e=>e.event_id===id)?.display_name??id}</option>);})()}</select></label></>:action.kind==="destination.move"?<label>Checked cell<select value={action.destination_ref??""} onChange={e=>update({destination_ref:e.target.value})}><option value="choose_cell" disabled>Choose checked cell…</option>{unavailable&&<option value={action.destination_ref} disabled>Unavailable on this path · {destinationLabel(scene,action.destination_ref)==="Choose checked cell"?action.destination_ref:destinationLabel(scene,action.destination_ref)}</option>}{cells.map(c=><option key={c.id} value={c.id}>{c.label}</option>)}</select></label>:<>
       {!object&&action.object_ref&&<p role="alert">Missing artwork: {action.object_ref}. Choose a replacement below, switch to Map movement, or delete this action.</p>}
       <label>
         Scene artwork

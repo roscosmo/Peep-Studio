@@ -1,3 +1,5 @@
+import type {ObjectNameModes} from "./objectNames";
+import {flowPlacements} from "./flowPlacements";
 import type {DraftEntries} from "./actionDrafts";
 import {behaviorScene,behaviorDocument} from './behaviorAuthoring';
 import type {WireLayout} from "./transitionRouting";
@@ -17,6 +19,7 @@ import type { DocumentResult, Scene, Point } from "./model";
 export type FlowCheckDraft = {entityId?:string;direction:string;includeObjects:boolean};
 export type Layout = {
   version: 1;
+  objectNameModes?: ObjectNameModes;
   artworkSources?: Record<string,ArtworkSource>;
   mapNames?: Record<string,string>;
   scenes: Record<
@@ -207,7 +210,15 @@ export function readLayout(value: unknown): Layout {
     if(!entry.slice||Object.values(entry.slice).some(v=>!Number.isInteger(v)||v<0))throw Error("Invalid artwork slicing.");
     artworkSources[id]=structuredClone(entry);
   }
-  return { version: 1, scenes, ...(source.mapNames?{mapNames}:{}),...(source.artworkSources?{artworkSources}:{}) };
+  const objectNameModes:ObjectNameModes={};
+  if(source.objectNameModes)for(const [scene,entries] of Object.entries(source.objectNameModes)){
+    if(scene==='__proto__'||!entries||typeof entries!=='object')throw Error('Invalid object names.');
+    objectNameModes[scene]={};for(const [id,mode] of Object.entries(entries)){
+      if(id==='__proto__'||(mode!=='artwork'&&mode!=='custom'))throw Error('Invalid object naming mode.');
+      objectNameModes[scene][id]=mode;
+    }
+  }
+  return { version: 1, scenes, ...(source.objectNameModes?{objectNameModes}:{}), ...(source.mapNames?{mapNames}:{}),...(source.artworkSources?{artworkSources}:{}) };
 }
 export function statePositions(
   document: DocumentResult,
@@ -353,7 +364,7 @@ export function moveItem(
     result.machines[id] = next;
     const before = machineFrame(document, scene, layout, id);
     (result.entries ??= {})[id] ??= { x: before.x + 25, y: before.y + 75 };
-    (scene.machine_logic.flowchart_links ?? []).forEach((link, index) => {
+    flowPlacements(scene).forEach((link, index) => {
       const owners=flowHierarchy(document,scene,layout).find(f=>f.id===link.flowchart_id)?.machineIds??[];
       if (owners.length === 1 && owners[0] === id) {
         const position = result.flows?.[link.flowchart_id] ?? {
@@ -385,13 +396,14 @@ export function moveItem(
 export function pruneLayout(layout: Layout, document: DocumentResult): Layout {
   document=behaviorDocument(document);
   const copy = emptyLayout();
+  if(layout.objectNameModes)copy.objectNameModes=structuredClone(layout.objectNameModes);
   if(layout.mapNames) copy.mapNames = {...layout.mapNames};
   if(layout.artworkSources) copy.artworkSources = structuredClone(layout.artworkSources);
   for (const scene of document.document.scenes) {
     const old = layout.scenes[scene.scene_id];
     if (!old) continue;
     copy.scenes[scene.scene_id] = {
-      ...(old.flowChecks ? {flowChecks:Object.fromEntries(Object.entries(old.flowChecks).filter(([id])=>scene.machine_logic.flowchart_links?.some(l=>l.flowchart_id===id)))} : {}),
+      ...(old.flowChecks ? {flowChecks:Object.fromEntries(Object.entries(old.flowChecks).filter(([id])=>flowPlacements(scene).some(l=>l.flowchart_id===id)))} : {}),
       ...(old.actionDrafts?{actionDrafts:Object.fromEntries(Object.entries(old.actionDrafts).filter(([key])=>scene.machine_logic.routes.some(r=>r.response?.nodes.some(n=>key===r.route_id+":"+n.node_id))))}:{}),
       ...(old.arrowOrders ? {arrowOrders:structuredClone(old.arrowOrders)} : {}),
       ...(old.wireRoutes ? {wireRoutes:structuredClone(old.wireRoutes)} : {}),
@@ -446,7 +458,7 @@ export function pruneLayout(layout: Layout, document: DocumentResult): Layout {
         ? {
             flows: Object.fromEntries(
               Object.entries(old.flows).filter(([id]) =>
-                scene.machine_logic.routes.some(r=>r.route_id===id&&id.startsWith("behavior.")) || scene.machine_logic.flowchart_links?.some(
+                scene.machine_logic.routes.some(r=>r.route_id===id&&id.startsWith("behavior.")) || flowPlacements(scene).some(
                   (l) => l.flowchart_id === id,
                 ),
               ),
@@ -574,7 +586,7 @@ export function setWireRoute(layout:Layout,sceneId:string,edgeId:string,route:Wi
 
 // Group placements, never their shared definitions. Wiring wins over geometry.
 export function flowHierarchy(document:DocumentResult,scene:Scene,layout:Layout){
-  return (scene.machine_logic.flowchart_links??[]).map((link,index)=>{
+  return flowPlacements(scene).map((link,index)=>{
     const machines=scene.machine_logic.machines??[];
     let machineIds=[...new Set(scene.machine_logic.routes.filter(r=>r.response?.nodes.some(n=>n.kind==="call"&&n.flowchart_ref===link.flowchart_id)).map(r=>r.machine_ref))].filter(id=>machines.some(m=>m.machine_id===id));
     if(!machineIds.length){

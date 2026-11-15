@@ -43,3 +43,11 @@ The Engine consumes Platform capabilities.
 The Reference Game consumes Engine APIs.
 
 The Engine must remain reusable for games other than the Reference Game.
+
+## Planned extensions
+
+- [[Input_Active_Gameplay_Plan]]: proposed shared input and movement foundations; not an implemented capability.
+
+## Specified input extension
+
+- [[Shared_Joystick_Input_Contract]]: opt-in analog/eight-direction sample semantics; implementation and qualification pending.

@@ -38,7 +38,7 @@ LOCAL_GRAPH_COMMANDS = (
     "route.create_trigger", "route.rebind_trigger", "route.add", "route.delete",
     "route.set_action_ref", "route.set_event_ref", "route.set_sources", "route.set_target",
     "route.guard.add", "route.guard.delete", "route.guard.move", "route.set_guard",
-    "scene.set_reactive_wait_default", "scene.set_interaction_policy", "scene.set_joystick_policy",
+    "scene.set_reactive_wait_default", "scene.set_interaction_policy", "scene.set_joystick_policy", "scene.set_joystick_profile",
     "editor.state_graph.set_route_layout", "editor.state_graph.delete_system_exit",
     "editor.state_graph.set_handler_layout",
 )

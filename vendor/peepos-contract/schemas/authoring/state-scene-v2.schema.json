@@ -35,6 +35,7 @@
       }
     },
     "interaction_policy": {"$ref": "state-scene-v1.schema.json#/$defs/interaction_policy"},
+    "joystick_profile": {"enum": ["legacy_events", "neutral_gesture_v1"], "default": "legacy_events"},
     "joystick_policy": {"enum": ["four_way", "eight_way"]}
   },
   "$defs": {

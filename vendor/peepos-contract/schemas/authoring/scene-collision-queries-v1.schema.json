@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://peepshow.dev/schema/authoring/scene-collision-queries-v1.schema.json",
   "title": "Ordinary Scene cell collision checks",
-  "description": "Actor plus direction identifies an adjacent cell; alternatively cell selects explicit zero-based grid x/y. Grid and bindings come from map_scene. True means blocked, including edges. No pathfinding or swept check. Host preview only; device export unavailable.",
+  "description": "Actor plus direction identifies an adjacent cell; alternatively cell selects explicit zero-based grid x/y. Grid and bindings come from map_scene. True means blocked, including edges. No pathfinding or swept check. Named eight-way directions support device export; diagonal checks include both orthogonal side cells. Facing-relative and explicit cells remain preview-only.",
   "$ref": "#/$defs/declarations",
   "$defs": {
     "declarations": {"type": "array", "items": {"$ref": "#/$defs/query"}},
@@ -12,7 +12,7 @@
       "properties": {
         "query_id": {"$ref": "scene-object-model-v2.schema.json#/$defs/id"},
         "entity_ref": {"type": "string", "pattern": "^object:[1-9][0-9]*$"},
-        "direction": {"enum": ["left", "right", "up", "down", "facing"]},
+        "direction": {"enum": ["left", "right", "up", "down", "up_left", "up_right", "down_left", "down_right", "facing"]},
         "facing_ref": {"$ref": "scene-object-model-v2.schema.json#/$defs/id"},
         "cell": {"type": "object", "additionalProperties": false, "required": ["x", "y"], "properties": {
           "x": {"$ref": "destination-v1.schema.json#/$defs/explicit_cell/properties/x"},

@@ -67,7 +67,7 @@ from .protocol import (
 from . import authoring_foundation, execution_semantics
 from .preview_debug import CAPABILITY as PREVIEW_DEBUG_CAPABILITY
 
-SERVICE_API_VERSION = 140
+SERVICE_API_VERSION = 143
 
 # Copy source/preview capabilities; do not broaden their grammars or mutate the
 # legacy guards used by non-map exports. Public builds negotiate a map subset.
@@ -102,6 +102,7 @@ SERVICE_OPERATIONS = (
     "project.preview_state",
     "project.preview_scene_base",
     "project.preview_input",
+    "project.preview_joystick_sample",
     "project.preview_advance",
     "project.preview_set_local_time",
     "project.preview_suspend",
@@ -787,6 +788,17 @@ class AuthoringService:
                 ],
                 "logical_input_events": ["press", "release", "hold", "repeat"],
                 "joystick_policies": ["four_way", "eight_way"],
+                "joystick_profiles": {
+                    "default": "legacy_events", "supported": ["legacy_events", "neutral_gesture_v1"],
+                    "command": "scene.set_joystick_profile",
+                    "schema": "schemas/authoring/joystick-profile-command-v1.schema.json",
+                    "null_removes_override": True, "direction_policy_independent": True,
+                    "preview_sample_operation": "project.preview_joystick_sample",
+                    "sample_units": 1000, "hardware_qualified": False,
+                    "continuous_vector_gameplay": False, "active_ticks": False,
+                    "menu_input": "legacy_events", "fresh_neutral_on_focus": True,
+                    "debug_command": "joystick_sample", "gameplay_event_kinds": ["press"],
+                },
                 "runtime_text": True,
                 "runtime_text_profile": public_v2_text_profile(),
                 "build_time_text": {
@@ -1023,6 +1035,7 @@ class AuthoringService:
                     "scene.set_reactive_wait_default",
                     "scene.set_interaction_policy",
                     "scene.set_joystick_policy",
+                    "scene.set_joystick_profile",
                 ],
                 "generic_delete_policy": "reject_if_referenced",
             },
@@ -1561,6 +1574,7 @@ class AuthoringService:
         try:
             if command == 'startup':session.startup()
             elif command == 'input':session.submit(payload['logical_source'], payload.get('event_kind','press'), payload.get('focus_generation'))
+            elif command == 'joystick_sample':session.begin('input', lambda p: p.iterate_joystick_sample(**{k:payload[k] for k in ('x','y','direction','dominant','sequence','focus_generation')}))
             elif command == 'advance':session.advance_time(payload['elapsed_ms'])
             elif command in ('suspend','resume'):session.lifecycle(command, {k:v for k,v in payload.items() if k in ('focus_generation','held_sources')})
             elif command == 'host':session.lifecycle(payload['host_operation'],payload['params'])
@@ -1574,7 +1588,7 @@ class AuthoringService:
         if command != 'inspect':session.revision += 1
         self._preview = session.committed
         # Publish effects only on the call that actually settles the transaction.
-        settled = session.outcome == 'committed' and (was_pending or command in ('startup','input','advance','suspend','resume','host'))
+        settled = session.outcome == 'committed' and (was_pending or command in ('startup','input','joystick_sample','advance','suspend','resume','host'))
         result = session.input_result if settled and session.transaction == 'input' else None
         response = self._preview_result(self._preview.snapshot(result))
         if settled:response.update(session.effects())
@@ -1607,6 +1621,15 @@ class AuthoringService:
                 result = preview.apply_input(logical_source, event_kind)
         except PreviewError as exc:
             raise ProtocolError("PREVIEW_INPUT_FAILED", str(exc)) from exc
+        return self._preview_result(preview.snapshot(result))
+
+    def _preview_joystick_sample(self, params):
+        fields = {"x", "y", "direction", "dominant", "focus_generation", "sequence"}
+        preview = self._current_preview(params, fields)
+        try:
+            result = preview.apply_joystick_sample(**{k: params[k] for k in fields})
+        except PreviewError as exc:
+            raise ProtocolError("PREVIEW_JOYSTICK_INVALID", str(exc)) from exc
         return self._preview_result(preview.snapshot(result))
 
     def _preview_advance(self, params: dict[str, Any]) -> dict[str, Any]:
@@ -1721,6 +1744,7 @@ class AuthoringService:
             "project.preview_state": self._preview_state,
             "project.preview_scene_base": self._preview_scene_base,
             "project.preview_input": self._preview_input,
+            "project.preview_joystick_sample": self._preview_joystick_sample,
             "project.preview_advance": self._preview_advance,
             "project.preview_set_local_time": self._preview_set_local_time,
             "project.preview_suspend": self._preview_suspend,

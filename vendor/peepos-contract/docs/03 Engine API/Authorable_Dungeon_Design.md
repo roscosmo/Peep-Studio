@@ -2046,3 +2046,7 @@ shell recovery and measured STOP2. Measure input-to-display separately from
 input-to-yield; 250 ms remains an objective, not a claim from functional tests.
 Deferred: timed pan, smooth movement, animated terrain, multiple views,
 distance-based activation, nested prefabs and runtime spawning.
+
+## Input-active gameplay planning (2026-11-14)
+
+See [[Input_Active_Gameplay_Plan]] for the agreed extension plan covering analog input, fractional checked movement, active gameplay ticks, independent timers and rest/STOP2 handoff. This develops the deferred sub-cell direction; it does not claim implementation or change existing dungeon behavior.

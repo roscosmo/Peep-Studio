@@ -21,7 +21,8 @@ CAPABILITY = dict(host_editing=True, host_preview=True, persisted=True, undo_red
     requires='registered_occupancy_entity', out_of_bounds='blocked',
     failed_query='reject_transaction', check_lifetime='same_route_or_flow_path',
     move_requires='clear_check_on_every_path_without_intervening_occupancy_or_used_facing_write',
-    check_across_event_or_flow_call=False, implicit_facing=False, implicit_turn=False,
+    check_across_event_or_flow_call=False,
+    diagonal_corner_policy='destination_and_both_sides_clear', diagonal_hardware_validation='ordinary_fixture_tested', implicit_facing=False, implicit_turn=False,
     validation_error='DESTINATION_INVALID', readiness_error='DESTINATION_DEVICE_UNAVAILABLE')
 
 
@@ -60,6 +61,7 @@ def lower(graph):
     if type(queries) is not list:
         fail('collision_queries', 'requires an array')
     destinations, facing_refs, paired_refs, dynamic_moves = {}, {}, {}, {}
+    diagonal_moves = {}
     for row in rows:
         if type(row) is not dict or set(row) != {'destination_id', 'entity_ref', 'cell', 'include_actors'}:
             fail('destinations', 'requires destination_id, entity_ref, cell and include_actors')
@@ -74,7 +76,7 @@ def lower(graph):
         elif (type(cell) is not dict or set(cell) != ({'kind', 'direction', 'facing_ref'} if facing else {'kind', 'direction'}) or
                 cell['kind'] != 'adjacent' or type(cell['direction']) is not str or
                 (not facing and cell['direction'] not in DIRECTIONS)):
-            fail(name, 'requires an adjacent cardinal/facing cell or explicit cell; other expressions are unavailable')
+            fail(name, 'requires an adjacent named-direction/facing cell or explicit cell; other expressions are unavailable')
         query_id = 'ps_destination_0'
         ordinal = 0
         while query_id in used:
@@ -99,6 +101,9 @@ def lower(graph):
         if not -(2**31) <= amount < 2**31:
             fail(name, 'grid step exceeds integer movement range')
         destinations[name] = (query_id, occupant['x_ref'] if facing or absolute else occupant[axis+'_ref'], amount)
+        if dx and dy and not facing and not absolute:
+            diagonal_moves[name] = (occupant['y_ref'], dy * source['cell_height'])
+            paired_refs[name] = (occupant['x_ref'], occupant['y_ref'])
         if facing:
             facing_refs[name] = (cell['facing_ref'], occupant['x_ref'], occupant['y_ref'])
         if facing or absolute:
@@ -133,7 +138,9 @@ def lower(graph):
 
     def actions(items, proven, path):
         proven = set(proven)
+        expanded = []
         for index, item in enumerate(items):
+            expanded.append(item)
             if type(item) is not dict:
                 continue  # Ordinary validation reports the malformed action.
             kind = item.get('kind', '')
@@ -143,7 +150,7 @@ def lower(graph):
                     fail(f'{path}.actions[{index}]', f'{ref}: move requires a clear check on every path, after the last position/solidity/used-facing write or flow call')
                 query_id, coordinate, amount = destinations[ref]
                 replacement = dict(kind='world.add', reference_ref=coordinate, value=amount)
-                items[index] = replacement
+                expanded[-1] = replacement
                 if ref in paired_refs:
                     x, y = paired_refs[ref]
                     writers = {r['reference_id']: r.get('writer') for r in graph['world_references']}
@@ -151,13 +158,18 @@ def lower(graph):
                         fail(path, f'{ref}: resolved destination movement requires one declared writer for both coordinates')
                     # Identity of a compiler-created action, not an authored
                     # marker that could bypass the checked-path validation.
-                    dynamic_moves[id(replacement)] = query_id
+                    if ref in diagonal_moves:
+                        other, delta = diagonal_moves[ref]
+                        expanded.append(dict(kind='world.add', reference_ref=other, value=delta))
+                    else:
+                        dynamic_moves[id(replacement)] = query_id
                 proven.clear()
             elif kind == 'run_flowchart' or (type(kind) is str and kind.startswith('world.') and item.get('reference_ref') in dependencies):
                 proven.clear()
             elif kind == 'facing.set' or (type(kind) is str and kind.startswith('world.')):
                 proven.difference_update(name for name, (facing, _, _) in facing_refs.items()
                                          if facing == item.get('reference_ref'))
+        items[:] = expanded
         return proven
 
     for route in graph.get('routes', []):

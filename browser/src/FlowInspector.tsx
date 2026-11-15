@@ -1,3 +1,5 @@
+import {behaviors} from "./behaviorAuthoring";
+import {updateFlowDefinition} from "./flowAuthoring";
 import type {FlowCheckDraft} from "./layout";
 import {blockedDestination,connectBlockedOutput} from "./flowAuthoring";
 import {setObjectCollision} from "./mapObjects";
@@ -38,6 +40,7 @@ export function FlowInspector({ document, scene, alias, busy, edit,gridDraft,con
   const [newVariable, setNewVariable] = useState(false);
   const [showUnused,setShowUnused]=useState(false);
   const def = definitionFor(document, scene, alias);
+  const embedded = !!def && [scene.machine_logic, ...behaviors(scene).behaviors.map(b=>b.machine_logic)].some(g=>g.flowcharts?.includes(def));
   const instances = uses(scene, alias),
     use = instances[0];
   const args = use?.call.arguments as
@@ -67,13 +70,14 @@ export function FlowInspector({ document, scene, alias, busy, edit,gridDraft,con
         Use existing flowchart
         <select
           disabled={busy}
-          value={def?.flowchart_id ?? ""}
+          value={embedded ? "__current" : def?.flowchart_id ?? ""}
           onChange={(e) =>
             edit((s, d) => chooseDefinition(d, s, alias, e.target.value))
           }
         >
           {!def && <option value="">Choose definition</option>}
-          {(document.document.project.flowchart_definitions ?? []).filter(f=>showUnused||f.flowchart_id===def?.flowchart_id||document.document.scenes.some(s=>s.machine_logic.flowchart_links?.some(l=>l.definition_ref===f.flowchart_id))).map((f,index) => (
+          {embedded && <option value="__current" disabled>{def?.display_name} — current</option>}
+          {(document.document.project.flowchart_definitions ?? []).filter(f=>showUnused||(!embedded&&f.flowchart_id===def?.flowchart_id)||document.document.scenes.some(s=>s.machine_logic.flowchart_links?.some(l=>l.definition_ref===f.flowchart_id))).map((f,index) => (
             <option
               key={f.flowchart_id}
               value={f.flowchart_id}
@@ -110,17 +114,7 @@ export function FlowInspector({ document, scene, alias, busy, edit,gridDraft,con
               onBlur={(e) => {
                 const name = e.target.value.trim();
                 if (name && name !== def.display_name)
-                  edit((_s, d) => [
-                    {
-                      kind: "project.flowchart.set",
-                      definition: {
-                        ...d.document.project.flowchart_definitions!.find(
-                          (f) => f.flowchart_id === def.flowchart_id,
-                        )!,
-                        display_name: name,
-                      },
-                    },
-                  ]);
+                  edit((s, d) => updateFlowDefinition(s, alias, {...definitionFor(d,s,alias)!, display_name:name}));
               }}
               onKeyDown={(e) => {
                 if (e.key === "Enter") e.currentTarget.blur();
@@ -171,18 +165,14 @@ export function FlowInspector({ document, scene, alias, busy, edit,gridDraft,con
                         onChange={(e) =>
                           edit((_s, d) => {
                             const definition = structuredClone(
-                              d.document.project.flowchart_definitions!.find(
-                                (f) => f.flowchart_id === def.flowchart_id,
-                              )!,
+                              definitionFor(d,_s,alias)!,
                             );
                             (
                               definition.nodes.find(
                                 (n) => n.node_id === definition.root,
                               )!.condition as Record<string, unknown>
                             ).operator = e.target.value;
-                            return [
-                              { kind: "project.flowchart.set", definition },
-                            ];
+                            return updateFlowDefinition(_s,alias,definition);
                           })
                         }
                       >
@@ -327,18 +317,14 @@ export function FlowInspector({ document, scene, alias, busy, edit,gridDraft,con
                       onChange={(e) =>
                         edit((_s, d) => {
                           const definition = structuredClone(
-                            d.document.project.flowchart_definitions!.find(
-                              (f) => f.flowchart_id === def.flowchart_id,
-                            )!,
+                            definitionFor(d,_s,alias)!,
                           );
                           (
                             definition.nodes.find(
                               (n) => n.node_id === definition.root,
                             )!.condition as Record<string, unknown>
                           ).operator = e.target.value;
-                          return [
-                            { kind: "project.flowchart.set", definition },
-                          ];
+                          return updateFlowDefinition(_s,alias,definition);
                         })
                       }
                     >

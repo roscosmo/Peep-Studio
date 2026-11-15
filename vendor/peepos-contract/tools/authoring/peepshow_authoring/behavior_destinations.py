@@ -16,6 +16,7 @@ CAPABILITY = dict(host_editing=True, host_preview=True, persisted=True, undo_red
     facing_reference_field='cell.facing_ref', explicit_cell=True,
     guard_kinds=['destination.clear', 'destination.blocked'], action_kind='destination.move',
     check_lifetime='same_response_path', check_across_events=False,
+    diagonal_corner_policy='destination_and_both_sides_clear', diagonal_hardware_validation='pending',
     invalidating_writes='position_occupancy_or_used_facing', out_of_bounds='blocked', failed_query='reject_transaction',
     implicit_facing=False, implicit_turn=False, validation_error='INSTANCE_SOURCE_INVALID',
     command_error='DESTINATION_INVALID', map_error='MAP_SCENE_INVALID')
@@ -58,6 +59,7 @@ def lower(source, grid, facings):
     x, y = (p['name'] for p in coordinates)
     width, height = grid
     destinations, queries, moves, dependencies = {}, [], {}, {}
+    diagonal_moves = {}
     for row in rows:
         require(type(row) is dict and set(row) == {'destination_id', 'cell', 'include_actors'},
                 'requires destination_id, cell and include_actors')
@@ -89,6 +91,8 @@ def lower(source, grid, facings):
         queries.append((query, x, y, width, height, dx, dy, query_kind))
         destinations[ref] = (query, facing or absolute, x if facing or absolute or dx else y,
                              0 if facing or absolute else dx * width or dy * height)
+        if not facing and not absolute and dx and dy:
+            diagonal_moves[ref] = (y, dy * height)
         dependencies[ref] = {x, y}
         if row['include_actors']:
             dependencies[ref].update(p['name'] for p in source['properties'] if p['value_type'] == 'bool')
@@ -110,15 +114,20 @@ def lower(source, grid, facings):
                 if not blocked:
                     proven.add(ref)
                 route['guards'][i] = dict(kind='collision.compare', query_ref=destinations[ref][0], operator='eq', value=blocked)
+        expanded = []
         for i, action in enumerate(route['actions']):
+            expanded.append(action)
             if action.get('kind') == 'destination.move':
                 ref = selected(action)
                 require(ref in proven, f"{route['route_id']}.actions[{i}]: {ref}: move requires a clear check on this path after the last position/occupancy/used-facing write")
                 query, dynamic, coordinate, amount = destinations[ref]
-                require(all(p['writable'] for p in coordinates) if dynamic else
+                require(all(p['writable'] for p in coordinates) if dynamic or ref in diagonal_moves else
                         next(p['writable'] for p in coordinates if p['name'] == coordinate), f'{ref}: move requires writable Self coordinates')
                 replacement = dict(kind='property.add', property_ref=coordinate, value=amount)
-                route['actions'][i] = replacement
+                expanded[-1] = replacement
+                if ref in diagonal_moves:
+                    other, delta = diagonal_moves[ref]
+                    expanded.append(dict(kind='property.add', property_ref=other, value=delta))
                 if dynamic:
                     moves[id(replacement)] = query
                 proven.clear()
@@ -126,6 +135,7 @@ def lower(source, grid, facings):
                 proven.clear()
             elif action.get('kind') in ('property.set', 'property.add'):
                 proven.difference_update(ref for ref in list(proven) if action.get('property_ref') in dependencies[ref])
+        route['actions'][:] = expanded
     return queries, moves
 
 

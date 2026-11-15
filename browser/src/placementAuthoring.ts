@@ -1,3 +1,4 @@
+import {spriteName} from "./spriteNames";
 import {nextId,type Scene,type SceneObject,type DocumentResult,type Point,type Command} from "./model";
 import {placeObject} from "./visualAuthoring";
 import {normalizePrimitiveBounds,shapeKindWithFill} from "../../src/placementGeometry";
@@ -13,7 +14,8 @@ export function createPlacement(scene:Scene,doc:DocumentResult,request:Placement
   if(!frame)throw Error("Choose a sprite first.");
   const placed=placeObject(scene,{x:Math.max(0,Math.min(168-frame.width,start.x)),y:Math.max(0,Math.min(144-frame.height,start.y))},frame);
   const object=placed.commands[0].object as SceneObject;
-  object.display_name=clip?.display_name??doc.document.assets?.flatMap(a=>a.frames).find(f=>f.frame_id===frame.frame_id)?.display_name??(clip?"Animation":"Sprite");
+  const asset=doc.document.assets?.find(a=>a.frames.some(f=>f.frame_id===frame.frame_id));
+  object.display_name=clip?.display_name??(asset?spriteName(asset,asset.frames.findIndex(f=>f.frame_id===frame.frame_id)):"Sprite");
   if(clip)placed.commands.push({kind:"object.bind_animation",scene_id:scene.scene_id,object_id:placed.id,animation_ref:clip.animation_id});
   return placed;
  }

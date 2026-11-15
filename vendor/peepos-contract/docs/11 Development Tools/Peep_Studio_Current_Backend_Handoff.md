@@ -1,5 +1,19 @@
 # Peep Studio Current Backend Handoff
 
+API142 adds named diagonal checked destinations in ordinary/shared logic, preview and installed export. See [[Diagonal_Checked_Destinations]] for corner rules, ownership, debugging and compatibility. The ordinary diagonal movement fixture passed hardware checks (corner blocking, menu/shell resume and STOP2); shared-behavior diagonals have native installed-playback coverage. The four/eight-way input fixtures also passed. No API142 browser artifact has been published.
+
+Planning only: [[Input_Active_Gameplay_Plan]] now defines optional grid movement
+transitions (slide, one-shot walk or both), including new-input and menu/shell
+behavior. Do not expose these as supported API141 actions; no implementation,
+browser artifact or hardware qualification is supplied by this documentation.
+
+API141 adds explicit Scene `joystick_profile` selection and coherent sample submission
+for neutral-latched four/eight-direction gameplay. See [[Shared_Joystick_Input_Contract]]
+for public commands, preview/debugger transport, installed encoding and qualification.
+Legacy projects remain unchanged. Continuous analog gameplay/active ticks and new-profile
+browser artifact qualification remains pending (four/eight-way HW6 input fixtures passed); the published API140 browser artifact does
+not gain these APIs until a new artifact is built and qualified.
+
 API139 combat acceptance now includes `examples/authoring/combat.peepproj`, constructed from an empty project by `tools/authoring/author_combat.py` through public operations. See [[Combat_Example_Authoring_Workflow]] for the command journal, authoring stages, explicit queued turn boundary, Health/defeat rules and host tests. This is a separate focused arena, not a replacement for the canonical dungeon. It now includes below-only Chest interaction, key/unlocked Door plus combat-clear victory, walk-on Potion/Shield pickups, inventory-gated equipment, count rows, restart reset policy and chest/loss/victory audio through public operations. Native and desktop Edge/Pyodide preview of this combat workflow are qualified; see [[Combat_Browser_Qualification]] for ordering, seeded outcomes, pickups, menu/shell interruptions and audio evidence. Android combat qualification and device export remain unavailable. The door finishes this one-room arena; it does not claim a second-room transition.
 
 API139 adds bounded gameplay-group Any/All/Count decisions. Expose a group, declared member-property/State predicate, and Yes/No branches; Count also has a comparison threshold. All authored members participate regardless of visibility or turn eligibility. Empty Any=false, All=true, Count=0. Queries read tentative values and send no events. See [[Group_Aggregation_Contract]] for schemas, commands, debugger v10 evidence and limitations. Ordinary responses and their typed flows support authoring/save and host preview; shared query callers, browser qualification and device export remain unavailable. Existing projects and canonical examples are unchanged.

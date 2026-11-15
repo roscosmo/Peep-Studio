@@ -1,3 +1,6 @@
+import {objectName,synchronizeObjectNames} from "./objectNames";
+import {GroupHierarchy,objectDrag} from "./GroupMembers";
+import {flowPlacements} from "./flowPlacements";
 import {HierarchyBranch} from "./HierarchyBranch";
 import {audioImportCommands,type AudioSupport} from "./audioAuthoring";
 import {gameplayGroups,newGroup} from './gameplayGroups';
@@ -592,7 +595,9 @@ export default function App() {
         (s) => s.scene_id === sceneId,
       )!;
       const drafted=extractActionDrafts(latest,build(withActionDrafts(behaviorScene(latest),journal.current.layout),document),journal.current.layout);
-      const commands = cleanUnusedCells(document,latest,translateBehaviorCommands(latest,drafted.commands));
+      const naming=synchronizeObjectNames(document,cleanUnusedCells(document,latest,translateBehaviorCommands(latest,drafted.commands)),drafted.layout.objectNameModes);
+      const commands=naming.commands;
+      drafted.layout={...drafted.layout,objectNameModes:naming.modes};
       const visual=commands.length>0&&commands.every(c=>c.kind==="object.set_defaults"&&Object.keys(c.properties as object).every(k=>k==="visible"));
       if(!visual)await stop(
         "Stopped because gameplay logic changed. Run starts the updated version.",
@@ -667,7 +672,7 @@ export default function App() {
       kind === "machine" || kind === "entry"
         ? !target.machine_logic.machines.some((m) => m.machine_id === id)
         : kind === "flow"
-          ? !target.machine_logic.routes.some(r=>r.route_id===id&&!!behaviorSelection(target,id)) && !target.machine_logic.flowchart_links?.some(
+          ? !target.machine_logic.routes.some(r=>r.route_id===id&&!!behaviorSelection(target,id)) && !flowPlacements(target).some(
               (l) => l.flowchart_id === id,
             )
           : !target.states.some((s) => s.state_id === id)
@@ -1287,7 +1292,7 @@ export default function App() {
                     {s.scene_id===scene?.scene_id&&flowHierarchy(doc,s,layout).filter(f=>!f.machineIds.length).map(f=><button key={`flow:${f.id}`} className={`tree-state ${selection.kind==='flow'&&selection.id===f.id?'tree-selected':''}`} onClick={()=>selected({kind:'flow',id:f.id})}><GitBranch size={14}/>{definitionFor(doc,s,f.id)?.display_name??"Missing flowchart"}</button>)}
                 {s.scene_id===scene?.scene_id && (
                   <HierarchyBranch label="Objects">
-                    {gridEntities(scene).map(o=><button key={o.entity_id} className={selection.kind==='mapObject'&&selection.id===o.entity_id?'tree-selected':''} onClick={()=>selected({kind:'mapObject',id:o.entity_id})} onDoubleClick={()=>{setSelectedMap(mapBinding(scene)?.asset_ref??'');switchWorkspace('map');}}><Box size={14}/>{o.display_name}</button>)}
+                    {gridEntities(scene).map(o=><button draggable={!busy} onDragStart={e=>objectDrag(e,scene.scene_id,o.entity_id)} key={o.entity_id} className={selection.kind==='mapObject'&&selection.id===o.entity_id?'tree-selected':''} onClick={()=>selected({kind:'mapObject',id:o.entity_id})} onDoubleClick={()=>{setSelectedMap(mapBinding(scene)?.asset_ref??'');switchWorkspace('map');}}><Box size={14}/>{o.display_name}</button>)}
                     {(scene.objects ?? []).filter(o=>!objectEntity(scene,o.object_id)).map((o) => (
                       <button
                         key={o.object_id}
@@ -1302,12 +1307,12 @@ export default function App() {
                         }
                       >
                         <Box size={14} />
-                        {o.display_name ?? o.object_id}
+                        {objectName(doc!,s.scene_id,o,layout.objectNameModes)}
                       </button>
                     ))}
                   </HierarchyBranch>
                 )}
-                {s.scene_id===scene?.scene_id&&<HierarchyBranch label="Groups" actions={<button title="Add group" aria-label="Add group" disabled={busy||gameplayGroups(scene).length>=8} onClick={()=>{let id='';edit(s=>{const made=newGroup(s);id=made.group.group_id;return made.commands;},()=>selected({kind:'group',id}));}}><Plus size={14}/></button>}>{gameplayGroups(scene).map(g=><button key={g.group_id} className={selection.kind==='group'&&selection.id===g.group_id?'tree-selected':''} onClick={()=>selected({kind:'group',id:g.group_id})}>{g.display_name}</button>)}</HierarchyBranch>}
+                {s.scene_id===scene?.scene_id&&<HierarchyBranch label="Groups" actions={<button title="Add group" aria-label="Add group" disabled={busy||gameplayGroups(scene).length>=8} onClick={()=>{let id='';edit(s=>{const made=newGroup(s);id=made.group.group_id;return made.commands;},()=>selected({kind:'group',id}));}}><Plus size={14}/></button>}>{gameplayGroups(scene).map(g=><GroupHierarchy key={g.group_id} scene={scene} id={g.group_id} name={g.display_name} busy={busy} edit={edit} selected={selection.kind==='group'&&selection.id===g.group_id} selectGroup={()=>selected({kind:'group',id:g.group_id})} selectObject={id=>selected({kind:'mapObject',id})}/>)}</HierarchyBranch>}
                     </HierarchyBranch>
                   </div>
                 ))}
@@ -1765,7 +1770,7 @@ export default function App() {
           selectionKey={`${workspace}:${sceneId}:${JSON.stringify(selection)}`}
         >
           <div className="section-title">INSPECTOR</div>
-          {selection.kind==='group'&&scene?<GameplayGroupInspector scene={scene} id={selection.id} busy={busy} edit={edit}/>:selection.kind==="camera"&&workspace!=="map"&&scene?<CameraInspector scene={scene} busy={busy} edit={make=>edit(make)} openMap={()=>{setSelectedMap(mapBinding(scene)?.asset_ref??"");switchWorkspace("map");}}/>:selection.kind==='variable'||selection.kind==='newVariable' ? (()=>{
+          {selection.kind==='group'&&scene?<GameplayGroupInspector scene={scene} id={selection.id} busy={busy} edit={edit} selectObject={id=>selected({kind:"mapObject",id})}/>:selection.kind==="camera"&&workspace!=="map"&&scene?<CameraInspector scene={scene} busy={busy} edit={make=>edit(make)} openMap={()=>{setSelectedMap(mapBinding(scene)?.asset_ref??"");switchWorkspace("map");}}/>:selection.kind==='variable'||selection.kind==='newVariable' ? (()=>{
             const variable=doc?.document.project.package_variables?.find(v=>v.variable_id===selection.id);
             return doc&&(selection.kind==='newVariable'||variable)?<VariableInspector key={selection.kind+JSON.stringify(variable)} doc={doc} variable={variable} busy={busy} edit={(make,after)=>edit((_s,d)=>make(d),after)} created={id=>selected({kind:'variable',id})}/>:<p>Variable no longer exists.</p>;
           })() : workspace === "scene" && placementTool!=="select" ? <div ref={setPlacementInspector} className="placement-inspector-content"/> : workspace === "map" ? <div ref={setMapInspector} className="map-inspector-content"/> : workspace === "assets" && newModel ? <div ref={setAssetInspector} className="asset-inspector-content"/> : scene && newModel ? (
@@ -1784,7 +1789,7 @@ export default function App() {
               ) : selection.kind === "object" &&
                 scene.objects?.some((o) => o.object_id === selection.id) ? (
                 <>
-                  <ObjectInspector scene={scene}
+                  <ObjectInspector nameModes={layout.objectNameModes} scene={scene}
                     doc={doc!}
                     object={
                       scene.objects.find((o) => o.object_id === selection.id)!

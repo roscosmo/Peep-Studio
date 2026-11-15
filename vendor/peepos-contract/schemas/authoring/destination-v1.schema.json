@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://peepshow.dev/schema/authoring/destination-v1.schema.json",
   "title": "Checked grid destinations",
-  "description": "A named adjacent cell or explicit zero-based map-grid cell for a registered actor. Check and move share the declaration and same-path proof; no intervening occupancy or used-facing write is allowed. Explicit cells check only the destination, not a traversed path. No scratch coordinates or cross-event proof. Host preview only; behavior-local declarations use behavior-destination-v1.schema.json.",
+  "description": "A named adjacent cell or explicit zero-based map-grid cell for a registered actor. Check and move share the declaration and same-path proof; no intervening occupancy or used-facing write is allowed. Explicit cells check only the destination, not a traversed path. No scratch coordinates or cross-event proof. Named eight-way adjacent destinations support device export; diagonals require destination and both orthogonal side cells clear. Facing-relative and explicit cells remain preview-only; behavior-local declarations use behavior-destination-v1.schema.json.",
   "$ref": "#/$defs/declarations",
   "$defs": {
     "declarations": {"type": "array", "maxItems": 128, "items": {"$ref": "#/$defs/destination"}},
@@ -13,7 +13,7 @@
         "destination_id": {"$ref": "scene-object-model-v2.schema.json#/$defs/id"},
         "entity_ref": {"type": "string", "pattern": "^object:[1-9][0-9]*$"},
         "cell": {"oneOf": [{"$ref": "#/$defs/explicit_cell"}, {"type": "object", "additionalProperties": false, "required": ["kind", "direction"], "properties": {
-          "kind": {"const": "adjacent"}, "direction": {"enum": ["left", "right", "up", "down", "facing"]},
+          "kind": {"const": "adjacent"}, "direction": {"enum": ["left", "right", "up", "down", "up_left", "up_right", "down_left", "down_right", "facing"]},
           "facing_ref": {"$ref": "scene-object-model-v2.schema.json#/$defs/id"}
         }, "if": {"properties": {"direction": {"const": "facing"}}, "required": ["direction"]},
           "then": {"required": ["facing_ref"]}, "else": {"not": {"required": ["facing_ref"]}}}]},

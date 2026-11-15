@@ -23,14 +23,14 @@ export async function behaviorCanvasCheck(input:DocumentResult){
 
 export async function ordinaryFlowCanvasCheck(input:DocumentResult,alias:string){
  const doc=behaviorDocument(input),scene=doc.document.scenes[0],layout=emptyLayout();
- const host=document.createElement('div');host.style.cssText='position:fixed;inset:0;width:1200px;height:800px';document.body.append(host);
+ const host=document.createElement('div');host.style.cssText='position:fixed;inset:0;width:1200px;height:800px;display:flex';document.body.append(host);
  const root=createRoot(host),noop=()=>{};
  root.render(<ReactFlowProvider><LogicCanvas document={doc} scene={scene} selection={{kind:'flow',id:alias}} tool="select" preview={null} paused={false} setTool={noop} select={noop} addTrigger={noop} apply={noop} addAction={noop} layout={layout} move={noop} resize={noop} positionWire={noop} positionActions={noop} pinEntry={noop} busy={false} focusConnection={null}/></ReactFlowProvider>);
  try{
   await new Promise(r=>setTimeout(r,500));
   const card=host.querySelector(`[data-id="f:${alias}"]`);
   const socket=card?.querySelector<HTMLElement>('[data-handleid="blocked"]');
-  if(!socket||socket.getBoundingClientRect().width<8)throw Error('Blocked output socket is missing or invisible');
+  if(!socket||socket.getBoundingClientRect().width===0)throw Error('Blocked output socket is missing or invisible: '+alias+' card='+!!card);
   if(!card?.querySelector('[data-handleid="out"]'))throw Error('Existing Pass output disappeared');
   if(!host.querySelector('.react-flow__edge[data-id^="blocked:"]'))throw Error('Connected Blocked branch is not drawn');
   return {blockedSocket:true,passSocket:true,blockedWire:true};

@@ -1,4 +1,4 @@
-# PeepOS API140 browser backend — transport version 1
+# PeepOS API143 browser backend — transport version 1
 
 This is a self-hosted browser runtime for public PeepOS authoring, preview and
 admitted egg compilation. It is not Studio or a new game executor. No Python,
@@ -24,10 +24,12 @@ worker.postMessage({id:1, kind:'init'});
 
 Use unique correlation IDs and a pending-request map. Worker replies are
 {id,result} or {id,error:{code,message}}. Initialization is once per worker; replace
-a worker after failed initialization. init checks actual service.hello API140 and
+a worker after failed initialization. init checks actual service.hello API against the manifest and
 protocol 1. Read returned versions rather than inferring Python from old lock-file
 metadata. manifest.json identifies exact source, packaging provenance and hashes.
-A qualification_candidate has uncommitted packaging and is not a release build.
+A qualification_candidate has uncommitted packaging and/or backend sources and is not a release build.
+The --backend-worktree option is for precommit worker qualification only; it records
+per-file source hashes and a base commit, with no claimed committed backend revision.
 
 All operations are serialized inside the worker. Studio must also serialize its
 revision-sensitive UI/preview operations and use returned revisions, never send
