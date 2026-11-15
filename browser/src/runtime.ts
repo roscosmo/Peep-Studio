@@ -20,7 +20,7 @@ export class BrowserRuntime {
   private failureListeners = new Set<(error: Error) => void>();
   constructor() {
     this.worker = new Worker(
-      new URL(`${import.meta.env.BASE_URL}peepos/worker.js`, location.href),
+      new URL(`${import.meta.env.BASE_URL}peepos/${pin.revision}/worker.js`, location.href),
       { type: "module" },
     );
     this.worker.onmessage = ({ data }) => {

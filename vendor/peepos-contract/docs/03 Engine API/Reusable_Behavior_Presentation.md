@@ -87,3 +87,27 @@ modified-combat egg compilation. Android and physical HW6 feedback remain operat
 qualification tasks. A worktree candidate is not a published release: after commit,
 use the existing qualified browser prerelease workflow. Studio must update both its
 pinned contract snapshot and runtime artifact; changing local Python is insufficient.
+
+## Linked-logic duplication correction (compatible API143 patch)
+
+Actor editing now preserves project `flowchart_links`, including typed callable
+parameters, actions, pass/blocked outputs and caller-connected State destinations.
+It also preserves project-linked behaviour identities and flow links within embedded
+behaviours. Duplicated actors still get independent instance state and remapped
+placement bindings; definitions remain shared. Nested and unused/unresolved links
+remain authored source rather than becoming saved execution copies.
+
+The additive actor capability `preserves_linked_logic: true` identifies this correction.
+An attempted mutation of an expanded shared definition is refused atomically as
+`ACTOR_ASSEMBLY_LINKED_EDIT`, with an authored graph path. Authors can explicitly
+edit bindings or make an independent copy; duplication never chooses that conversion.
+Normal revision checks, undo/redo and explicit Save remain unchanged. This is an
+API143-compatible source-preservation correction, not a new gameplay or firmware API.
+
+Public-service regressions cover typed actions, both continuations, nested helpers,
+copy_connections true/false, copied connections, later shared-definition edits,
+placement editing, linked behaviours, undo/redo and Save/reopen. Browser qualification
+now exercises actual project-linked helpers instead of only an embedded Helper.
+The [audit and correction status](Studio_API143_Authoring_Audit.md) separates the
+published baseline from local candidate qualification. Studio must consume a new
+pinned published artifact; the original 5e85ad2 API143 bundle remains affected.

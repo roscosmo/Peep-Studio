@@ -1,4 +1,5 @@
 """Incremental source admission; execution still uses the existing strict pipeline."""
+from .processing_cache import request_cached
 from copy import deepcopy
 from dataclasses import replace
 from functools import lru_cache
@@ -274,7 +275,10 @@ def project_for_execution(bundle, *, _terminal=True, _debug_calls=None, _editing
     project.pop('authoring_mode', None)
     template_bindings(project, bundle.scenes)
     scenes = deepcopy(list(bundle.scenes))
-    catalogs = deepcopy(list(bundle.asset_catalogs))
+    # Execution materializes map object layers, but never mutates sprite/audio
+    # catalog records. Copy only the map records that this projection can change.
+    catalogs = [{**catalog, **({'map_assets': deepcopy(catalog['map_assets'])}
+                 if 'map_assets' in catalog else {})} for catalog in bundle.asset_catalogs]
     issues = list(bundle.issues)
     def problem(code, path, message):
         issues.append(ValidationIssue(code, path, message))
@@ -420,6 +424,7 @@ def project_for_execution(bundle, *, _terminal=True, _debug_calls=None, _editing
     return prepared
 
 
+@request_cached
 def execution_issues(bundle):
     if not enabled(bundle) or not bundle.valid:
         return []

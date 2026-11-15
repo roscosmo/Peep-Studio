@@ -1,7 +1,7 @@
 {
   "snapshot_format": 1,
   "source_repository": "https://github.com/roscosmo/PeepOS.git",
-  "resolved_commit": "5e85ad2ae579f0706184a834c6fc11b5620abcbb",
+  "resolved_commit": "1cfac44e90044631b82ccf11ea8320eefa5818a3",
   "manifest_version": 1,
   "read_first": "contracts/README.md",
   "purpose": "Reference material only; not a backend distribution or capability grant.",
@@ -9,16 +9,16 @@
   "files": [
     {
       "path": "contracts/README.md",
-      "bytes": 5011,
-      "sha256": "072740925ffa2da26e41cd25fc5d1c8c003c9a8bf2d3d3f2e0b732fa5fe74386",
-      "git_blob": "19aedbe2f2f00c33c7408a2de92e0d1cbc38a41f",
+      "bytes": 5830,
+      "sha256": "ed5ec4cca0a3d4e7b3cc9e2de81a4849514f882818d033e6ed2f1c59fd83a08f",
+      "git_blob": "0210339f35acd1db1167a0cf94623275fe9cbb07",
       "git_mode": "100644"
     },
     {
       "path": "contracts/export-manifest.json",
-      "bytes": 25198,
-      "sha256": "2b5a6037a71f44aebb13904bb32b125c305c464a409e144ce02dd7e289a1f86d",
-      "git_blob": "b65eccb269705b548ff1a0f0bbd68e36f7bb7bfc",
+      "bytes": 25501,
+      "sha256": "0ccc7cb2fb80dd3926897e4b31d0fd5035402fe96c5cf9031252f721c5d20685",
+      "git_blob": "15e9fe1e98095577c67f1d0a2acac14ce82f960f",
       "git_mode": "100644"
     },
     {
@@ -730,9 +730,9 @@
     },
     {
       "path": "docs/03 Engine API/Input_Active_Gameplay_Plan.md",
-      "bytes": 26677,
-      "sha256": "e86d652ad5093e9978bdd47da2635a0ff1a833b6fb65d14e7795b623ad79759b",
-      "git_blob": "3da5e1f672c51dc7cde64f0f50db73cc0318dccd",
+      "bytes": 28674,
+      "sha256": "51d7f3b3500949e9ae994b4c9b4a33f761c60b7ad576abf48e373f20860da5ca",
+      "git_blob": "05dafcd3ce94b9232e7c769e654579a9c455f3f5",
       "git_mode": "100644"
     },
     {
@@ -863,9 +863,9 @@
     },
     {
       "path": "docs/03 Engine API/Reusable_Behavior_Presentation.md",
-      "bytes": 5199,
-      "sha256": "2b7ddb6d422a18306db053bef6701658db1053043e4a97942ce7d3970021e4cd",
-      "git_blob": "7e913156ef99313b4f36ac2d1847eacf41512088",
+      "bytes": 6824,
+      "sha256": "b63259cb921e67fa99421c4f799cff9ef780ccca002b3193823b0167c3c7a210",
+      "git_blob": "1dc240d5599e522043deb820041466be2562a025",
       "git_mode": "100644"
     },
     {
@@ -1023,10 +1023,24 @@
       "git_mode": "100644"
     },
     {
+      "path": "docs/03 Engine API/Spatial_Query_Plan.md",
+      "bytes": 12008,
+      "sha256": "b37c6d9945ff9efddbcf87dfd5d7e9a1c4e49db34063687a705619362c3886e0",
+      "git_blob": "1966915dcc7759a38729732d47ba6a708c751d0e",
+      "git_mode": "100644"
+    },
+    {
       "path": "docs/03 Engine API/State_Scene_World_Entity_and_Turn_Contract.md",
       "bytes": 25744,
       "sha256": "e002dd9b5da6007c46886f499055ca1b876b7f1bf17668c759aa4cf4a6d92d0a",
       "git_blob": "a4ac979692d5c6d35e8d4b0dd4e67e9cf4b618bc",
+      "git_mode": "100644"
+    },
+    {
+      "path": "docs/03 Engine API/Studio_API143_Authoring_Audit.md",
+      "bytes": 19734,
+      "sha256": "8c55d07209a4b4f50c08fab57dfccd154ef847c41756b6494d6d646c73265406",
+      "git_blob": "fabc801a4f5056d96afb69ced0c238747b6d7e31",
       "git_mode": "100644"
     },
     {
@@ -1646,6 +1660,13 @@
       "git_mode": "100644"
     },
     {
+      "path": "docs/11 Development Tools/Live_Visual_Editing_API119.md",
+      "bytes": 7151,
+      "sha256": "36bcb435d7253845fae39dd35e54bf2e59a0576dedbff1ec9320433056ec9206",
+      "git_blob": "e8adf60f3f50812c207d7f1fd6f87e5f9e39528c",
+      "git_mode": "100644"
+    },
+    {
       "path": "docs/11 Development Tools/PPK2_Capture_Tool.md",
       "bytes": 6612,
       "sha256": "508af1023bdb8e3b881319ddc70381c3486c58452a1d6df9e463bbe0caeb6d60",
@@ -1779,10 +1800,24 @@
       "git_mode": "100644"
     },
     {
+      "path": "docs/11 Development Tools/Preview_Aware_Editing_API118.md",
+      "bytes": 3729,
+      "sha256": "be19a24a1862b54ad58da95a11894d187190e1586c4766af6610ae938a364c7b",
+      "git_blob": "26bb3e8923611efb819c0e8442b7c1c71077ebf2",
+      "git_mode": "100644"
+    },
+    {
       "path": "docs/11 Development Tools/Preview_Debugger_API134_GUI_Handoff.md",
       "bytes": 9971,
       "sha256": "cb0e514405f42705b1e4b386cff59e6b0a5bbacb8c3462a2c10260f1d0a4f430",
       "git_blob": "cfcfc82974b7352570b39d6dbc889f21e0ba99a6",
+      "git_mode": "100644"
+    },
+    {
+      "path": "docs/11 Development Tools/Scene_Dependency_Editing_API120.md",
+      "bytes": 3888,
+      "sha256": "c19bba60e1222b57ceea323bb33135b01768b99738226562859f786308ee8e0b",
+      "git_blob": "21e9f66f962152667e99537467926c8dc582571c",
       "git_mode": "100644"
     },
     {
@@ -2585,9 +2620,9 @@
     },
     {
       "path": "tools/authoring/peepshow_authoring/actor_assembly.py",
-      "bytes": 20067,
-      "sha256": "a28c3b124bdd7046a9eb959686eb8c5b90851b6ae6493bb00ae39bcc0f550808",
-      "git_blob": "78ced2f88f8627f2f98cdbf72eda42d5e4e49d41",
+      "bytes": 20159,
+      "sha256": "44af7928edc1825690818603680483c1be50d07bd7f218a91ddbf92b70e4bd70",
+      "git_blob": "1ed2b530f378373d2d0f737ec1005047818f2260",
       "git_mode": "100644"
     },
     {
@@ -2606,9 +2641,9 @@
     },
     {
       "path": "tools/authoring/peepshow_authoring/authoring_foundation.py",
-      "bytes": 27875,
-      "sha256": "9aae394e517d306ff4877c373dc3fad69d1daee82f1a314e6adcf211aae32028",
-      "git_blob": "adf1edb44e8c0d0b6d3251467c910fef6968dfb8",
+      "bytes": 28215,
+      "sha256": "2951ec433ce541f5a2351fb4b99b82bd62a6bc8c9517e2ee79515e8f95bbb38c",
+      "git_blob": "6b3b93ea94806e7daa0663adce76ec9eaca42823",
       "git_mode": "100644"
     },
     {
@@ -2802,9 +2837,9 @@
     },
     {
       "path": "tools/authoring/peepshow_authoring/preview_edit.py",
-      "bytes": 5490,
-      "sha256": "d0c1b13254efffdf22b743bf65ba87a7b0a29fcafa626a36ec00657199f98199",
-      "git_blob": "55f3d20a201114cfdaef61188212368648c52471",
+      "bytes": 8302,
+      "sha256": "c686508254c0ece45dc0a25b68b713c834149e301cd90ceba241c5ae3d7bdee7",
+      "git_blob": "e3e3bcae30615b42cb680c1f2328b32117500f8e",
       "git_mode": "100644"
     },
     {
@@ -2872,9 +2907,9 @@
     },
     {
       "path": "tools/authoring/peepshow_authoring/service.py",
-      "bytes": 92708,
-      "sha256": "26cbaa93412c89c4b936c734a42d6ed2cb3e95285e865152ee789c482fb73385",
-      "git_blob": "e51dee42fb218a326a499072e75f4f97b45c662f",
+      "bytes": 93090,
+      "sha256": "c866f0a6d4d1445e104f08155b6f942c3bd262b6b1b4ad4c30127cfcc7be7b78",
+      "git_blob": "00c969c86bd329941ab5f545156767c07f704f93",
       "git_mode": "100644"
     },
     {

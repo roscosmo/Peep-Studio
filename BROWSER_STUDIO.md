@@ -283,9 +283,9 @@ those remain user acceptance checks.
 
 ## Runtime and contracts
 
-Both are pinned to `81112f9667da4683d0271e25fe984895aaf6095a` (API140/protocol1).
+Both are pinned to `1cfac44e90044631b82ccf11ea8320eefa5818a3` (API143/protocol1).
 Start reading contracts at `vendor/peepos-contract/contracts/README.md`. The runtime
-README is installed at `browser/public/peepos/README.md`; never edit delivered files.
+README is installed at `browser/public/peepos/1cfac44e90044631b82ccf11ea8320eefa5818a3/README.md`; never edit delivered files.
 
 `browser/runtime-release.json` records the release, full source revision and
 SHA-256 hashes. `scripts/install-browser-runtime.cjs` downloads from the GitHub
@@ -577,3 +577,41 @@ fresh-worker archive reopen. Delayed/failed transaction tests verify that camera
 and object drops retain their displayed position until acknowledged, or roll back
 on failure, without applying the drag offset twice. This does not claim physical
 tablet acceptance.
+
+
+## First reusable patrol authoring slice
+
+Map object inspector now offers **New behaviour**, an existing-behaviour reference,
+and **Edit behaviour**. Explicit creation adds an empty shared definition and one
+instance bound to the selected object's Self position; it adds no States, handlers,
+patrol actions or event senders. Existing position ownership is retained. If no
+position controller exists and the Scene has one ordinary machine, that machine
+is the declared writer; with multiple possible owners, choose one explicitly.
+
+The definition appears alongside ordinary machines on the Logic canvas and in
+its hierarchy. Place States with the existing State palette; name them in the
+inspector and connect Start explicitly. Add trigger exposes a named behaviour
+input (new or existing), rather than physical controller buttons. For example,
+create Take turn once, then use it in both Left and Right States.
+
+Select the response and Add collision check (or place Flowchart on its connected
+transition). The decision has Clear and Blocked outputs. Choose a cardinal cell,
+explicitly enable Move to checked cell on Clear, and connect each output to a State
+or choose Stay. Nothing chooses a blocked destination or installs patrol logic.
+The existing Action palette also adds the checked move on the Clear branch.
+This first behaviour response editor supports a single cardinal cell decision;
+broader response graphs remain preserved and are not flattened into that form.
+
+Ordinary transition actions now include Send input to object, with the actual
+placed instance and its input selected separately. Delivery uses public queued
+send_event; it is not a synchronous function call or a generated relay. A first
+Enemy can therefore be tested after the Player's successful movement. Ordered
+group authoring, complete-object duplication and the queued Finish player turn
+phase remain the following slice; do not claim these controls already exist.
+
+Definition diagram IDs are presentation-only. Edits translate back into the
+owning definition through scene.machines.set. Diagram positions use Studio layout
+history and explicit Save; gameplay edits use normal backend revisions/history.
+The fixture in tests/browser-behavior-check.cjs constructs its own project, checks
+clear/blocked/reversed patrol movement, unfinished Save, undo/redo, fresh-worker
+save/reopen and mounted decision selection. It never opens a user's project.

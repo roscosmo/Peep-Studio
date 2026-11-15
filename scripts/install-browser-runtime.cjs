@@ -178,7 +178,7 @@ async function install(archive) {
       await fs.mkdir(path.dirname(target), { recursive: true });
       await fs.writeFile(target, content, { flag: "wx" });
     }
-    const destination = await safePath(root, "browser/public/peepos");
+    const destination = await safePath(root, `browser/public/peepos/${pin.revision}`);
     await fs.mkdir(path.dirname(destination), { recursive: true });
     await publishSnapshot(stage, destination, backup);
     published = true;
@@ -195,7 +195,7 @@ async function install(archive) {
   }
 }
 async function verify() {
-  const destination = await safePath(root, "browser/public/peepos");
+  const destination = await safePath(root, `browser/public/peepos/${pin.revision}`);
   const bytes = await fs.readFile(await safePath(destination, "manifest.json"));
   if (sha256(bytes) !== pin.manifest_sha256)
     throw Error(

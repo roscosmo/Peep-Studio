@@ -1,10 +1,10 @@
 {
   "repository": "roscosmo/PeepOS",
-  "tag": "browser-api143-5e85ad2ae579",
-  "archive": "peepos-browser-api143-5e85ad2ae579.zip",
-  "sha256": "598fce9a93e303ac4844e90a78e9ac9f7b8552d4bc68033834d93f2db6229c93",
-  "manifest_sha256": "cbc580c6fdc0275632a1225a5ee4b6e67c7707d436e0617e83a088ff97575afb",
-  "revision": "5e85ad2ae579f0706184a834c6fc11b5620abcbb",
+  "tag": "browser-api143-1cfac44e9004",
+  "archive": "peepos-browser-api143-1cfac44e9004.zip",
+  "sha256": "dff0bbb5797da0dca311cd2166cf95da5a826e36a2a23f9983bcba80d0dcc8a0",
+  "manifest_sha256": "25221dbf4d61a27b711d131edda000e2412a9c666e107169451f10b9aaf9d327",
+  "revision": "1cfac44e90044631b82ccf11ea8320eefa5818a3",
   "api": 143,
   "protocol": 1
 }

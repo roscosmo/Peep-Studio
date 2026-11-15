@@ -171,15 +171,29 @@ accepted movement, including actor and activation identity. It must be inspectab
 and usable by ordinary logic/controller composition, without scratch coordinates
 or hand-built timer chains. Completion is delivered at most once; cancellation,
 Scene replacement and rollback cannot produce an old completion in a new Scene.
-Exact public representation and ownership are to be settled before implementation.
+Proposed representation is an engine-owned transition handle with actor/activation
+identity, Busy inspection and a queued completion delivered once after the final
+display-owner receipt. That receipt is not proof of optical completion. Cancellation
+is distinct from successful completion. No author-maintained busy Boolean is required.
+Exact source syntax, owner integration and completion-group representation remain
+to be settled before implementation.
 
 ### One timeline, separate sprite and position updates
 
-A combined transition has one finite duration. Proposed first timing rule: the
-one-shot's authored total duration defines the combined duration; slide-only uses
-an explicit duration. Validate a bounded, positive duration. Do not independently
-restart or stretch the walk to chase the renderer. A different synchronization
-policy would need explicit authoring rather than an inferred speed change.
+A combined transition has one finite movement duration. The author has requested
+support for clips shorter than a move and repeated walking/running clips. Proposed
+settings are Play once, Repeat a bounded count, or Repeat until arrival. Timing
+choices should be named: Fit to movement duration or Preserve authored clip timing.
+Under Preserve timing, a finite clip holds its last frame if it ends early; arrival
+ends the movement override even if a repeat remains. Fit distributes the selected
+finite sequence over the duration. Exact supported combinations and bounds must
+be settled in the source contract; these are not existing API fields.
+
+Slide-only uses an explicit positive bounded duration. A combined action may default
+to the selected finite clip sequence's duration, but must not require a one-cycle
+clip. No infinite movement, unbounded repeat count or automatic gameplay speed
+change. Two-cell running additionally requires a checked path, described in the
+[spatial query plan](Spatial_Query_Plan.md).
 
 Sprite-frame selection and position interpolation sample that same timeline but
 need not have the same update count. A two-frame walk may accompany several
@@ -194,8 +208,11 @@ is not spare CPU time and does not promise a particular slide refresh rate.
 Keep unrelated actors' animation phases intact. Slide-only does not restart their
 or the moving actor's animation merely because a new position is drawn.
 
-The continuation animation is an explicit presentation choice. Finishing Walk right
-can select Idle right looping. Define whether the selected loop starts at its first
+At completion the temporary movement override ends and normal authored presentation
+selection resumes. "Idle" does not mean a hardcoded asset: logic may select a walk
+loop and later switch it to idle with an independent timer, subject to normal STOP2
+admission. Finishing Walk right can therefore select Idle right looping or retain
+an authored continuation loop. Define whether the selected loop starts at its first
 frame or resumes a retained phase before implementation; do not use an incidental
 current machine State or reset every Scene animation. A suspended transition resumes
 its own retained phase and remaining duration, not a new walk from frame one.
@@ -209,8 +226,8 @@ plus sliding until this path is implemented and qualified.
 
 ### New input during the transition
 
-The user has agreed that this needs an explicit rule rather than automatic snapping.
-Proposed first policy, to confirm with the prototype:
+Agreed policy: discard movement while busy, with menu and shell still available.
+The following controller details implement that policy and require qualification:
 
 - One in-flight movement transition per actor; no accumulating movement queue.
 - The movement controller admits the next turn only after its declared turn's
@@ -294,6 +311,14 @@ never interpret failed sampling as neutral. A legitimate long hold is different
 from a stuck sensor. Define that distinction before shipping, not by an arbitrary
 hidden timeout. No battery-life or frame-rate guarantee exists until measured.
 
+## Authoring corrections before new implementation
+
+First complete the [API143 authoring audit corrections](Studio_API143_Authoring_Audit.md):
+preserve shared flowchart links during duplication, add safe live authored inversion,
+and remove repeated unrelated work from live visibility edits. Qualify the packaged
+browser worker and publish matching contracts before resuming new spatial/movement
+facilities. These corrections do not change the canonical dungeon or firmware.
+
 ## Coordinated implementation sequence
 
 Each executable milestone includes versioned source contracts, discovery, public
@@ -307,6 +332,7 @@ at each stage, not speculative capabilities.
 | 1. Input foundation | Coherent normalized vector and named eight-direction semantics with explicit consumption policies | Hardware diagonal/deflection/neutral tests; preserve cardinal regressions; author Chapter 1 discrete gestures and analog inspection through public operations |
 | 2. Discrete diagonals | Eight-direction checked grid movement/facing and targeting compatibility | Confirm Chapter 1 corners/adjacency/turn cost on reference units; export and hardware-test C1-01/C1-02 without enabling continuous movement |
 | 2a. Optional grid transition | Fixed-camera slide and one-shot on a shared bounded timeline, then Follow-camera/lifecycle integration | Publicly author Instant, Slide, one-shot and combined modes; qualify input-busy policy, menu/shell, terminal endpoint and STOP2 on HW6 before GUI exposure |
+| 2b. Spatial queries | Common cell operands, named distance and bounded first enemy before wall; then multi-cell paths | Follow [the spatial audit and plan](Spatial_Query_Plan.md); connect authoring, preview, device admission and hardware for each slice |
 | 3. Active time | Gameplay tick, authored continuation and independent timers | Build from empty Scene; test held-stick wall pushing, neutral, scheduled wake, menu/shell and no sleep-time catch-up on device |
 | 4. Continuous top-down slice | Fractional displacement/collision, camera and live-to-idle presentation | One player, one enemy and a wall; analog speed and diagonals; repeat wake/move/rest/STOP2 with real renderer and packer |
 | 5. Rest completion | Minimal airborne/gravity/landing and knockback construction | Release mid-jump; land then sleep; enemy clock continues only according to authored policy; not a full platformer engine |

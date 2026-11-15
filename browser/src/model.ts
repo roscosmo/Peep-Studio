@@ -82,6 +82,7 @@ export type DocumentResult = {
   project_revision: number;
   preview_revision: number;
   preview_snapshot?: import("./preview").Preview;
+  preview_update_reason?: string | null;
   preview_update?:
     | "preserved"
     | "visual_updated"

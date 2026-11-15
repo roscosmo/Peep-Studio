@@ -73,7 +73,7 @@ app
     });
     await win.loadURL(`http://127.0.0.1:${server.address().port}/`);
     const result = await win.webContents.executeJavaScript(`(async () => {
-    const worker = new Worker('/peepos/worker.js', {type:'module'});
+    const worker = new Worker('/peepos/${require('../browser/runtime-release.json').revision}/worker.js', {type:'module'});
     const pending = new Map(); let sequence=0;
     worker.onmessage = ({data}) => { const p=pending.get(data.id); if(!p)return; pending.delete(data.id); data.error?p.reject(Error(data.error.message)):p.resolve(data.result); };
     worker.onerror = e => { for(const p of pending.values())p.reject(Error(e.message)); pending.clear(); };

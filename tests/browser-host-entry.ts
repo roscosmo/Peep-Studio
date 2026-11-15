@@ -31,3 +31,5 @@ export * as behavior from '../browser/src/behaviorAuthoring';
 export {ordinaryFlowCanvasCheck,behaviorCanvasCheck} from './browser-behavior-interactions';
 
 export {feedbackInspectorCheck} from './browser-feedback-interactions';
+
+export {liveVisualCheck} from "./browser-live-visual";

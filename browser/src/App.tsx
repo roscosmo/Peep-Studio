@@ -1,3 +1,4 @@
+import runtimePin from "../runtime-release.json";
 import {objectName,synchronizeObjectNames} from "./objectNames";
 import {GroupHierarchy,objectDrag} from "./GroupMembers";
 import {flowPlacements} from "./flowPlacements";
@@ -81,7 +82,7 @@ import {
   issueTarget,
 } from "./authoringFeedback";
 import { BrowserRuntime, fromBase64, toBase64 } from "./runtime";
-import { PreviewHost, type Preview } from "./preview";
+import { PreviewHost, visualRestartReason, type Preview } from "./preview";
 import { getBrowserSession } from "./browserSession";
 import { operationError } from "./operationErrors";
 import {
@@ -598,15 +599,13 @@ export default function App() {
       const naming=synchronizeObjectNames(document,cleanUnusedCells(document,latest,translateBehaviorCommands(latest,drafted.commands)),drafted.layout.objectNameModes);
       const commands=naming.commands;
       drafted.layout={...drafted.layout,objectNameModes:naming.modes};
-      const visual=commands.length>0&&commands.every(c=>c.kind==="object.set_defaults"&&Object.keys(c.properties as object).every(k=>k==="visible"));
+      const visual=commands.length>0&&commands.every(c=>c.kind==="object.set_defaults"&&Object.keys(c.properties as object).every(k=>k==="visible"||k==="inverted"));
       if(!visual)await stop(
         "Stopped because gameplay logic changed. Run starts the updated version.",
       );
-      const result = await runtime.current!.rpc<DocumentResult>(
-        "project.apply_commands",
-        { project_revision: document.project_revision, commands },
-      );
-      if(visual&&host.current!.snapshot){if(result.preview_update==="visual_updated"||result.preview_update==="preserved"){host.current!.acceptEdit(result);setPreview(host.current!.snapshot);}else await stop("Visibility change requires restarting this preview.");}
+      const params={project_revision:document.project_revision,commands};
+      const result = visual ? await host.current!.applyVisualEdit("project.apply_commands",params) : await runtime.current!.rpc<DocumentResult>("project.apply_commands",params);
+      if(visual)finishVisualEdit(result);
       const nextLayout = pruneLayout(
         layoutChange
           ? layoutChange(drafted.layout, result)
@@ -811,6 +810,12 @@ export default function App() {
       setStatus(download ? "Project downloaded" : "Saved in this browser");
     });
   }
+  function finishVisualEdit(result:DocumentResult){
+    if(result.preview_update==='restart_required'){
+      running.current=false;setRunning(false);setPreview(null);
+      setPreviewStatus({mode:'stopped',reason:visualRestartReason(result.preview_update_reason)});
+    } else setPreview(host.current!.snapshot);
+  }
   function history(operation: "undo" | "redo") {
     void perform(async () => {
       const step = journal.current.peek(operation);
@@ -819,13 +824,9 @@ export default function App() {
         if(!step.visual)await stop(
           `Stopped for ${operation} of a logic edit. Run starts the restored version.`,
         );
-        const result = await runtime.current!.rpc<DocumentResult>(
-          `project.${operation}`,
-          {
-            project_revision: current.current!.project_revision,
-          },
-        );
-        if(step.visual&&host.current!.snapshot){if(result.preview_update==="visual_updated"||result.preview_update==="preserved"){host.current!.acceptEdit(result);setPreview(host.current!.snapshot);}else await stop("Restored visibility requires restarting this preview.");}
+        const params={project_revision:current.current!.project_revision};
+        const result=step.visual?await host.current!.applyVisualEdit(`project.${operation}`,params):await runtime.current!.rpc<DocumentResult>(`project.${operation}`,params);
+        if(step.visual)finishVisualEdit(result);
         journal.current.finish(operation);
         adopt(result);
       } else journal.current.finish(operation);
@@ -2101,7 +2102,7 @@ export default function App() {
         </span>
 
         <span className="spacer" />
-        <span>API 140 · Local browser execution</span>
+        <span title={runtimePin.revision}>API {runtimePin.api} · Local browser execution</span>
       </footer>
       <input
         type="file"

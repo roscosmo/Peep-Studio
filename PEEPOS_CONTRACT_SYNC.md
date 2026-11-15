@@ -6,8 +6,8 @@ clone. It contains exactly the manifest-listed files, the original manifest, and
 Studio-generated `_snapshot.json` recording the remote, full commit, manifest
 version, every imported path, byte count, Git blob ID and SHA-256 hash.
 
-The current import is `81112f9667da4683d0271e25fe984895aaf6095a`, whose discovery
-declarations describe service API140 and protocol 1. The baseline
+The current import is `1cfac44e90044631b82ccf11ea8320eefa5818a3`, whose discovery
+declarations describe service API143 and protocol 1. The baseline
 `dad638688a23cda304adf8205d6543ab9bc14f30` predates the manifest and is refused.
 
 ## Explicit update
@@ -17,7 +17,7 @@ No npm dependencies need installing for these commands. Run in Studio:
 
 ```powershell
 Set-Location 'C:\Peepshow\Peep Studio'
-node scripts/sync-peepos-contract.cjs --revision 81112f9667da4683d0271e25fe984895aaf6095a
+node scripts/sync-peepos-contract.cjs --revision 1cfac44e90044631b82ccf11ea8320eefa5818a3
 node scripts/sync-peepos-contract.cjs --verify
 node --test tests/contract-sync.test.cjs
 ```

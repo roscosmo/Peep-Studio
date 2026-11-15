@@ -9,6 +9,8 @@ not overrides of a newer, specifically qualified contract.
 For the runnable browser distribution and its separate file transport, read the
 [browser backend integration guide](../tools/authoring/browser_runtime/README.md).
 The contract snapshot itself still does not contain the runtime binaries.
+For API143 live authored inversion and explicit preview restart reasons, read
+[the live visual editing contract](../docs/11%20Development%20Tools/Live_Visual_Editing_API119.md).
 
 PeepOS owns these files. Studio imports a read-only-in-practice reference snapshot
 at one full Git commit SHA; edits originate here and are explicitly reimported.
@@ -77,3 +79,14 @@ on complete success. Retain the previous snapshot on failure. Record the remote,
 resolved full SHA, manifest version and imported file list (preferably hashes too).
 Commit the sync tool, snapshot and metadata in Studio so offline fresh clones can
 read the contracts. Snapshot updates must be explicit, never automatic on launch.
+
+## Planned spatial and movement extensions
+
+The [spatial query audit and plan](../docs/03%20Engine%20API/Spatial_Query_Plan.md)
+and linked movement-transition plan distinguish existing API143 paths from proposed
+cell, distance, ranged-targeting and presentation facilities. They grant no new
+discovery capabilities; Studio must wait for the versioned implementation contract.
+
+The [API143 Studio authoring audit](../docs/03%20Engine%20API/Studio_API143_Authoring_Audit.md)
+records reproduced linked-flow duplication, live inversion and visibility-latency
+limitations plus planned corrections. It does not declare those corrections shipped.

@@ -488,6 +488,7 @@ class AuthoringService:
         self.shutdown_requested = False
         self._debug = None
         self._preview_update = "not_started"
+        self._preview_update_reason = None
         self._preview_scene_identities = {}
         from .processing_cache import ProcessingCache
         self._processing_cache = ProcessingCache()
@@ -510,6 +511,7 @@ class AuthoringService:
         self._preview = None
         self._preview_revision += 1
         self._preview_update = "not_started"
+        self._preview_update_reason = None
 
     def _prepare_preview_edit(self, updated: ProjectBundle):
         from .preview_edit import execution_identity, visual_candidate
@@ -517,29 +519,30 @@ class AuthoringService:
         if self._debug is not None:
             if execution_identity(self._bundle) != execution_identity(updated):
                 raise ProtocolError('PREVIEW_DEBUG_EDIT_REQUIRES_STOP', 'Abort pending work and stop debugging before executable edits')
-            return 'preserved', self._preview, self._preview_scene_identities
+            return 'preserved', self._preview, self._preview_scene_identities, None
         current = identities(updated) if self._preview is not None else {}
         baseline = self._preview_scene_identities
         if self._preview is not None:
             active = self._preview._scene['scene_id']
             if current.get(active) is not None and current.get(active) == baseline.get(active):
-                return "preserved", marked_copy(self._preview, stale_scenes(baseline, current)), baseline
+                return "preserved", marked_copy(self._preview, stale_scenes(baseline, current)), baseline, None
         elif execution_identity(self._bundle) == execution_identity(updated):
-            return "preserved", None, baseline
+            return "preserved", None, baseline, None
+        reasons = []
         try:
-            candidate = visual_candidate(self._bundle, updated, self._preview)
+            candidate = visual_candidate(self._bundle, updated, self._preview, reasons=reasons)
         except (ValueError, KeyError, TypeError) as exc:
             raise ProtocolError("PREVIEW_VISUAL_UPDATE_FAILED", str(exc)) from exc
         if candidate is not None:
             active = candidate._scene['scene_id']
             baseline = {**baseline, active: current[active]}
-            return "visual_updated", marked_copy(candidate, stale_scenes(baseline, current)), baseline
+            return "visual_updated", marked_copy(candidate, stale_scenes(baseline, current)), baseline, None
         from .scope_preview_host import require_stopped_before_replacement
         require_stopped_before_replacement(self._preview)
-        return "restart_required", None, {}
+        return "restart_required", None, {}, reasons[0] if reasons else "execution_change"
 
     def _finish_preview_edit(self, prepared) -> None:
-        outcome, candidate, baseline = prepared
+        outcome, candidate, baseline, reason = prepared
         had_preview = self._preview is not None
         if outcome == "restart_required":
             self._invalidate_preview()
@@ -547,6 +550,7 @@ class AuthoringService:
             self._preview = candidate
         self._preview_scene_identities = baseline
         self._preview_update = outcome if had_preview else "not_started"
+        self._preview_update_reason = reason if had_preview else None
 
     def _project_document_result(self, bundle: ProjectBundle) -> dict[str, Any]:
         from .world_authoring import report as world_report
@@ -558,6 +562,7 @@ class AuthoringService:
             "valid": bundle.valid,
             "preview_revision": self._preview_revision,
             "preview_update": self._preview_update,
+            "preview_update_reason": self._preview_update_reason,
             "preview_dependencies": dependency_report(self._preview),
             "preview_snapshot": self._preview_result(self._preview.snapshot())
                 if self._preview_update == "visual_updated" and self._preview is not None else None,
@@ -1080,6 +1085,7 @@ class AuthoringService:
         self._preview = None
         self._preview_revision += 1
         self._preview_update = "not_started"
+        self._preview_update_reason = None
         self._saved_sha256 = _semantic_sha256(bundle)
         self._undo_stack.clear()
         self._redo_stack.clear()

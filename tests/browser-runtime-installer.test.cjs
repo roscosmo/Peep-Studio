@@ -1,3 +1,4 @@
+const pin = require("../browser/runtime-release.json");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { unzip } = require("../scripts/install-browser-runtime.cjs");
@@ -57,7 +58,7 @@ test("runtime extractor rejects missing or truncated directory data", () => {
 });
 test("failed replacement preserves the installed runtime", async () => {
   const root = path.resolve(__dirname, "..");
-  const manifest = path.join(root, "browser/public/peepos/manifest.json");
+  const manifest = path.join(root, `browser/public/peepos/${pin.revision}/manifest.json`);
   const before = await fs.readFile(manifest);
   await fs.mkdir(path.join(root, "dist-test/browser-installer"), {
     recursive: true,

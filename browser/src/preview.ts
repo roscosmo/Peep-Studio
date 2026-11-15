@@ -184,6 +184,21 @@ export class PreviewHost {
     this.operationSequence++;
     return this.settle();
   }
+  async applyVisualEdit(operation:string,params:Record<string,unknown>):Promise<DocumentResult> {
+    let result:DocumentResult;
+    try { result=await this.runtime.rpc<DocumentResult>(operation,params); }
+    catch(error){
+      if(!(error instanceof PublicError)||error.code!=='PREVIEW_AUDIO_STOP_REQUIRED')throw error;
+      // Rejected edits have no source/history effects. Acknowledge actual audio
+      // completion before the one contract-directed retry.
+      await this.pause();
+      result=await this.runtime.rpc<DocumentResult>(operation,params);
+    }
+    if(result.preview_update==='restart_required'){
+      await this.stopAudio();this.snapshot=null;this.paused=false;this.held.clear();
+    } else if(this.snapshot)this.acceptEdit(result);
+    return result;
+  }
   acceptEdit(document: DocumentResult) {
     if (!this.snapshot) return;
     if(document.preview_update === "visual_updated" && document.preview_snapshot){this.snapshot=document.preview_snapshot;return;}
@@ -259,4 +274,14 @@ export class PreviewHost {
       }
     }
   }
+}
+
+export function visualRestartReason(reason?:string|null):string {
+ const reasons:Record<string,string>={
+  world_object:'This object belongs to the map.',menu_object:'This object belongs to a menu.',
+  inversion_writer:'Game logic controls this object’s inversion.',runtime_override:'Gameplay currently overrides this property.',
+  state_override:'The active State overrides this property.',pending_modal:'A menu transition is pending.',
+  execution_change:'This edit changes running game content.'
+ };
+ return `${reasons[reason??'']??'This edit cannot be applied to the running game.'} Edit kept. Run to restart.`;
 }
