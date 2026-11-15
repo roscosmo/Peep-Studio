@@ -1,3 +1,4 @@
+import {AudioWorkspace} from "./AudioWorkspace";
 import {MapObjectArtwork} from "./MapObjectArtwork";
 import {AnimationEditor} from "./AnimationEditor";
 import {AnimationPreview} from "./AnimationPreview";
@@ -14,7 +15,9 @@ import { frameURL } from "./VisualWorkspace";
 import { rectangularFrames, type SheetSlice } from "./visualAuthoring";
 
 type ImportDraft = { file: File; image: string; width: number; height: number; assetId?:string; initial?:ArtworkSource };
-export function AssetsWorkspace({animationId,selectAnimation,edit,doc, selected, select, importPNG, busy, place,artworkSources,inspector,selectedSheet,selectSheet,renameSheet,deleteSheet}: {
+export function AssetsWorkspace({readSound,importSound,animationId,selectAnimation,edit,doc, selected, select, importPNG, busy, place,artworkSources,inspector,selectedSheet,selectSheet,renameSheet,deleteSheet}: {
+  readSound:(path:string)=>Promise<string>;
+  importSound:(name:string,wav:Uint8Array,done:()=>void)=>void;
   animationId:string;selectAnimation:(id:string)=>void;
   edit:(commands:Command[],after?:()=>void)=>void;
   inspector:HTMLElement|null; selectedSheet:string; selectSheet:(id:string)=>void; renameSheet:(id:string,name:string)=>void; deleteSheet:()=>void;
@@ -23,6 +26,8 @@ export function AssetsWorkspace({animationId,selectAnimation,edit,doc, selected,
   artworkSources:Record<string,ArtworkSource>;
   busy: boolean; place: (frame: string) => void;
 }) {
+  const [tab,setTab]=useState("sprites");
+  const tabs=<nav className="asset-tabs" aria-label="Asset type"><button aria-pressed={tab==="sprites"} onClick={()=>setTab("sprites")}>Sprites</button><button aria-pressed={tab==="audio"} onClick={()=>setTab("audio")}>Audio</button></nav>;
   const animation=doc.document.animations?.find(a=>a.animation_id===animationId);
   const file = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState<ImportDraft | null>(null);
@@ -62,7 +67,8 @@ export function AssetsWorkspace({animationId,selectAnimation,edit,doc, selected,
     <button disabled={busy||!selectedFrames.length} onClick={createAnimation}>Create animation</button>
     {selectedFrames.length===1&&<button onClick={()=>place(selectedFrames[0].frame_id)}>Place in Scene</button>}
     <button onClick={()=>selectSheet(frameSheet.asset_id)}>Select spritesheet</button></>:<h2>Sprites</h2>;
-  return <section className="assets-workspace sheet-workspace">
+  if(tab==="audio")return <div className="asset-tab-workspace">{tabs}<AudioWorkspace doc={doc} inspector={inspector} busy={busy} edit={edit} importSound={importSound} readSound={readSound}/></div>;
+  return <section className="assets-workspace sheet-workspace">{tabs}
     {!draft&&inspector&&createPortal(inspectorContent,inspector)}
     <header><h2>{draft ? "Import spritesheet" : "Sprites"}</h2><div className="sheet-toolbar">
       <button aria-label="Zoom sheet out" onClick={()=>setZoom(z=>sheetZoomStep(z,-1))}><Minus size={16}/></button><span>{Math.round(zoom*100)}%</span>

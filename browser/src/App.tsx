@@ -1,3 +1,4 @@
+import {audioImportCommands,type AudioSupport} from "./audioAuthoring";
 import {gameplayGroups,newGroup} from './gameplayGroups';
 import {GameplayGroupInspector} from './GameplayGroupInspector';
 import {withActionDrafts,extractActionDrafts} from "./actionDrafts";
@@ -198,6 +199,7 @@ export default function App() {
     [tool, setTool] = useState<Tool>("select"),
     [inspector, setInspector] = useState(true),
     [emulatorVisible, setEmulatorVisible] = useState(false),
+    [liveMap, setLiveMap] = useState(false),
     [projectPaneVisible, setProjectPaneVisible] = useState(true),
     [showProblems, setShowProblems] = useState(false),
     [preview, setPreview] = useState<Preview | null>(null),
@@ -270,6 +272,18 @@ export default function App() {
     setTool("select");
     setPlacementTool("select");
     setTriggerState(null);
+  }
+  function importSound(name:string,wav:Uint8Array,imported:()=>void){
+    void perform(async()=>{
+      if(!current.current)return;
+      const hello=await runtime.current!.rpc<{state_scene_audio:AudioSupport}>("service.hello",{});
+      const id="sound_"+crypto.randomUUID().replaceAll("-", ""),path="imports/"+id+".wav";
+      const commands=audioImportCommands(current.current,id,path,name,hello.state_scene_audio);
+      await runtime.current!.transport("file.write",{root,path,data_base64:toBase64(wav)});
+      await stop("Stopped because sound assets changed. Run starts the updated version.");
+      const result=await runtime.current!.rpc<DocumentResult>("project.apply_commands",{project_revision:current.current.project_revision,commands});
+      journal.current.record("backend",journal.current.layout);adopt(result);imported();setStatus("Sound imported · not saved");
+    });
   }
   function importSprite(file: File, slice: SheetSlice, imported: () => void, prepared:PreparedArtwork, existingId?:string) {
     void perform(async () => {
@@ -577,20 +591,22 @@ export default function App() {
       )!;
       const drafted=extractActionDrafts(latest,build(withActionDrafts(behaviorScene(latest),journal.current.layout),document),journal.current.layout);
       const commands = cleanUnusedCells(document,latest,translateBehaviorCommands(latest,drafted.commands));
-      await stop(
+      const visual=commands.length>0&&commands.every(c=>c.kind==="object.set_defaults"&&Object.keys(c.properties as object).every(k=>k==="visible"));
+      if(!visual)await stop(
         "Stopped because gameplay logic changed. Run starts the updated version.",
       );
       const result = await runtime.current!.rpc<DocumentResult>(
         "project.apply_commands",
         { project_revision: document.project_revision, commands },
       );
+      if(visual&&host.current!.snapshot){if(result.preview_update==="visual_updated"||result.preview_update==="preserved"){host.current!.acceptEdit(result);setPreview(host.current!.snapshot);}else await stop("Visibility change requires restarting this preview.");}
       const nextLayout = pruneLayout(
         layoutChange
           ? layoutChange(drafted.layout, result)
           : drafted.layout,
         result,
       );
-      journal.current.record(result.project_revision !== document.project_revision?"backend":"layout", nextLayout);
+      journal.current.record(result.project_revision !== document.project_revision?"backend":"layout", nextLayout, visual);
       adopt(result);
       publishLayout();
       after?.();
@@ -793,7 +809,7 @@ export default function App() {
       const step = journal.current.peek(operation);
       if (!step) return;
       if (step.kind === "backend") {
-        await stop(
+        if(!step.visual)await stop(
           `Stopped for ${operation} of a logic edit. Run starts the restored version.`,
         );
         const result = await runtime.current!.rpc<DocumentResult>(
@@ -802,6 +818,7 @@ export default function App() {
             project_revision: current.current!.project_revision,
           },
         );
+        if(step.visual&&host.current!.snapshot){if(result.preview_update==="visual_updated"||result.preview_update==="preserved"){host.current!.acceptEdit(result);setPreview(host.current!.snapshot);}else await stop("Restored visibility requires restarting this preview.");}
         journal.current.finish(operation);
         adopt(result);
       } else journal.current.finish(operation);
@@ -1206,6 +1223,8 @@ export default function App() {
         <ProjectPanel>
           {emulatorVisible && (
             <EmulatorDock
+              liveMap={liveMap}
+              toggleLiveMap={()=>{setLiveMap(v=>!v);if(!liveMap)switchWorkspace("map");}}
               preview={preview}
               status={previewStatus}
               problemCount={feedback.errors.length+feedback.unfinished.length}
@@ -1433,7 +1452,7 @@ export default function App() {
             )}
           </div>
         ) : doc && workspace === "map" ? (
-          <MapWorkspace focusCamera={selection.kind==="camera"} selectCamera={id=>{setSceneId(id);selected({kind:"camera",id});}} showInspector={()=>setInspector(true)} focusToken={selection} focusObject={selection.kind==="mapObject"?selection.id:undefined} selectObject={(id,target)=>{if(target)setSceneId(target);selected({kind:"mapObject",id});}} chooseScene={id=>{setSceneId(id);selected({kind:"scene",id});}} openScene={()=>{switchWorkspace("scene");selected({kind:"scene",id:scene?.scene_id??"main"});}} sceneId={scene?.scene_id} key={root} artworkSources={layout.artworkSources??{}} doc={doc} names={layout.mapNames??{}} chosen={selectedMap || mapBinding(scene)?.asset_ref || ""} choose={id=>selected({kind:"map",id})}
+          <MapWorkspace livePreview={liveMap&&(isRunning||previewStatus.mode==="paused")?preview:null} focusCamera={selection.kind==="camera"} selectCamera={id=>{setSceneId(id);selected({kind:"camera",id});}} showInspector={()=>setInspector(true)} focusToken={selection} focusObject={selection.kind==="mapObject"?selection.id:undefined} selectObject={(id,target)=>{if(target)setSceneId(target);selected({kind:"mapObject",id});}} chooseScene={id=>{setSceneId(id);selected({kind:"scene",id});}} openScene={()=>{switchWorkspace("scene");selected({kind:"scene",id:scene?.scene_id??"main"});}} sceneId={scene?.scene_id} key={root} artworkSources={layout.artworkSources??{}} doc={doc} names={layout.mapNames??{}} chosen={selectedMap || mapBinding(scene)?.asset_ref || ""} choose={id=>selected({kind:"map",id})}
             openBehavior={(id,sceneId)=>{setSceneId(sceneId);switchWorkspace("logic");const s=doc.document.scenes.find(s=>s.scene_id===sceneId)!;selected({kind:"machine",id:behaviorKey(id,behaviors(s).behaviors.find(b=>b.behavior_id===id)!.machine_logic.machines[0].machine_id)});}}
             inspector={mapInspector} commit={commitMap} rename={renameMap} busy={busy||!newModel} memory={mapMemory.current}
             readImage={async path=>{const r=await runtime.current!.transport<{data_base64:string}>("file.read",{root,path});return `data:image/png;base64,${r.data_base64}`;}}
@@ -1452,6 +1471,8 @@ export default function App() {
             selected={selection.kind === "asset" ? selection.id : ""}
             select={(id) => selected({ kind: "asset", id })}
             importPNG={importSprite}
+            importSound={importSound}
+            readSound={async path=>(await runtime.current!.transport<{data_base64:string}>("file.read",{root,path})).data_base64}
             artworkSources={layout.artworkSources??{}}
             busy={busy || !newModel}
             place={(id) => {

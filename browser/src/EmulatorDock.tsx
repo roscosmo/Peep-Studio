@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { List, Play, Pause, Square } from "lucide-react";
+import { List, Map as MapIcon, Play, Pause, Square } from "lucide-react";
 import type { Preview } from "./preview";
 import { fromBase64 } from "./runtime";
 import "./EmulatorDock.css";
@@ -20,6 +20,8 @@ type Status = {
   reason: string;
 };
 type Props = {
+  liveMap:boolean;
+  toggleLiveMap:()=>void;
   problemCount?:number;
   showProblems?:()=>void;
   preview: Preview | null;
@@ -138,6 +140,7 @@ export function EmulatorDock(props: Props) {
           <button title="Stop" aria-label="Stop" disabled={props.busy||(!props.running&&!paused)} onClick={props.stop}><Square size={16}/></button>
         </div>
         <span className="device-header-drag"/>
+        <button title="Live map" aria-label="Live map" aria-pressed={props.liveMap} onClick={props.toggleLiveMap}><MapIcon size={16}/></button>
         <button title="Active States" aria-label="Active States" aria-expanded={showStates} onClick={()=>setShowStates(!showStates)}><List size={16}/></button>
         <button onClick={()=>setPanel(p=>constrain({...p,floating:!p.floating}))}>{panel.floating?'Dock':'Float'}</button>
       </header>

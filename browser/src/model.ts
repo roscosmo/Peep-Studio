@@ -81,6 +81,7 @@ export type Issue = { code: string; message: string; path?: string };
 export type DocumentResult = {
   project_revision: number;
   preview_revision: number;
+  preview_snapshot?: import("./preview").Preview;
   preview_update?:
     | "preserved"
     | "visual_updated"
@@ -109,7 +110,8 @@ export type DocumentResult = {
     animations?: AnimationClip[];
     map_assets?: import("./mapAuthoring").MapAsset[];
     compiled_asset_frames?: SpriteFrame[];
-    audio_cues?: { cue_id: string }[];
+    audio_cues?: import("./audioAuthoring").AudioCue[];
+    audio_assets?: import("./audioAuthoring").AudioAsset[];
   };
   execution_issues?: Issue[];
   build_issues?: Issue[];

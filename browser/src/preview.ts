@@ -1,6 +1,11 @@
-import { BrowserRuntime, fromBase64 } from "./runtime";
+import { BrowserRuntime, PublicError, fromBase64 } from "./runtime";
 import type { DocumentResult } from "./model";
+type SoundEvent={cue_id:string;volume:number};
 export type Preview = {
+  world?: {camera:{x:number;y:number}};
+  objects?: {object_id:string;effective:{x:number;y:number;width:number;height:number;visible:boolean;visual_ref?:string;static_frame_ref?:string|null;inverted?:boolean;z_order?:number}}[];
+  entry_events?:SoundEvent[];
+  input?:{audio_events?:SoundEvent[]};
   scene?: { scene_id: string };
   project_revision: number;
   preview_revision: number;
@@ -39,6 +44,8 @@ export class PreviewHost {
     { scope: string; ended: Promise<void>; stopping?: boolean }
   >();
   private sequence = 0;
+  private legacyAudioRevision = -1;
+  private operationSequence = 0;
   constructor(private runtime: BrowserRuntime) {}
   unlock() {
     this.audio ??= new AudioContext();
@@ -77,10 +84,17 @@ export class PreviewHost {
       preview_revision: this.snapshot.preview_revision,
       ...params,
     });
+    this.operationSequence++;
     return this.snapshot;
   }
   private async settle(suspended = false) {
-    if (!this.snapshot?.scope_input) return this.snapshot;
+    if (!this.snapshot?.scope_input) {
+      if(this.snapshot&&!suspended&&this.operationSequence!==this.legacyAudioRevision){
+        this.legacyAudioRevision=this.operationSequence;
+        for(const event of [...(this.snapshot.entry_events??[]),...(this.snapshot.input?.audio_events??[])])this.playSound(event,"scene");
+      }
+      return this.snapshot;
+    }
     const pending = this.snapshot.scope_audio?.pending_stop;
     if (pending) {
       let success = false;
@@ -116,6 +130,11 @@ export class PreviewHost {
         taken.scope_audio.epochs?.[command.audio_scope] !== command.audio_epoch
       )
         continue;
+      this.playSound(command,command.audio_scope);
+    }
+    return this.snapshot;
+  }
+  private playSound(command:SoundEvent,scope:string){
       const buffer = this.buffers.get(command.cue_id);
       if (!buffer) throw Error(`Sound ${command.cue_id} was not prepared.`);
       const source = this.audio!.createBufferSource(),
@@ -131,21 +150,25 @@ export class PreviewHost {
           resolve();
         };
       });
-      this.voices.set(source, { scope: command.audio_scope, ended });
+      this.voices.set(source, { scope, ended });
       source.start();
-    }
-    return this.snapshot;
   }
   async start(document: DocumentResult, sceneId: string) {
     await this.stop();
     this.buffers.clear();
     this.sequence = 0;
+    this.legacyAudioRevision = -1;
     for (const cue of document.document.audio_cues ?? []) {
-      const r = await this.runtime.rpc("project.audio_audition", {
+      let r;
+      try { r = await this.runtime.rpc("project.audio_audition", {
         project_revision: document.project_revision,
         cue_id: cue.cue_id,
         scope_host: { version: 1 },
-      });
+      }); } catch(error) {
+        // Unused cues are intentionally absent from the compiled package.
+        if(error instanceof PublicError && error.code === "AUDIO_CUE_NOT_FOUND")continue;
+        throw error;
+      }
       this.buffers.set(
         cue.cue_id,
         await this.audio!.decodeAudioData(
@@ -158,10 +181,12 @@ export class PreviewHost {
       scene_id: sceneId,
       scope_host: { version: 1 },
     });
+    this.operationSequence++;
     return this.settle();
   }
   acceptEdit(document: DocumentResult) {
     if (!this.snapshot) return;
+    if(document.preview_update === "visual_updated" && document.preview_snapshot){this.snapshot=document.preview_snapshot;return;}
     if (document.preview_update !== "preserved")
       throw Error("Preview requires restarting after this edit.");
     this.snapshot = {

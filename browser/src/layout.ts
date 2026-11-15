@@ -484,7 +484,7 @@ export function initializeLayout(
     }
   return copy;
 }
-type Step = { kind: "layout" | "backend"; before: Layout; after: Layout };
+type Step = { visual?: boolean; kind: "layout" | "backend"; before: Layout; after: Layout };
 // One chronological history, with backend operations only for semantic steps.
 export class EditHistory {
   layout = emptyLayout();
@@ -512,7 +512,7 @@ export class EditHistory {
   peek(direction: "undo" | "redo") {
     return this.steps[direction === "undo" ? this.cursor - 1 : this.cursor];
   }
-  record(kind: Step["kind"], after: Layout) {
+  record(kind: Step["kind"], after: Layout, visual = false) {
     if (
       kind === "layout" &&
       JSON.stringify(after) === JSON.stringify(this.layout)
@@ -520,7 +520,7 @@ export class EditHistory {
       return;
     this.steps.splice(this.cursor);
     this.steps.push({
-      kind,
+      kind, visual,
       before: structuredClone(this.layout),
       after: structuredClone(after),
     });
