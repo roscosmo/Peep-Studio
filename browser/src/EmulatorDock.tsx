@@ -1,9 +1,20 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, Play, Pause, Square } from "lucide-react";
+import { List, Play, Pause, Square } from "lucide-react";
 import type { Preview } from "./preview";
 import { fromBase64 } from "./runtime";
 import "./EmulatorDock.css";
 
+type Panel = {floating:boolean;x:number;y:number;width:number;height:number};
+const panelKey="peep-studio.emulator-panel";
+function constrain(p:Panel):Panel{
+ const width=Math.min(Math.max(260,p.width),window.innerWidth),height=Math.min(Math.max(320,p.height),Math.max(100,window.innerHeight-76));
+ return {...p,width,height,x:Math.max(0,Math.min(p.x,window.innerWidth-width)),y:Math.max(76,Math.min(p.y,window.innerHeight-height))};
+}
+function readPanel():Panel{
+ const fallback={floating:false,x:340,y:100,width:340,height:480};
+ try{const p=JSON.parse(localStorage.getItem(panelKey)??'null');if(p&&typeof p.floating==='boolean'&&['x','y','width','height'].every(k=>Number.isFinite(p[k])))return constrain(p);}catch{}
+ return constrain(fallback);
+}
 type Status = {
   mode: "idle" | "running" | "paused" | "stopped" | "error";
   reason: string;
@@ -56,7 +67,26 @@ function Frame({ preview }: { preview: Preview | null }) {
 
 /** Presentation only. The page-owned PreviewHost keeps running when this hides. */
 export function EmulatorDock(props: Props) {
-  const [expanded, setExpanded] = useState(true);
+  const [panel,setPanel]=useState(readPanel);
+  const drag=useRef<{x:number;y:number;panel:Panel;edge:string}|null>(null);
+  useEffect(()=>{try{localStorage.setItem(panelKey,JSON.stringify(panel));}catch{}},[panel]);
+  useEffect(()=>{const resize=()=>setPanel(p=>constrain(p));window.addEventListener('resize',resize);return()=>window.removeEventListener('resize',resize);},[]);
+  function begin(event:React.PointerEvent<HTMLElement>,edge:string){
+    if(event.button!==0||!panel.floating)return;
+    event.preventDefault();event.stopPropagation();event.currentTarget.setPointerCapture(event.pointerId);
+    drag.current={x:event.clientX,y:event.clientY,panel,edge};
+  }
+  function move(event:React.PointerEvent<HTMLElement>){
+    const d=drag.current;if(!d)return;const dx=event.clientX-d.x,dy=event.clientY-d.y,p={...d.panel};
+    if(d.edge==='move'){p.x+=dx;p.y+=dy;}else{
+      if(d.edge.includes('e'))p.width+=dx;if(d.edge.includes('s'))p.height+=dy;
+      if(d.edge.includes('w')){p.width=Math.max(260,p.width-dx);p.x=d.panel.x+d.panel.width-p.width;}
+      if(d.edge.includes('n')){p.height=Math.max(320,p.height-dy);p.y=d.panel.y+d.panel.height-p.height;}
+    }
+    setPanel(constrain(p));
+  }
+  const end=()=>{drag.current=null;};
+  const [showStates, setShowStates] = useState(false);
   const release = useRef(props.releaseInputs);
   release.current = props.releaseInputs;
   useEffect(() => () => release.current(), []);
@@ -97,10 +127,22 @@ export function EmulatorDock(props: Props) {
   const paused = props.status.mode === "paused";
   return (
     <section
-      className="device-dock"
+      className={`device-dock ${panel.floating?"device-floating":""}`}
+      style={panel.floating?{left:panel.x,top:panel.y,width:panel.width,height:panel.height}:undefined}
       id="device-emulator"
       aria-label="Device emulator"
     >
+      <header className="device-panel-header" onPointerDown={e=>{if(!(e.target as HTMLElement).closest('button'))begin(e,'move');}} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>
+        <div className="device-header-playback">
+          <button title={props.running?'Pause':paused?'Resume':'Run'} aria-label={props.running?'Pause':paused?'Resume':'Run'} disabled={props.busy||!props.canRun} onClick={props.running?props.pause:props.run}>{props.running?<Pause size={16}/>:<Play size={16}/>}</button>
+          <button title="Stop" aria-label="Stop" disabled={props.busy||(!props.running&&!paused)} onClick={props.stop}><Square size={16}/></button>
+        </div>
+        <span className="device-header-drag"/>
+        <button title="Active States" aria-label="Active States" aria-expanded={showStates} onClick={()=>setShowStates(!showStates)}><List size={16}/></button>
+        <button onClick={()=>setPanel(p=>constrain({...p,floating:!p.floating}))}>{panel.floating?'Dock':'Float'}</button>
+      </header>
+      {panel.floating&&['n','s','e','w','ne','nw','se','sw'].map(edge=><div key={edge} className={`device-resize device-resize-${edge}`} onPointerDown={e=>begin(e,edge)} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}/>)}
+      <div className="device-panel-content">
       <div className="device-screen">
         {props.preview?.framebuffer ? (
           <Frame preview={props.preview} />
@@ -108,89 +150,18 @@ export function EmulatorDock(props: Props) {
           <div className="device-placeholder">Stopped</div>
         )}
       </div>
-      <div className={`device-controls ${expanded ? "" : "collapsed"}`}>
-        <button
-          className="device-collapse"
-          aria-expanded={expanded}
-          aria-controls="device-input-controls"
-          title={
-            expanded ? "Collapse device controls" : "Expand device controls"
-          }
-          aria-label={
-            expanded ? "Collapse device controls" : "Expand device controls"
-          }
-          onClick={() => {
-            if (expanded) props.releaseInputs();
-            setExpanded(!expanded);
-          }}
-        >
-          {expanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
-        </button>
-        {expanded && (
-          <div className="device-directions" id="device-input-controls">
-            {input("JOY_UP", "↑", "direction-up")}
-            {input("JOY_LEFT", "←", "direction-left")}
-            {input("JOY_RIGHT", "→", "direction-right")}
-            {input("JOY_DOWN", "↓", "direction-down")}
-          </div>
-        )}
-        <div className="device-center">
-          <div className="device-transport">
-            <button
-              disabled={props.busy || !props.canRun}
-              onClick={props.running ? props.pause : props.run}
-            >
-              {props.running ? <Pause size={14} /> : <Play size={14} />}
-              {props.running ? "Pause" : paused ? "Resume" : "Run"}
-            </button>
-            <button
-              disabled={props.busy || (!props.running && !paused)}
-              onClick={props.stop}
-            >
-              <Square size={13} />
-              Stop
-            </button>
-          </div>
-          {expanded && input("BUTTON_START", "START", "start")}
+      <div className="device-controls device-input-strip">
+        <div className="device-directions">
+          {input("JOY_UP","↑","direction-up")}{input("JOY_LEFT","←","direction-left")}{input("JOY_RIGHT","→","direction-right")}{input("JOY_DOWN","↓","direction-down")}
         </div>
-        {expanded && (
-          <div className="device-buttons">
-            {input("BUTTON_L", "L", "shoulder left")}
-            {input("BUTTON_R", "R", "shoulder right")}
-            {input("BUTTON_B", "B", "face")}
-            {input("BUTTON_A", "A", "face")}
-          </div>
-        )}
+        <div className="device-center">{input("BUTTON_START","START","start")}</div>
+        <div className="device-buttons">
+          {input("BUTTON_L","L","shoulder left")}{input("BUTTON_R","R","shoulder right")}{input("BUTTON_B","B","face")}{input("BUTTON_A","A","face")}
+        </div>
       </div>
-      <div
-        className="device-status"
-        data-mode={props.status.mode}
-        role="status"
-      >
-        {props.status.mode==='error'&&props.status.reason==='Cannot run'?<button onClick={props.showProblems}>Cannot run · {props.problemCount??0} problem{props.problemCount===1?'':'s'}</button>:<><span>{props.sceneName}</span>
-        <span>
-          {props.status.mode === "running"
-            ? "Running"
-            : props.status.mode === "idle"
-              ? "Ready"
-              : props.status.reason}
-        </span></>}
+      {props.status.mode==='error'&&<div className="device-status" role="alert">{props.status.reason==='Cannot run'?<button onClick={props.showProblems}>Cannot run · {props.problemCount??0} problems</button>:props.status.reason}</div>}
+      {showStates&&<div className="device-state-details"><dl>{props.states.map(state=><div key={state.id}><dt>{state.machine}</dt><dd>{state.state}</dd></div>)}</dl></div>}
       </div>
-      {!!props.states.length && (
-        <details className="device-state-details">
-          <summary>
-            {props.running || paused ? "Active States" : "Last States"}
-          </summary>
-          <dl>
-            {props.states.map((state) => (
-              <div key={state.id}>
-                <dt>{state.machine}</dt>
-                <dd>{state.state}</dd>
-              </div>
-            ))}
-          </dl>
-        </details>
-      )}
     </section>
   );
 }

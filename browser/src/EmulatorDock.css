@@ -27,8 +27,8 @@
   font-size: 12px;
 }
 .device-controls {
-  --direction-size: clamp(24px, 10cqw, 52px);
-  --face-size: clamp(28px, 12cqw, 64px);
+  --direction-size: clamp(24px, 8cqw, 34px);
+  --face-size: clamp(28px, 10cqw, 42px);
   position: relative;
   display: grid;
   grid-template-columns:
@@ -36,7 +36,7 @@
     calc(var(--face-size) * 2 + 10px);
   align-items: center;
   gap: 4px;
-  padding: 9px 6px 12px;
+  padding: 5px 8px;
 }
 .device-dock button {
   display: grid;
@@ -93,7 +93,7 @@
 .device-center {
   display: grid;
   min-width: 0;
-  gap: 7px;
+  gap: 4px;
   justify-items: center;
 }
 .device-transport {
@@ -120,8 +120,8 @@
   display: grid;
   grid-template-columns: repeat(2, var(--face-size));
   column-gap: 10px;
-  row-gap: 12px;
-  padding-top: 5px;
+  row-gap: 6px;
+  padding-top: 0;
   justify-content: end;
 }
 .device-buttons button {
@@ -153,7 +153,7 @@
   display: flex;
   justify-content: space-between;
   gap: 10px;
-  padding: 4px 10px;
+  padding: 2px 8px;
   font-size: 11px;
   color: #63736a;
   overflow-wrap: anywhere;
@@ -162,7 +162,7 @@
   color: #a04436;
 }
 .device-state-details {
-  padding: 4px 10px 8px;
+  padding: 2px 8px 4px;
   font-size: 11px;
 }
 .device-state-details summary {
@@ -191,3 +191,41 @@
     min-height: 38px;
   }
 }
+
+.device-panel-header{display:flex;align-items:center;gap:6px;padding:3px 8px;touch-action:none;border-bottom:1px solid #789487}.device-panel-header strong{flex:1;font-size:12px}.device-panel-header button{padding:2px 7px;min-height:26px;font-size:11px}.device-floating{position:fixed;z-index:90;border:1px solid #789487;border-radius:10px;box-shadow:0 8px 28px #0005;display:flex;flex-direction:column;overflow:visible}.device-floating .device-panel-header{cursor:move}.device-panel-content{min-height:0}.device-floating .device-panel-content{overflow:auto;flex:1;display:flex;flex-direction:column}.device-floating .device-screen{flex:1;min-height:100px;overflow:hidden;display:flex;align-items:center;justify-content:center;background:#0f0f0f}.device-floating .device-frame{height:100%;max-height:100%;object-fit:contain}.device-floating .device-placeholder{height:100%;aspect-ratio:auto}.device-resize{position:absolute;z-index:3;touch-action:none}.device-resize-n,.device-resize-s{height:8px;left:8px;right:8px;cursor:ns-resize}.device-resize-n{top:-4px}.device-resize-s{bottom:-4px}.device-resize-e,.device-resize-w{width:8px;top:8px;bottom:8px;cursor:ew-resize}.device-resize-e{right:-4px}.device-resize-w{left:-4px}.device-resize-ne,.device-resize-nw,.device-resize-se,.device-resize-sw{width:14px;height:14px}.device-resize-ne{right:-5px;top:-5px;cursor:nesw-resize}.device-resize-nw{left:-5px;top:-5px;cursor:nwse-resize}.device-resize-se{right:-5px;bottom:-5px;cursor:nwse-resize}.device-resize-sw{left:-5px;bottom:-5px;cursor:nesw-resize}
+
+.device-controls,.device-status,.device-state-details{flex-shrink:0}
+.device-controls{justify-content:space-between}
+.device-transport button{justify-content:center;gap:5px}
+.device-panel-header button{margin:0}
+@media(pointer:coarse){
+ .device-controls{--direction-size:36px;--face-size:44px}
+ .device-panel-header button{min-height:36px;min-width:36px}
+ .device-center .start{height:36px}
+}
+
+/* One transport header and one input strip; no reserved status rows. */
+.device-header-playback{display:flex;gap:5px}
+.device-header-playback button{background:#ffec99}
+.device-header-drag{flex:1;align-self:stretch;min-width:12px}
+.device-panel-header button{min-width:28px;min-height:28px}
+/* Scale the whole control arrangement with the panel, not just its outer gaps. */
+.device-input-strip{
+ --control-size:12.8cqw;
+ --direction-size:var(--control-size);
+ --face-size:var(--control-size);
+ grid-template-columns:calc(var(--control-size) * 3) calc(var(--control-size) * 1.55) calc(var(--control-size) * 2.18);
+ justify-content:space-evenly;
+ gap:calc(var(--control-size) * .18);
+ padding:6px 8px;
+}
+.device-input-strip .device-directions{position:relative;display:block;width:calc(var(--control-size) * 3);height:calc(var(--control-size) * 2)}
+.device-input-strip .device-directions button{position:absolute;font-size:clamp(12px,3.8cqw,24px)}
+.device-input-strip .direction-up{left:var(--control-size);top:0}
+.device-input-strip .direction-down{left:var(--control-size);bottom:0}
+.device-input-strip .direction-left{left:0;top:calc(var(--control-size) * .5)}
+.device-input-strip .direction-right{right:0;top:calc(var(--control-size) * .5)}
+.device-input-strip .device-buttons{gap:calc(var(--control-size) * .12) calc(var(--control-size) * .18);padding:0}
+.device-input-strip .device-buttons button{font-size:clamp(12px,3.8cqw,24px)}
+.device-input-strip .device-buttons .shoulder{height:calc(var(--control-size) * .88);transform:none}
+.device-input-strip .device-center .start{width:100%;height:calc(var(--control-size) * .88);font-size:clamp(10px,3cqw,20px)}
