@@ -9,3 +9,5 @@ dist-test/
 browser/public/peepos/
 dist-browser/
 authoring/Dungeon authoring.peepproj/
+
+dist-website/

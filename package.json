@@ -27,7 +27,8 @@
     "test:flowcharts-export": "node tests/native-pet-public-export.cjs --flowcharts",
     "visual:check": "electron tests/visual-check.cjs",
     "test:selectors": "python tests/pet-selectors-check.py",
-    "test:selectors-ui": "set ELECTRON_RUN_AS_NODE=&& electron tests/presentation-selectors-ui.cjs"
+    "test:selectors-ui": "set ELECTRON_RUN_AS_NODE=&& electron tests/presentation-selectors-ui.cjs",
+    "website:package": "node scripts/package-website.cjs"
   },
   "dependencies": {
     "@xyflow/react": "^12.11.3",
