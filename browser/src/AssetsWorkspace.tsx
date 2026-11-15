@@ -1,3 +1,4 @@
+import {spriteName,renameSprite} from "./spriteNames";
 import {AudioWorkspace} from "./AudioWorkspace";
 import {MapObjectArtwork} from "./MapObjectArtwork";
 import {AnimationEditor} from "./AnimationEditor";
@@ -63,7 +64,8 @@ export function AssetsWorkspace({readSound,importSound,animationId,selectAnimati
   const selectedFrames=group.flatMap(id=>frames.find(f=>f.frame_id===id)??[]);
   const createAnimation=()=>{try{const clip=newAnimation(doc,selectedFrames.map(f=>f.frame_id));const command=animationCommand(doc,clip);setError('');edit([command],()=>selectAnimation(clip.animation_id));}catch(e){setError((e as Error).message);}};
   const inspectorContent=animation?<AnimationEditor key={animation.animation_id} clip={animation} doc={doc} sources={artworkSources} colour={colour} busy={busy} edit={edit} selectedFrames={group} onDeleted={()=>selectAnimation('')}/>:activeSheet?<SheetProperties key={activeSheet.asset_id} name={activeSheet.display_name??activeSheet.asset_id} frames={activeSheet.frames.length} source={artworkSources[activeSheet.asset_id]} busy={busy} rename={name=>renameSheet(activeSheet.asset_id,name)} edit={()=>editImport(activeSheet.asset_id)} remove={deleteSheet}/> :frameSheet?<><h2>{selectedFrames.length===1?'Sprite':`${selectedFrames.length} frames selected`}</h2>
-    <div className="selected-frame-previews" aria-label="Selected frames">{selectedFrames.map(frame=><figure key={frame.frame_id}><div><MapObjectArtwork frame={frame} asset={frameSheet} source={artworkSources[frameSheet.asset_id]} colour={colour} ditherURL={urls[frame.frame_id]}/></div><figcaption>{frameSheet.frames.find(f=>f.frame_id===frame.frame_id)?.display_name??frame.frame_id}</figcaption></figure>)}</div>
+    <div className="selected-frame-previews" aria-label="Selected frames">{selectedFrames.map(frame=><figure key={frame.frame_id}><div><MapObjectArtwork frame={frame} asset={frameSheet} source={artworkSources[frameSheet.asset_id]} colour={colour} ditherURL={urls[frame.frame_id]}/></div><figcaption>{spriteName(frameSheet,frameSheet.frames.findIndex(f=>f.frame_id===frame.frame_id))}</figcaption></figure>)}</div>
+    {selectedFrames.length===1&&<label>Name<input key={`${selectedFrames[0].frame_id}:${spriteName(frameSheet,frameSheet.frames.findIndex(f=>f.frame_id===selectedFrames[0].frame_id))}`} defaultValue={spriteName(frameSheet,frameSheet.frames.findIndex(f=>f.frame_id===selectedFrames[0].frame_id))} disabled={busy} onBlur={e=>{const id=selectedFrames[0].frame_id;if(e.target.value.trim()!==spriteName(frameSheet,frameSheet.frames.findIndex(f=>f.frame_id===id)))edit([{kind:"asset.upsert",asset:renameSprite(frameSheet,id,e.target.value)}]);}} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/></label>}
     <button disabled={busy||!selectedFrames.length} onClick={createAnimation}>Create animation</button>
     {selectedFrames.length===1&&<button onClick={()=>place(selectedFrames[0].frame_id)}>Place in Scene</button>}
     <button onClick={()=>selectSheet(frameSheet.asset_id)}>Select spritesheet</button></>:<h2>Sprites</h2>;
@@ -101,7 +103,7 @@ export function AssetsWorkspace({readSound,importSound,animationId,selectAnimati
               if(f)chooseFrame(f.frame_id,true);
             }}>
             {available.map((f,i)=>{const compiled=frames.find(x=>x.frame_id===f.frame_id)!;const r=f.source_rect??{x:0,y:0,width:compiled.width,height:compiled.height};return <button key={f.frame_id}
-              className={`sheet-frame ${chosen.includes(f.frame_id)?"selected":""}`} aria-label={`${asset.display_name??asset.asset_id}, frame ${i+1}`} aria-pressed={chosen.includes(f.frame_id)} title={f.display_name??`Frame ${i+1}`}
+              className={`sheet-frame ${chosen.includes(f.frame_id)?"selected":""}`} aria-label={`${asset.display_name??asset.asset_id}, frame ${i+1}`} aria-pressed={chosen.includes(f.frame_id)} title={spriteName(asset,asset.frames.findIndex(v=>v.frame_id===f.frame_id))}
               style={{left:r.x*zoom,top:r.y*zoom,width:r.width*zoom,height:r.height*zoom}}
               onPointerDown={e=>{if(e.button!==0)return; e.preventDefault();if(!e.shiftKey||!anchor.current)anchor.current=f.frame_id;chooseFrame(f.frame_id,e.shiftKey);e.currentTarget.parentElement!.setPointerCapture(e.pointerId);}}
               onClick={e=>{if(e.detail===0){if(!e.shiftKey||!anchor.current)anchor.current=f.frame_id;chooseFrame(f.frame_id,e.shiftKey);}}}>

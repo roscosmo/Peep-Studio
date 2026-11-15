@@ -30,7 +30,6 @@ export function spriteAsset(
     frames: [
       {
         frame_id: `${id}.frame`,
-        display_name: name,
         source_rect: { x: 0, y: 0, width, height },
         pivot_x: 0,
         pivot_y: 0,
@@ -57,7 +56,7 @@ export function sheetRects(width: number, height: number, slice: SheetSlice) {
 }
 export function sheetAsset(id: string, name: string, path: string, width: number, height: number, slice: SheetSlice): SpriteAsset {
   return {...spriteAsset(id, name, path, width, height), frames: sheetRects(width, height, slice).map((rect, i) => ({
-    frame_id: `${id}.frame_${i + 1}`, display_name: `${name} · ${i + 1}`, source_rect: rect, pivot_x: 0, pivot_y: 0,
+    frame_id: `${id}.frame_${i + 1}`, source_rect: rect, pivot_x: 0, pivot_y: 0,
   }))};
 }
 export function rectangularFrames(frames: SpriteAsset["frames"], first: string, last: string): string[] {

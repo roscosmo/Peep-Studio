@@ -1798,3 +1798,28 @@ html body .wire-arrow-hit:focus-visible {background:transparent;border:0;box-sha
 
 .map-camera>.map-camera-label {border:0;border-radius:0;min-height:0;cursor:pointer;line-height:normal;}
 .map-camera>.map-camera-label:focus-visible {outline:2px solid #167bba;outline-offset:2px;}
+
+.hierarchy-branch-row{display:flex;align-items:center;border-radius:6px;min-width:0;}
+.hierarchy .hierarchy-branch-row>button{margin:0;min-height:32px;}
+.hierarchy .hierarchy-branch-row>.hierarchy-disclosure,.hierarchy .hierarchy-branch-row>button:last-child:not(.hierarchy-branch-name){flex:0 0 28px;width:28px;padding:4px;justify-content:center;}
+.hierarchy .hierarchy-branch-row>.hierarchy-branch-name{flex:1;width:auto;min-width:0;padding:4px;justify-content:flex-start;text-align:left;}
+.hierarchy-branch-children{margin-left:14px;border-left:1px solid var(--line);padding-left:4px;}
+.hierarchy-branch-children[hidden]{display:none;}
+.hierarchy-branch-row.tree-selected{background:#deebe3;}
+[data-theme="dark"] .hierarchy-branch-row.tree-selected{background:#354e41;}
+
+.placement-artwork-picker{display:flex;flex-direction:column;gap:12px;min-width:0;}
+.placement-artwork-controls{display:grid;gap:8px;}
+.placement-artwork-filter{display:flex;gap:4px;flex-wrap:wrap;}
+.placement-artwork-filter button{min-height:30px;padding:4px 8px;}
+.placement-artwork-filter select{width:auto;min-height:30px;padding:4px;margin-left:auto;}
+.placement-artwork-picker .placement-sheet-heading{width:100%;display:flex;justify-content:flex-start;border:0;border-radius:0;border-bottom:1px solid var(--line);background:transparent;padding:6px 0;min-height:32px;}
+.placement-sheet-heading strong{flex:1;text-align:left;overflow-wrap:anywhere;}
+.placement-artwork-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:6px;padding:8px 0;}
+.placement-artwork-grid>button{display:flex;flex-direction:column;gap:4px;min-width:0;padding:5px;background:var(--panel,#f6faf7);}
+.placement-artwork-grid>button>span{font-size:11px;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.placement-artwork-thumb{height:56px;width:100%;position:relative;display:flex;align-items:center;justify-content:center;}
+.placement-artwork-thumb img{max-width:100%;width:auto;height:100%;object-fit:contain;image-rendering:pixelated;}
+.placement-animation-mark{position:absolute;bottom:0;right:0;background:var(--panel,#f6faf7);}
+.placement-artwork-picker button[aria-pressed="true"]{border-color:#2685c0;box-shadow:inset 0 0 0 1px #2685c0;}
+.placement-tool-properties:has(.placement-artwork-picker){min-width:0;}

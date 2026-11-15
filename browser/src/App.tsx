@@ -1,3 +1,4 @@
+import {HierarchyBranch} from "./HierarchyBranch";
 import {audioImportCommands,type AudioSupport} from "./audioAuthoring";
 import {gameplayGroups,newGroup} from './gameplayGroups';
 import {GameplayGroupInspector} from './GameplayGroupInspector';
@@ -40,7 +41,6 @@ import {
   Plus,
   FolderOpen,
   Trash2,
-  ChevronRight,
   PanelRightClose,
   PanelRightOpen,
   AlertCircle,
@@ -311,12 +311,14 @@ export default function App() {
       );
       const asset = sheetAsset(
         id,
-        file.name.replace(/\.png$/i, ""),
+        prepared.name?.trim() || file.name.replace(/\.png$/i, ""),
         path,
         prepared.width,
         prepared.height,
         slice,
       );
+      const previous=assets.find(a=>a.asset_id===existingId);
+      if(previous)asset.frames=asset.frames.map(f=>{const old=previous.frames.find(v=>v.frame_id===f.frame_id);return old?.display_name?{...f,display_name:old.display_name}:f;});
       const result = await runtime.current!.rpc<DocumentResult>(
         "project.apply_commands",
         {
@@ -1256,52 +1258,18 @@ export default function App() {
             />
           )}
           <div className="hierarchy">
-            <div className="section-title">PROJECT</div>
             {doc ? (
               <>
-                <div className="egg-entry">
-                  Egg entry <ArrowLabel />
-                  {
-                    doc.document.scenes.find(
-                      (s) => s.scene_id === doc.document.project.entry_scene,
-                    )?.display_name
-                  }
-                </div>
                 {doc.document.scenes.map(behaviorScene).map((s) => (
-                  <div key={s.scene_id}>
-                    <button
-                      className={`tree-scene ${scene?.scene_id === s.scene_id ? "current" : ""}`}
-                      onDragOver={e=>{if(e.dataTransfer.types.includes("application/x-peep-map")){e.preventDefault();e.dataTransfer.dropEffect="link";}}}
-                      onDrop={e=>{const id=e.dataTransfer.getData("application/x-peep-map");if(id){e.preventDefault();attachSceneMap(s.scene_id,id);}}}
-                      onClick={() => {
-                        setSceneId(s.scene_id);
-                        selected({ kind: "scene", id: s.scene_id });
-                      }}
-                    >
-                      <ChevronRight size={15} />
-                      {s.display_name}
-                    </button>
+                  <div key={s.scene_id} onDragOver={e=>{if(e.dataTransfer.types.includes("application/x-peep-map")){e.preventDefault();e.dataTransfer.dropEffect="link";}}} onDrop={e=>{const id=e.dataTransfer.getData("application/x-peep-map");if(id){e.preventDefault();attachSceneMap(s.scene_id,id);}}}>
+                    <HierarchyBranch label={s.display_name} selected={selection.kind==='scene'&&selection.id===s.scene_id} onSelect={()=>{setSceneId(s.scene_id);selected({kind:'scene',id:s.scene_id});}}>
                     {mapBinding(s) && <button className="tree-state" draggable onDragStart={e=>e.dataTransfer.setData("application/x-peep-map",mapBinding(s)!.asset_ref)} onClick={()=>selected({kind:"map",id:mapBinding(s)!.asset_ref})} onDoubleClick={()=>{setSelectedMap(mapBinding(s)!.asset_ref);switchWorkspace("map");}}>
                       <img className="tree-map-icon" src={studioIcon("maps")} alt=""/>{layout.mapNames?.[mapBinding(s)!.asset_ref]??mapBinding(s)!.asset_ref}
                     </button>}
                     {mapBinding(s)&&<button className={`tree-state ${selection.kind==="camera"&&selection.id===s.scene_id?"tree-selected":""}`} onClick={()=>{setSceneId(s.scene_id);setSelectedMap(mapBinding(s)!.asset_ref);selected({kind:"camera",id:s.scene_id});}} onDoubleClick={()=>switchWorkspace("map")}><img className="tree-map-icon" src={`${import.meta.env.BASE_URL}tool-icons/camera.png`} alt=""/>Camera</button>}
                     {s.scene_id === scene?.scene_id &&
                       (s.machine_logic?.machines ?? []).map((m) => (
-                        <div className="tree-machine" key={m.machine_id}>
-                          <button
-                            className={
-                              selection.kind === "machine" &&
-                              selection.id === m.machine_id
-                                ? "tree-selected"
-                                : ""
-                            }
-                            onClick={() =>
-                              selected({ kind: "machine", id: m.machine_id })
-                            }
-                          >
-                            <Workflow size={15} />
-                            {m.display_name}
-                          </button>
+                        <HierarchyBranch key={m.machine_id} label={m.display_name} icon={<Workflow size={15}/>} selected={selection.kind==='machine'&&selection.id===m.machine_id} onSelect={()=>selected({kind:'machine',id:m.machine_id})}>
                           {m.states.map((id) => (
                             <button
                               className={`tree-state ${selection.kind === "state" && selection.id === id ? "tree-selected" : ""}`}
@@ -1314,14 +1282,11 @@ export default function App() {
                             </button>
                           ))}
                           {flowHierarchy(doc,s,layout).filter(f=>f.machineIds.includes(m.machine_id)).map(f=><button key={`flow:${f.id}`} className={`tree-state ${selection.kind==='flow'&&selection.id===f.id?'tree-selected':''}`} onClick={()=>selected({kind:'flow',id:f.id})}><GitBranch size={14}/>{definitionFor(doc,s,f.id)?.display_name??"Missing flowchart"}</button>)}
-                        </div>
+                        </HierarchyBranch>
                       ))}
                     {s.scene_id===scene?.scene_id&&flowHierarchy(doc,s,layout).filter(f=>!f.machineIds.length).map(f=><button key={`flow:${f.id}`} className={`tree-state ${selection.kind==='flow'&&selection.id===f.id?'tree-selected':''}`} onClick={()=>selected({kind:'flow',id:f.id})}><GitBranch size={14}/>{definitionFor(doc,s,f.id)?.display_name??"Missing flowchart"}</button>)}
-                  </div>
-                ))}
-                {scene && (
-                  <div className="tree-machine">
-                    <small>OBJECTS</small>
+                {s.scene_id===scene?.scene_id && (
+                  <HierarchyBranch label="Objects">
                     {gridEntities(scene).map(o=><button key={o.entity_id} className={selection.kind==='mapObject'&&selection.id===o.entity_id?'tree-selected':''} onClick={()=>selected({kind:'mapObject',id:o.entity_id})} onDoubleClick={()=>{setSelectedMap(mapBinding(scene)?.asset_ref??'');switchWorkspace('map');}}><Box size={14}/>{o.display_name}</button>)}
                     {(scene.objects ?? []).filter(o=>!objectEntity(scene,o.object_id)).map((o) => (
                       <button
@@ -1340,16 +1305,19 @@ export default function App() {
                         {o.display_name ?? o.object_id}
                       </button>
                     ))}
-                  </div>
+                  </HierarchyBranch>
                 )}
-                {(doc.document.map_assets??[]).filter(m=>!doc.document.scenes.some(s=>mapBinding(s)?.asset_ref===m.asset_id)).length>0 && <div className="tree-machine"><small>MAP ASSETS</small>
+                {s.scene_id===scene?.scene_id&&<HierarchyBranch label="Groups" actions={<button title="Add group" aria-label="Add group" disabled={busy||gameplayGroups(scene).length>=8} onClick={()=>{let id='';edit(s=>{const made=newGroup(s);id=made.group.group_id;return made.commands;},()=>selected({kind:'group',id}));}}><Plus size={14}/></button>}>{gameplayGroups(scene).map(g=><button key={g.group_id} className={selection.kind==='group'&&selection.id===g.group_id?'tree-selected':''} onClick={()=>selected({kind:'group',id:g.group_id})}>{g.display_name}</button>)}</HierarchyBranch>}
+                    </HierarchyBranch>
+                  </div>
+                ))}
+                {(doc.document.map_assets??[]).filter(m=>!doc.document.scenes.some(s=>mapBinding(s)?.asset_ref===m.asset_id)).length>0 && <HierarchyBranch label="Map assets">
                   {(doc.document.map_assets??[]).filter(m=>!doc.document.scenes.some(s=>mapBinding(s)?.asset_ref===m.asset_id)).map(m=><button key={m.asset_id} draggable onDragStart={e=>e.dataTransfer.setData("application/x-peep-map",m.asset_id)} onClick={()=>selected({kind:"map",id:m.asset_id})} onDoubleClick={()=>{setSelectedMap(m.asset_id);switchWorkspace("map");}}><img className="tree-map-icon" src={studioIcon("maps")} alt=""/>{layout.mapNames?.[m.asset_id]??m.asset_id}</button>)}
-                </div>}
-                {scene&&<div className="tree-machine"><div className="tree-group-heading"><small>GROUPS</small><button title="Add group" aria-label="Add group" disabled={busy||gameplayGroups(scene).length>=8} onClick={()=>{let id='';edit(s=>{const made=newGroup(s);id=made.group.group_id;return made.commands;},()=>selected({kind:'group',id}));}}><Plus size={14}/></button></div>{gameplayGroups(scene).map(g=><button key={g.group_id} className={selection.kind==='group'&&selection.id===g.group_id?'tree-selected':''} onClick={()=>selected({kind:'group',id:g.group_id})}>{g.display_name}</button>)}</div>}
-                <div className="tree-machine tree-variables">
-                  <div className="tree-group-heading"><small>VARIABLES</small><button className={selection.kind==='newVariable'?'tree-selected':''} aria-label="Add variable" title="Add variable" disabled={busy||!newModel} onClick={()=>selected({kind:'newVariable',id:''})}><Plus size={14}/></button></div>
+                </HierarchyBranch>}
+
+                <HierarchyBranch label="Variables" actions={<button className={selection.kind==='newVariable'?'tree-selected':''} aria-label="Add variable" title="Add variable" disabled={busy||!newModel} onClick={()=>selected({kind:'newVariable',id:''})}><Plus size={14}/></button>}>
                   {(doc.document.project.package_variables??[]).map(v=><button key={v.variable_id} className={selection.kind==='variable'&&selection.id===v.variable_id?'tree-selected':''} onClick={()=>selected({kind:'variable',id:v.variable_id})}><span>{v.value_type==='bool'?'◉':'#'}</span>{v.variable_id}</button>)}
-                </div>
+                </HierarchyBranch>
 
               </>
             ) : (

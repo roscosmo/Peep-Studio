@@ -1,15 +1,16 @@
+import {PlacementArtworkPicker} from "./PlacementArtworkPicker";
 import {Grid2X2} from "lucide-react";
 import {bindPlacementNavigation,fitPlacement,placementZoom,placementZoomStep,type PlacementView} from "./placementViewport";
 import {useEffect,useMemo,useRef,useState} from "react";
 import {createPortal} from "react-dom";
 import {frameURL} from "./VisualWorkspace";
 import {objectEntity} from "./gridAuthoring";
-import {nextId,type DocumentResult,type Scene,type SceneObject,type Point} from "./model";
+import {type DocumentResult,type Scene,type SceneObject,type Point} from "./model";
 import {drawingBounds,type PlacementTool,type PlacementRequest} from "./placementAuthoring";
 import type {Edit} from "./VisualInspector";
 
 const icon=(name:string)=>`${import.meta.env.BASE_URL}tool-icons/${name}.png`;
-const tools=[['select','Select'],['sprite','Sprite'],['animation','Animation'],['text','Text'],['rectangle','Rectangle'],['circle','Oval'],['line','Line']] as const;
+const tools=[['select','Select'],['sprite','Sprite'],['text','Text'],['rectangle','Rectangle'],['circle','Oval'],['line','Line']] as const;
 export function Artwork({object,urls,frameId}:{object:SceneObject;urls:Record<string,string>;frameId?:string}){
  const {width:w,height:h,kind}=object;
  const ink=object.defaults.inverted?'white':'black',filled=kind.startsWith('filled_');
@@ -32,7 +33,7 @@ export function PlacementWorkspace({focusObject,doc,scene,selected,select,tool,s
  const [grid,setGrid]=useState(true),[snap,setSnap]=useState(true),[filled,setFilled]=useState(false),[animationId,setAnimation]=useState('');
  const spacing=snap?8:1;
  const sceneGridPath=useMemo(()=>[...Array.from({length:168/spacing-1},(_,i)=>`M${(i+1)*spacing} 0V144`),...Array.from({length:144/spacing-1},(_,i)=>`M0 ${(i+1)*spacing}H168`)].join(' '),[spacing]);
- const [clipFrames,setClipFrames]=useState<string[]>([]),[duration,setDuration]=useState(400),[clock,setClock]=useState(0);
+ const [clock,setClock]=useState(0);
  const [draw,setDraw]=useState<{start:Point;end:Point}|null>(null);
  const [drag,setDrag]=useState<{id:string;start:Point;origin:Point;point:Point}|null>(null);
  const svg=useRef<SVGSVGElement>(null),area=useRef<HTMLDivElement>(null);
@@ -57,11 +58,8 @@ export function PlacementWorkspace({focusObject,doc,scene,selected,select,tool,s
  const point=(e:React.PointerEvent)=>{const b=svg.current!.getBoundingClientRect();return{x:(e.clientX-b.left)*168/b.width,y:(e.clientY-b.top)*144/b.height};};
  const rounded=(p:Point)=>({x:Math.round(p.x/spacing)*spacing,y:Math.round(p.y/spacing)*spacing});
  const bounded=(p:Point)=>({x:Math.max(0,Math.min(167,p.x)),y:Math.max(0,Math.min(143,p.y))});
- const frameName=(id:string)=>doc.document.assets?.flatMap(a=>a.frames).find(f=>f.frame_id===id)?.display_name??id;
- function newAnimation(){let id='';edit((s,d)=>{const fs=clipFrames.map(id=>d.document.compiled_asset_frames?.find(f=>f.frame_id===id));if(fs.length<2||fs.some(f=>!f||f.width!==fs[0]?.width||f.height!==fs[0]?.height))throw Error('Select at least two frames of the same size.');id=nextId('animation',(d.document.animations??[]).map(a=>a.animation_id));return[{kind:'animation.upsert',animation:{animation_id:id,display_name:'New animation',frame_refs:clipFrames,frame_duration_ms:clipFrames.map(()=>duration),loop_policy:'loop'}}];},()=>{setAnimation(id);setClipFrames([]);});}
- const inspectorContent=<fieldset disabled={busy} className="placement-tool-properties"><h2>{tools.find(t=>t[0]===tool)?.[1]}</h2>
-  {tool==='sprite'&&<><div className="placement-asset-grid">{frames.map(f=><button key={f.frame_id} className={frameId===f.frame_id?'chosen':''} aria-pressed={frameId===f.frame_id} title={frameName(f.frame_id)} onClick={()=>setFrame(f.frame_id)}><img src={urls[f.frame_id]} alt={frameName(f.frame_id)}/></button>)}</div>{!frames.length&&<button onClick={openAssets}>Import sprite</button>}</>}
-  {tool==='animation'&&<><label>Animation<select value={animationId} onChange={e=>setAnimation(e.target.value)}><option value="">Choose animation…</option>{clips.map(c=><option key={c.animation_id} value={c.animation_id}>{c.display_name??c.animation_id}</option>)}</select></label><details open={!clips.length}><summary>New animation</summary><div className="placement-asset-grid">{frames.map(f=><button key={f.frame_id} aria-pressed={clipFrames.includes(f.frame_id)} className={clipFrames.includes(f.frame_id)?'chosen':''} onClick={()=>setClipFrames(ids=>ids.includes(f.frame_id)?ids.filter(id=>id!==f.frame_id):[...ids,f.frame_id])}><img src={urls[f.frame_id]} alt={frameName(f.frame_id)}/>{clipFrames.includes(f.frame_id)&&<span>{clipFrames.indexOf(f.frame_id)+1}</span>}</button>)}</div><label>Frame duration · ms<input type="number" min={1} max={65535} value={duration} onChange={e=>setDuration(Math.max(1,Math.min(65535,Math.round(Number(e.target.value)||1))))}/></label><button disabled={clipFrames.length<2} onClick={newAnimation}>Create animation</button>{!frames.length&&<button onClick={openAssets}>Import spritesheet</button>}</details></>}
+ const inspectorContent=<fieldset disabled={busy} className="placement-tool-properties"><h2>{tool==='animation'?'Sprite':tools.find(t=>t[0]===tool)?.[1]}</h2>
+  {(tool==='sprite'||tool==='animation')&&<PlacementArtworkPicker doc={doc} urls={urls} frameId={frameId} animationId={animationId} chooseFrame={id=>{setAnimation('');setFrame(id);}} chooseAnimation={id=>{setAnimation(id);setFrame('');}} openAssets={openAssets}/>}
   {(tool==='rectangle'||tool==='circle')&&<label className="check-field"><input type="checkbox" checked={filled} onChange={e=>setFilled(e.target.checked)}/>Filled</label>}
  </fieldset>;
  return <div className="placement-workspace">
@@ -71,7 +69,7 @@ export function PlacementWorkspace({focusObject,doc,scene,selected,select,tool,s
   <div className={`placement-scroll${panning?' panning':''}`} ref={area}>
    <nav className="palette" aria-label="Placement tools">{tools.map(([t,label])=><button key={t} disabled={busy} title={label} aria-label={label} aria-pressed={tool===t} className={tool===t?'chosen':''} onClick={()=>{setDrag(null);setDraw(null);setTool(t);}}><img src={icon(t)} alt=""/><span>{label}</span></button>)}</nav>
    <svg ref={svg} tabIndex={0} className="device-canvas" viewBox="0 0 168 144" style={{width:168*zoom,height:144*zoom,left:view.x,top:view.y,touchAction:'none'}} onKeyDown={e=>{if(e.key==='Delete'&&selected){e.preventDefault();e.stopPropagation();remove();}if(e.key==='Escape'){setDraw(null);setDrag(null);}}}
-    onPointerDown={e=>{if(busy||e.button!==0)return;e.currentTarget.focus();if(tool==='select'){select('');return;}const start=bounded(rounded(point(e)));if(tool==='sprite'||tool==='animation'){if(tool==='sprite'&&!frameId||tool==='animation'&&!animationId)return;place({tool,start,end:start,frameId,animationId});return;}e.currentTarget.setPointerCapture(e.pointerId);setDraw({start,end:start});}}
+    onPointerDown={e=>{if(busy||e.button!==0)return;e.currentTarget.focus();if(tool==='select'){select('');return;}const start=bounded(rounded(point(e)));if(tool==='sprite'||tool==='animation'){if(!frameId&&!animationId)return;place({tool:animationId?'animation':'sprite',start,end:start,frameId,animationId});return;}e.currentTarget.setPointerCapture(e.pointerId);setDraw({start,end:start});}}
     onPointerMove={e=>{if(draw)setDraw({...draw,end:bounded(rounded(point(e)))});if(drag){const p=point(e);setDrag({...drag,point:rounded({x:drag.origin.x+p.x-drag.start.x,y:drag.origin.y+p.y-drag.start.y})});}}}
     onPointerUp={e=>{if(draw&&tool!=='select'){const end=bounded(rounded(point(e)));if(end.x!==draw.start.x||end.y!==draw.start.y)place({tool,start:draw.start,end,filled});setDraw(null);}if(drag){const p=point(e),end=rounded({x:drag.origin.x+p.x-drag.start.x,y:drag.origin.y+p.y-drag.start.y});if(end.x!==drag.origin.x||end.y!==drag.origin.y)move(drag.id,end);setDrag(null);}}}
     onPointerCancel={()=>{setDrag(null);setDraw(null);}}>

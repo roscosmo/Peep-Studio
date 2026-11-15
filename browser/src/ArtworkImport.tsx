@@ -3,13 +3,14 @@ import {useEffect,useMemo,useState} from "react";
 import {ImportSheetViewport} from "./ImportSheetViewport";
 import {convertArtwork,extraColourTone,defaultConversion,patternsForScale,luminance,parsePalette,type Conversion,type Colour,type ArtworkSource} from "./artworkConversion";
 import {editSheetCount,sheetCutGuides,sheetGrid,validateSheetGrid,sheetRects,type SheetSlice} from "./visualAuthoring";
-export type PreparedArtwork={data_base64:string;width:number;height:number;settings:Conversion};
+export type PreparedArtwork={name?:string;data_base64:string;width:number;height:number;settings:Conversion};
 export async function readArtwork(file:File){
  if(file.size>16*1024*1024)throw Error("Choose a PNG smaller than 16 MiB.");
  const bitmap=await createImageBitmap(file);
  try{if(bitmap.width*bitmap.height>16*1024*1024)throw Error("Choose an image with at most 16 million pixels.");const canvas=document.createElement("canvas");canvas.width=bitmap.width;canvas.height=bitmap.height;const ctx=canvas.getContext("2d")!;ctx.drawImage(bitmap,0,0);return {width:canvas.width,height:canvas.height,image:canvas.toDataURL(),pixels:ctx.getImageData(0,0,canvas.width,canvas.height).data};}finally{bitmap.close();}
 }
 export function ArtworkImport({file,zoom,onZoom,busy,cancel,commit,initial,inspector}:{inspector?:HTMLElement|null;initial?:ArtworkSource;file:File;zoom:number;onZoom:(z:number)=>void;busy:boolean;cancel:()=>void;commit:(slice:SheetSlice,prepared:PreparedArtwork)=>void}){
+ const [name,setName]=useState(()=>file.name.replace(/\.png$/i,""));
  const [source,setSource]=useState<Awaited<ReturnType<typeof readArtwork>>|null>(null),[error,setError]=useState("");
  const [settings,setSettings]=useState(()=>initial?.settings??defaultConversion()),[view,setView]=useState("compare");
  const [countInputs,setCountInputs]=useState<Partial<Record<"columns"|"rows",string>>>({});
@@ -24,7 +25,7 @@ export function ArtworkImport({file,zoom,onZoom,busy,cancel,commit,initial,inspe
  if(source)try{validateSheetGrid(source.width,source.height,slice);sheetRects(source.width*settings.scale,source.height*settings.scale,scaled);}catch(e){cutError=(e as Error).message;}
  const valid=result&&"url" in result?result:null;
  const countError=Object.values(countInputs).some(text=>text.trim()===''||!Number.isSafeInteger(Number(text))||Number(text)<1);
- const blocked=!!(error||cutError||countError||result?.error||!valid);
+ const blocked=!!(!name.trim()||error||cutError||countError||result?.error||!valid);
  function editDimension(key:keyof SheetSlice,value:number){
    const axis=key==='width'||key==='spacingX'||key==='marginX'?'columns':'rows';
    setCountInputs(previous=>{const next={...previous};delete next[axis];return next;});
@@ -39,7 +40,7 @@ export function ArtworkImport({file,zoom,onZoom,busy,cancel,commit,initial,inspe
  </g>
  </svg>;
  const options=<aside className="artwork-options">
- <strong>{file.name}</strong>
+ <label>Name<input value={name} disabled={busy} onChange={e=>setName(e.target.value)}/></label>
  <details open><summary>Sheet grid</summary>
  <div className="import-dimensions">{(['columns','rows'] as const).map(axis=><label key={axis}>{axis==='columns'?'Columns':'Rows'}<span><input aria-label={`Sheet ${axis}`} type="number" min={1} step={1} value={countInputs[axis]??(Number.isInteger(grid[axis])&&grid[axis]>0?String(grid[axis]):'')} placeholder="—" disabled={busy||!source} onChange={e=>{if(!source)return;const update=editSheetCount(source.width,source.height,slice,axis,e.target.value);setCountInputs(previous=>({...previous,[axis]:update.text}));setSlice(update.slice);}}/></span></label>)}</div>
  <div className="import-dimensions">{(['width','height'] as const).map(key=><label key={key}>{key==='width'?'Width':'Height'}<span><input aria-label={`Tile ${key}`} type="number" min={1} value={Number.isFinite(slice[key])?Number(slice[key].toFixed(4)):''} disabled={busy} onChange={e=>{const v=e.target.valueAsNumber;if(Number.isInteger(v)&&v>=1)editDimension(key,v);}}/>px</span></label>)}</div>
@@ -68,7 +69,7 @@ export function ArtworkImport({file,zoom,onZoom,busy,cancel,commit,initial,inspe
  {inspector?createPortal(options,inspector):options}
  <div className="artwork-preview"><div className="sheet-toolbar" role="group" aria-label="Artwork display">{["colour","peepos","compare"].map(v=><button key={v} aria-pressed={view===v} onClick={()=>setView(v)}>{v==="peepos"?"PeepOS":v[0].toUpperCase()+v.slice(1)}</button>)}</div>
  {source&&<ImportSheetViewport zoom={zoom} onZoom={onZoom}><div className="artwork-compare">{view!=="peepos"&&<div><strong>Colour</strong>{preview(true)}</div>}{view!=="colour"&&<div><strong>PeepOS</strong>{preview(false)}</div>}</div></ImportSheetViewport>}
- {(error||cutError||countError||result?.error)&&<p className="sheet-error" role="alert">{error||(countError?"Enter positive whole numbers for rows and columns.":cutError)||result?.error}</p>}
- <footer className="sheet-toolbar"><span>{concise(grid.columns)} columns × {concise(grid.rows)} rows · {concise(scaled.width)} × {concise(scaled.height)} output px</span><button disabled={busy} onClick={cancel}>Cancel</button><button className="primary" disabled={busy||blocked} onClick={()=>valid&&commit(scaled,{data_base64:valid.url.split(',')[1],width:valid.width,height:valid.height,settings:structuredClone(settings)})}>Import sheet</button></footer>
+ {(!name.trim()||error||cutError||countError||result?.error)&&<p className="sheet-error" role="alert">{error||(countError?"Enter positive whole numbers for rows and columns.":cutError)||result?.error}</p>}
+ <footer className="sheet-toolbar"><span>{concise(grid.columns)} columns × {concise(grid.rows)} rows · {concise(scaled.width)} × {concise(scaled.height)} output px</span><button disabled={busy} onClick={cancel}>Cancel</button><button className="primary" disabled={busy||blocked} onClick={()=>valid&&commit(scaled,{name:name.trim(),data_base64:valid.url.split(',')[1],width:valid.width,height:valid.height,settings:structuredClone(settings)})}>Import sheet</button></footer>
  </div></div>;
 }
