@@ -263,7 +263,7 @@ export function linearResponse(route: Route) {
       visited.add(id);beforeActions.push(node);id=node.next;continue;
     }
     let pass=id;
-    if(node?.kind==='call'||node?.kind==='decision'){
+    if(node?.kind==='call'||node?.kind==='decision'||node?.kind==='target'){
       visited.add(id);
       let blocked:string|undefined;
       if(node.kind==='call'){
@@ -271,7 +271,7 @@ export function linearResponse(route: Route) {
         if(!exits||typeof exits.out!=='string'||Object.keys(exits).some(k=>k!=='out'&&k!=='blocked'))return null;
         calls.push(node);pass=exits.out;blocked=exits.blocked;
       }else{
-        decision=node;pass=(node.when_true as {next:string})?.next;blocked=(node.when_false as {next:string})?.next;
+        decision=node;pass=(node[node.kind==='target'?'when_found':'when_true'] as {next:string})?.next;blocked=(node[node.kind==='target'?'when_missing':'when_false'] as {next:string})?.next;
         if(typeof pass!=='string'||typeof blocked!=='string')return null;
       }
       if(blocked){const path=walk(blocked,blockedActions);if(!path)return null;blockedTerminal=path.terminal;blockedConnected=path.connected;}
@@ -394,7 +394,8 @@ export function connectRoute(
   if (target) terminal.target_state = target;
   if (response.root === "unconnected") response.root = terminal.node_id;
   response.nodes.forEach((n) => {
-    if (n.next === "unconnected") n.next = terminal.node_id;
+    if (n.next === "unconnected" && !chain.blockedActions.some(a=>a.node_id===n.node_id)) n.next = terminal.node_id;
+    if((n.kind==='target'||n.kind==='decision')&&(n[n.kind==='target'?'when_found':'when_true'] as {next:string}).next==='unconnected')(n[n.kind==='target'?'when_found':'when_true'] as {next:string}).next=terminal.node_id;
     if (
       n.kind === "call" &&
       (n.continuations as Record<string, string>).out === "unconnected"
@@ -417,7 +418,7 @@ export function disconnectRoute(scene: Scene, id: string): Command {
     );
   const response = structuredClone(route.response!);
   const chain = linearResponse(route)!;
-  const last = (chain.calls.length?chain.afterActions:chain.actions).at(-1);
+  const last = (chain.calls.length||chain.decision?chain.afterActions:chain.actions).at(-1);
   if (last)
     response.nodes.find((n) => n.node_id === last.node_id)!.next =
       "unconnected";
@@ -426,6 +427,7 @@ export function disconnectRoute(scene: Scene, id: string): Command {
       response.nodes.find((n) => n.node_id === chain.calls[0].node_id)!
         .continuations as Record<string, string>
     ).out = "unconnected";
+  else if(chain.decision){const node=response.nodes.find(n=>n.node_id===chain.decision!.node_id)!;(node[node.kind==='target'?'when_found':'when_true'] as {next:string}).next="unconnected";}
   else response.root = "unconnected";
   return {
     kind: "scene.response.set",

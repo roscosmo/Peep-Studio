@@ -1,3 +1,4 @@
+import {completeSend,targetRecipients} from './targetAuthoring';
 import {inputArguments,recipientArguments,propertyChoices,bindProperty} from "./objectProperties";
 import {facingChoices,facingWriteCommands} from "./facingAuthoring";
 import {gameplayGroups,groupInputs} from './gameplayGroups';
@@ -158,13 +159,14 @@ export function assignSprite(
 }
 export type MoveAction = {
   arguments?:Record<string,number|boolean>;argument_ref?:string;operation?:'set'|'add'|'subtract';
+  value?:number|boolean;
   group_ref?:string;
   _studioDraft?: boolean;
   reference_ref?:string;property_ref?:string;direction?:string;
   cue_ref?:string;
   effect?:"shake"|"invert";duration_ms?:number;step_ms?:number;amplitude?:number;animation_ref?:string;end_policy?:"restore"|"hold_last";
-  kind: "send_input" | "input.apply" | "object.play_effect" | "object.play_clip" | "object.cancel_clip" | "play_sfx" | "facing.set" | "studio.group" | "studio.unconfigured" | "object.move_by" | "object.set_position" | "destination.move" | "send_event";
-  instance_ref?:string; event_ref?:string;
+  kind: "property.set" | "send_input" | "input.apply" | "object.play_effect" | "object.play_clip" | "object.cancel_clip" | "play_sfx" | "facing.set" | "studio.group" | "studio.unconfigured" | "object.move_by" | "object.set_position" | "destination.move" | "send_event";
+  instance_ref?:string; target_ref?:string; event_ref?:string;
   object_ref?: string;
   destination_ref?: string;
   dx?: number;
@@ -227,7 +229,7 @@ export function addMoveAction(scene: Scene, routeId: string, insertion?:number,p
   else if(branch&&phase!=='before'){
     const node=response.nodes.find(n=>n.node_id===branch.node_id)!;
     if(node.kind==='call')(node.continuations as Record<string,string>)[phase==='blocked'?'blocked':'out']=id;
-    else (node[phase==='blocked'?'when_false':'when_true'] as {next:string}).next=id;
+    else (node[node.kind==='target'?(phase==='blocked'?'when_missing':'when_found'):(phase==='blocked'?'when_false':'when_true')] as {next:string}).next=id;
   }else response.root=id;
   response.nodes.push({
     node_id: id,
@@ -261,16 +263,16 @@ export function updateMoveAction(
   const node = response.nodes.find((n) => n.node_id === nodeId);
   if (!node || !Array.isArray(node.actions) || !node.actions[index])
     throw Error("Action no longer exists.");
-  if((node.actions[index] as Record<string,unknown>)._studioDraft===true){
+  if((node.actions[index] as Record<string,unknown>)._studioDraft===true||action._studioDraft===true){
     const selected=['send_event','send_input'].includes(action.kind)?behaviors(scene).instances.find(i=>i.instance_id===action.instance_ref):undefined;
-    const complete=action.kind==='input.apply'?!!action.argument_ref&&!!propertyChoices(scene,routeId).find(p=>p.name===action.property_ref&&!p.missing.length&&p.type===inputArguments(scene,routeId)[action.argument_ref!])&&(['set','add','subtract'].includes(action.operation??'')&&(inputArguments(scene,routeId)[action.argument_ref!]==='int32'||action.operation==='set')):action.kind==='send_input'?!!selected&&behaviors(scene).behaviors.some(b=>b.behavior_id===selected.behavior_ref&&b.interface.inputs.includes(action.event_ref??''))&&Object.entries(recipientArguments(scene,action.instance_ref,action.event_ref)).every(([key,type])=>type==='boolean'?typeof action.arguments?.[key]==='boolean':Number.isInteger(action.arguments?.[key])): ['object.play_effect','object.play_clip','object.cancel_clip'].includes(action.kind)?!!action.object_ref&&(action.kind!=='object.play_clip'||!!action.animation_ref):action.kind==='play_sfx'?!!action.cue_ref:action.kind==='facing.set'?facingChoices(scene,routeId).some(c=>c.id===(action.property_ref??action.reference_ref))&&['left','right','up','down'].includes(action.direction??''):action.kind==='studio.group'?!!(scene.gameplay_groups as {groups:{group_id:string}[]}|undefined)?.groups.some(g=>g.group_id===action.group_ref):action.kind==="send_event"?!!selected&&!!behaviors(scene).behaviors.find(b=>b.behavior_id===selected.behavior_ref)?.interface.inputs.includes(action.event_ref??""):
+    const complete=action.kind==='property.set'?propertyChoices(scene,routeId).some(p=>p.name===action.property_ref&&!p.missing.length&&(p.type==='boolean'?typeof action.value==='boolean':Number.isInteger(action.value))):action.kind==='input.apply'?!!action.argument_ref&&!!propertyChoices(scene,routeId).find(p=>p.name===action.property_ref&&!p.missing.length&&p.type===inputArguments(scene,routeId)[action.argument_ref!])&&(['set','add','subtract'].includes(action.operation??'')&&(inputArguments(scene,routeId)[action.argument_ref!]==='int32'||action.operation==='set')):action.kind==='send_input'?completeSend(scene,route,action,nodeId): ['object.play_effect','object.play_clip','object.cancel_clip'].includes(action.kind)?!!action.object_ref&&(action.kind!=='object.play_clip'||!!action.animation_ref):action.kind==='play_sfx'?!!action.cue_ref:action.kind==='facing.set'?facingChoices(scene,routeId).some(c=>c.id===(action.property_ref??action.reference_ref))&&['left','right','up','down'].includes(action.direction??''):action.kind==='studio.group'?!!(scene.gameplay_groups as {groups:{group_id:string}[]}|undefined)?.groups.some(g=>g.group_id===action.group_ref):action.kind==="send_event"?!!selected&&!!behaviors(scene).behaviors.find(b=>b.behavior_id===selected.behavior_ref)?.interface.inputs.includes(action.event_ref??""):
       action.kind==="destination.move"?gridDestinations(scene).some(d=>d.destination_id===action.destination_ref)||!!behaviorSelection(scene,routeId)?.behavior.destinations?.some(d=>d.destination_id===action.destination_ref):
       (action.kind==="object.move_by"||action.kind==="object.set_position")&&scene.objects.some(o=>o.object_id===action.object_ref);
     action={...action};if(complete)delete action._studioDraft;else action._studioDraft=true;
   }
   node.actions[index] = action;
   if(action._studioDraft)return [{kind:"scene.response.set",scene_id:scene.scene_id,route:{...route,response}}];
-  const commands: Command[] = action.kind==='input.apply'?bindProperty(scene,routeId,action.property_ref!):action.kind==='facing.set'?facingWriteCommands(scene,routeId,action):[];
+  const commands: Command[] = ['input.apply','property.set'].includes(action.kind)?bindProperty(scene,routeId,action.property_ref!):action.kind==='facing.set'?facingWriteCommands(scene,routeId,action):[];
   if(action.kind==="destination.move"){
     const destination=gridDestinations(scene).find(d=>d.destination_id===action.destination_ref);
     const entity=gridEntities(scene).find(e=>e.entity_id===destination?.entity_ref);
@@ -341,7 +343,7 @@ export function removeMoveAction(
     if (response.root === nodeId) response.root = node.next as string;
     response.nodes.forEach((n) => {
       if (n.next === nodeId) n.next = node.next;
-      if(n.kind==="decision")for(const key of ["when_true","when_false"]){const edge=n[key] as {next:string};if(edge.next===nodeId)edge.next=node.next as string;}
+      if(n.kind==="decision"||n.kind==="target")for(const key of n.kind==="target"?["when_found","when_missing"]:["when_true","when_false"]){const edge=n[key] as {next:string};if(edge.next===nodeId)edge.next=node.next as string;}
       if (n.kind === "call")
         for (const [key, value] of Object.entries(
           n.continuations as Record<string, string>,
@@ -368,8 +370,9 @@ export function moveLabel(action: Record<string, unknown>, scene: Scene) {
   if(action.kind==="object.cancel_clip")return "Cancel clip";
   if(action.kind==="play_sfx")return "Play SFX";
   if(action.kind==='studio.group'){const g=gameplayGroups(scene).find(g=>g.group_id===action.group_ref);return g?`${g.display_name} → ${groupInputs(scene,g).find(i=>i.id===g.input_ref)?.name??g.input_ref}`:'Missing group';}
-  if(action.kind==='input.apply')return `${action.operation??'Apply'} ${action.argument_ref??''} → ${action.property_ref??''}`;
-  if(action.kind==='send_event'||action.kind==='send_input'){const i=behaviors(scene).instances.find(i=>i.instance_id===action.instance_ref),b=behaviors(scene).behaviors.find(b=>b.behavior_id===i?.behavior_ref),e=(b?.machine_logic.events as {event_id:string;display_name:string}[]|undefined)?.find(e=>e.event_id===action.event_ref);return `${gridEntities(scene).find(x=>x.entity_id===i?.entity.owner_id)?.display_name??'Choose object'} → ${e?.display_name??'Choose input'}`;}
+  if(action.kind==='property.set')return `${action.property_ref??'Choose property'} = ${action.value??'?'}`;
+  if(action.kind==='input.apply'){const value=`Received ${action.argument_ref??'value'}`,property=String(action.property_ref??'property');return action.operation==='subtract'?`Subtract ${value} from ${property}`:action.operation==='add'?`Add ${value} to ${property}`:`Set ${property} to ${value}`;}
+  if(action.kind==='send_event'||action.kind==='send_input'){const i=behaviors(scene).instances.find(i=>i.instance_id===action.instance_ref),b=behaviors(scene).behaviors.find(b=>b.behavior_id===i?.behavior_ref)??scene.machine_logic.routes.filter(r=>r.response?.nodes.some(n=>Array.isArray(n.actions)&&n.actions.some(candidate=>candidate===action||JSON.stringify(candidate)===JSON.stringify(action)))).flatMap(r=>targetRecipients(scene,r,action as MoveAction))[0],e=(b?.machine_logic.events as {event_id:string;display_name:string}[]|undefined)?.find(e=>e.event_id===action.event_ref);return `${action.target_ref?'Found object':gridEntities(scene).find(x=>x.entity_id===i?.entity.owner_id)?.display_name??'Choose object'} → ${e?.display_name??(action.target_ref?action.event_ref:'Choose event')}${action.kind==='send_input'&&action.arguments&&Object.keys(action.arguments as object).length?` (${Object.entries(action.arguments as Record<string,unknown>).map(([name,value])=>`${name}=${String(value)}`).join(', ')})`:''}`;}
 
   if(action.kind==="facing.set")return `Face ${String(action.direction??"")} · ${facingChoices(scene).find(c=>c.id===action.reference_ref)?.label??action.property_ref??"Choose object"}`;
   if(action.kind==="destination.move")return `Move ${destinationLabel(scene,String(action.destination_ref??""))} · 1 cell`;

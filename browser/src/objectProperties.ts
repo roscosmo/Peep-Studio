@@ -23,14 +23,14 @@ export function propertyChoices(s:Scene,routeId:string){
  const names=new Set(objects.flatMap(e=>(e?.properties??[]).filter(p=>['int','bool'].includes(p.type)).map(p=>p.name)));
  return [...names].filter(name=>!b.properties.some(p=>p.name===name&&p.semantic)).map(name=>{const first=objects.flatMap(e=>e?.properties??[]).find(p=>p.name===name)!;return {name,type:first.type==='bool'?'boolean':'int32',missing:objects.filter(e=>!e?.properties?.some(p=>p.name===name&&p.type===first.type)).map(e=>e?.display_name??'Missing object')};});
 }
-export function bindProperty(s:Scene,routeId:string,name:string):Command[]{
+export function bindProperty(s:Scene,routeId:string,name:string,writable=true):Command[]{
  const b=behaviorSelection(s,routeId)?.behavior,choice=propertyChoices(s,routeId).find(p=>p.name===name);if(!b||!choice)throw Error('Choose an object property.');if(choice.missing.length)throw Error(`Add ${name} to ${choice.missing.join(', ')} first.`);
  const all=structuredClone(behaviors(s)),definition=all.behaviors.find(x=>x.behavior_id===b.behavior_id)!;
  const valueType=choice.type==='boolean'?'bool':'int32';
  const old=definition.properties.find(p=>p.name===name);if(old&&(old.owner!=='self'||old.field!=='property'||old.value_type!==valueType))throw Error('This property has a different existing binding.');
- if(!old)definition.properties.push({name,owner:'self',field:'property',value_type:valueType,writable:true});else old.writable=true;
+ if(!old)definition.properties.push({name,owner:'self',field:'property',value_type:valueType,writable});else if(writable)old.writable=true;
  const refs=structuredClone((s.machine_logic.world_references??[]) as Record<string,any>[]);
- for(const i of all.instances.filter(i=>i.behavior_ref===b.behavior_id)){
+ if(writable)for(const i of all.instances.filter(i=>i.behavior_ref===b.behavior_id)){
   const existing=refs.find(r=>r.target.owner_id===i.entity.owner_id&&r.target.property_id===name&&r.target.field==='property');
   if(existing?.writer&&(existing.writer.kind!=='machine'||existing.writer.id!==i.writer_ref))throw Error('Another machine controls this property.');
   if(existing)existing.writer={kind:'machine',id:i.writer_ref};else refs.push({reference_id:nextId('property',refs.map(r=>r.reference_id)),target:{asset_id:mapBinding(s)!.asset_ref,owner_id:i.entity.owner_id,field:'property',property_id:name,value_type:valueType},writer:{kind:'machine',id:i.writer_ref}});

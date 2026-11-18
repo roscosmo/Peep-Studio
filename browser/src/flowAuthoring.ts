@@ -30,7 +30,8 @@ export function definitionFor(
 ) {
   const owner = uses(scene, alias).map(u => behaviorSelection(scene, u.route.route_id)?.behavior).find(Boolean);
   const graph = owner?.machine_logic ?? scene.machine_logic;
-  const embedded = graph.flowcharts?.find(f => f.flowchart_id === alias);
+  const embedded = graph.flowcharts?.find(f => f.flowchart_id === alias)
+    ?? scene.machine_logic.flowcharts?.find(f => f.flowchart_id === alias);
   if (embedded) return embedded;
   const link = graph.flowchart_links?.find(l => l.flowchart_id === alias)
     ?? scene.machine_logic.flowchart_links?.find(l => l.flowchart_id === alias);
@@ -38,12 +39,22 @@ export function definitionFor(
     ?? behaviors(scene).behaviors.flatMap(b => b.machine_logic.flowcharts ?? []).find(f => f.flowchart_id === alias);
 }
 export function updateFlowDefinition(scene: Scene, alias: string, definition: FlowDefinition): Command[] {
+  const updateGraph=(graph:Scene['machine_logic'])=>{
+    graph.flowcharts=graph.flowcharts!.map(f=>f.flowchart_id===alias?{...definition,flowchart_id:alias}:f);
+    for(const route of graph.routes)for(const node of route.response?.nodes??[]){
+      if(node.kind!=='call'||node.flowchart_ref!==alias)continue;
+      const continuations={...node.continuations as Record<string,string>};
+      for(const output of definition.outputs)if(!continuations[output.output_id])continuations[output.output_id]='unconnected';
+      node.continuations=continuations;
+    }
+  };
   const owner = behaviors(scene).behaviors.find(b => b.machine_logic.flowcharts?.some(f => f.flowchart_id === alias));
-  if (owner) return changeBehavior(scene, owner.behavior_id, b => {
-    b.machine_logic.flowcharts = b.machine_logic.flowcharts!.map(f => f.flowchart_id === alias ? {...definition, flowchart_id: alias} : f);
-  });
-  if (scene.machine_logic.flowcharts?.some(f => f.flowchart_id === alias)) return [{kind:'scene.machines.set', scene_id:scene.scene_id,
-    machine_logic:{...scene.machine_logic, flowcharts:scene.machine_logic.flowcharts.map(f => f.flowchart_id === alias ? {...definition, flowchart_id:alias} : f)}}];
+  if (owner) return changeBehavior(scene, owner.behavior_id, b => updateGraph(b.machine_logic));
+  if (scene.machine_logic.flowcharts?.some(f => f.flowchart_id === alias)) {
+    const graph=structuredClone(scene.machine_logic);updateGraph(graph);
+    return [{kind:'scene.machines.set',scene_id:scene.scene_id,machine_logic:graph}];
+  }
+  // Preserve explicitly shared definitions already authored by previous versions.
   return [{kind:'project.flowchart.set', definition}];
 }
 
@@ -66,7 +77,7 @@ export function editableFlow(def?: FlowDefinition) {
     def.root === def.nodes[0].node_id
   )
     return true;
-  if (isGridFlow(def)) return true;
+  if (isGridFlow(def) || isPropertyFlow(def)) return true;
   const check = def.nodes.find((n) => n.node_id === def.root);
   const condition = check?.condition as
     | { binding?: unknown; operator?: string; value?: unknown }
@@ -113,6 +124,27 @@ export function editableFlow(def?: FlowDefinition) {
         n.output_ref === "blocked",
     )
   );
+}
+export function propertyCheckFlow(def:FlowDefinition,valueType:"int32"|"bool"="int32"):FlowDefinition {
+ const flow=checkFlow(def);
+ flow.parameters=[{parameter_id:"value",type:"property",access:"read",value_type:valueType},{parameter_id:"limit",type:valueType==='bool'?'boolean':'int32'}];
+ flow.nodes[0].condition={kind:"property.compare",property_ref:{parameter_ref:"value"},operator:"eq",value:{parameter_ref:"limit"}};
+ return flow;
+}
+export function isPropertyFlow(def?:FlowDefinition):boolean {
+ if(!def)return false;
+ const type=def.parameters.find(p=>p.parameter_id==='value')?.value_type==='bool'?'bool':'int32';
+ const expected=propertyCheckFlow(blankFlow(def.flowchart_id),type);
+ const condition=def.nodes.find(n=>n.node_id===def.root)?.condition as Record<string,unknown>|undefined;
+ if(!condition||!Object.hasOwn(operators,String(condition.operator)))return false;
+ expected.nodes[0].condition={...(expected.nodes[0].condition as object),operator:condition.operator};
+ const same=(a:unknown,b:unknown):boolean=>{
+  if(a===b)return true;
+  if(!a||!b||typeof a!=='object'||typeof b!=='object')return false;
+  const left=a as Record<string,unknown>,right=b as Record<string,unknown>;
+  return Object.keys(left).length===Object.keys(right).length&&Object.keys(right).every(k=>Object.hasOwn(left,k)&&same(left[k],right[k]));
+ };
+ return def.parameters.length===2&&expected.parameters.every(p=>same(def.parameters.find(x=>x.parameter_id===p.parameter_id),p))&&def.outputs.length===2&&expected.outputs.every(o=>same(def.outputs.find(x=>x.output_id===o.output_id),o))&&def.root===expected.root&&def.nodes.length===3&&expected.nodes.every(n=>same(def.nodes.find(x=>x.node_id===n.node_id),n));
 }
 export function gridCheckFlow(def:FlowDefinition):FlowDefinition {
   const flow=checkFlow(def);
@@ -182,33 +214,12 @@ export function checkFlow(def: FlowDefinition): FlowDefinition {
     ],
   };
 }
-export function placeFlow(doc: DocumentResult, scene: Scene) {
-  const def = blankFlow(
-    nextId(
-      "flow",
-      (doc.document.project.flowchart_definitions ?? []).map(
-        (f) => f.flowchart_id,
-      ),
-    ),
-  );
-  const id = nextId("flow", [
-    ...flowPlacements(scene).map((l) => l.flowchart_id),
-    ...(scene.machine_logic.flowcharts ?? []).map((f) => f.flowchart_id),
-  ]);
-  return {
-    id,
-    definition: def,
-    commands: [
-      { kind: "project.flowchart.set", definition: def },
-      {
-        kind: "scene.flowchart.link",
-        scene_id: scene.scene_id,
-        flowchart_id: id,
-        definition_ref: def.flowchart_id,
-      },
-    ] as Command[],
-  };
+export function placeFlow(_doc: DocumentResult, scene: Scene) {
+  const id=nextId("flow",flowPlacements(scene).map(f=>f.flowchart_id));
+  const definition=blankFlow(id);
+  return {id,definition,commands:[{kind:"scene.machines.set",scene_id:scene.scene_id,machine_logic:{...scene.machine_logic,flowcharts:[...(scene.machine_logic.flowcharts??[]),definition]}}] as Command[]};
 }
+
 function routeCommand(scene: Scene, route: Route): Command {
   return { kind: "scene.response.set", scene_id: scene.scene_id, route };
 }
@@ -222,10 +233,7 @@ export function attachFlow(
   routeId: string,
   draft?: FlowCheckDraft,
 ): Command[] {
-  if (!editableFlow(def))
-    throw Error(
-      "This flow needs a broader output editor. Its definition is preserved.",
-    );
+
   if (uses(scene, alias).length)
     throw Error(
       "This flowchart placement already has an input. Place another and choose the existing definition to share its logic.",
@@ -236,19 +244,28 @@ export function attachFlow(
     throw Error(
       "Choose a transition without an existing flowchart for this first check.",
     );
+  // Newly placed flows adopt their caller's local scope. Existing shared links stay intact.
+  const scopeOwner=behaviorSelection(scene,routeId);
+  let scopeCommand:Command|undefined;
+  if(scopeOwner&&scene.machine_logic.flowcharts?.some(f=>f.flowchart_id===alias)){
+    const graph=structuredClone(scene.machine_logic);
+    const all=graph.instance_behaviors as ReturnType<typeof behaviors>;
+    const owner=all.behaviors.find(b=>b.behavior_id===scopeOwner.behavior.behavior_id)!;
+    owner.machine_logic.flowcharts=[...(owner.machine_logic.flowcharts??[]),def];
+    graph.flowcharts=graph.flowcharts!.filter(f=>f.flowchart_id!==alias);
+    scene={...scene,machine_logic:graph};
+    scopeCommand={kind:'scene.machines.set',scene_id:scene.scene_id,machine_logic:graph};
+  }
   const response = structuredClone(route.response!);
   const id = nextId(
     "flow_call",
     response.nodes.map((n) => n.node_id),
   );
   const continuations: Record<string, string> = { out: response.root };
-  if (def.outputs.some((o) => o.output_id === "blocked")) {
-    const blocked = nextId(
-      "blocked",
-      response.nodes.map((n) => n.node_id),
-    );
-    response.nodes.push({ node_id: blocked, kind: "return" });
-    continuations.blocked = blocked;
+  for(const output of def.outputs.filter(o=>o.output_id!=="out")) {
+    const terminal=nextId("output_end",response.nodes.map(n=>n.node_id));
+    response.nodes.push({node_id:terminal,kind:"return"});
+    continuations[output.output_id]=terminal;
   }
   response.nodes.push({
     node_id: id,
@@ -263,14 +280,14 @@ export function attachFlow(
     const staged={...scene,machine_logic:{...scene.machine_logic,routes:scene.machine_logic.routes.map(r=>r.route_id===routeId?connected:r)}};
     return bindGridCheck(staged,alias,draft.entityId,draft.direction,draft.includeObjects);
   }
-  return [routeCommand(scene, connected)];
+  return [...(scopeCommand?[scopeCommand]:[]),routeCommand(scene, connected)];
 }
 // Adding a condition deliberately gives every use the same two output meanings:
 // Pass preserves its authored continuation; Blocked ends without a State change.
 export function addCondition(
   doc: DocumentResult,
   definitionId: string,
-  kind: "variable"|"grid" = "variable",
+  kind: "variable"|"grid"|"property" = "variable",
 ): Command[] {
   const def = doc.document.project.flowchart_definitions?.find(
     (f) => f.flowchart_id === definitionId,
@@ -428,9 +445,9 @@ export function createCheckPreset(
   doc: DocumentResult,
   scene: Scene,
   alias: string,
-  kind: "variable"|"grid" = "variable",
+  kind: "variable"|"grid"|"property" = "variable",
 ) {
-  const def = (kind==="grid"?gridCheckFlow:checkFlow)(
+  const def = (kind==="grid"?gridCheckFlow:kind==="property"?propertyCheckFlow:checkFlow)(
     blankFlow(
       nextId(
         "flow",
@@ -440,7 +457,7 @@ export function createCheckPreset(
       ),
     ),
   );
-  def.display_name = kind==="grid"?"Cell clear":"Variable check";
+  def.display_name = kind==="grid"?"Cell clear":kind==="property"?"Object property":"Variable check";
   const next = structuredClone(doc);
   (next.document.project.flowchart_definitions ??= []).push(def);
   return [
@@ -493,8 +510,24 @@ export function conditionLabel(
   call?: NonNullable<Route["response"]>["nodes"][number],
   scene?: Scene,
 ) {
-  if (!def?.parameters.length) return "In → Out";
+  if (!def) return "Missing flowchart";
+  if (!def.parameters.length) {
+    const checks=def.nodes.filter(n=>n.kind==='decision'||n.kind==='target');
+    if(checks.length>1)return `${checks.length} checks`;
+    const node=checks[0];if(!node)return def.nodes.some(n=>n.kind==='send_input')?'Send event':'In / Out';
+    if(node.kind==='target')return 'Find object';
+    const c=node.condition as {kind?:string;destination_ref?:string;property_ref?:string;binding?:{variable_ref?:string};operator:keyof typeof operators;value:number|boolean};
+    if(c.kind==='destination.clear')return scene?`${destinationLabel(scene,c.destination_ref)} - clear`:'Cell clear';
+    const name=c.binding?.variable_ref??c.property_ref??'Choose value';
+    return typeof c.value==='boolean'?`if ${(c.operator==='eq'?c.value:!c.value)?'':'not '}${name}`:`${name} ${operators[c.operator]??'='} ${c.value}`;
+  }
   if(isGridFlow(def))return scene?`${destinationLabel(scene,(call?.arguments as {cell?:string})?.cell)} · clear`:"Cell clear";
+  if(isPropertyFlow(def)){
+    const args=call?.arguments as {value?:string;limit?:number|boolean}|undefined;
+    const op=(def.nodes.find(n=>n.node_id===def.root)?.condition as {operator:keyof typeof operators}).operator;
+    const name=args?.value??"Choose property";
+    return typeof args?.limit==='boolean' ? `if ${ (op==='eq'?args.limit:!args.limit)?'':'not '}${name}` : `${name} ${operators[op]} ${args?.limit??0}`;
+  }
   const args = call?.arguments as
     | { value?: { variable_ref: string }; limit?: number | boolean }
     | undefined;
@@ -529,4 +562,15 @@ export function connectBlockedOutput(scene: Scene, alias: string, target?: strin
     if (target) end.target_state = target;
     return routeCommand(scene, {...route,response});
   });
+}
+export function connectFlowOutput(scene:Scene,alias:string,output:string,target:string):Command[]{
+ return uses(scene,alias).map(({route,call})=>{
+  if(!scene.machine_logic.machines.find(m=>m.machine_id===route.machine_ref)?.states.includes(target))throw Error('Choose a State in this machine.');
+  const response=structuredClone(route.response!),c=response.nodes.find(n=>n.node_id===call.node_id)!,exits=c.continuations as Record<string,string>;
+  let node=response.nodes.find(n=>n.node_id===exits[output]);const seen=new Set<string>();
+  while(node&&typeof node.next==='string'&&!seen.has(node.node_id)){seen.add(node.node_id);node=response.nodes.find(n=>n.node_id===node!.next);}
+  if(node&&node.kind!=='return')throw Error('This output contains branching logic; it was preserved.');
+  if(!node){node={node_id:nextId('output_end',response.nodes.map(n=>n.node_id)),kind:'return'};response.nodes.push(node);exits[output]=node.node_id;}
+  node.target_state=target;return routeCommand(scene,{...route,response});
+ });
 }

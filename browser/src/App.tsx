@@ -1,3 +1,5 @@
+import {TargetFields} from './TargetFields';
+import {targetCheck} from './targetAuthoring';
 import {buildGame, downloadGame} from "./buildGame";
 import runtimePin from "../runtime-release.json";
 import {objectName,synchronizeObjectNames} from "./objectNames";
@@ -678,7 +680,7 @@ export default function App() {
         ? !target.machine_logic.machines.some((m) => m.machine_id === id)
         : kind === "flow"
           ? !target.machine_logic.routes.some(r=>r.route_id===id&&!!behaviorSelection(target,id)) && !flowPlacements(target).some(
-              (l) => l.flowchart_id === id,
+              (l) => l.flowchart_id === id || id === l.flowchart_id + ".size" || id.startsWith(l.flowchart_id + ".node.") || id.startsWith(l.flowchart_id + ".socket."),
             )
           : !target.states.some((s) => s.state_id === id)
     )
@@ -1547,7 +1549,12 @@ export default function App() {
                 {(selection.kind === "flow"
                   ? ([
                       { id: "select", label: "Select", Icon: MousePointer2 },
-                      { id: "condition", label: "Condition", Icon: GitBranch },
+                      { id: "variable", label: "Condition", Icon: GitBranch },
+                      { id: "grid", label: "Cell clear", Icon: Square },
+                      { id: "property", label: "Property", Icon: Box },
+                      { id: "target", label: "Find object", Icon: Workflow },
+                      { id: "action", label: "Action", Icon: Diamond },
+                      { id: "output", label: "Output", Icon: PanelRightOpen },
                     ] as const)
                   : ([
                       { id: "select", label: "Select", Icon: MousePointer2 },
@@ -1565,10 +1572,7 @@ export default function App() {
                     className={tool === item.id ? "chosen" : ""}
                     onClick={() => setTool(item.id)}
                     disabled={
-                      !newModel ||
-                      (item.id === "condition" &&
-                        !!definitionFor(doc, scene, selection.id)?.parameters
-                          .length)
+                      !newModel
                     }
                   >
                     {["select", "state"].includes(item.id) ? (
@@ -1845,6 +1849,7 @@ export default function App() {
                   document={doc}
                   scene={scene}
                   alias={selection.id}
+                  nodeId={selection.nodeId}
                   gridDraft={layout.scenes[sceneId]?.flowChecks?.[selection.id]}
                   configureGrid={draft=>configureFlowCheck(selection.id,draft)}
                   busy={busy}
@@ -2033,6 +2038,7 @@ export default function App() {
               ) : selection.kind === "route" && route ? (
                 <>
                   <h2>Trigger response</h2>
+                  {targetCheck(route)&&<TargetFields scene={scene} route={route} edit={edit}/>}
                   {connectionNotice && (
                     <section className="connection-notice">
                       <small>{connectionNotice.location}</small>
@@ -2053,7 +2059,7 @@ export default function App() {
                       ?.logical_source.replace("BUTTON_", "") ??
                       route.event_ref}
                   </p>
-                  {!isSimpleRoute(route) ? (
+                  {targetCheck(route) ? null : !isSimpleRoute(route) ? (
                     <p>
                       This response has checks or actions. They are preserved;
                       their editor comes in a later slice.

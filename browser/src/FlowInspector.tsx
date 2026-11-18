@@ -1,5 +1,8 @@
-import {behaviors} from "./behaviorAuthoring";
-import {updateFlowDefinition} from "./flowAuthoring";
+import {FlowNodeProperties} from "./FlowNodeProperties";
+import {PropertyCheckFields} from "./PropertyCheckFields";
+import {isPropertyFlow} from "./flowAuthoring";
+import {behaviors,behaviorSelection} from "./behaviorAuthoring";
+import {updateFlowDefinition,removePlacement} from "./flowAuthoring";
 import type {FlowCheckDraft} from "./layout";
 import {blockedDestination,connectBlockedOutput} from "./flowAuthoring";
 import {setObjectCollision} from "./mapObjects";
@@ -28,6 +31,7 @@ type Props = {
   document: DocumentResult;
   scene: Scene;
   alias: string;
+  nodeId?:string;
   gridDraft?: FlowCheckDraft;
   configureGrid?: (draft:FlowCheckDraft)=>void;
   busy: boolean;
@@ -36,7 +40,7 @@ type Props = {
     after?: () => void,
   ) => void;
 };
-export function FlowInspector({ document, scene, alias, busy, edit,gridDraft,configureGrid }: Props) {
+export function FlowInspector({ document, scene, alias, busy, edit,gridDraft,configureGrid,nodeId }: Props) {
   const [newVariable, setNewVariable] = useState(false);
   const [showUnused,setShowUnused]=useState(false);
   const def = definitionFor(document, scene, alias);
@@ -63,6 +67,7 @@ export function FlowInspector({ document, scene, alias, busy, edit,gridDraft,con
     0,
   );
   const allowed = editableFlow(def);
+  if(def&&(!nodeId||!def.parameters.length||def.nodes.find(n=>n.node_id===nodeId)?.kind!=="decision"))return <FlowNodeProperties definition={def} nodeId={nodeId} scene={scene} document={document} edit={edit} remove={()=>edit(s=>removePlacement(s,alias))} change={value=>edit(s=>updateFlowDefinition(s,alias,value))}/>;
   const sourcePicker = (
     <details className="flow-secondary" open={!check}>
       <summary>Flowchart source &amp; presets</summary>
@@ -97,6 +102,7 @@ export function FlowInspector({ document, scene, alias, busy, edit,gridDraft,con
         Copy preset: Variable check
       </button>
       <button disabled={busy} onClick={()=>edit((s,d)=>createCheckPreset(d,s,alias,"grid"))}>Copy preset: Cell clear</button>
+      {(!use||behaviorSelection(scene,use.route.route_id))&&<button disabled={busy} onClick={()=>edit((s,d)=>createCheckPreset(d,s,alias,"property"))}>Copy preset: Object property</button>}
     </details>
   );
   return (
@@ -132,7 +138,7 @@ export function FlowInspector({ document, scene, alias, busy, edit,gridDraft,con
               This definition has more complex logic. It is preserved; this
               first editor supports a single variable check.
             </p>
-          ) : isGridFlow(def) ? (<GridCheckFields scene={scene} alias={alias} busy={busy} edit={edit} gridDraft={gridDraft} configureGrid={configureGrid}/>) : check ? (
+          ) : isPropertyFlow(def) ? <PropertyCheckFields document={document} scene={scene} alias={alias} edit={edit}/> : isGridFlow(def) ? (<GridCheckFields scene={scene} alias={alias} busy={busy} edit={edit} gridDraft={gridDraft} configureGrid={configureGrid}/>) : check ? (
             <>
               <h3>If</h3>
               {use ? (
@@ -353,107 +359,7 @@ export function FlowInspector({ document, scene, alias, busy, edit,gridDraft,con
               <button disabled={busy} onClick={()=>edit((_s,d)=>addCondition(d,def.flowchart_id,"grid"))}>Add collision check</button>
             </>
           )}
-          {sourcePicker}
-          <details className="flow-secondary" open={!use}>
-            <summary>Connections</summary>
-            {use ? (
-              <>
-                <p>
-                  {triggerLabel(scene, use.route)} → {def.display_name}
-                </p>
-                <label>
-                  {check ? "Pass destination" : "Output destination"}
-                  <select
-                    disabled={busy}
-                    value={
-                      routeDestination(use.route) === undefined
-                        ? "unconnected"
-                        : (routeDestination(use.route) ?? "stay")
-                    }
-                    onChange={(e) =>
-                      edit((s) => [
-                        e.target.value === "unconnected"
-                          ? disconnectRoute(s, use.route.route_id)
-                          : connectRoute(
-                              s,
-                              use.route.route_id,
-                              e.target.value === "stay" ? null : e.target.value,
-                            ),
-                      ])
-                    }
-                  >
-                    <option value="unconnected">Not connected</option>
-                    <option value="stay">Stay in current State</option>
-                    {scene.machine_logic.machines
-                      .find((m) => m.machine_id === use.route.machine_ref)
-                      ?.states.map((id) => (
-                        <option key={id} value={id}>
-                          {scene.states.find((s) => s.state_id === id)
-                            ?.display_name ?? id}
-                        </option>
-                      ))}
-                  </select>
-                </label>
-                {check && <label>Blocked destination
-                  <select disabled={busy} value={blockedDestination(use.route,alias)??""}
-                    onChange={e=>{const target=e.target.value;edit(s=>connectBlockedOutput(s,alias,target||undefined));}}>
-                    <option value="">Stop response</option>
-                    {scene.machine_logic.machines.find(m=>m.machine_id===use.route.machine_ref)?.states.map(id=>
-                      <option key={id} value={id}>{scene.states.find(s=>s.state_id===id)?.display_name??id}</option>)}
-                  </select>
-                </label>}
-                <button
-                  disabled={busy}
-                  onClick={() =>
-                    edit((s) =>
-                      removeFlowFromRoute(s, use.route.route_id, alias),
-                    )
-                  }
-                >
-                  Remove from transition
-                </button>
-              </>
-            ) : (
-              <label>
-                Insert before this response’s actions
-                <select
-                  value=""
-                  disabled={busy || !allowed}
-                  onChange={(e) =>
-                    edit((s, d) =>
-                      attachFlow(
-                        s,
-                        alias,
-                        definitionFor(d, s, alias)!,
-                        e.target.value,
-                        gridDraft,
-                      ),
-                    )
-                  }
-                >
-                  <option value="">Choose a trigger…</option>
-                  {scene.machine_logic.routes.map((r) => (
-                    <option key={r.route_id} value={r.route_id}>
-                      {
-                        scene.machine_logic.machines.find(
-                          (m) => m.machine_id === r.machine_ref,
-                        )?.display_name
-                      }{" "}
-                      /{" "}
-                      {r.from_states
-                        .map(
-                          (id) =>
-                            scene.states.find((s) => s.state_id === id)
-                              ?.display_name,
-                        )
-                        .join(", ")}{" "}
-                      / {triggerLabel(scene, r)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-          </details>
+
         </>
       )}
     </section>

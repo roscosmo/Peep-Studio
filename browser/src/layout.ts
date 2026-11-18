@@ -354,7 +354,7 @@ export function moveItem(
   const copy = structuredClone(layout);
   copy.scenes[scene.scene_id] ??= { machines: {}, states: {} };
   const result = copy.scenes[scene.scene_id];
-  const next = { x: Math.round(point.x), y: Math.round(point.y) };
+  const next = kind === "flow" && id.includes(".socket.") ? {...point} : { x: Math.round(point.x), y: Math.round(point.y) };
   if (kind === "entry") (result.entries ??= {})[id] = next;
   else if (kind === "flow") (result.flows ??= {})[id] = next;
   else if (kind === "state") result.states[id] = next;
@@ -459,7 +459,7 @@ export function pruneLayout(layout: Layout, document: DocumentResult): Layout {
             flows: Object.fromEntries(
               Object.entries(old.flows).filter(([id]) =>
                 scene.machine_logic.routes.some(r=>r.route_id===id&&id.startsWith("behavior.")) || flowPlacements(scene).some(
-                  (l) => l.flowchart_id === id,
+                  (l) => l.flowchart_id === id || (id === l.flowchart_id + ".size" || id.startsWith(l.flowchart_id + ".node.") || id.startsWith(l.flowchart_id + ".socket.")),
                 ),
               ),
             ),

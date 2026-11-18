@@ -49,8 +49,11 @@ test("flow placement has no implicit connections, variables, or machines", () =>
   const added = flow.placeFlow(doc, doc.document.scenes[0]);
   assert.deepEqual(
     added.commands.map((c) => c.kind),
-    ["project.flowchart.set", "scene.flowchart.link"],
+    ["scene.machines.set"],
   );
+  assert.deepEqual(added.commands[0].machine_logic.routes,doc.document.scenes[0].machine_logic.routes);
+  assert.deepEqual(added.commands[0].machine_logic.machines,doc.document.scenes[0].machine_logic.machines);
+  assert.deepEqual(added.commands[0].machine_logic.flowcharts,[added.definition]);
   assert.equal(added.definition.outputs.length, 1);
   assert.equal(added.definition.parameters.length, 0);
   assert.equal(JSON.stringify(doc), before);
@@ -117,12 +120,12 @@ test("unsupported flow bodies and Scene destinations are never flattened", () =>
     output_ref: "out",
   });
   assert.equal(flow.editableFlow(unsupported), false);
-  assert.throws(
-    () => flow.attachFlow(s, "check", unsupported, "r"),
-    /preserved/,
-  );
+  const before=JSON.stringify(unsupported);
+  const attached=flow.attachFlow(s,"check",unsupported,"r")[0].route;
+  assert.equal(attached.response.nodes.find(n=>n.kind==="call").flowchart_ref,"check");
+  assert.equal(JSON.stringify(unsupported),before);
   const r = flow.attachFlow(s, "check", def, "r")[0].route;
-  r.response.nodes.find((n) => n.node_id === "blocked_1").target_scene = "other_scene";
+  r.response.nodes.find((n) => n.node_id === "output_end_1").target_scene = "other_scene";
   assert.equal(model.linearResponse(r), null);
 });
 
@@ -274,4 +277,70 @@ test("direct decision paths use the same action tools without crossing outcomes"
  assert.equal(model.linearResponse(route).blockedTerminal.target_state,'b');
  const a=visual.moveActions(route,'blocked')[0];s.machine_logic.routes=[visual.removeMoveAction(s,'r',a.nodeId,a.index)[0].route];
  assert.equal(model.linearResponse(s.machine_logic.routes[0]).decision.when_false.next,'no');
+});
+
+
+test("property checks retain their shape and labels across serialized key order",()=>{
+ const def=flow.propertyCheckFlow(flow.blankFlow('health'));
+ def.nodes[0].condition.operator='le';
+ const reorder=value=>Array.isArray(value)?value.map(reorder):value&&typeof value==='object'?Object.fromEntries(Object.entries(value).reverse().map(([k,v])=>[k,reorder(v)])):value;
+ const reopened=reorder(def);reopened.parameters.reverse();reopened.nodes.reverse();
+ assert.equal(flow.editableFlow(reopened),true);
+ assert.equal(flow.conditionLabel(reopened,{arguments:{value:'Health',limit:0}}),'Health ≤ 0');
+ const bool=flow.propertyCheckFlow(flow.blankFlow('alive'),'bool');
+ assert.equal(flow.conditionLabel(bool,{arguments:{value:'Alive',limit:false}}),'if not Alive');
+ reopened.nodes.push({node_id:'extra',kind:'return',output_ref:'out'});
+ assert.equal(flow.editableFlow(reopened),false);
+});
+
+
+test("target outcomes retain independent action paths when actions are added and removed",()=>{
+ const s=fixture().document.scenes[0];s.machine_logic.routes[0].response={root:'find',nodes:[
+ {node_id:'find',kind:'target',actor_ref:'player',group_ref:'enemies',target_id:'selected',when_found:{label:'Found',next:'yes'},when_missing:{label:'Nothing found',next:'no'}},
+ {node_id:'yes',kind:'return',target_state:'a'},{node_id:'no',kind:'return',target_state:'b'}]};
+ for(const phase of ['before','after','blocked'])s.machine_logic.routes=[visual.addMoveAction(s,'r',0,phase).commands[0].route];
+ for(const phase of ['before','after','blocked']){
+  const r=s.machine_logic.routes[0],a=visual.moveActions(r,phase);assert.equal(a.length,1);assert.equal(visual.actionPhase(r,a[0].nodeId),phase);
+  s.machine_logic.routes=[visual.removeMoveAction(s,'r',a[0].nodeId,a[0].index)[0].route];
+ }
+ const query=s.machine_logic.routes[0].response.nodes.find(n=>n.kind==='target');
+ assert.equal(query.when_found.next,'yes');assert.equal(query.when_missing.next,'no');
+});
+
+
+test("local flow edits keep existing output wiring and leave new outputs disconnected",()=>{
+ const doc=fixture(),s=doc.document.scenes[0],def=flow.blankFlow('local');
+ s.machine_logic.flowcharts=[def];
+ s.machine_logic.routes=[flow.attachFlow(s,'local',def,'r')[0].route];
+ const next={...def,outputs:[...def.outputs,{output_id:'missing',label:'Nothing found'}]};
+ const changed=flow.updateFlowDefinition(s,'local',next)[0].machine_logic;
+ const call=changed.routes[0].response.nodes.find(n=>n.kind==='call');
+ assert.equal(call.continuations.out,'move');assert.equal(call.continuations.missing,'unconnected');
+ assert.equal(s.machine_logic.flowcharts[0].outputs.length,1);
+});
+test("internal flow wiring rejects loops and action deletion preserves its line",()=>{
+ const graph=require('../dist-test/browser-model/flowGraph.js');
+ const def={...flow.blankFlow('local'),root:'act',nodes:[{node_id:'act',kind:'actions',actions:[],next:'pass'},{node_id:'pass',kind:'return',output_ref:'out'}]};
+ assert.throws(()=>graph.wireFlow(def,'act','next','act'),/loop/);
+ assert.equal(graph.removeFlowNode(def,'act').root,'pass');
+ assert.equal(def.root,'act');
+});
+test("local flow internal positions survive layout pruning",()=>{
+ const doc=fixture(),s=doc.document.scenes[0];s.machine_logic.flowcharts=[flow.blankFlow('local')];
+ const moved=layout.moveItem(layout.emptyLayout(),doc,s,'flow','local.node.check',{x:80,y:120});
+ assert.deepEqual(layout.pruneLayout(moved,doc).scenes.main.flows['local.node.check'],{x:80,y:120});
+});
+
+test("flow sockets stay on borders and survive layout save/read",()=>{
+ const {borderPoint,flowSocket}=require('../dist-test/browser-model/flowBorder.js');
+ assert.deepEqual(borderPoint({x:.4,y:1.2}),{x:.4,y:1});
+ assert.deepEqual(borderPoint({x:-.2,y:.3}),{x:0,y:.3});
+ const doc=fixture(),scene=doc.document.scenes[0],def=flow.blankFlow('local');
+ scene.machine_logic.flowcharts=[def];
+ const original=layout.emptyLayout(),source=JSON.stringify(doc);
+ const moved=layout.moveItem(original,doc,scene,'flow','local.socket.out',{x:.4,y:1});
+ const reopened=layout.readLayout(JSON.parse(JSON.stringify(layout.pruneLayout(moved,doc))));
+ assert.deepEqual(reopened.scenes.main.flows['local.socket.out'],{x:.4,y:1});
+ assert.deepEqual(flowSocket(def,'out',{out:reopened.scenes.main.flows['local.socket.out']}),{x:.4,y:1});
+ assert.equal(JSON.stringify(doc),source);assert.deepEqual(original,layout.emptyLayout());
 });
