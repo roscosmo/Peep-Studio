@@ -1,3 +1,4 @@
+import {buildGame, downloadGame} from "./buildGame";
 import runtimePin from "../runtime-release.json";
 import {objectName,synchronizeObjectNames} from "./objectNames";
 import {GroupHierarchy,objectDrag} from "./GroupMembers";
@@ -16,7 +17,7 @@ import {useMemo} from 'react';
 import {repairBehaviorReferences,behaviorScene,behaviorDocument,translateBehaviorCommands,behaviorSelection,behaviorKey,behaviors,objectBehavior} from './behaviorAuthoring';
 import {BehaviorInspector} from './BehaviorInspector';
 import {CameraInspector} from "./CameraInspector";
-import {actionInsertion,placeInsertedAction} from "./layout";
+import {actionDrop,actionInsertion,placeInsertedAction} from "./layout";
 import {setArrowPlacement} from "./layout";
 import {setWireRoute} from "./layout";
 import {flowHierarchy} from "./hierarchy";
@@ -39,6 +40,7 @@ import {
 } from "react";
 import { ReactFlowProvider } from "@xyflow/react";
 import {
+  PackageCheck,
   MousePointer2,
   Workflow,
   Square,
@@ -73,6 +75,7 @@ import {
   removeMoveAction,
   actionChain,
   moveActions,
+  reorderActionTo,
   moveLabel,
 } from "./visualAuthoring";
 import { nextId } from "./model";
@@ -168,6 +171,8 @@ export default function App() {
     running = useRef(false),
     nameDirty = useRef(false),
     lastTick = useRef(0);
+  const [building, setBuilding] = useState(false);
+  const [buildFailure, setBuildFailure] = useState<{revision:number; message:string; issues: import("./model").Issue[]} | null>(null);
   const [ready, setReady] = useState(false),
     [busy, setBusy] = useState(false),
     [updating, setUpdating] = useState(0),
@@ -184,6 +189,7 @@ export default function App() {
     if (event.type === "loading" || event.type === "lost") {
       sessionGeneration.current++;
       setShowProblems(false);
+      setBuildFailure(null);
       setTriggerState(null);
       setFocusConnection(null);
       setTool("select");
@@ -586,7 +592,7 @@ export default function App() {
     after?: () => void,
     layoutChange?: (layout: Layout, result: DocumentResult) => Layout,
   ) {
-    void perform(async () => {
+    return perform(async () => {
       const document = current.current!;
       if (document.document.project.execution_semantics !== "terminal_order_v1")
         throw Error(
@@ -770,6 +776,42 @@ export default function App() {
     setSelection({ kind: "scene", id: loaded.document.project.entry_scene });
     setTool("select");
     setStatus("Opened saved project");
+  }
+  function exportGame() {
+    setBuilding(true);
+    void perform(async () => {
+      const revision = current.current!.project_revision;
+      setBuildFailure(null);
+      setStatus("Building game…");
+      try {
+        const artifact = await buildGame(runtime.current!, revision);
+        downloadGame(artifact.bytes, name);
+        setStatus(`Game downloaded · ${artifact.bytes.length.toLocaleString()} bytes · revision ${revision}`);
+      } catch (cause) {
+        const failure = cause as Error & {details?: {issues?: import("./model").Issue[]}};
+        if (operationError(cause).sessionLost || operationError(cause).backendUnavailable) throw cause;
+        setBuildFailure({revision, message: failure.message, issues: failure.details?.issues ?? []});
+        setShowProblems(true);
+        setStatus("Game not built");
+      }
+    }).finally(() => setBuilding(false));
+  }
+  function showBuildIssue(issue: import("./model").Issue) {
+    if (!doc) return;
+    const target = issueTarget(doc, issue);
+    if (target) { showConnection(target.sceneId, target.routeId); return; }
+    const path = `${issue.path ?? ""} ${issue.message}`;
+    const map = doc.document.map_assets?.find(m => path.includes(`[${m.asset_id}]`));
+    if(map){ setSelectedMap(map.asset_id); setInspector(true); setShowProblems(false); sessionEvent({type:"return"}); switchWorkspace("map"); selected({kind:"map",id:map.asset_id}); return; }
+    const affected = doc.document.scenes.find(s => path.includes(`scenes[${s.scene_id}]`) || path.includes(`scene[${s.scene_id}]`)) ?? (doc.document.scenes.length===1 ? doc.document.scenes[0] : undefined);
+    if (!affected) return;
+    setSceneId(affected.scene_id); setInspector(true); setShowProblems(false);
+    sessionEvent({type:"return"});
+    const object = affected.objects?.find(o => path.includes(`objects[${o.object_id}]`));
+    const entity = gridEntities(affected).find(o => path.includes(`[${o.entity_id}]`));
+    if (entity) { setSelectedMap(mapBinding(affected)?.asset_ref ?? ""); switchWorkspace("map"); selected({kind:"mapObject",id:entity.entity_id}); }
+    else if (object) { switchWorkspace("scene"); selected({kind:"object",id:object.object_id}); }
+    else { switchWorkspace("logic"); selected({kind:"scene",id:affected.scene_id}); }
   }
   function save(download = false) {
     void perform(async () => {
@@ -1100,6 +1142,9 @@ export default function App() {
           >
             <img src={studioIcon("save_as")} alt="" />
           </button>
+          <button className="toolbar-icon build-game" title="Build game (.egg)" aria-label="Build game" onClick={exportGame} disabled={!editingProject || busy || building}>
+            <PackageCheck aria-hidden="true" /><span>{building ? "Building…" : "Build game"}</span>
+          </button>
         </div>
         <div className="brand" aria-label="Peep Studio">
           <img
@@ -1426,7 +1471,7 @@ export default function App() {
             )}
           </div>
         ) : doc && workspace === "map" ? (
-          <MapWorkspace livePreview={liveMap&&(isRunning||previewStatus.mode==="paused")?preview:null} focusCamera={selection.kind==="camera"} selectCamera={id=>{setSceneId(id);selected({kind:"camera",id});}} showInspector={()=>setInspector(true)} focusToken={selection} focusObject={selection.kind==="mapObject"?selection.id:undefined} selectObject={(id,target)=>{if(target)setSceneId(target);selected({kind:"mapObject",id});}} chooseScene={id=>{setSceneId(id);selected({kind:"scene",id});}} openScene={()=>{switchWorkspace("scene");selected({kind:"scene",id:scene?.scene_id??"main"});}} sceneId={scene?.scene_id} key={root} artworkSources={layout.artworkSources??{}} doc={doc} names={layout.mapNames??{}} chosen={selectedMap || mapBinding(scene)?.asset_ref || ""} choose={id=>selected({kind:"map",id})}
+          <MapWorkspace propertyPreview={preview} livePreview={liveMap&&(isRunning||previewStatus.mode==="paused")?preview:null} focusCamera={selection.kind==="camera"} selectCamera={id=>{setSceneId(id);selected({kind:"camera",id});}} showInspector={()=>setInspector(true)} focusToken={selection} focusObject={selection.kind==="mapObject"?selection.id:undefined} selectObject={(id,target)=>{if(target)setSceneId(target);selected({kind:"mapObject",id});}} chooseScene={id=>{setSceneId(id);selected({kind:"scene",id});}} openScene={()=>{switchWorkspace("scene");selected({kind:"scene",id:scene?.scene_id??"main"});}} sceneId={scene?.scene_id} key={root} artworkSources={layout.artworkSources??{}} doc={doc} names={layout.mapNames??{}} chosen={selectedMap || mapBinding(scene)?.asset_ref || ""} choose={id=>selected({kind:"map",id})}
             openBehavior={(id,sceneId)=>{setSceneId(sceneId);switchWorkspace("logic");const s=doc.document.scenes.find(s=>s.scene_id===sceneId)!;selected({kind:"machine",id:behaviorKey(id,behaviors(s).behaviors.find(b=>b.behavior_id===id)!.machine_logic.machines[0].machine_id)});}}
             inspector={mapInspector} commit={commitMap} rename={renameMap} busy={busy||!newModel} memory={mapMemory.current}
             readImage={async path=>{const r=await runtime.current!.transport<{data_base64:string}>("file.read",{root,path});return `data:image/png;base64,${r.data_base64}`;}}
@@ -1575,9 +1620,18 @@ export default function App() {
                   setStatus("Layout edited · not saved");
                 }}
                 positionWire={(edgeId, route)=>{journal.current.record("layout",setWireRoute(journal.current.layout,scene.scene_id,edgeId,route));publishLayout();}}
-                positionActions={(edgeId, fractions) => {
-                  journal.current.record("layout", setActionPositions(journal.current.layout, scene.scene_id, edgeId, fractions));
-                  publishLayout();
+                positionActions={async (edgeId, fractions, from, routeId) => {
+                  const drop=from===undefined?{to:-1,fractions}:actionDrop(fractions,from);
+                  const to=drop.to;
+                  if(from!==undefined && routeId && to!==from){
+                    let target:{nodeId:string;index:number}|undefined;
+                    await edit(s=>{const result=reorderActionTo(s,routeId,actionPhaseForEdge(edgeId),from,to);target=result.target;return result.commands;},
+                      ()=>{if(target)selected({kind:"action",id:routeId,nodeId:target.nodeId,index:target.index});},
+                      l=>setActionPositions(l,scene.scene_id,edgeId,drop.fractions));
+                  } else {
+                    journal.current.record("layout", setActionPositions(journal.current.layout, scene.scene_id, edgeId, drop.fractions));
+                    publishLayout();
+                  }
                 }}
                 pinEntry={(edgeId, target, port, order) => {
                   journal.current.record(
@@ -1752,6 +1806,15 @@ export default function App() {
             {!feedback.unfinished.length && !feedback.errors.length && (
               <p>No authoring or execution issues reported.</p>
             )}
+            {buildFailure && buildFailure.revision === doc?.project_revision && <section aria-label="Build problems">
+              <h3>Game could not be built</h3>
+              {!buildFailure.issues.length && <p>{buildFailure.message}</p>}
+              {buildFailure.issues.map((issue,i)=><article className="problem-card" key={i}>
+                <p>{issue.message}</p>
+                {doc && (doc.document.scenes.length===1 || doc.document.scenes.some(s=>`${issue.path} ${issue.message}`.includes(`[${s.scene_id}]`)) || doc.document.map_assets?.some(m=>`${issue.path} ${issue.message}`.includes(`[${m.asset_id}]`))) && <button onClick={()=>showBuildIssue(issue)}>Show affected content</button>}
+                <details><summary>Technical details</summary>{issue.code}<small>{issue.path}</small></details>
+              </article>)}
+            </section>}
             <details>
               <summary>
                 Device export diagnostics ({doc?.build_issues?.length ?? 0})
@@ -1776,7 +1839,7 @@ export default function App() {
             return doc&&(selection.kind==='newVariable'||variable)?<VariableInspector key={selection.kind+JSON.stringify(variable)} doc={doc} variable={variable} busy={busy} edit={(make,after)=>edit((_s,d)=>make(d),after)} created={id=>selected({kind:'variable',id})}/>:<p>Variable no longer exists.</p>;
           })() : workspace === "scene" && placementTool!=="select" ? <div ref={setPlacementInspector} className="placement-inspector-content"/> : workspace === "map" ? <div ref={setMapInspector} className="map-inspector-content"/> : workspace === "assets" && newModel ? <div ref={setAssetInspector} className="asset-inspector-content"/> : scene && newModel ? (
             <>
-              {selection.kind!=="action"&&behaviorSelection(scene,selection.id)?<BehaviorInspector key={selection.id} scene={scene} selection={selection} triggerState={triggerState} busy={busy} edit={edit} select={selected} addTrigger={()=>setTriggerState(selection.id)} closeTrigger={()=>setTriggerState(null)}/> : selection.kind==="mapObject"&&gridEntities(scene).some(o=>o.entity_id===selection.id)?<><MapObjectInspector doc={doc} scene={scene} object={gridEntities(scene).find(o=>o.entity_id===selection.id)!} busy={busy} edit={make=>edit(make)} openBehavior={id=>{switchWorkspace("logic");selected({kind:"machine",id:behaviorKey(id,behaviors(scene).behaviors.find(b=>b.behavior_id===id)!.machine_logic.machines[0].machine_id)});}}/><button onClick={()=>{setSelectedMap(mapBinding(scene)?.asset_ref??'');switchWorkspace('map');}}>Open in Map editor</button></>:selection.kind === "map" ? <><h2>{layout.mapNames?.[selection.id]??selection.id}</h2><button onClick={()=>switchWorkspace("map")}>Open in Map editor</button></> : selection.kind === "flow" ? (
+              {selection.kind!=="action"&&behaviorSelection(scene,selection.id)?<BehaviorInspector key={selection.id} scene={scene} selection={selection} triggerState={triggerState} busy={busy} edit={edit} select={selected} addTrigger={()=>setTriggerState(selection.id)} closeTrigger={()=>setTriggerState(null)}/> : selection.kind==="mapObject"&&gridEntities(scene).some(o=>o.entity_id===selection.id)?<><MapObjectInspector preview={preview} doc={doc} scene={scene} object={gridEntities(scene).find(o=>o.entity_id===selection.id)!} busy={busy} edit={make=>edit(make)} openBehavior={id=>{switchWorkspace("logic");selected({kind:"machine",id:behaviorKey(id,behaviors(scene).behaviors.find(b=>b.behavior_id===id)!.machine_logic.machines[0].machine_id)});}}/><button onClick={()=>{setSelectedMap(mapBinding(scene)?.asset_ref??'');switchWorkspace('map');}}>Open in Map editor</button></>:selection.kind === "map" ? <><h2>{layout.mapNames?.[selection.id]??selection.id}</h2><button onClick={()=>switchWorkspace("map")}>Open in Map editor</button></> : selection.kind === "flow" ? (
                 <FlowInspector
                   key={selection.id}
                   document={doc}

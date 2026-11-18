@@ -1,0 +1,9 @@
+import {useState} from 'react';
+import {changeBehavior,type Behavior} from './behaviorAuthoring';
+import type {Scene,Command} from './model';
+export function InputArguments({behavior,event,edit}:{behavior:Behavior;event:string;edit:(build:(s:Scene)=>Command[])=>void}){
+ const [name,setName]=useState(''),[type,setType]=useState<'int32'|'boolean'>('int32'),[adding,setAdding]=useState(false),[error,setError]=useState('');
+ const args=behavior.interface.input_arguments?.[event]??{};
+ const change=(key:string,value?:'int32'|'boolean')=>edit(s=>changeBehavior(s,behavior.behavior_id,b=>{const table=b.interface.input_arguments??={};const values=table[event]??={};if(value)values[key]=value;else delete values[key];if(!Object.keys(values).length)delete table[event];}));
+ return <details><summary>Input arguments{Object.keys(args).length?` (${Object.keys(args).length})`:''}</summary>{Object.entries(args).map(([key,value])=><div className="field-pair" key={key}><label>{key}<select value={value} onChange={e=>change(key,e.target.value as 'int32'|'boolean')}><option value="int32">Integer</option><option value="boolean">Boolean</option></select></label><button onClick={()=>change(key)}>Remove {key}</button></div>)}{!adding?<button disabled={Object.keys(args).length>=8} onClick={()=>setAdding(true)}>Add argument</button>:<><label>Name<input value={name} onChange={e=>setName(e.target.value)}/></label><label>Type<select value={type} onChange={e=>setType(e.target.value as 'int32'|'boolean')}><option value="int32">Integer</option><option value="boolean">Boolean</option></select></label>{error&&<p role="alert">{error}</p>}<button onClick={()=>{const key=name.trim();if(!key||Object.keys(args).some(x=>x.toLowerCase()===key.toLowerCase())){setError('Enter a unique argument name.');return;}change(key,type);setName('');setAdding(false);setError('');}}>Add argument</button><button onClick={()=>setAdding(false)}>Cancel</button></>}</details>;
+}

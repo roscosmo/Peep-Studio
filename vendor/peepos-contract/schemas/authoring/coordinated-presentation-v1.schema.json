@@ -1,0 +1,258 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/coordinated-presentation-v1.schema.json",
+  "title": "Coordinated map presentation source contract",
+  "description": "Development-restricted public source. Groups capture entity origin and named Facing at start. Attachments affect presentation only. Public editing/preview/export and installed native playback are supported; hardware qualification is pending. Semantic ownership, scope, assets and aggregate completion admission are required.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "groups"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "groups": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "group_id",
+          "owner_ref",
+          "entity_ref",
+          "facing_ref",
+          "members",
+          "completion"
+        ],
+        "properties": {
+          "group_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "owner_ref": {
+            "type": "string",
+            "minLength": 1
+          },
+          "entity_ref": {
+            "type": "string",
+            "minLength": 1
+          },
+          "facing_ref": {
+            "type": "string",
+            "minLength": 1
+          },
+          "members": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 64,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "member_id",
+                "object_ref"
+              ],
+              "properties": {
+                "member_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "object_ref": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "animation_ref": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "directional_clips": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "left",
+                    "right",
+                    "up",
+                    "down",
+                    "up_left",
+                    "up_right",
+                    "down_left",
+                    "down_right"
+                  ],
+                  "properties": {
+                    "left": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "right": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "up": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "down": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "up_left": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "up_right": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "down_left": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "down_right": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                },
+                "attachment": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "forward": {
+                      "type": "integer",
+                      "minimum": -2147483648,
+                      "maximum": 2147483647,
+                      "default": 0
+                    },
+                    "right": {
+                      "type": "integer",
+                      "minimum": -2147483648,
+                      "maximum": 2147483647,
+                      "default": 0
+                    },
+                    "anchor_x": {
+                      "type": "integer",
+                      "minimum": -2147483648,
+                      "maximum": 2147483647,
+                      "default": 0
+                    },
+                    "anchor_y": {
+                      "type": "integer",
+                      "minimum": -2147483648,
+                      "maximum": 2147483647,
+                      "default": 0
+                    }
+                  }
+                },
+                "temporary_visible": {
+                  "type": "boolean",
+                  "default": false
+                },
+                "completion": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "event_ref"
+                  ],
+                  "properties": {
+                    "machine_ref": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "instance_ref": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "event_ref": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "oneOf": [
+                    {
+                      "required": [
+                        "machine_ref"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "instance_ref"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "oneOf": [
+                {
+                  "required": [
+                    "animation_ref"
+                  ]
+                },
+                {
+                  "required": [
+                    "directional_clips"
+                  ]
+                }
+              ]
+            }
+          },
+          "completion": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "event_ref"
+            ],
+            "properties": {
+              "machine_ref": {
+                "type": "string",
+                "minLength": 1
+              },
+              "instance_ref": {
+                "type": "string",
+                "minLength": 1
+              },
+              "event_ref": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "oneOf": [
+              {
+                "required": [
+                  "machine_ref"
+                ]
+              },
+              {
+                "required": [
+                  "instance_ref"
+                ]
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "start_action": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "group_ref"
+      ],
+      "properties": {
+        "kind": {
+          "const": "presentation.start"
+        },
+        "group_ref": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

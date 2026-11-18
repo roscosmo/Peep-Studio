@@ -5,7 +5,7 @@ from .imported_properties import ImportedPropertyError
 COMMANDS = ('scene.actor.output_response.set', 'scene.actor.output_response.remove')
 ACTION_KINDS = ('object.play_clip', 'object.cancel_clip', 'object.play_effect',
                 'object.set_visibility', 'play_sfx', 'send_event')
-CONDITION_KINDS = ('world.compare', 'facing.compare', 'collision.compare')
+CONDITION_KINDS = ('world.compare', 'facing.compare', 'collision.compare', 'distance.compare')
 CAPABILITY = dict(field='instances[].output_responses', commands=list(COMMANDS),
     schema='schemas/authoring/actor-output-response-v1.schema.json',
     response_grammar='event_response_v1', terminals=['stay'], maximum_responses=32,

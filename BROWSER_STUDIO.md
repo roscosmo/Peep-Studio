@@ -1,5 +1,61 @@
 # Browser Studio — first authoring slice
 
+## Build game
+
+Use **Build game** in the file toolbar to compile the current session and download a `.egg`. Save and Download project remain source-project operations. Build neither saves the project nor restarts preview. Returned bytes are checked against the backend checksum; errors appear in Project problems.
+
+Historical API151 native-map test result (not a general API152 export restriction): a disposable one-map project returned `MAP_ENCODING_UNSUPPORTED: private world logic requires exactly one map asset`. This is recorded in the authoring plan; the UI does not bypass the compiler. API152 now passes the configured two-enemy map/group export regression described below. The original minimal-map fixture remains a separate test case.
+
+## Current authoring roadmap
+
+See [Browser authoring implementation plan — API151](BROWSER_AUTHORING_PLAN.md) for the agreed model, coverage audit and delivery order. It supersedes historical slice priorities below; Animated Move is not the immediate next slice.
+
+
+## Current runtime baseline — 18 November 2026
+
+The browser and contract snapshot now pin API152, protocol 1, revision
+`e1083629d01c83c9754ff17a317106a4f4afd40f`. Runtime ZIP SHA-256:
+`312aa061edfe076525fdadde4a3f3085bddcf392f47a9e2b4b94e3be6d63310d`.
+The published bundle was verified and installed in its revision-specific directory.
+Save before reloading an existing browser session; worker replacement loses its
+in-memory project. Open the saved project after reload. No project migration or
+implicit Save is performed.
+
+Production `/peep-studio/` acceptance passes exact live API/protocol/source/contract
+identity, New project, browser Save, reload, archive reopen and preview Run/Stop,
+with no missing resources or external requests. `npm run website:package` includes
+this acceptance and only packages the pinned runtime. This is baseline acceptance,
+not completed Animated Move/projectile authoring acceptance or Android qualification.
+
+API152 discovery verifies group continuation `response_graph`, RSP1 revision 10,
+explicit State destinations and actions after groups. The existing wire after a
+group action is its Completed continuation; source and destinations are preserved.
+No relay handlers or Stay substitution are introduced.
+
+`tests/browser-api152-group-export.cjs` passes public construction of two enemies,
+ordered movement, explicit self-transition, undo/redo, archive save/reopen and
+identical package builds (3,352 bytes). Evidence: `dist-test/browser/api152-group-export.json`.
+This is a disposable regression, not a retest of the user's original dungeon.
+New continuation eggs require matching RSP1 v10 firmware and reinstall after
+flashing (receipt compatibility 23). Physical hardware and Android are not qualified
+by Studio's desktop browser tests.
+
+Fresh discovery confirms Animated Move in ordinary and reusable responses, with
+Self and local completion inputs for reusable definitions. Callable-flow starts
+are unsupported. Projectiles support ordinary terminal-order responses only;
+reusable and callable-flow launches are unsupported. Both admit unfinished saved
+source and preserve references on definition removal. Export remains subject to
+loaded Scene readiness, resource admission and explicit Build.
+
+Remaining Studio authoring work: Animated Move action settings and explicit arrival
+connections, movement-busy checks, then projectile visual/shooter/target settings,
+typed impact and Hit/Miss/Blocked completion connections. Keep these on ordinary
+action inspectors and selection tracing; do not generate relay wiring or frontend
+movement/completion logic. Verify from-empty authoring, unfinished save/reopen,
+history, independent enemies, interruptions and explicit export before claiming
+these workflows complete. Contract: `vendor/peepos-contract/docs/11 Development Tools/Animated_Move_Projectile_API151_GUI_Handoff.md`.
+
+
 This is a separate browser entry inside Studio, built around the agreed authoring
 workflow. The current slice adds **import sprite → place Scene object → move it
 from a State transition** to New project → State transition → Run → Save/reopen.
@@ -615,3 +671,13 @@ history and explicit Save; gameplay edits use normal backend revisions/history.
 The fixture in tests/browser-behavior-check.cjs constructs its own project, checks
 clear/blocked/reversed patrol movement, unfinished Save, undo/redo, fresh-worker
 save/reopen and mounted decision selection. It never opens a user's project.
+
+## Custom object properties and typed inputs
+
+Map object Properties > Custom properties adds named Integer/Boolean initial values. Values belong to each placed object; deleting a property preserves authored consumers for diagnostics. Facing remains in its existing optional editor. During preview, bound instance properties show their current values separately from authored initial values.
+
+Select a reusable behaviour input trigger to edit its Input arguments (Integer/Boolean). Arguments are shared by every handler of that input. Add a normal action diamond and select Apply input value: received argument, object property, and Set/Add/Subtract (Boolean supports Set only). Binding requires the same compatible property on every attached object, and refuses conflicting ownership. It does not generate properties, handlers, States or combat logic.
+
+Send input to object exposes the chosen input's argument fields. Missing configuration remains a red editor draft, skipped until complete. Configured sends use public send_input nodes and receiver actions use input.apply nodes, projected as ordinary diamonds. The serializer retains execution order, next links and node identity. Health, Damage and Amount have no built-in significance.
+
+Acceptance: tests/browser-typed-inputs.cjs covers two independent objects, Integer subtraction and Boolean Set, source undo/redo, archive save/reopen and re-execution. tests/browser-property-input-ui.cjs exercises real property, argument and action inspectors, including incomplete argument drafts. All fixtures are disposable.

@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/animated-move-commands-v1.schema.json",
+  "title": "Animated Move descriptor editing",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "scene_id",
+        "move"
+      ],
+      "properties": {
+        "kind": {
+          "const": "scene.animated_move.set"
+        },
+        "scene_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        },
+        "command_id": {
+          "type": "string"
+        },
+        "move": {},
+        "behavior_ref": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "behavior_ref"
+            ]
+          },
+          "then": {
+            "properties": {
+              "move": {
+                "$ref": "incremental-behavior-animated-move-v1.schema.json#/$defs/move"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "move": {
+                "$ref": "incremental-animated-move-v1.schema.json#/$defs/move"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "scene_id",
+        "move_id"
+      ],
+      "properties": {
+        "kind": {
+          "const": "scene.animated_move.remove"
+        },
+        "scene_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        },
+        "command_id": {
+          "type": "string"
+        },
+        "move_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        },
+        "behavior_ref": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  ]
+}

@@ -14,6 +14,9 @@
   "$id": "https://peepshow.dev/schema/authoring/incremental-machine-v1.schema.json",
   "title": "incremental-machine-v1",
   "properties": {
+    "projectiles": {"$ref": "incremental-projectile-v1.schema.json"},
+    "animated_moves": {"$ref": "incremental-animated-move-v1.schema.json"},
+    "presentation_groups": {"$ref": "coordinated-presentation-v1.schema.json"},
     "flowchart_links": {"$ref": "flow-library-v1.schema.json#/$defs/links"},
     "model": {
       "$ref": "machine-logic-v1.schema.json#/properties/model"
@@ -210,6 +213,7 @@
     "world_positions": {
       "$ref": "machine-logic-v1.schema.json#/properties/world_positions"
     },
+    "distance_queries": {"$ref": "distance-queries-v1.schema.json"},
     "collision_queries": {
       "$ref": "machine-logic-v1.schema.json#/properties/collision_queries"
     },

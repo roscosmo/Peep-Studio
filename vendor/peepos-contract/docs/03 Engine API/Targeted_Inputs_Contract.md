@@ -1,8 +1,12 @@
-# Target selection and typed inputs: API137
+# Target selection and typed inputs
 
-Status: host authoring/preview, 2026-11-07. Uses the existing bounded terminal-order
-response/event executor. Existing projects and canonical examples are not migrated.
-No firmware changes, browser qualification, or device-export grant.
+Current status: API147 public authoring, browser preview and conditional installed
+map export. Uses the existing bounded terminal-order response/event executor.
+Existing projects and canonical examples are not migrated. New directional queries
+have software qualification; physical HW6 qualification remains pending.
+The API137 sections below describe the original typed-input model; the API146
+section adds versioned directional search; API147 extends it to reusable
+behaviours and callable flows without changing legacy queries.
 
 ## Public authoring model
 
@@ -136,7 +140,7 @@ and writes; ordinary variable application exposes scope, before and after. These
 are tentative checkpoints: inspect the final committed/rolled-back outcome.
 Inspect does not rerun queries. Private proof edges are not execution trace steps.
 
-## Qualification and remaining work
+## Original API137 qualification record
 
 Public-operation tests begin with empty projects, with and without maps. They cover
 query ambiguity, offscreen/eligibility, exact argument types, receiver ownership,
@@ -149,5 +153,130 @@ dynamic argument expressions, input arguments in arbitrary expressions/call
 parameters, target queries or input.apply inside reusable flows. This slice uses
 literal arguments, including literal flow parameters. Probability, aggregation and
 the replacement combat dungeon remain later work. Browser worker qualification
-and device transport/runtime/export remain pending. No hardware test is required
-for this host-only increment.
+and device transport/runtime/export were pending for that host-only increment.
+Current conditional installed support is described below and in export discovery.
+
+## API146 directional target selection
+
+This additive extension is implemented through public authoring/save, preview and
+conditional map device export (profile revision 7). It does not change legacy
+one-cell facing queries. Physical qualification of the new ranged search is pending.
+
+In an ordinary terminal response, author **Find target along direction** followed
+by Found/Missing continuations. Found may lead to `send_input`, a different action,
+or simply Return. The query has no interaction or damage side effect.
+
+```json
+{
+  "node_id": "find", "kind": "target", "target_id": "selected",
+  "actor_ref": "player", "group_ref": "interactables",
+  "search": {
+    "direction": "up_right", "range": 8, "stop_on_terrain": true,
+    "blocker_group_ref": "obstacles"
+  },
+  "when_found": {"label": "Found", "next": "use"},
+  "when_missing": {"label": "Nothing found", "next": "done"}
+}
+```
+
+The separate action can be `{"node_id":"use","kind":"send_input",
+"target_ref":"selected","event_ref":"interact","arguments":{},"next":"done"}`.
+Its receiver must declare that input; it is not an engine-defined interaction.
+The enclosing response must also contain the `done` terminal node.
+
+- Directions: `left`, `right`, `up`, `down`, `up_left`, `up_right`, `down_left`,
+  `down_right`, or `facing`. Facing requires `actor_ref` and its `facing_ref`;
+  existing facing is cardinal. Named diagonals do not extend facing encodings.
+- Range: 1..256 map cells, inclusive; the origin is excluded. Non-square pixel
+  cells still count as one step. No arbitrary-angle ray or continuous coordinates.
+- Origin: omit `search.origin_cell` to use the actor's prospective position, or
+  provide `{ "x": 4, "y": 6 }` for an explicit cell. `actor_ref` can be omitted
+  for explicit origins with named directions. The installed map still needs its
+  normal registered actor table; no synthetic gameplay actor is created.
+- Target/blocker groups use existing explicit membership and eligibility.
+  All members are considered, including offscreen members. Visibility is ignored.
+  These are bound behaviour instances, not arbitrary visual-only sprite objects.
+- Bounds stop the search. Enabled terrain blocking wins over a same-cell target.
+  Otherwise the nearest eligible target wins before a blocker on that same cell.
+  Multiple eligible targets there reject the root transaction. A blocker group is
+  optional; omitted means actors do not obstruct the search.
+- Diagonal steps require both orthogonal side cells to pass terrain/blocker tests.
+  Side cells are not searched for targets. Walls cannot be bypassed at corners.
+- Invalid/off-grid member positions or stale bindings reject the transaction.
+  Prior candidate writes are visible. Query failure rolls back the root chain.
+  The selected receiver remains captured if queued work subsequently moves it.
+
+Use `scene.response.set` or the existing `scene.machines.set` transaction; normal
+revision checks, undo/redo, explicit Save and save/reopen apply. The schema remains
+`targeted-input-v1.schema.json` with additive `search`; discovery reports targeted
+inputs version 3 and `directional_search` in both the terminal contract and its
+conditional installed subset. The whole project must pass export readiness.
+Shared behaviour and callable-flow query nodes remain unsupported; callers can
+send to a captured receiver through their existing supported paths. No relay
+machines are generated in authored source.
+
+GQT1 v2 uses 64-byte query records and the existing 32-byte member records. V1 is
+still emitted for entirely legacy queries. The installed path budgets actor ray
+reach and explicit-origin terrain anchors during inspection and preparation,
+including receipt reuse. Terrain reads occur before dispatch, never inside the
+query. Large ranges can exceed static Scene/terrain capacity and must be refused;
+256 is a format ceiling, not a promise of hardware capacity for every project.
+
+See [spatial query planning](Spatial_Query_Plan.md) for movement and later queries.
+
+### API146 software qualification
+
+Public workflow tests cover all eight directions, nearest/range results, explicit
+origins without actor fields, walls/corners, blockers, overlap rollback, selection
+without delivery, invalid-edit atomicity, undo/redo and save/reopen. Native tests
+cover all eight directions, stale journals, legacy/v2 wire compatibility and
+malformed operands. Exported packages pass real installed Scene loading, target
+execution, terrain preparation and launch-receipt reuse, plus corrupted-package
+refusal. The legacy dungeon ARM memory-budget test still passes.
+
+The actual API146 worker passed public edit/history/archive reopen, preview and
+egg export, alongside the pet, dungeon and combat regression suite in desktop
+Edge 157. Its local report is `build/browser-directional-api146-final.acceptance.json`.
+This is an unpublished working-tree qualification candidate; Android and physical
+HW6 testing of this new query remain pending. Firmware builds successfully.
+
+
+## API147 reusable directional queries
+
+This increment connects directional selection to shared behaviour responses and
+bounded callable flows. The API146 ordinary-query path and legacy projects retain
+their semantics. Public authoring/preview, packaged browser execution and native installed
+loading/receipt execution are software-qualified. It is not yet a published
+browser release or a physically qualified HW6 feature.
+
+A shared query may use `actor_ref: "self"`, `actor_ref: "target"`, a named Scene
+entity, or an explicit origin cell. Self/Target are resolved separately for each
+placed instance. A missing Target is an authored-path execution diagnostic, not an
+implicit fallback to Self. Shared queries require explicit `search`; existing
+ordinary one-cell queries remain unchanged. Named directions include all eight;
+facing uses the bound actor's named cardinal-facing property. Group membership,
+range, terrain blocking, corner blocking and ambiguity rules are unchanged.
+
+Callable flows may contain a target query, Found/Missing branches, a separate
+selected `send_input`, and their normal output returns. Parameters may bind actors
+(read-only Self/Target in shared contexts), eight-direction literals, range values,
+and read-only `gameplay_group` identities. A local capture can be passed to a nested
+flow through a `selected_target` parameter. It cannot be leaked by naming a child
+call's internal capture. Repeated calls namespace captures independently; Found
+dominance is checked after expansion. Calls retain the four-level/no-recursion,
+32-expanded-node and eight-capture response bounds. `input.apply` remains in the
+receiver response, not in callable flows. No waits or implicit sends are introduced.
+
+Installed GQT1 v3 retains one concrete query row per bound sender instance, with a
+family identity and exact sender index. Shared code and authored definitions remain
+shared; only query operands vary. Terrain coverage includes every admitted variant.
+TIP1 v3 admits shared selected sends and checks each possible receiver signature.
+Runtime selects the caller's admitted row, captures once, and queues the explicit
+send after the sender terminal. Whole-chain admission and rollback remain required.
+Older GQT1/TIP1 encodings remain emitted when their older facilities suffice.
+
+Use the existing `scene.response.set`, `scene.machines.set` and callable/library
+operations. Saved source keeps links and original identities; compiler proof edges
+are never author-facing connections. Discovery publishes targeted-input version 4,
+all four query contexts and map export profile revision 8. Device export remains
+conditional on the complete project's readiness and static memory/event budgets.

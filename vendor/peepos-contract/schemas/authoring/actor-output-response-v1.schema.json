@@ -11,7 +11,7 @@
       {"properties": {"nodes": {"items": {"allOf": [
         {"if": {"properties": {"kind": {"const": "decision"}}},
          "then": {"properties": {"condition": {"anyOf": [{"required": ["kind"]}, {"required": ["variable_ref"]}], "properties": {"kind": {
-           "enum": ["world.compare", "facing.compare", "collision.compare"]
+           "enum": ["world.compare", "facing.compare", "collision.compare", "distance.compare"]
          }}}}}},
         {"if": {"properties": {"kind": {"const": "return"}}},
          "then": {"maxProperties": 2}},

@@ -1,4 +1,8 @@
 """Scene-owned machine source contract and legacy-IR projection for host preview."""
+from .projectile_source import CAPABILITY as PROJECTILE_CAPABILITY
+from .animated_move_contract import CAPABILITY as ANIMATED_MOVE_CAPABILITY
+from .distance_source import CAPABILITY as DISTANCE_CAPABILITY
+from .coordinated_source import CAPABILITY as COORDINATED_CAPABILITY
 from copy import deepcopy
 from .presentation_selectors import COMMANDS as SELECTOR_COMMANDS, variable_comparison_capability
 from .machine_export import public_profile, MAX_EFFECT_TARGETS, SCENE_EXIT_TRIGGERS, ACTION_KINDS
@@ -25,6 +29,9 @@ from .actor_assembly import CAPABILITY as ACTOR_CAPABILITY
 MODEL = "scene_machines_v1"
 COMMANDS = ("scene.machines.set", "scene.machines.clear")
 CAPABILITY = {
+    'animated_move': ANIMATED_MOVE_CAPABILITY,
+    'projectile': PROJECTILE_CAPABILITY,
+    'coordinated_presentation': COORDINATED_CAPABILITY,
     'actor_assembly': ACTOR_CAPABILITY,
     'event_responses': RESPONSE_CAPABILITY,
     'inventory_conditions': INVENTORY_CONDITION_CAPABILITY,
@@ -40,6 +47,7 @@ CAPABILITY = {
     'instance_behaviors': INSTANCE_CAPABILITY,
     'world_properties': WORLD_CAPABILITY,
     'collision_queries': COLLISION_CAPABILITY,
+    'distance_queries': DISTANCE_CAPABILITY,
     'object_inversion': public_object_inversion_profile(),
     'object_clips': {'host_editing': True, 'host_preview': True, 'runtime': True,
         'export': True, 'status': 'development_restricted', 'hardware_validation': 'pending',
@@ -117,7 +125,7 @@ CAPABILITY = {
         "cross_machine_replies": True, "conditional_cycles": "rejected_conservatively",
         "flowchart_sends": "included", "scheduled_completions": "separate_roots"},
     "machine_layout": True, "route_layout": False,
-    "action_kinds": ["object.play_clip", "object.cancel_clip", "scene.set_inversion", "set_variable", "send_event", "play_sfx", "request_render", "exit_to_shell", "run_flowchart", "object.play_effect",
+    "action_kinds": ["presentation.start", "object.play_clip", "object.cancel_clip", "scene.set_inversion", "set_variable", "send_event", "play_sfx", "request_render", "exit_to_shell", "run_flowchart", "object.play_effect",
                      "start_timer", "restart_timer", "cancel_timer", "object.set_position", "object.move_by",
                      "object.set_visibility", "object.set_frame", "object.clear_frame", "object.set_inversion", "menu.open"],
     "weight_unit": "integer_percent", "remainder": "no_change",
@@ -162,11 +170,14 @@ def validate(project, scene, *, _extra_actions=()):
     from .actor_output_response import describe_error
     from .project import ProjectCommandError
     authored_scene = scene
+    from .coordinated_source import configuration
+    from .clip_group_source import ClipGroupSourceError
     try:
         from .world_logic_source import project as project_world
         from .imported_properties import ImportedPropertyError
         from .execution_scope_source import configuration as scope_configuration
         from .inventory_conditions import validate_scene as validate_inventory_conditions, proof_scene
+        configuration(scene)
         validate_inventory_conditions(project, scene)
         scopes = scope_configuration(scene)
         scene = project_world(proof_scene(scene)).scene
@@ -175,7 +186,7 @@ def validate(project, scene, *, _extra_actions=()):
             # world lowering removes instance partition metadata.
             scene['machine_logic']['execution_scopes'] = scopes
         _validate(project, scene, _extra_actions=_extra_actions)
-    except (InstanceEventError, DestinationError, InteractionError, CameraError, VisibilityError, ExecutionScopeError) as exc:
+    except (InstanceEventError, DestinationError, InteractionError, CameraError, VisibilityError, ExecutionScopeError, ClipGroupSourceError) as exc:
         fail(describe_error(authored_scene, str(exc)), exc.code)
     except ImportedPropertyError as exc:
         fail(describe_error(authored_scene, str(exc)), 'WORLD_REFERENCE_INVALID')
@@ -201,7 +212,7 @@ def _validate(project, scene, *, _extra_actions=()):
         fail("scene machines require a V2 scene and scoped_v1 variables")
     if scene.get("routes") or scene.get("event_handlers") or scene.get("entry_graph"):
         fail("explicitly replace legacy routes/handlers/entry graph when opting into machines")
-    shape(graph, {"model", "seed", "machines", "events", "input_receivers", "timer_receivers", "routes"}, {"layout", "presentation_selectors", "flowcharts", "scene_activated", "time_reconcile", "world_references", "execution_scopes"})
+    shape(graph, {"model", "seed", "machines", "events", "input_receivers", "timer_receivers", "routes"}, {"layout", "presentation_selectors", "flowcharts", "scene_activated", "time_reconcile", "world_references", "execution_scopes", "presentation_groups"})
     from .world_reference_project import declarations
     from .imported_properties import ImportedPropertyError
     try:
@@ -292,7 +303,9 @@ def _validate(project, scene, *, _extra_actions=()):
         fail('time_reconcile requires local-time flowchart or response conditions')
     from .presentation_selectors import validate as validate_selectors
     validate_selectors(project, scene, writers, clip_overlays={a['object_ref'] for _, a in _extra_actions
-        if a['kind'] in ('object.play_clip', 'object.cancel_clip')})
+        if a['kind'] in ('object.play_clip', 'object.cancel_clip')} |
+        {m['object_ref'] for g in graph.get('presentation_groups', {}).get('groups', [])
+         for m in g['members']})
     from .machine_startup import enabled as startup_enabled
     if not startup_enabled(project) and not any(m["entry_state"] == scene["entry_state"] for m in machines.values()):
         fail("scene entry_state must also be its owning machine's entry_state")
@@ -333,7 +346,10 @@ def _validate(project, scene, *, _extra_actions=()):
         if not isinstance(action, dict):
             fail("action must be an object")
         kind = action.get('kind')
-        if kind in ('menu.open', 'menu.close'):
+        if kind == 'presentation.start':
+            from .coordinated_source import check_action
+            check_action(graph, action, owner)
+        elif kind in ('menu.open', 'menu.close'):
             from .execution_scope_source import validate_action
             validate_action(graph, action, owner, scene.get('menu_component'))
         elif kind == 'scene.set_inversion':

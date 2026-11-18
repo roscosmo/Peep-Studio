@@ -541,3 +541,30 @@ source encodes all three probability nodes. The subsequent installed-list connec
 now produces the complete private combat egg and passes native inspection/retained
 loading. Public terminal export/discovery remain closed pending full-game
 qualification; no combat hardware result is claimed. See [[Combat_Hardware_Readiness_Audit]].
+
+## Ordered group continuations: RSP1 v10 (API152)
+
+The v6 tail-Stay restriction above remains the rule for older wire revisions.
+Revision 10 keeps the same header and node layout. Kind 10's true/next edge may
+now name any supported forward successor, including another sequential group,
+actions, decisions and explicit State terminals. All ordinary structural,
+ownership, path-cost and whole-chain event limits still apply.
+
+The mixed dispatcher retains the caller's root, successor and eight target
+capture slots in one bounded workspace record. The original event, including its
+typed payload identity, travels with the group barrier. Each member and its
+causal descendants run before that barrier selects the next member. After the
+last member, the dispatcher resumes the saved response without replaying its
+prefix, reselecting its handler, or charging an additional external delivery.
+Nested group execution remains rejected. A sequential group replaces the saved
+continuation only after the prior one has resumed.
+
+The caller's final destination observes all settled tentative changes and retains
+explicit self-transition behavior. No group boundary publishes changes. Whole-root
+abort discards both the member work and the resumed caller work. Checked-cell
+proofs are not retained as permission to move after a group; recheck the destination.
+
+The continuation record is 48 bytes of fixed dispatch workspace, not an allocation
+per actor or per frame. Each retained response-program view also gains a pointer
+and resume flag (8 bytes on Cortex-M33); existing sizeof-based Scene plans account
+for this. No heap, thread, peripheral or power-policy change is added.

@@ -2,6 +2,7 @@ import {nextId,type Scene,type Command,type DocumentResult} from "./model";
 import {mapBinding} from "./mapAuthoring";
 import {gridEntities,type GridEntity} from "./gridAuthoring";
 import {placeObject,assignSprite} from "./visualAuthoring";
+import {gameplayGroups,setGroup} from "./gameplayGroups";
 export function createMapObject(scene:Scene,position:{x:number;y:number}){
   if(!mapBinding(scene))throw Error("Attach a map to this Scene first.");
   const id=nextId("entity",gridEntities(scene).map(e=>e.entity_id));
@@ -21,5 +22,10 @@ export function setObjectCollision(scene:Scene,id:string,enabled:boolean):Comman
   return {kind:"scene.map.attach",scene_id:scene.scene_id,map:{...map,occupancy:[...map.occupancy.filter(o=>(o as {entity_ref:string}).entity_ref!==id),...(enabled?[{entity_ref:id}]:[])]}};
 }
 export function deleteMapObjects(scene:Scene,ids:string[]):Command[]{
-  return ids.map(entity_id=>({kind:"scene.entity.remove",scene_id:scene.scene_id,entity_id}));
+  const removed=new Set(ids);
+  const groups=gameplayGroups(scene).filter(group=>group.members.some(member=>removed.has(member.entity_ref)));
+  return [
+    ...groups.map(group=>setGroup(scene,{...group,members:group.members.filter(member=>!removed.has(member.entity_ref))})),
+    ...[...removed].map(entity_id=>({kind:"scene.entity.remove",scene_id:scene.scene_id,entity_id})),
+  ];
 }

@@ -23,7 +23,7 @@ export function extractActionDrafts(scene:Scene,commands:Command[],layout:Layout
   // drafts so their positions cannot jump across the group on save/reopen.
   if(r.response){const used=r.response.nodes.map(n=>n.node_id);
    r.response.nodes=r.response.nodes.flatMap(n=>{
-    if(n.kind!=='actions'||!Array.isArray(n.actions)||n.actions.length<2||!n.actions.some(a=>a.kind==='studio.group'))return [n];
+    if(n.kind!=='actions'||!Array.isArray(n.actions)||n.actions.length<2||!n.actions.some(a=>['studio.group','send_input','input.apply'].includes(a.kind)))return [n];
     const nodes:typeof r.response.nodes=n.actions.map((action,index)=>{const nodeId=index?nextId('action',used):n.node_id;used.push(nodeId);actionRemap[r.route_id+':'+n.node_id+':'+index]={nodeId,index:0};return {...n,node_id:nodeId,actions:[action]};});
     nodes.forEach((node,index)=>node.next=nodes[index+1]?.node_id??n.next);return nodes;
    });

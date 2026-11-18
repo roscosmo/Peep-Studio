@@ -539,3 +539,24 @@ explicit direction injection remains unchanged; this is device acquisition polic
 not a change to package input identities or authored gameplay logic.
 HW6 fixture acceptance was reported on 2026-11-15; native regressions cover the reported vectors
 (-675,-441) and (-680,-450), all eight sectors and boundary ties.
+
+### Expired gesture recovery
+
+A direction selected during eight-way settling retains its acquisition timestamp.
+A later neutral observation may finish selection, but must not refresh the old
+direction timestamp. The admitted sample-age limit applies at delivery as well
+as publication. An expired direction is discarded, never replayed.
+
+The owner bridge handles expiry with one bounded state update: clear pending
+selection, invalidate the available snapshot and quarantine the existing stream.
+Sampling remains enabled. Only a subsequent valid neutral sample rearms it;
+neither held input nor the neutral sample that exposed expiry is reused to
+rearm. Sequence/timestamp replay protection and focus/Scene identity checks
+remain in force. An expired wake batch stops processing its remaining samples.
+There is no sensor retry, synthetic release, changed polling rate or increased
+freshness allowance. Other acquisition/queue errors retain their existing path.
+
+The private stream retains expiry_count, expiry_tick, expiry_sample_tick,
+expiry_gesture_tick and expiry_origin (1=publication, 2=latest snapshot,
+3=pending gesture). These survive ordinary focus rebinding until reset; they
+record discarded input, not a persistent disabled-stream fault.

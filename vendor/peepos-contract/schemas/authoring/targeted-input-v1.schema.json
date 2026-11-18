@@ -32,8 +32,6 @@
         "node_id",
         "kind",
         "group_ref",
-        "actor_ref",
-        "facing_ref",
         "target_id",
         "when_found",
         "when_missing"
@@ -97,8 +95,124 @@
               "minLength": 1
             }
           }
+        },
+        "search": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "direction",
+            "range",
+            "stop_on_terrain"
+          ],
+          "properties": {
+            "direction": {
+              "enum": [
+                "left",
+                "right",
+                "up",
+                "down",
+                "up_left",
+                "up_right",
+                "down_left",
+                "down_right",
+                "facing"
+              ]
+            },
+            "range": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 256
+            },
+            "stop_on_terrain": {
+              "type": "boolean"
+            },
+            "origin_cell": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "x",
+                "y"
+              ],
+              "properties": {
+                "x": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2147483647
+                },
+                "y": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2147483647
+                }
+              }
+            },
+            "blocker_group_ref": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "not": {
+              "required": [
+                "search"
+              ]
+            }
+          },
+          "then": {
+            "required": [
+              "facing_ref",
+              "actor_ref"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "search": {
+                "properties": {
+                  "direction": {
+                    "const": "facing"
+                  }
+                }
+              }
+            },
+            "required": [
+              "search"
+            ]
+          },
+          "then": {
+            "required": [
+              "facing_ref",
+              "actor_ref"
+            ]
+          }
+        },
+        {
+          "if": {
+            "not": {
+              "required": [
+                "actor_ref"
+              ]
+            }
+          },
+          "then": {
+            "required": [
+              "search"
+            ],
+            "properties": {
+              "search": {
+                "required": [
+                  "origin_cell"
+                ]
+              }
+            }
+          }
+        }
+      ]
     },
     "send": {
       "type": "object",

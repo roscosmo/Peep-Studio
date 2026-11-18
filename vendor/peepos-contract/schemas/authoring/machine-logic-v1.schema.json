@@ -6,6 +6,7 @@
   "type": "object", "additionalProperties": false,
   "required": ["model", "seed", "machines", "events", "input_receivers", "timer_receivers", "routes"],
   "properties": {
+    "presentation_groups": {"$ref": "coordinated-presentation-v1.schema.json"},
     "flowchart_links": {"$ref": "flow-library-v1.schema.json#/$defs/links"},
     "model": {"const": "scene_machines_v1"},
     "seed": {"type": "integer", "minimum": 1, "maximum": 4294967295},
@@ -66,6 +67,7 @@
     "presentation_selectors": {"type": "array", "items": {"type": "object"}},
     "world_references": {"$ref": "world-reference-declarations-v1.schema.json"},
     "world_positions": {"$ref": "world-position-bindings-v1.schema.json"},
+    "distance_queries": {"$ref": "distance-queries-v1.schema.json"},
     "collision_queries": {"$ref": "scene-collision-queries-v1.schema.json"},
     "destinations": {"$ref": "destination-v1.schema.json"},
     "interactables": {"$ref": "interaction-v1.schema.json"},
@@ -74,6 +76,7 @@
   },
   "$defs": {
     "guards": {"type": "array", "items": {"allOf": [
+      {"if": {"properties": {"kind": {"const": "movement.busy"}}, "required": ["kind"]}, "then": {"$ref": "incremental-animated-move-v1.schema.json#/$defs/busy_condition"}},
       {"if": {"required": ["kind"], "properties": {"kind": {"const": "inventory.compare"}}}, "then": {"$ref": "inventory-condition-v1.schema.json"}},
       {"if": {"required": ["kind"], "properties": {"kind": {"const": "facing.compare"}}}, "then": {"$ref": "facing-operation-v1.schema.json", "required": ["reference_ref"]}},
       {"if": {"required": ["kind"], "properties": {"kind": {"enum": ["destination.clear", "destination.blocked"]}}}, "then": {"$ref": "destination-v1.schema.json#/$defs/guard"}}
@@ -81,6 +84,7 @@
     "actions": {"type": "array", "items": {
       "type": "object",
       "allOf": [
+        {"if": {"properties": {"kind": {"const": "movement.start"}}, "required": ["kind"]}, "then": {"$ref": "incremental-animated-move-v1.schema.json#/$defs/start_action"}},
         {"if": {"properties": {"kind": {"enum": ["menu.open", "menu.close"]}}, "required": ["kind"]}, "then": {"$ref": "execution-scopes-v1.schema.json#/$defs/action"}},
         {"if": {"properties": {"kind": {"enum": ["visibility.world", "visibility.layer"]}}, "required": ["kind"]}, "then": {"$ref": "map-visibility-v1.schema.json#/$defs/action"}},
         {"if": {"properties": {"kind": {"enum": ["camera.follow", "camera.look_at"]}}, "required": ["kind"]}, "then": {"$ref": "map-camera-v1.schema.json#/$defs/action"}},

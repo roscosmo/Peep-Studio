@@ -33,3 +33,5 @@ export {ordinaryFlowCanvasCheck,behaviorCanvasCheck} from './browser-behavior-in
 export {feedbackInspectorCheck} from './browser-feedback-interactions';
 
 export {liveVisualCheck} from "./browser-live-visual";
+
+export {propertyInputUI} from "./browser-property-input-ui";

@@ -2,7 +2,7 @@ import {enableBehaviorFacing} from "./facingAuthoring";
 import {nextId,graphCommand,type Scene,type Logic,type State,type Route,type Command,type DocumentResult} from './model';
 import {gridEntities} from './gridAuthoring';
 import {mapBinding} from './mapAuthoring';
-export type Behavior={behavior_id:string;properties:Record<string,unknown>[];collision_queries:unknown[];states:State[];machine_logic:Logic;interface:{inputs:string[];outputs:string[]};destinations?:{destination_id:string;cell:{kind:'adjacent';direction:string};include_actors:boolean}[]};
+export type Behavior={behavior_id:string;properties:Record<string,unknown>[];collision_queries:unknown[];states:State[];machine_logic:Logic;interface:{inputs:string[];outputs:string[];input_arguments?:Record<string,Record<string,'int32'|'boolean'>>};destinations?:{destination_id:string;cell:{kind:'adjacent';direction:string};include_actors:boolean}[]};
 export type Instance={instance_id:string;behavior_ref:string;entity:{asset_id:string;owner_id:string;field:string;value_type:string};writer_ref:string;target:Instance['entity']|null};
 export type Behaviors={version:3;behaviors:Behavior[];instances:Instance[];bridges:unknown[];[key:string]:unknown};
 export const behaviors=(s:Scene):Behaviors=>(s.machine_logic.instance_behaviors as Behaviors)??{version:3,behaviors:[],instances:[],bridges:[]};

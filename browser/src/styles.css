@@ -1832,3 +1832,6 @@ html body .wire-arrow-hit:focus-visible {background:transparent;border:0;box-sha
 .group-member>button {width:auto;flex-shrink:0;padding:5px;border:0;background:transparent;}
 .group-member>svg {flex-shrink:0;opacity:.5;}
 .group-candidates {display:flex;flex-direction:column;gap:6px;padding:8px 0;}
+
+.app-bar .build-game { width: auto; display: flex; align-items: center; gap: 6px; padding-inline: 10px; }
+.app-bar .build-game svg { width: 24px; height: 24px; flex-shrink: 0; }

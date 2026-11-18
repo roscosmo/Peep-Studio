@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "moves": [
+    {
+      "move_id": "step_right",
+      "owner_ref": "player",
+      "entity_ref": "player",
+      "destination_ref": "right_cell",
+      "duration_ms": 250,
+      "completion": {
+        "machine_ref": "player",
+        "event_ref": "arrived"
+      }
+    },
+    {
+      "move_id": "walk_left",
+      "owner_ref": "player",
+      "entity_ref": "player",
+      "destination_ref": "left_cell",
+      "duration_ms": 500,
+      "clip": {
+        "object_ref": "player_art",
+        "animation_ref": "walk_left",
+        "timing": "fit",
+        "repeat": {
+          "mode": "count",
+          "count": 2
+        }
+      },
+      "completion": {
+        "machine_ref": "player",
+        "event_ref": "arrived"
+      }
+    }
+  ]
+}

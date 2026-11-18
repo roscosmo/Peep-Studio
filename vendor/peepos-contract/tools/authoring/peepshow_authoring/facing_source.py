@@ -1,10 +1,13 @@
-"""Named cardinal semantics over existing typed property storage and operations."""
+"""Named eight-direction semantics over existing typed property storage and operations."""
 from copy import deepcopy
 from .imported_properties import ImportedPropertyError, PropertyKey, effective_defaults
 
-DIRECTIONS = dict(left=0, right=1, up=2, down=3)
-CAPABILITY = dict(semantic='facing', directions=['up', 'down', 'left', 'right'],
+CARDINAL_DIRECTIONS = dict(left=0, right=1, up=2, down=3)
+DIRECTIONS = dict(CARDINAL_DIRECTIONS, up_left=4, up_right=5, down_left=6, down_right=7)
+CAPABILITY = dict(semantic='facing', directions=['up', 'down', 'left', 'right', 'up_left', 'up_right', 'down_left', 'down_right'],
     storage_values=DIRECTIONS, storage_type='int32',
+    diagonal_since_api=148, diagonal_hardware_validation='pending',
+    cardinal_interaction_diagonal='no_target',
     declaration_fields=['world_references[].semantic', 'behaviors[].properties[].semantic'],
     action='facing.set', guard='facing.compare', operators=['eq', 'ne'],
     direction_field='direction', scene_reference_field='reference_ref',
@@ -45,7 +48,7 @@ def transform(value, names, *, local=False):
                 if (set(item) != fields or type(ref) is not str or ref not in names or
                         type(direction) is not str or direction not in DIRECTIONS or
                         (kind == 'facing.compare' and item['operator'] not in ('eq', 'ne'))):
-                    raise ImportedPropertyError(f'invalid {kind}: requires a declared facing reference, cardinal direction and EQ/NE comparison')
+                    raise ImportedPropertyError(f'invalid {kind}: requires a declared facing reference, named direction and EQ/NE comparison')
                 item['kind'] = prefix + ('.set' if kind == 'facing.set' else '.compare')
                 item['value'] = DIRECTIONS[item.pop('direction')]
             elif type(kind) is str and kind.startswith(prefix + '.') and item.get(key) in names:
@@ -80,7 +83,7 @@ def validate_default(record, ref, definitions):
     values = effective_defaults(definitions, edit_map(record))
     value = values.get(PropertyKey(ref.asset_id, ref.owner_id, ref.property_id))
     if type(value) is not int or value not in DIRECTIONS.values():
-        raise ImportedPropertyError(f'{ref.owner_id}.{ref.property_id}: facing default/override must be a cardinal value')
+        raise ImportedPropertyError(f'{ref.owner_id}.{ref.property_id}: facing default/override must be a named direction value')
 
 
 def validate_links(graph):
@@ -91,7 +94,7 @@ def validate_links(graph):
         return  # Shared-source validation reports its shape.
     for bridge in source.get('bridges', []):
         query = bridge.get('query') if type(bridge) is dict else None
-        if type(query) is dict and query.get('facing') in targets and query.get('facings') != DIRECTIONS:
+        if type(query) is dict and query.get('facing') in targets and query.get('facings') != CARDINAL_DIRECTIONS:
             raise ImportedPropertyError('ahead query mapping disagrees with named cardinal facing')
     behaviors = {b['behavior_id']: b for b in source.get('behaviors', []) if type(b) is dict and 'behavior_id' in b}
     for instance in source.get('instances', []):
@@ -124,4 +127,4 @@ def validate_instances(world, source):
                 entity = instance['entity']
                 record = values.get(PropertyKey(entity['asset_id'], entity['owner_id'], prop['name']))
                 if record is None or record[4] != 2 or record[5] not in DIRECTIONS.values():
-                    raise ImportedPropertyError(f"instance[{instance['instance_id']}].{prop['name']}: facing default/override must be a cardinal value")
+                    raise ImportedPropertyError(f"instance[{instance['instance_id']}].{prop['name']}: facing default/override must be a named direction value")

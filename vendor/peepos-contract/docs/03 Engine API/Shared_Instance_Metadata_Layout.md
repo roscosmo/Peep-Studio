@@ -1,5 +1,33 @@
 # Shared instance metadata layout — private ISM1
 
+## Interaction no-target transport (API148)
+
+ISM1 revision 7 retains revision 6's 68-byte header and all other table layouts.
+Each query row grows from 76 to 84 bytes: offsets 76 and 80 are the enclosing
+Scene machine and named event for the empty-selection fallback. Both UINT32_MAX
+means no-op; mixed sentinel pairs or out-of-range references are rejected.
+Only packages with a fallback emit revision 7. Revisions 1–6 keep their original
+layouts and empty-selection behavior.
+
+After a successful interaction query with no eligible target, the installed
+Runtime appends the fallback to the same bounded mixed FIFO. It is not invoked
+inline. A selected target suppresses fallback; an invalid query rejects the
+transaction rather than taking fallback. Parameterized receiver inputs cannot
+be called by this payload-free fallback. Named endpoint and typed-signature
+checks run during routing admission and dispatch.
+
+Whole-chain admission includes the maximum of every eligible target's descendants
+and the fallback's descendants, plus query delivery. Cycles, unresolved endpoints
+and understated work/queue claims refuse admission. Any later failure discards
+staged State, world, instance, presentation and queued-event work through the
+existing transaction rollback. No second executor or event queue is introduced.
+
+Query controls borrow the immutable endpoint pair from retained metadata. Scene
+planning charges the larger query controls and wire prefix; receipt compatibility
+12 forces older native budgets to be recomputed. No heap allocation, peripheral
+ownership or Platform sleep-policy change is involved. Hardware qualification of
+this increment remains pending.
+
 ## Instance presentation transport (API143)
 
 ISM1 revision 6 extends the revision-5 header from 64 to 68 bytes. The uint32 at

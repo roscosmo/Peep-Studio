@@ -1,4 +1,5 @@
 """Shared instance source admission and scoped host preview; no installed export."""
+from .distance_source import CAPABILITY as DISTANCE_CAPABILITY
 from dataclasses import replace
 from .instance_event_source import CAPABILITY as EVENT_CAPABILITY
 from .behavior_interface_source import CAPABILITY as INTERFACE_CAPABILITY
@@ -34,6 +35,9 @@ CAPABILITY = {
         'requires_distinct_entity_on_same_map': True,
         'unused_target': 'must_be_null',
     },
+    'distance_queries': dict(DISTANCE_CAPABILITY,
+        field='behaviors[].distance_queries', source_version=3,
+        coordinates='Self_X_Y_and_bound_Target_X_Y', commands=['scene.machines.set']),
     'adjacency_queries': {
         'source_version': 3, 'field': 'behaviors[].adjacency_queries',
         'guard': 'adjacency.compare', 'operators': ['eq', 'ne'],

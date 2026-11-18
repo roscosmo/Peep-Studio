@@ -124,6 +124,10 @@ full physics engine are not implicitly included in the first slice.
 
 ## Grid movement transitions: one-shot walk between loops
 
+The accepted commit, occupancy, arrival, Follow-camera and interruption semantics
+are specified in [[Animated_Move_Design]] (2026-11-16). They supersede earlier
+undecided timing and concurrent-turn examples. Animated Move remains unimplemented.
+
 ### Purpose and compatibility
 
 Add an opt-in presentation transition to accepted grid movement, independently of
@@ -161,10 +165,11 @@ pixel-based attacks or another opportunity to query/move partway through a cell.
 
 The logical event chain stays bounded and completes in its existing order. A visual
 transition does not insert waits into flows, delay queued recipients, advance enemy
-turns or change terminal-order State visibility. The current dungeon's player and
-patrol moves can be committed in one turn while their accepted visual transitions
-run concurrently. Authors wanting another turn policy must express it explicitly;
-the renderer does not silently serialize player/enemy logic.
+turns or change terminal-order State visibility. For the new dungeon slice, the
+authored arrival response resolves pickups and then advances enemies after the
+player's final Display receipt. The move commits its destination at acceptance;
+origin occupancy is released then. Other authored turn policies remain explicit;
+the renderer does not invent or silently reorder enemy turns.
 
 Presentation needs an explicit bounded busy/completion result associated with the
 accepted movement, including actor and activation identity. It must be inspectable
@@ -217,7 +222,8 @@ frame or resumes a retained phase before implementation; do not use an incidenta
 current machine State or reset every Scene animation. A suspended transition resumes
 its own retained phase and remaining duration, not a new walk from frame one.
 
-A fixed camera is the first prototype. Follow-camera support must follow the same
+A fixed camera may be used during prototyping, but the first complete Animated Move
+slice must include Follow-camera support. Follow must use the same
 visual position during the slide, including clamping, so it does not jump to the
 committed endpoint first. Collision queries still use logical positions. Camera
 retargeting, offsets and interruption require deterministic composition; this is
@@ -268,8 +274,9 @@ Existing menu audio policy remains: gameplay audio stops on entry and is not rep
 on return. Restoring the remaining visual one-shot must not retrigger its start SFX,
 State entry, movement action or turn. Apply held-input quarantine on all focus changes.
 
-Restart, Scene exit, actor removal or an explicitly cancelling action retires the
-transition through existing owners and invalidates its completion. It does not
+Restart or Scene exit retires the transition through existing owners and invalidates
+its completion. No general same-Scene cancel-and-return action is included in the
+first slice; accepted occupancy cannot silently be rewound. It does not
 force an obsolete endpoint frame onto the next Scene. Opening/closing failure must
 retain a coherent usable state and system escape path; no stranded input ownership
 or permanent presentation activity. Visual admission/transfer failure uses the
@@ -331,7 +338,7 @@ at each stage, not speculative capabilities.
 | --- | --- | --- |
 | 1. Input foundation | Coherent normalized vector and named eight-direction semantics with explicit consumption policies | Hardware diagonal/deflection/neutral tests; preserve cardinal regressions; author Chapter 1 discrete gestures and analog inspection through public operations |
 | 2. Discrete diagonals | Eight-direction checked grid movement/facing and targeting compatibility | Confirm Chapter 1 corners/adjacency/turn cost on reference units; export and hardware-test C1-01/C1-02 without enabling continuous movement |
-| 2a. Optional grid transition | Fixed-camera slide and one-shot on a shared bounded timeline, then Follow-camera/lifecycle integration | Publicly author Instant, Slide, one-shot and combined modes; qualify input-busy policy, menu/shell, terminal endpoint and STOP2 on HW6 before GUI exposure |
+| 2a. Optional grid transition | Slide and optional movement clip on a shared bounded timeline, including Follow camera and lifecycle integration | Publicly author Instant, Slide, one-shot and combined modes; qualify input-busy policy, menu/shell, terminal endpoint and STOP2 on HW6 before GUI exposure |
 | 2b. Spatial queries | Common cell operands, named distance and bounded first enemy before wall; then multi-cell paths | Follow [the spatial audit and plan](Spatial_Query_Plan.md); connect authoring, preview, device admission and hardware for each slice |
 | 3. Active time | Gameplay tick, authored continuation and independent timers | Build from empty Scene; test held-stick wall pushing, neutral, scheduled wake, menu/shell and no sleep-time catch-up on device |
 | 4. Continuous top-down slice | Fractional displacement/collision, camera and live-to-idle presentation | One player, one enemy and a wall; analog speed and diagonals; repeat wake/move/rest/STOP2 with real renderer and packer |
@@ -430,3 +437,21 @@ multi-actor completion membership, duration limits, loop-entry phase, presentati
 sample spacing/overrun behavior and the public busy/completion primitive. Publish
 schema, discovery, preview, device admission and hardware limits together. These
 are planned facilities, not API141 capability claims.
+
+## Coordinated attack presentation
+
+See [[Coordinated_Attack_Presentation_Plan]] for the positioning, clip completion,
+visibility and assembly audit, the proposed Player + Sword workflow, artwork
+requirements and shared interruption lifecycle. Coordinated attacks are implemented
+and HW6-qualified as recorded there; position interpolation remains planned under
+[[Animated_Move_Design]]. Attack qualification does not qualify Animated Move.
+
+
+## Pathfinding boundary (2026-11-17)
+
+The agreed first pathfinding facility is turn-based and explicitly invoked by
+authored logic; see [Spatial Query Plan](Spatial_Query_Plan.md#agreed-turn-based-pathfinding-and-traversal-contract-2026-11-17).
+It supplies bounded next-step search using shared actor traversal rules, including
+ghosts that ignore walls. It introduces no background pursuit. Continuous
+replanning frequency, moving-target updates and activity/settling policy belong
+with this later input-active mode and must reuse the same traversal semantics.

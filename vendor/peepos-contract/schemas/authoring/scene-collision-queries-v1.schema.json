@@ -2,36 +2,190 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://peepshow.dev/schema/authoring/scene-collision-queries-v1.schema.json",
   "title": "Ordinary Scene cell collision checks",
-  "description": "Actor plus direction identifies an adjacent cell; alternatively cell selects explicit zero-based grid x/y. Grid and bindings come from map_scene. True means blocked, including edges. No pathfinding or swept check. Named eight-way directions support device export; diagonal checks include both orthogonal side cells. Facing-relative and explicit cells remain preview-only.",
+  "description": "Checked grid cells for an admitted map actor. Named adjacent directions retain their corner policy. Explicit cells and actor_relative offsets check the endpoint only, not a swept path. Facing is cardinal. Export uses WOP1 revision 8 for the new forms, with exact installed terrain-budget admission; hardware qualification of these new forms is pending. Invalid queries reject the transaction; bounds are blocking.",
   "$ref": "#/$defs/declarations",
   "$defs": {
-    "declarations": {"type": "array", "items": {"$ref": "#/$defs/query"}},
+    "declarations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/query"
+      }
+    },
     "query": {
-      "type": "object", "additionalProperties": false,
-      "required": ["query_id", "entity_ref", "include_actors"],
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "query_id",
+        "entity_ref",
+        "include_actors"
+      ],
       "properties": {
-        "query_id": {"$ref": "scene-object-model-v2.schema.json#/$defs/id"},
-        "entity_ref": {"type": "string", "pattern": "^object:[1-9][0-9]*$"},
-        "direction": {"enum": ["left", "right", "up", "down", "up_left", "up_right", "down_left", "down_right", "facing"]},
-        "facing_ref": {"$ref": "scene-object-model-v2.schema.json#/$defs/id"},
-        "cell": {"type": "object", "additionalProperties": false, "required": ["x", "y"], "properties": {
-          "x": {"$ref": "destination-v1.schema.json#/$defs/explicit_cell/properties/x"},
-          "y": {"$ref": "destination-v1.schema.json#/$defs/explicit_cell/properties/y"}
-        }},
-        "include_actors": {"type": "boolean"}
+        "query_id": {
+          "$ref": "scene-object-model-v2.schema.json#/$defs/id"
+        },
+        "entity_ref": {
+          "type": "string",
+          "pattern": "^object:[1-9][0-9]*$"
+        },
+        "direction": {
+          "enum": [
+            "left",
+            "right",
+            "up",
+            "down",
+            "up_left",
+            "up_right",
+            "down_left",
+            "down_right",
+            "facing"
+          ]
+        },
+        "facing_ref": {
+          "$ref": "scene-object-model-v2.schema.json#/$defs/id"
+        },
+        "cell": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "x",
+            "y"
+          ],
+          "properties": {
+            "x": {
+              "$ref": "destination-v1.schema.json#/$defs/explicit_cell/properties/x"
+            },
+            "y": {
+              "$ref": "destination-v1.schema.json#/$defs/explicit_cell/properties/y"
+            }
+          }
+        },
+        "include_actors": {
+          "type": "boolean"
+        },
+        "offset": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "x",
+            "y"
+          ],
+          "properties": {
+            "x": {
+              "$ref": "destination-v1.schema.json#/$defs/explicit_cell/properties/x"
+            },
+            "y": {
+              "$ref": "destination-v1.schema.json#/$defs/explicit_cell/properties/y"
+            }
+          }
+        }
       },
-      "oneOf": [{"required": ["direction"], "not": {"required": ["cell"]}}, {"required": ["cell"], "not": {"required": ["direction"]}}],
-      "if": {"properties": {"direction": {"const": "facing"}}, "required": ["direction"]},
-      "then": {"required": ["facing_ref"]}, "else": {"not": {"required": ["facing_ref"]}}
+      "oneOf": [
+        {
+          "required": [
+            "direction"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "cell"
+                ]
+              },
+              {
+                "required": [
+                  "offset"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "required": [
+            "cell"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "direction"
+                ]
+              },
+              {
+                "required": [
+                  "offset"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "required": [
+            "offset"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "direction"
+                ]
+              },
+              {
+                "required": [
+                  "cell"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "if": {
+        "properties": {
+          "direction": {
+            "const": "facing"
+          }
+        },
+        "required": [
+          "direction"
+        ]
+      },
+      "then": {
+        "required": [
+          "facing_ref"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "facing_ref"
+          ]
+        }
+      }
     },
     "guard": {
-      "type": "object", "additionalProperties": false,
-      "required": ["kind", "query_ref", "operator", "value"],
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "query_ref",
+        "operator",
+        "value"
+      ],
       "properties": {
-        "kind": {"const": "collision.compare"},
-        "query_ref": {"$ref": "scene-object-model-v2.schema.json#/$defs/id"},
-        "operator": {"enum": ["eq", "ne"]},
-        "value": {"type": "boolean"}
+        "kind": {
+          "const": "collision.compare"
+        },
+        "query_ref": {
+          "$ref": "scene-object-model-v2.schema.json#/$defs/id"
+        },
+        "operator": {
+          "enum": [
+            "eq",
+            "ne"
+          ]
+        },
+        "value": {
+          "type": "boolean"
+        }
       }
     }
   }

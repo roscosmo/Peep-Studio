@@ -264,6 +264,7 @@
             "$ref": "#/$defs/property"
           }
         },
+        "distance_queries": {"$ref": "distance-queries-v1.schema.json#/$defs/shared"},
         "collision_queries": {
           "type": "array",
           "items": {
@@ -276,6 +277,7 @@
             "$ref": "#/$defs/adjacencyQuery"
           }
         },
+        "animated_moves": {"$ref": "incremental-behavior-animated-move-v1.schema.json"},
         "destinations": {
           "type": "array",
           "maxItems": 128,

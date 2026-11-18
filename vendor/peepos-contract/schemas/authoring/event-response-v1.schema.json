@@ -18,13 +18,27 @@
       "maxItems": 32,
       "items": {
         "oneOf": [
-          {"$ref": "probability-v1.schema.json"},
-          {"$ref": "group-aggregate-v1.schema.json"},
-          {"$ref": "targeted-input-v1.schema.json#/$defs/apply"},
-          {"$ref": "targeted-input-v1.schema.json#/$defs/target"},
-          {"$ref": "targeted-input-v1.schema.json#/$defs/send"},
-          {"$ref": "gameplay-groups-v1.schema.json#/$defs/node"},
-          {"$ref": "callable-flow-v1.schema.json#/$defs/call"},
+          {
+            "$ref": "probability-v1.schema.json"
+          },
+          {
+            "$ref": "group-aggregate-v1.schema.json"
+          },
+          {
+            "$ref": "targeted-input-v1.schema.json#/$defs/apply"
+          },
+          {
+            "$ref": "targeted-input-v1.schema.json#/$defs/target"
+          },
+          {
+            "$ref": "targeted-input-v1.schema.json#/$defs/send"
+          },
+          {
+            "$ref": "gameplay-groups-v1.schema.json#/$defs/node"
+          },
+          {
+            "$ref": "callable-flow-v1.schema.json#/$defs/call"
+          },
           {
             "$ref": "#/$defs/decision"
           },
@@ -86,26 +100,68 @@
         },
         "condition": {
           "oneOf": [
-            {"$ref": "inventory-condition-v1.schema.json"},
             {
-              "type": "object", "additionalProperties": false,
-              "required": ["machine_ref", "state_ref"],
-              "properties": {"machine_ref": {"$ref": "#/$defs/name"}, "state_ref": {"$ref": "#/$defs/name"}}
+              "$ref": "incremental-animated-move-v1.schema.json#/$defs/busy_condition"
             },
             {
-              "type": "object", "additionalProperties": false,
-              "required": ["time_available"], "properties": {"time_available": {"const": true}}
+              "$ref": "inventory-condition-v1.schema.json"
             },
             {
-              "type": "object", "additionalProperties": false,
-              "required": ["time_of_day_range"], "properties": {"time_of_day_range": {
-                "type": "object", "additionalProperties": false,
-                "required": ["start_seconds", "end_seconds"],
-                "properties": {
-                  "start_seconds": {"type": "integer", "minimum": 0, "maximum": 86399},
-                  "end_seconds": {"type": "integer", "minimum": 0, "maximum": 86399}
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "machine_ref",
+                "state_ref"
+              ],
+              "properties": {
+                "machine_ref": {
+                  "$ref": "#/$defs/name"
+                },
+                "state_ref": {
+                  "$ref": "#/$defs/name"
                 }
-              }}
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "time_available"
+              ],
+              "properties": {
+                "time_available": {
+                  "const": true
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "time_of_day_range"
+              ],
+              "properties": {
+                "time_of_day_range": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "start_seconds",
+                    "end_seconds"
+                  ],
+                  "properties": {
+                    "start_seconds": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 86399
+                    },
+                    "end_seconds": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 86399
+                    }
+                  }
+                }
+              }
             },
             {
               "type": "object",
@@ -190,7 +246,10 @@
               ],
               "properties": {
                 "kind": {
-                  "const": "collision.compare"
+                  "enum": [
+                    "collision.compare",
+                    "distance.compare"
+                  ]
                 },
                 "query_ref": {
                   "type": "string",
@@ -290,7 +349,39 @@
           "type": "array",
           "maxItems": 8,
           "items": {
-            "type": "object"
+            "type": "object",
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "kind": {
+                      "const": "movement.start"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ]
+                },
+                "then": {
+                  "$ref": "incremental-animated-move-v1.schema.json#/$defs/start_action"
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "kind": {
+                      "const": "projectile.launch"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ]
+                },
+                "then": {
+                  "$ref": "incremental-projectile-v1.schema.json#/$defs/launch_action"
+                }
+              }
+            ]
           }
         },
         "next": {
@@ -323,9 +414,57 @@
         }
       },
       "oneOf": [
-        {"not": {"anyOf": [{"required": ["target_state"]}, {"required": ["scene_exit_ref"]}, {"required": ["target_scene"]}]}},
-        {"required": ["target_state"], "not": {"anyOf": [{"required": ["scene_exit_ref"]}, {"required": ["target_scene"]}]}},
-        {"required": ["scene_exit_ref", "target_scene"], "not": {"required": ["target_state"]}}
+        {
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "target_state"
+                ]
+              },
+              {
+                "required": [
+                  "scene_exit_ref"
+                ]
+              },
+              {
+                "required": [
+                  "target_scene"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "required": [
+            "target_state"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "scene_exit_ref"
+                ]
+              },
+              {
+                "required": [
+                  "target_scene"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "required": [
+            "scene_exit_ref",
+            "target_scene"
+          ],
+          "not": {
+            "required": [
+              "target_state"
+            ]
+          }
+        }
       ]
     }
   }

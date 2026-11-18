@@ -6,6 +6,27 @@ Display is Platform-owned. Engine and Reference Game code request scene/frame pr
 
 ## Hardware Path
 
+### Install-time action-clip graphics admission (2026-11-16)
+
+Measured map Scene graphics budgets include the distinct frame union of admitted
+object action clips, including held final frames. Different instances may occupy
+different phases of the same clip; an earlier finished instance does not release
+its held image merely because another instance starts. Frames shared across clip
+definitions or already in the initial presentation are charged once. Existing
+selector-alternative reserves remain conservative and separate; this is a bounded
+metadata calculation, not a reachability solver or a new pixel allocation scheme.
+All existing Scene memory and frame-entry limits still apply.
+
+Launch-receipt compatibility 11 invalidates earlier proofs that omitted these
+frames. Reinstallation persists the corrected budget. Runtime continues to dedup
+frame IDs and use the same owner/borrower and cache-retirement rules. Native tests
+cover sequential shots with a held fallen guard and an independently animating
+guard, real installed loading and receipt reuse. On 2026-11-16 the user confirmed
+the rebuilt firmware and reinstalled API147 ruins egg passed on HW6: all three
+guards were hit, diagonal movement and menu worked, and STOP2 returned. Corner
+blocking remains unchanged. This records functional acceptance, not new latency
+or power measurements.
+
 ### Immutable asset reuse across Scene retirement (2026-11-03)
 
 Restart and room replacement still retire presentation borrowers and rebuild

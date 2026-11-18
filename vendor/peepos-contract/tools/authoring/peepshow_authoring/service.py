@@ -67,7 +67,7 @@ from .protocol import (
 from . import authoring_foundation, execution_semantics
 from .preview_debug import CAPABILITY as PREVIEW_DEBUG_CAPABILITY
 
-SERVICE_API_VERSION = 143
+SERVICE_API_VERSION = 152
 
 # Copy source/preview capabilities; do not broaden their grammars or mutate the
 # legacy guards used by non-map exports. Public builds negotiate a map subset.
@@ -246,7 +246,7 @@ def _scene_capabilities(bundle: ProjectBundle, _export_ready=None) -> dict[str, 
                 facilities['targeted_inputs'] = deepcopy(contract['targeted_inputs'])
                 facilities['instance_behaviors']['interfaces']['fields'].append('input_arguments')
                 facilities['instance_behaviors']['interfaces']['typed_inputs'] = deepcopy(contract['targeted_inputs'])
-                facilities['instance_behaviors']['event_responses']['node_kinds'].extend(['input.apply', 'send_input', 'probability'])
+                facilities['instance_behaviors']['event_responses']['node_kinds'].extend(['input.apply', 'send_input', 'probability', 'target'])
                 facilities['event_responses']['node_kinds'] = [*facilities['event_responses']['node_kinds'], 'group', 'target', 'send_input', 'input.apply', 'probability', 'group.aggregate']
                 facilities['destination_before_actions'] = False
                 facilities['flowcharts'].update(destination_before_actions=False, runtime=False, export=False,

@@ -40,7 +40,7 @@ def present(graph):
 def lower(graph):
     """Only a private graph copy is changed; authors never persist bridges."""
     from .world_reference_project import declarations
-    from .facing_source import DIRECTIONS
+    from .facing_source import CARDINAL_DIRECTIONS as DIRECTIONS
     from .behavior_interface_source import ports
 
     def fail(path, message):

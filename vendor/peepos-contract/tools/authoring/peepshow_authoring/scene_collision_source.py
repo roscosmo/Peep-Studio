@@ -14,7 +14,7 @@ CAPABILITY = {
     'schema': 'schemas/authoring/scene-collision-queries-v1.schema.json',
     'commands': ['scene.machines.set', 'scene.flowcharts.set'],
     'directions': [*DIRECTIONS, 'facing'], 'facing_reference_field': 'facing_ref',
-    'explicit_cell': True, 'cell_field': 'cell', 'cell_units': 'zero_based_map_grid',
+    'explicit_cell': True, 'actor_relative': True, 'offset_field': 'offset', 'cell_field': 'cell', 'cell_units': 'zero_based_map_grid',
     'comparisons': ['eq', 'ne'],
     'result_type': 'bool', 'true_means': 'blocked', 'read_only': True,
     'grid': 'map_scene', 'requires': 'registered_occupancy_entity',
@@ -45,13 +45,14 @@ def declarations(scene, refs):
     result, seen = [], set()
     for row in rows:
         facing = type(row) is dict and row.get('direction') == 'facing'
+        relative = type(row) is dict and 'offset' in row
         absolute = type(row) is dict and 'cell' in row
-        if type(row) is not dict or set(row) != ({'query_id', 'entity_ref', 'cell' if absolute else 'direction', 'include_actors'} | ({'facing_ref'} if facing else set())):
+        if type(row) is not dict or set(row) != ({'query_id', 'entity_ref', 'offset' if relative else 'cell' if absolute else 'direction', 'include_actors'} | ({'facing_ref'} if facing else set())):
             raise ImportedPropertyError('invalid Scene collision query fields')
         name, entity, direction = row['query_id'], row['entity_ref'], row.get('direction')
         if type(name) is not str or not STABLE_ID.fullmatch(name) or name in seen:
             raise ImportedPropertyError('invalid or duplicate collision query_id')
-        if (type(entity) is not str or (not absolute and (type(direction) is not str or (not facing and direction not in DIRECTIONS)))
+        if (type(entity) is not str or (not absolute and not relative and (type(direction) is not str or (not facing and direction not in DIRECTIONS)))
                 or type(row['include_actors']) is not bool):
             raise ImportedPropertyError('collision query requires entity, named eight-way direction and Boolean include_actors')
         candidates = [r for r in occupants if isinstance(r, dict) and r.get('entity_ref') == entity]
@@ -68,14 +69,14 @@ def declarations(scene, refs):
                 raise ImportedPropertyError('collision query coordinates must belong to its actor and map')
             coordinates.append(ref)
         seen.add(name)
-        if absolute:
-            cell = row['cell']
+        if absolute or relative:
+            cell = row['offset' if relative else 'cell']
             if type(cell) is not dict or set(cell) != {'x', 'y'} or any(
                     type(cell[a]) is not int or not -2**31 <= cell[a] < 2**31 for a in ('x', 'y')):
                 raise ImportedPropertyError('explicit collision cell requires signed integer grid x/y literals')
             if any(not -2**31 <= cell[a] * size < 2**31 for a, size in (('x', width), ('y', height))):
                 raise ImportedPropertyError('explicit cell exceeds integer world coordinate range')
-            result.append((name, *coordinates, width, height, cell['x'], cell['y'], 5 + int(row['include_actors'])))
+            result.append((name, *coordinates, width, height, cell['x'], cell['y'], (7 if relative else 5) + int(row['include_actors'])))
         elif facing:
             identity = row['facing_ref']
             declarations = {r['reference_id']: r for r in graph.get('world_references', [])}
@@ -97,13 +98,16 @@ def lower(world, queries, guards, moves=()):
         world.operands, len(world.machine_sources), len(world.flow_sources))
     slots = {ref: i for i, ref in enumerate(world.binding_sources)}
     ids = {q[0]: i for i, q in enumerate(queries)}
-    records = [(slots[x], slots[y], w, h, slots[dx] if kind in (3, 4) else dx, dy)
-               for _, x, y, w, h, dx, dy, kind in queries]
+    records, radii = [], []
+    for row in queries:
+        _, x, y, w, h, dx, dy, kind = row[:8]
+        records.append((slots[x], slots[y], w, h, slots[dx] if kind in (3, 4, 9, 10, 11) else dx, slots[dy] if kind >= 9 else dy))
+        radii.append(row[8] if len(row) == 9 else 0)
     for action_id, query_id in moves:
         index = world.action_sources.index(action_id)
         actions[index] = (actions[index][0], 7, ids[query_id])
     predicates = [(len(bindings) + ids[q], 1 if op == 'eq' else 2, int(value))
                   for _, q, op, value in guards]
     operands = compile_query_operands(bindings, ordinary_guards + predicates, actions,
-        records, len(world.machine_sources), len(world.flow_sources), occupancy=[q[-1] for q in queries])
+        records, len(world.machine_sources), len(world.flow_sources), occupancy=[q[7] for q in queries], radii=radii)
     return replace(world, operands=operands, guard_sources=world.guard_sources + tuple(g[0] for g in guards))

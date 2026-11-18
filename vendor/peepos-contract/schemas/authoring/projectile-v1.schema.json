@@ -1,0 +1,267 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "projectiles": {
+      "type": "array",
+      "maxItems": 128,
+      "items": {
+        "$ref": "#/$defs/projectile"
+      }
+    }
+  },
+  "required": [
+    "version",
+    "projectiles"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/projectile-v1.schema.json",
+  "$defs": {
+    "projectile": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "projectile_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        },
+        "owner_ref": {
+          "type": [
+            "string"
+          ],
+          "minLength": 1
+        },
+        "actor_ref": {
+          "type": [
+            "string"
+          ],
+          "minLength": 1
+        },
+        "object_ref": {
+          "type": [
+            "string"
+          ],
+          "minLength": 1
+        },
+        "group_ref": {
+          "type": [
+            "string"
+          ],
+          "minLength": 1
+        },
+        "facing_ref": {
+          "type": [
+            "string"
+          ],
+          "minLength": 1
+        },
+        "search": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "direction",
+            "range",
+            "stop_on_terrain"
+          ],
+          "properties": {
+            "direction": {
+              "enum": [
+                "left",
+                "right",
+                "up",
+                "down",
+                "up_left",
+                "up_right",
+                "down_left",
+                "down_right",
+                "facing"
+              ]
+            },
+            "range": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 256
+            },
+            "stop_on_terrain": {
+              "type": "boolean"
+            },
+            "origin_cell": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "x",
+                "y"
+              ],
+              "properties": {
+                "x": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2147483647
+                },
+                "y": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2147483647
+                }
+              }
+            },
+            "blocker_group_ref": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "ms_per_step": {
+          "type": [
+            "integer"
+          ],
+          "minimum": 1,
+          "maximum": 8388607
+        },
+        "animation_ref": {
+          "type": [
+            "string"
+          ],
+          "minLength": 1
+        },
+        "impact": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "input_ref": {
+              "type": [
+                "string"
+              ],
+              "minLength": 1
+            },
+            "arguments": {
+              "type": "object",
+              "maxProperties": 8,
+              "additionalProperties": {
+                "type": [
+                  "integer",
+                  "boolean"
+                ],
+                "minimum": -2147483648,
+                "maximum": 2147483647
+              }
+            }
+          },
+          "required": [
+            "input_ref",
+            "arguments"
+          ]
+        },
+        "completion": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "hit": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "machine_ref": {
+                  "type": [
+                    "string"
+                  ],
+                  "minLength": 1
+                },
+                "event_ref": {
+                  "type": [
+                    "string"
+                  ],
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "machine_ref",
+                "event_ref"
+              ]
+            },
+            "miss": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "machine_ref": {
+                  "type": [
+                    "string"
+                  ],
+                  "minLength": 1
+                },
+                "event_ref": {
+                  "type": [
+                    "string"
+                  ],
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "machine_ref",
+                "event_ref"
+              ]
+            },
+            "blocked": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "machine_ref": {
+                  "type": [
+                    "string"
+                  ],
+                  "minLength": 1
+                },
+                "event_ref": {
+                  "type": [
+                    "string"
+                  ],
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "machine_ref",
+                "event_ref"
+              ]
+            }
+          },
+          "required": [
+            "hit",
+            "miss",
+            "blocked"
+          ]
+        }
+      },
+      "required": [
+        "projectile_id",
+        "owner_ref",
+        "actor_ref",
+        "object_ref",
+        "group_ref",
+        "search",
+        "ms_per_step",
+        "completion"
+      ]
+    },
+    "launch_action": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "projectile.launch"
+        },
+        "projectile_ref": {
+          "type": [
+            "string"
+          ],
+          "minLength": 1
+        }
+      },
+      "required": [
+        "kind",
+        "projectile_ref"
+      ]
+    }
+  }
+}

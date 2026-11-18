@@ -1,5 +1,47 @@
 # Peep Studio Current Backend Handoff
 
+API152 extends ordered gameplay groups with caller continuations. Read
+[[Gameplay_Groups_Contract]] for the public semantics and limits. Studio can keep
+actions/decisions after a group and explicit State destinations, including self-
+transitions, unchanged through preview and device export. No relay handlers or
+Stay substitution are needed. Discover `gameplay_groups.device_subset.continuation`
+as `response_graph`. Existing group nesting/lifecycle limits remain.
+
+The actual API152 worker passes public editing, undo/redo, save/reopen, ordering,
+rollback and browser/desktop egg equality, plus the API151 motion regressions.
+Installed native tests cover loading, saved receipts, sequential/empty groups,
+State activation and whole-root rollback; the HW6 firmware builds. Physical
+hardware and fresh Android qualification of the v10 continuation are pending.
+Launch-receipt compatibility is 23: reinstall after flashing the new firmware.
+The local browser archive is a worktree candidate; publish from the committed
+revision before Studio changes its pin. The publication workflow now requires
+the group-continuation report against the same archive hash.
+
+Read [[Animated_Move_Projectile_API151_GUI_Handoff]] first for the consolidated
+API151 motion authoring workflow, actual-worker coverage and release requirements.
+The version entries below are history; their earlier pending statements are not
+current discovery. Input-active gameplay, pathfinding and memory/offscreen
+optimizations remain separate work.
+
+API151 adds public projectile authoring, preview and development device export;
+see [[Projectile_Launch_Contract]] and [[Projectile_Hardware_Test]]. The separate
+sword/bow fixture passed HW6 operator checks on 2026-11-18, including menu/shell
+Resume and STOP2. Ordinary-machine launches are supported; reusable-behaviour
+and callable-flow launches remain unsupported. Existing dungeon source is unchanged.
+Discovery now reports reference_fixture_tested with the dated qualification.
+The API151 candidate worker is qualified locally; a remotely consumable release
+requires the committed-source publication workflow.
+
+API150 connects Animated Move to public preview and development map export. Use
+[[Animated_Move_Design]] for current semantics and [[Animated_Move_Hardware_Test]]
+for the separate playable fixture. Ordinary explicit terminal-order responses are
+supported, including reusable-behavior movement with independent per-instance
+timelines. Callable-flow Starts and continuous-input movement remain unavailable.
+The player/reusable-enemy fixture passed HW6 retesting on 2026-11-17: no further
+snapping observed, menu/shell resume and STOP2 confirmed. Scene RAM optimization
+and offscreen presentation optimization remain open. API151 bundles this capability with projectile support; use the consolidated
+handoff for current browser evidence and publication status.
+
 API142 adds named diagonal checked destinations in ordinary/shared logic, preview and installed export. See [[Diagonal_Checked_Destinations]] for corner rules, ownership, debugging and compatibility. The ordinary diagonal movement fixture passed hardware checks (corner blocking, menu/shell resume and STOP2); shared-behavior diagonals have native installed-playback coverage. The four/eight-way input fixtures also passed. No API142 browser artifact has been published.
 
 Planning only: [[Input_Active_Gameplay_Plan]] now defines optional grid movement

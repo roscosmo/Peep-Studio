@@ -1,6 +1,7 @@
 """Conditional device capabilities, separate from the broader editing grammar."""
 from copy import deepcopy
 from .map_export import PROFILE_ID, public_profile
+from .directional_target import CAPABILITY as DIRECTIONAL_CAPABILITY
 
 
 def annotate(machine, menu, inventory):
@@ -17,25 +18,36 @@ def annotate(machine, menu, inventory):
     device(machine['instance_behaviors'], source_versions=[1, 2, 3], independent_state=True)
     device(machine['event_responses'], ordinary=True, shared=True)
     device(machine['event_addressing'], queued=True)
-    device(machine['facing'], cardinal=True)
-    device(machine['destinations'], cell_kinds=['adjacent'],
+    device(machine['facing'], cardinal=True, diagonal=True)
+    device(machine['destinations'], cell_kinds=['adjacent', 'cell', 'actor_relative'],
            directions=['left', 'right', 'up', 'down', 'up_left', 'up_right', 'down_left', 'down_right'],
-           corner_policy='destination_and_both_sides_clear', facing_relative=False)
-    device(machine['instance_behaviors']['destinations'], cell_kinds=['adjacent'],
+           corner_policy='destination_and_both_sides_clear', facing_relative=True)
+    device(machine['instance_behaviors']['destinations'], cell_kinds=['adjacent', 'cell', 'actor_relative'],
            directions=['left', 'right', 'up', 'down', 'up_left', 'up_right', 'down_left', 'down_right'],
-           corner_policy='destination_and_both_sides_clear', facing_relative=False)
+           corner_policy='destination_and_both_sides_clear', facing_relative=True)
     device(machine['instance_behaviors']['event_responses'], shared=True)
     device(machine['instance_behaviors']['event_addressing'], queued=True)
     device(machine['instance_behaviors']['interfaces'], named_outputs=True)
-    device(machine['instance_behaviors']['facing'], cardinal=True)
-    device(machine['interactions'], approach_sides=True, no_target='no_op')
+    device(machine['instance_behaviors']['facing'], cardinal=True, diagonal=True)
+    device(machine['interactions'], approach_sides=True, no_target='no_op_or_queued_scene_machine_event')
+    machine['interactions'].update(no_target_since_api=148, no_target_wire_revision=7,
+        no_target_hardware_validation='pending')
     device(machine['camera'], modes=['manual', 'follow'], action_kinds=[])
     machine['map_scene']['camera_component'] = deepcopy(machine['camera'])
     device(machine['world_properties'], existing_world_operands=True)
     device(machine['collision_queries'], terrain=True, bounds=True, occupancy=True,
            directions=['left', 'right', 'up', 'down', 'up_left', 'up_right', 'down_left', 'down_right'],
-           corner_policy='destination_and_both_sides_clear', facing_relative=False, explicit_cell=False)
+           corner_policy='destination_and_both_sides_clear', facing_relative=True, explicit_cell=True, actor_relative=True)
     machine['collision_queries']['diagonal_hardware_validation']='ordinary_fixture_tested'
+    for row in (machine['destinations'], machine['instance_behaviors']['destinations'], machine['collision_queries']):
+        row['spatial_hardware_validation']='pending'
+        row['spatial_wire_revision']=8
+        row['spatial_admission']='bounded_actor_reach_and_explicit_cell_anchors'
+        row['device_subset']['offset_collision']='endpoint_only'
+        row['device_subset']['facing_directions']=['left','right','up','down','up_left','up_right','down_left','down_right']
+    for row in (machine['distance_queries'], machine['instance_behaviors']['distance_queries']):
+        device(row, metrics=['cardinal_steps','eight_direction_steps','straight_line_radius'], inclusive=True)
+        row.update(hardware_validation='pending', spatial_wire_revision=9)
     device(machine['actor_assembly'], expanded_source_admitted=True)
     device(menu, source_versions=[2], presentation=['scene_objects', 'list'], modes=['pause'],
            all_scenes_require_component=True, inventory=True)
@@ -53,11 +65,12 @@ def annotate(machine, menu, inventory):
 
 
 TERMINAL_SUBSETS = {
-    'gameplay_groups': dict(context='ordinary_response', continuation='stay_terminal',
+    'gameplay_groups': dict(context='ordinary_response', continuation='response_graph', response_program_revision=10, explicit_state_destination=True, actions_after_group=True,
         member_order='authored', descendants_before_next_member=True, whole_root_rollback=True),
     'group_aggregation': dict(context='ordinary_response', modes=['all'],
         predicate='member_state_equals', includes_ineligible_members=True),
-    'targeted_inputs': dict(query_context='ordinary_response', capture='response_local',
+    'targeted_inputs': dict(query_context='ordinary_or_shared_response', query_contexts=deepcopy(DIRECTIONAL_CAPABILITY['contexts']), capture='response_or_invocation_local',
+        directional_search=deepcopy(DIRECTIONAL_CAPABILITY),
         send_contexts=['ordinary_machine','shared_behavior'],
         recipients=['machine','instance','bound_target','captured_target'],
         receiver_operation='input.apply', ownership_checked=True),
@@ -88,7 +101,7 @@ def terminal_facilities(facilities, contract):
     # Start with the conservative terminal grammar. Restore only independently
     # admitted installed paths, leaving debugger/typed calls/visibility false.
     for key in ('map_scene','instance_behaviors','event_addressing','facing',
-                'world_properties','collision_queries','actor_assembly','interactions','camera','destinations'):
+                'world_properties','collision_queries','actor_assembly','interactions','camera','destinations','distance_queries'):
         row=facilities[key]
         terminal_device(row, **row.get('device_subset', {}))
     for row in (facilities['event_responses'], facilities['instance_behaviors']['event_responses']):
@@ -99,7 +112,7 @@ def terminal_facilities(facilities, contract):
         facilities[name]=deepcopy(contract[name])
     behavior=facilities['instance_behaviors']
     behavior['interfaces']['typed_inputs']=deepcopy(contract['targeted_inputs'])
-    for key in ('event_addressing','interfaces','facing','destinations'):
+    for key in ('event_addressing','interfaces','facing','destinations','distance_queries'):
         terminal_device(behavior[key], **behavior[key].get('device_subset', {}))
     from .behavior_presentation import CAPABILITY as presentation
     behavior['presentation']=deepcopy(presentation)

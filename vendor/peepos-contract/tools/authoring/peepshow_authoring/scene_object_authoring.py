@@ -1,6 +1,8 @@
 """Version-aware scene-object authoring integration; never an executable exporter."""
 
 from copy import deepcopy
+from .projectile_source import COMMANDS as PROJECTILE_COMMANDS
+from .animated_move_contract import COMMANDS as ANIMATED_MOVE_COMMANDS
 from .menu_component import COMMANDS as MENU_COMMANDS
 from .inventory_source import COMMANDS as INVENTORY_COMMANDS
 from .behavior_response import COMMANDS as RESPONSE_COMMANDS
@@ -54,6 +56,7 @@ SCENE_CONNECTION_COMMANDS = (
 from .gameplay_groups import COMMANDS as GROUP_COMMANDS
 
 COMMON_SCENE_COMMANDS = (*GROUP_COMMANDS,
+    *ANIMATED_MOVE_COMMANDS, *PROJECTILE_COMMANDS,
     *VISIBILITY_COMMANDS,
     *DESTINATION_COMMANDS,
     *TEMPLATE_COMMANDS,

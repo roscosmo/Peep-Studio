@@ -8,7 +8,7 @@ CAPABILITY = dict(field='machine_logic.flowcharts', discriminator='parameters_an
     schema='schemas/authoring/callable-flow-v1.schema.json',
     commands=['scene.flowcharts.set', 'scene.machines.set', 'scene.response.set'],
     invocation='response_call_node', call_node_kind='call', call_fields=['flowchart_ref','arguments','continuations'],
-    types=['int32','boolean','direction','variable','object','actor','property','destination','event','selected_target'],
+    types=['int32','boolean','direction','variable','object','actor','property','destination','event','selected_target','gameplay_group'],
     value_arguments='literals_only', reference_access=['read','write'],
     actor_members=['x','y'], outputs='stable_identity_caller_continuation',
     maximum_depth=MAX_DEPTH, maximum_expanded_response_nodes=MAX_NODES,
@@ -124,12 +124,15 @@ def expand(graph, scene, behavior, project, path, *, debug_calls=None):
             if kind in ('int32','boolean','direction'):
                 valid = ((kind=='int32' and type(actual) is int and -2147483648<=actual<=2147483647) or
                          (kind=='boolean' and type(actual) is bool) or
-                         (kind=='direction' and actual in ('up','down','left','right')))
+                         (kind=='direction' and actual in ('up','down','left','right','up_left','up_right','down_left','down_right')))
                 if not valid or access!='read':
                     fail(at, 'Value parameters require a typed read-only literal')
             elif kind=='selected_target':
-                if access!='read' or type(actual) is not str or behavior is not None:
-                    fail(at, 'Selected target is a read-only ordinary response reference')
+                if access!='read' or type(actual) is not str :
+                    fail(at, 'Selected target is a read-only response reference')
+            elif kind=='gameplay_group':
+                if access!='read' or type(actual) is not str or actual not in {g['group_id'] for g in scene.get('gameplay_groups',{}).get('groups',[])}:
+                    fail(at, 'Gameplay-group parameter requires a declared read-only group')
             elif kind=='variable':
                 if not isinstance(actual,dict) or set(actual)!={'variable_scope','variable_ref'}:
                     fail(at, 'Variable binding requires variable_scope and variable_ref')
@@ -163,7 +166,7 @@ def expand(graph, scene, behavior, project, path, *, debug_calls=None):
                     fail(at, 'Behavior property is not writable: '+actual)
                 if kind=='object' and actual not in {v['object_id'] for v in scene.get('objects',[])}:
                     fail(at, 'Unknown object')
-                if kind=='actor' and actual not in {v['entity_id'] for v in scene.get('world',{}).get('entities',[])}:
+                if kind=='actor' and not (behavior is not None and actual in ('self','target')) and actual not in {v['entity_id'] for v in scene.get('world',{}).get('entities',[])}:
                     fail(at, 'Unknown independent entity')
                 if kind=='property' and (actual not in properties or properties[actual]['value_type']!=declaration.get('value_type')):
                     fail(at, 'Behavior property type/reference mismatch')
@@ -199,7 +202,20 @@ def expand(graph, scene, behavior, project, path, *, debug_calls=None):
                 fail(where, 'Expanded response exceeds 32 unique nodes')
             used.add(node['node_id']);expanded.append(node)
         def instantiate(body, env, prefix, stack, exits=None):
-            nodes=body['nodes']; local={n['node_id']:n for n in nodes}
+            nodes=deepcopy(body['nodes'])
+            # Captures belong to the invocation, not the reusable definition.
+            captures={n['target_id']:prefix+n['target_id'] for n in nodes if n['kind']=='target'}
+            for n in nodes:
+                if n['kind']=='target': n['target_id']=captures[n['target_id']]
+                if n['kind']=='send_input' and isinstance(n.get('target_ref'),str):
+                    if n['target_ref'] not in captures: fail(where,'Selected target must be local or passed through a typed parameter')
+                    n['target_ref']=captures[n['target_ref']]
+                if n['kind']=='call':
+                    for declaration in flows.get(n['flowchart_ref'],{}).get('parameters',[]):
+                        key=declaration['parameter_id']; value=n['arguments'].get(key)
+                        if declaration['type']=='selected_target' and isinstance(value,str):
+                            n['arguments'][key]=captures.get(value,value)
+            local={n['node_id']:n for n in nodes}
             if len(local)!=len(nodes) or body['root'] not in local:
                 fail(where, 'Duplicate node or missing root')
             ids={name:prefix+name for name in local}
@@ -214,8 +230,8 @@ def expand(graph, scene, behavior, project, path, *, debug_calls=None):
                 reached.add(current);node=local[current];kind=node['kind']
                 if kind=='group' and (behavior is not None or exits is not None):
                     fail(where, 'Group dispatch is supported only in ordinary response bodies')
-                if kind in ('target','input.apply') and exits is not None:
-                    fail(where, 'Targeted input nodes currently require a response body, not a callable definition')
+                if kind == 'input.apply' and exits is not None:
+                    fail(where, 'Input application requires a response body, not a callable definition')
                 if kind in ('actions','group','send_input','input.apply'): edges=[node['next']]
                 elif kind=='target':edges=[node[p]['next'] for p in ('when_found','when_missing')]
                 elif kind in ('decision','probability','group.aggregate'):edges=[node[p]['next'] for p in ('when_true','when_false')]

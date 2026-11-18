@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/projectile-commands-v1.schema.json",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "scene.projectile.set"
+        },
+        "scene_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "command_id": {
+          "type": "string"
+        },
+        "projectile": {
+          "$ref": "incremental-projectile-v1.schema.json#/$defs/projectile"
+        }
+      },
+      "required": [
+        "kind",
+        "scene_id",
+        "projectile"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "scene.projectile.remove"
+        },
+        "scene_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "command_id": {
+          "type": "string"
+        },
+        "projectile_id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "kind",
+        "scene_id",
+        "projectile_id"
+      ]
+    }
+  ]
+}

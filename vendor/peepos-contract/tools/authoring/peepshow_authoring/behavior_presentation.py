@@ -68,6 +68,9 @@ def prepare(scene, sources, instances, positions=()):
     # Only privately introduced clip ownership may coexist with a selector.
     # Existing authored base-visual ownership remains an error.
     selected = {s['object_ref'] for s in graph.get('presentation_selectors', [])}
+    # Coordinated clips are temporary overlays, validated against the same owner.
+    selected -= {m['object_ref'] for g in graph.get('presentation_groups', {}).get('groups', [])
+                 for m in g['members']}
     for owner in graph['machines']:
         require(not any(r['object_ref'] in selected and 'visual_ref' in r['properties']
                         for r in owner['object_writes']),
@@ -79,6 +82,20 @@ def prepare(scene, sources, instances, positions=()):
         actions = bind(scene, instance, source.presentation, positions)
         bound.append(actions)
         owner = next(m for m in graph['machines'] if m['machine_id'] == instance['writer_ref'])
+        for move in (source.animated_moves or {}).get('moves', []):
+            if 'clip' not in move:continue
+            visual=bind(scene,instance,[dict(kind='object.play_clip',object_ref=move['clip']['object_ref'])],positions)[0]
+            writes=owner['object_writes']
+            row=next((r for r in writes if r['object_ref']==visual['object_ref']),None)
+            if row is None:
+                row=dict(object_ref=visual['object_ref'],properties=[]);writes.append(row)
+            if 'visual_ref' not in row['properties']:row['properties'].append('visual_ref')
+            # Retain the private clip declaration for selector/asset admission.
+            # No response invokes this auxiliary effect; movement owns playback.
+            clip_action=dict(kind='object.play_clip',object_ref=visual['object_ref'],
+                             animation_ref=move['clip']['animation_ref'],end_policy='restore')
+            pair=(owner['machine_id'],clip_action)
+            if pair not in extras:extras.append(pair)
         mapping = []
         for action in actions:
             if action['kind'] == 'object.play_effect':

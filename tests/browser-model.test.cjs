@@ -291,3 +291,48 @@ test("action insertion uses clicked sequence position without losing calls, acti
  set(removeMoveAction(scene,'r',first.id,0));
  assert.equal(scene.machine_logic.routes[0].response.root,'call');
  });
+
+test("drag group past actions preserves branch wiring and explicit terminal",()=>{
+ const {reorderActionTo,moveActions}=require('../dist-test/browser-model/visualAuthoring.js');
+ const {serializeGroupActions,projectGroupActions}=require('../dist-test/browser-model/gameplayGroups.js');
+ const {actionDrop,setActionPositions,emptyLayout,EditHistory,readLayout}=require('../dist-test/browser-model/layout.js');
+ const route={route_id:'r',response:{root:'check',nodes:[
+ {node_id:'check',kind:'call',flowchart_ref:'cell',continuations:{out:'first',blocked:'blocked'}},
+ {node_id:'first',kind:'actions',actions:[{kind:'studio.group',group_ref:'enemies'}],next:'rest'},
+ {node_id:'rest',kind:'actions',actions:[{kind:'play_sfx',cue_ref:'step'},{kind:'facing.set',direction:'right'}],next:'end'},
+ {node_id:'end',kind:'return',target_state:'start'},{node_id:'blocked',kind:'return'}]}};
+ const scene={scene_id:'main',machine_logic:{routes:[route]}};
+ const drop=actionDrop([.9,.5,.7],0);assert.equal(drop.to,2);
+ const result=reorderActionTo(scene,'r','after',0,drop.to);
+ const serialized=serializeGroupActions(result.commands)[0].route;
+ const restored=projectGroupActions({...scene,machine_logic:{routes:[JSON.parse(JSON.stringify(serialized))]}}).machine_logic.routes[0];
+ assert.deepEqual(moveActions(restored,'after').map(a=>a.action.kind),['play_sfx','facing.set','studio.group']);
+ assert.deepEqual(restored.response.nodes.find(n=>n.node_id==='end'),route.response.nodes[3]);
+ assert.deepEqual(restored.response.nodes.find(n=>n.node_id==='check'),route.response.nodes[0]);
+ assert.equal(moveActions(route,'after')[0].action.kind,'studio.group');
+ assert.throws(()=>reorderActionTo(scene,'r','blocked',0,1));
+ const history=new EditHistory();history.reset(emptyLayout());
+ history.record('backend',setActionPositions(history.layout,'main','route:r:start',drop.fractions));
+ const saved=JSON.stringify(history.layout);assert.deepEqual(readLayout(JSON.parse(saved)),history.layout);
+ assert.equal(history.peek('undo').kind,'backend');history.finish('undo');assert.deepEqual(history.layout,emptyLayout());history.finish('redo');assert.equal(JSON.stringify(history.layout),saved);
+ const tie=actionDrop([.98,.98,.98],0).fractions;assert.ok(tie[0]<tie[1]&&tie[1]<tie[2]&&tie[2]<=.98);
+});
+
+
+test("drag keeps other diamonds fixed and resolves crowded drops into existing slots",()=>{
+ const {actionDrag,actionDragDrop,actionDrop}=require('../dist-test/browser-model/layout.js');
+ const original=[.2,.4,.6];
+ for(const value of [.1,.39,.41,.59,.61,.98]){
+  const preview=actionDrag(original,0,value);
+  assert.deepEqual(preview.slice(1),original.slice(1));
+  const committed=actionDragDrop(original,0,value,500);
+  assert.equal(actionDrop(committed,0).to,actionDrop(preview,0).to);
+ }
+ const crowded=actionDragDrop(original,0,.41,100);
+ assert.deepEqual(crowded,[.4,.2,.6]);
+ assert.deepEqual([...crowded].sort(),original);
+ const room=actionDragDrop(original,0,.85,500);
+ assert.deepEqual(room,[.85,.4,.6]);
+ assert.deepEqual(original,[.2,.4,.6]);
+ assert.deepEqual(actionDragDrop(original,0,.21,100),original);
+});

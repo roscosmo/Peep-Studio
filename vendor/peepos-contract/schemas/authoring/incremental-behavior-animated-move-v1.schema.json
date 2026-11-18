@@ -1,0 +1,194 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/incremental-behavior-animated-move-v1.schema.json",
+  "title": "Unfinished behaviour-local Animated Move descriptors",
+  "description": "Self movement with a local arrival input. Execution support is published separately from source editing.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "moves": {
+      "type": "array",
+      "minItems": 0,
+      "items": {
+        "$ref": "#/$defs/move"
+      },
+      "maxItems": 128
+    }
+  },
+  "required": [
+    "version",
+    "moves"
+  ],
+  "$defs": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^\\S+$"
+    },
+    "completion": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "event_ref": {
+          "$ref": "#/$defs/name"
+        }
+      }
+    },
+    "repeat": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "const": "once"
+            }
+          },
+          "required": [
+            "mode"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "const": "count"
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 255
+            }
+          },
+          "required": [
+            "mode"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "const": "until_arrival"
+            }
+          },
+          "required": [
+            "mode"
+          ]
+        }
+      ]
+    },
+    "clip": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "object_ref": {
+          "$ref": "#/$defs/name"
+        },
+        "animation_ref": {
+          "$ref": "#/$defs/name"
+        },
+        "timing": {
+          "enum": [
+            "preserve",
+            "fit"
+          ]
+        },
+        "repeat": {
+          "$ref": "#/$defs/repeat"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "timing": {
+                "const": "fit"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "repeat": {
+                "properties": {
+                  "mode": {
+                    "enum": [
+                      "once",
+                      "count"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "move": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "move_id": {
+          "$ref": "#/$defs/name"
+        },
+        "destination_ref": {
+          "$ref": "#/$defs/name"
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "clip": {
+          "$ref": "#/$defs/clip"
+        },
+        "completion": {
+          "$ref": "#/$defs/completion"
+        }
+      },
+      "required": [
+        "move_id"
+      ]
+    },
+    "start_action": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "movement.start"
+        },
+        "move_ref": {
+          "$ref": "#/$defs/name"
+        }
+      },
+      "required": [
+        "kind",
+        "move_ref"
+      ]
+    },
+    "busy_condition": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "movement.busy"
+        },
+        "entity_ref": {
+          "const": "self"
+        },
+        "expected": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "entity_ref",
+        "expected"
+      ]
+    }
+  }
+}

@@ -13,7 +13,7 @@ CAPABILITY = dict(host_editing=True, host_preview=True, persisted=True, undo_red
     commands=['scene.machines.set', 'scene.flowcharts.set'],
     guard_kinds=['destination.clear', 'destination.blocked'], action_kind='destination.move',
     locations=['scene_transition', 'scene_flowchart'], directions=list(DIRECTIONS),
-    cell_kinds=['adjacent', 'cell'], facing_relative=True, facing_reference_field='cell.facing_ref', explicit_cell=True,
+    cell_kinds=['adjacent', 'cell', 'actor_relative'], facing_relative=True, facing_reference_field='cell.facing_ref', explicit_cell=True,
     explicit_cell_fields=['x', 'y'], explicit_cell_units='zero_based_map_grid',
     explicit_cell_values='signed_integer_literals', pathfinding=False, swept_collision=False,
     behavior_local=True, behavior_schema='schemas/authoring/behavior-destination-v1.schema.json',
@@ -30,7 +30,7 @@ class DestinationError(ImportedPropertyError):
     code = 'DESTINATION_INVALID'
 
 
-def lower(graph):
+def lower(graph, *, query_ids=None):
     """Mutate only the private compilation copy, leaving saved source readable."""
     from .project import STABLE_ID
     from .world_reference_project import declarations
@@ -69,8 +69,9 @@ def lower(graph):
         if type(name) is not str or not STABLE_ID.fullmatch(name) or name in destinations:
             fail('destinations', 'invalid or duplicate destination_id')
         facing = type(cell) is dict and cell.get('direction') == 'facing'
+        relative = type(cell) is dict and cell.get('kind') == 'actor_relative'
         absolute = type(cell) is dict and cell.get('kind') == 'cell'
-        if absolute:
+        if absolute or relative:
             if set(cell) != {'kind', 'x', 'y'} or any(type(cell[a]) is not int or not -2**31 <= cell[a] < 2**31 for a in ('x', 'y')):
                 fail(name, 'explicit cell requires signed integer grid x/y literals')
         elif (type(cell) is not dict or set(cell) != ({'kind', 'direction', 'facing_ref'} if facing else {'kind', 'direction'}) or
@@ -85,8 +86,8 @@ def lower(graph):
         used.add(query_id)
         query = dict(query_id=query_id, entity_ref=row['entity_ref'],
                      include_actors=row['include_actors'])
-        if absolute:
-            query['cell'] = dict(x=cell['x'], y=cell['y'])
+        if absolute or relative:
+            query['offset' if relative else 'cell'] = dict(x=cell['x'], y=cell['y'])
         else:
             query['direction'] = cell['direction']
         if facing:
@@ -96,19 +97,20 @@ def lower(graph):
         except ImportedPropertyError as exc:
             fail(name, str(exc))
         occupant = next(o for o in source['occupancy'] if o['entity_ref'] == row['entity_ref'])
-        dx, dy = (0, 0) if facing or absolute else DIRECTIONS[cell['direction']]
+        dx, dy = (0, 0) if facing or absolute or relative else DIRECTIONS[cell['direction']]
         axis, amount = ('x', dx * source['cell_width']) if dx else ('y', dy * source['cell_height'])
         if not -(2**31) <= amount < 2**31:
             fail(name, 'grid step exceeds integer movement range')
-        destinations[name] = (query_id, occupant['x_ref'] if facing or absolute else occupant[axis+'_ref'], amount)
-        if dx and dy and not facing and not absolute:
+        destinations[name] = (query_id, occupant['x_ref'] if facing or absolute or relative else occupant[axis+'_ref'], amount)
+        if dx and dy and not facing and not absolute and not relative:
             diagonal_moves[name] = (occupant['y_ref'], dy * source['cell_height'])
             paired_refs[name] = (occupant['x_ref'], occupant['y_ref'])
         if facing:
             facing_refs[name] = (cell['facing_ref'], occupant['x_ref'], occupant['y_ref'])
-        if facing or absolute:
+        if facing or absolute or relative:
             paired_refs[name] = (occupant['x_ref'], occupant['y_ref'])
         queries.append(query)
+        if query_ids is not None: query_ids[name]=query_id
 
     # Position/solidity writes invalidate clear results; a facing write also
     # invalidates destinations that depend on it. Single-writer validation still

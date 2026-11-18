@@ -210,7 +210,7 @@ def records_for_projection(scene):
 def project_action(action):
     return {'kind': 'request_render'} if action.get('kind') in (
         'send_event', 'run_flowchart', 'object.select_visual', 'object.play_effect', 'scene.set_inversion',
-        'object.play_clip', 'object.cancel_clip', 'menu.open', 'menu.close') else deepcopy(action)
+        'object.play_clip', 'object.cancel_clip', 'menu.open', 'menu.close', 'presentation.start') else deepcopy(action)
 
 
 def validate_visuals(scene, frames, clips):
@@ -300,7 +300,10 @@ def execute_actions(player, actions, compiled, context, sends, audio):
     for action, operation in zip(actions, compiled['operations']):
         charge(player)
         kind = action['kind']
-        if kind == 'scene.set_inversion':
+        if kind == 'presentation.start':
+            from .coordinated_preview import start
+            start(player, action['group_ref'])
+        elif kind == 'scene.set_inversion':
             player._scene_inverted = not player._scene_inverted if action['mode'] == 'toggle' else action['mode'] == 'inverted'
         elif kind == 'object.play_effect':
             player._start_object_effect(action)

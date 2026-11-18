@@ -2,18 +2,20 @@
 from copy import deepcopy
 from dataclasses import dataclass, replace
 
-CAPABILITY = dict(version=2, schema='schemas/authoring/targeted-input-v1.schema.json',
+from .directional_target import CAPABILITY as DIRECTIONAL_CAPABILITY
+
+CAPABILITY = dict(version=4, schema='schemas/authoring/targeted-input-v1.schema.json',
     authoring_save=True, preview=True, device_export=False, browser_qualified=False,
     execution_semantics='terminal_order_v1', query_node='target', send_node='send_input',
     receiver_node='input.apply', input_declarations='behavior.interface.input_arguments', ordinary_input_declarations='machine.input_arguments',
-    query_contexts=['ordinary_response'], send_contexts=['ordinary_response','ordinary_callable_flow','shared_behavior_response','shared_callable_flow'],
+    query_contexts=['ordinary_response','ordinary_callable_flow','shared_behavior_response','shared_callable_flow'], send_contexts=['ordinary_response','ordinary_callable_flow','shared_behavior_response','shared_callable_flow'],
     apply_contexts=['shared_behavior_response','ordinary_response'],
     types=['int32','boolean'], query='group_cell_ahead', ambiguity='reject_root_transaction',
     no_target='when_missing', selected_identity='response_local_captured_receiver',
     delivery='existing_fifo_after_sender_terminal', writes='receiver_owned_self_property_or_declared_variable',
     commands=['scene.response.set','scene.machines.set','scene.machine.set','scene.actor.set_bindings'], maximum_arguments=8,
     callable_target_parameters=True, ordinary_typed_receivers=True,
-    shared_sender=True, shared_target_receiver='ordinary_machine', target_binding='instance.target_machine_ref', literal_arguments=True)
+    shared_sender=True, shared_target_receiver='ordinary_machine', target_binding='instance.target_machine_ref', literal_arguments=True, directional_search=deepcopy(DIRECTIONAL_CAPABILITY))
 KINDS = ('target','send_input','input.apply')
 
 @dataclass(frozen=True)
@@ -104,17 +106,51 @@ def prepare(bundle, programs=None, *, installed=False):
                     original=deepcopy(n);kind=n['kind'];at=where+'.nodes['+n['node_id']+']'
                     records.append((bid,route['route_id'],original))
                     if kind=='target':
-                        actor=entities.get(n['actor_ref']);facing=refs.get(n['facing_ref'])
-                        if bid is not None:fail(at,'Target queries currently require an ordinary response')
+                        from .directional_target import configuration, anchor_actor
+                        try: search=configuration(n); actor_id=anchor_actor(scene,n) if search else n['actor_ref']
+                        except ValueError as error: fail(at+'.search',str(error));search=None;actor_id=n.get('actor_ref')
+                        actor=entities.get(actor_id);facing=refs.get(n.get('facing_ref'))
+                        if search and search.get('blocker_group_ref') not in (None,*groups): fail(at+'.search.blocker_group_ref','Unknown blocker group')
+                        if bid is not None:
+                            if not search: fail(at,'Shared target queries require explicit directional search')
+                            from .directional_target import bind_instance
+                            bound=[]
+                            for inst in authored_instances.values():
+                                if inst['behavior_ref']!=bid: continue
+                                try: bound.append(bind_instance(scene,behaviors[bid],inst,n))
+                                except ValueError as error: fail(at,str(error))
+                            if not bound: fail(at,'Query behavior requires a placed instance')
+                            for resolved in bound:
+                                aid=anchor_actor(scene,resolved) if search else resolved.get('actor_ref')
+                                if aid not in entities: fail(at+'.actor_ref','Unknown bound actor')
+                                if search and aid not in {r.get('entity_ref') for r in scene.get('world',{}).get('map',{}).get('occupancy',[])}: fail(at+'.actor_ref','Bound actor requires registered occupancy')
+                            if bound:
+                                actor_id=anchor_actor(scene,bound[0]) if search else bound[0]['actor_ref']
+                                actor=entities.get(actor_id);facing=refs.get(bound[0].get('facing_ref'))
                         if n['group_ref'] not in groups:fail(at+'.group_ref','Unknown gameplay group')
                         if actor is None:fail(at+'.actor_ref','Unknown Scene entity')
-                        if facing is None or facing.get('semantic')!='facing' or facing.get('target',{}).get('owner_id')!=n['actor_ref']:
+                        if search and actor_id not in {r.get('entity_ref') for r in scene.get('world',{}).get('map',{}).get('occupancy',[])}: fail(at+'.actor_ref','Directional target requires registered map occupancy coordinates')
+                        if (not search or search['direction']=='facing') and (facing is None or facing.get('semantic')!='facing' or facing.get('target',{}).get('owner_id')!=actor_id):
                             fail(at+'.facing_ref','Facing must be a named facing reference owned by the queried actor')
-                        coordinate=next((r['reference_id'] for r in refs.values() if r.get('target',{}).get('owner_id')==original['actor_ref'] and r['target'].get('field')=='entity_x'),original['actor_ref']+'.x')
-                        n.clear();n.update(node_id=original['node_id'],kind='decision',label='Target found',condition=dict(kind='world.compare',reference_ref=coordinate,operator='eq',value=0),when_true=original['when_found'],when_false=original['when_missing'])
+                        coordinate=next((r['reference_id'] for r in refs.values() if r.get('target',{}).get('owner_id')==actor_id and r['target'].get('field')=='entity_x'),str(actor_id)+'.x')
+                        condition=dict(kind='world.compare',reference_ref=coordinate,operator='eq',value=0)
+                        if bid is not None:
+                            props=behaviors[bid].setdefault('properties',[])
+                            query_owner='target' if original.get('actor_ref')=='target' else 'self'
+                            prop=next((p for p in props if p.get('owner')==query_owner and p.get('field')=='entity_x'),None)
+                            if prop is None:
+                                names={p['name'] for p in props}; name='QueryOriginX'
+                                while name in names: name+='x'
+                                prop=dict(name=name,owner=query_owner,field='entity_x',value_type='int32',writable=False);props.append(prop)
+                            if query_owner=='target' and not any(p.get('owner')=='target' and p.get('field')=='entity_y' for p in props):
+                                names={p['name'] for p in props}; name='QueryOriginY'
+                                while name in names: name+='y'
+                                props.append(dict(name=name,owner='target',field='entity_y',value_type='int32',writable=False))
+                            condition=dict(kind='property.compare',property_ref=prop['name'],operator='eq',value=0)
+                        n.clear();n.update(node_id=original['node_id'],kind='decision',label='Target found',condition=condition,when_true=original['when_found'],when_false=original['when_missing'])
                     elif kind=='send_input':
                         actions=[]
-                        if bid is not None:
+                        if bid is not None and not n.get('target_ref'):
                             if not n.get('bound_target'):fail(at,'Shared sends require bound_target and an explicit instance Target machine binding')
                             # Private proof edges let the existing mixed-event admission
                             # see the real causal receiver. They never enter saved source.
@@ -146,6 +182,19 @@ def prepare(bundle, programs=None, *, installed=False):
                                 if signature is None:fail(at,'Receiver lacks a typed declaration for '+n['event_ref']);continue
                                 if set(signature)!=set(n['arguments']) or any(not valid_value(t,n['arguments'].get(k)) for k,t in signature.items()):fail(at+'.arguments','Arguments must exactly match the declared names and primitive types')
                             actions=[dict(kind='send_event',instance_ref=m['instance_ref'],event_ref=original['event_ref']) for m in members]
+                            if bid is not None and not installed:
+                                # Admission-only causal proof. Actual execution restores the
+                                # selected send node; these conservative edges never run.
+                                mid=next(iter(machines)); event='typed.selected.'+str(len(records))
+                                used={e['event_id'] for e in graph.get('events',[])}|{e['event_id'] for e in g.get('events',[])}
+                                while event in used: event+='x'
+                                graph.setdefault('events',[]).append(dict(event_id=event,display_name=event))
+                                graph['routes'].append(dict(route_id=event,machine_ref=mid,event_ref=event,from_states=machines[mid]['states'],guards=[],actions=actions))
+                                g.setdefault('events',[]).append(dict(event_id=event,display_name=event))
+                                behaviors[bid]['interface'].setdefault('outputs',[]).append(event)
+                                for iid,inst in authored_instances.items():
+                                    if inst['behavior_ref']==bid: source.setdefault('outgoing',[]).append(dict(instance_ref=iid,event_ref=event,machine_ref=mid,target_event_ref=event))
+                                actions=[dict(kind='emit_output',event_ref=event)]
                         n.clear();n.update(node_id=original['node_id'],kind='actions',actions=[] if installed else actions,next=original['next'])
                     elif bid is None:
                         key=(n.get('variable_scope'),n.get('variable_ref'));variable=variables.get(key)
@@ -189,8 +238,9 @@ def prepare(bundle, programs=None, *, installed=False):
                 fail('.instance_behaviors.bridges','Use typed delivery instead of an untyped bridge')
         for outgoing in original_graph.get('instance_behaviors',{}).get('outgoing',[]):
             if outgoing['target_event_ref'] in machine_signatures.get(outgoing['machine_ref'],{}):fail('.instance_behaviors.outgoing','Typed inputs require send_input arguments')
-        if programs is not None and (records or any(signatures.values()) or any(machine_signatures.values())):
+        if programs is not None and (records or graph.get('projectiles') or any(signatures.values()) or any(machine_signatures.values())):
             programs[scene['scene_id']]=dict(records=records,signatures=signatures,instances=authored_instances,machine_signatures=machine_signatures,entities=deepcopy(entities),refs=deepcopy(refs),groups=deepcopy(groups))
+            programs[scene['scene_id']].update(source_scene=dict(scene_id=scene['scene_id'],world=deepcopy(scene.get('world',{})),machine_logic=deepcopy(original_graph)),source_behaviors=deepcopy(original_graph.get('instance_behaviors',{}).get('behaviors',[])))
             if installed:programs[scene['scene_id']]['source']=authored_scene
     return replace(bundle,scenes=tuple(scenes),issues=tuple(issues))
 
@@ -204,25 +254,41 @@ def attach(scene, spec):
         world.typed_signatures=spec['signatures']
         world.typed_instances=spec['instances']
         for iid,player in zip(getattr(world,'ids',[]),getattr(world,'players',[])):
+            player._scene['_terminal_programs']=deepcopy(player._scene.get('_terminal_programs',{}))
+            player._world_context.target_context=world
             player._scene['_typed_target_machine']=spec['instances'][iid].get('target_machine_ref')
-            player._scene['_targeted_inputs']=dict(machine_signatures=spec['machine_signatures'])
+            player._scene['_targeted_inputs']=deepcopy(spec)
     for bid,route,node in spec['records']:
         players=[scene] if bid is None else [p._scene for i,p in zip(world.ids,world.players) if spec['instances'][i]['behavior_ref']==bid]
         for target in players:
             program=target['_terminal_programs'][route]
             rows=program['response']['nodes'];index=next(i for i,n in enumerate(rows) if n['node_id']==node['node_id'])
-            rows[index]=deepcopy(node)
+            resolved=deepcopy(node)
+            if bid is not None and node['kind']=='target':
+                from .directional_target import bind_instance
+                iid=next(i for i,p in zip(world.ids,world.players) if p._scene is target)
+                behavior=next(b for b in spec['source_behaviors'] if b['behavior_id']==bid)
+                resolved=bind_instance(spec['source_scene'],behavior,spec['instances'][iid],node)
+            rows[index]=resolved
 
 
 def select(player,node):
     from .preview import PreviewError
     from .world_operands_wire import FACING_STEPS
     spec=player._scene['_targeted_inputs'];world=player._world_context
+    if hasattr(world,'target_context'):
+        from copy import copy
+        from types import SimpleNamespace
+        current=world;world=copy(current.target_context);world.values=current.values;world.written=current.written
+        player=SimpleNamespace(_scene=player._scene,_world_context=world)
     def value(entity,field,prop=''):
         owner='object:'+str(spec['entities'][entity]['local_id'])
         slot=next((i for i,r in enumerate(world.sources) if r.owner_id==owner and r.field==field and r.property_id==prop),None)
         if slot is None:raise PreviewError('target_operand_missing: '+entity+'.'+field)
         return world.read(slot)
+    if 'search' in node:
+        from .directional_target import select as select_directional
+        return select_directional(player,node,value)
     facing=spec['refs'][node['facing_ref']]['target']['property_id']
     direction=value(node['actor_ref'],'property',facing)
     if type(direction) is not int or not 0<=direction<4:raise PreviewError('target_facing_invalid')
@@ -266,7 +332,7 @@ def iterate(player,node,trace,selected,sends):
         sends.append((MachineInputDelivery(identity,tuple(args.items())),node['event_ref']))
         return node['next']
     if node['kind']=='send_input':
-        world=player._world_context
+        world=getattr(player._world_context,'target_context',player._world_context)
         member=selected.get(node.get('target_ref'))
         identity=node.get('instance_ref') or (member or {}).get('instance_ref')
         if identity is None or identity not in world.ids:raise PreviewError('target_reference_unbound')

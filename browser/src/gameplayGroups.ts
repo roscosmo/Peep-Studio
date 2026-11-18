@@ -23,15 +23,15 @@ export function duplicateEnemy(s:Scene,entityId:string,position:{x:number;y:numb
 }
 // Group dispatch is a response node in the public source, presented as an action diamond.
 // This projection never reaches the worker; ordinary event sends remain queued sends.
-export function projectGroupActions(s:Scene):Scene{return {...s,machine_logic:{...s.machine_logic,routes:s.machine_logic.routes.map(r=>({...r,response:r.response?{...r.response,nodes:r.response.nodes.map(n=>n.kind==='group'?{node_id:n.node_id,kind:'actions',actions:[{kind:'studio.group',group_ref:n.group_ref}],next:n.next}:n)}:undefined}))}};}
+export function projectGroupActions(s:Scene):Scene{return {...s,machine_logic:{...s.machine_logic,routes:s.machine_logic.routes.map(r=>({...r,response:r.response?{...r.response,nodes:r.response.nodes.map(n=>['send_input','input.apply'].includes(n.kind)?{node_id:n.node_id,kind:'actions',actions:[Object.fromEntries(Object.entries(n).filter(([key])=>!['node_id','next'].includes(key)))],next:n.next}:n.kind==='group'?{node_id:n.node_id,kind:'actions',actions:[{kind:'studio.group',group_ref:n.group_ref}],next:n.next}:n)}:undefined}))}};}
 export function serializeGroupActions(commands:Command[]):Command[]{
  const result=structuredClone(commands);
  const convert=(r:Route)=>{if(!r.response)return;const used=r.response.nodes.map(n=>n.node_id);
  r.response.nodes=r.response.nodes.flatMap(n=>{
-  if(n.kind!=='actions'||!Array.isArray(n.actions)||!n.actions.some(a=>a.kind==='studio.group'))return [n];
+  if(n.kind!=='actions'||!Array.isArray(n.actions)||!n.actions.some(a=>['studio.group','send_input','input.apply'].includes(a.kind)))return [n];
   const chunks:typeof r.response.nodes=[];let pending:Record<string,unknown>[]=[];
   const push=(node:typeof n)=>{const id=chunks.length?nextId('group_segment',used):n.node_id;used.push(id);chunks.push({...node,node_id:id});};
-  for(const a of n.actions){if(a.kind==='studio.group'){if(pending.length){push({node_id:'',kind:'actions',actions:pending});pending=[];}push({node_id:'',kind:'group',group_ref:a.group_ref});}else pending.push(a);}
+  for(const a of n.actions){if(['studio.group','send_input','input.apply'].includes(a.kind)){if(pending.length){push({node_id:'',kind:'actions',actions:pending});pending=[];}push(a.kind==='studio.group'?{node_id:'',kind:'group',group_ref:a.group_ref}:{...a,node_id:''});}else pending.push(a);}
   if(pending.length)push({node_id:'',kind:'actions',actions:pending});
   chunks.forEach((c,i)=>c.next=chunks[i+1]?.node_id??n.next);return chunks;
  });};

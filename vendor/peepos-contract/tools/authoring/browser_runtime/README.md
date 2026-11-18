@@ -1,4 +1,4 @@
-# PeepOS API143 browser backend — transport version 1
+# PeepOS API151 browser backend â€” transport version 1
 
 This is a self-hosted browser runtime for public PeepOS authoring, preview and
 admitted egg compilation. It is not Studio or a new game executor. No Python,
@@ -50,7 +50,7 @@ worker.postMessage({id:2,kind:'rpc',request:{
 
 Transport errors and public service errors are separate. No PoC measurement wrapper
 is present. Discover commands/schemas/capabilities from service.hello and the loaded
-Scene. RPC has the existing 1 MiB JSON request limit. Keep API140 authoring/save,
+Scene. RPC has the existing 1 MiB JSON request limit. Keep authoring/save,
 preview, export readiness and hardware qualification separate. Do not rebuild an
 egg for ordinary editing or rendering; honor preview_update/preview_snapshot and
 revision invalidation fields. project.build_package remains an explicit operation.
@@ -134,3 +134,51 @@ artifact are not independent authenticity proof.
 This distribution introduces no new gameplay or firmware semantics. Desktop worker
 acceptance results are supplied separately; no fresh Android, browser audio-device,
 full combat hardware or Studio UX qualification is implied by packaging.
+
+## API151 Animated Move and projectiles
+
+Discover `scene_machines.animated_move` and `scene_machines.projectile` through
+`service.hello`. Their `hardware_validation: reference_fixture_tested` values
+refer only to the documented HW6 reference fixtures (2026-11-17 and 2026-11-18).
+They do not certify arbitrary authored content or Android performance.
+
+Animated Move uses `scene.animated_move.set/remove`, action `movement.start`,
+and condition `movement.busy`. Ordinary machine responses and reusable behavior
+responses are supported. Behavior editing supplies `behavior_ref`; the actor is
+Self and completion is a local input. Callable-flow starts are unsupported.
+
+Projectile editing uses `scene.projectile.set/remove` and `projectile.launch` in
+ordinary terminal-order machine responses. Bind owner, actor, separate visual,
+facing/direction, target group, range/terrain policy, travel timing, optional typed
+impact input and hit/miss/blocked completion destinations. Reusable-behavior and
+callable-flow launch actions are unsupported; do not offer them as executable.
+
+Both support incomplete save, authored-path diagnostics and undo/redo. Strict Run
+and export still require complete references and resource admission. These are
+public RPC commands; project ZIP and asset-byte IO remain browser transport calls.
+Do not add a JavaScript movement/projectile engine: send input and elapsed time to
+the worker and display its framebuffers. Arrival/impact are delivered by backend
+completion semantics, not by a Studio animation-end callback. Continue using the
+existing focus, held-input and audio-stop protocol above during menu/host changes.
+
+API151 release publication requires general worker acceptance plus separate
+Animated Move and projectile reports bound to the same archive SHA-256. Reports
+cover public descriptor editing, incomplete save/reopen, undo/redo, playback,
+menu/shell interruption and native/browser egg equality. Fixture construction is
+through public desktop authoring commands; feature edits/execution are then tested
+inside the actual packaged worker. This is not full Studio usability acceptance.
+
+## API152 ordered group continuations
+
+Use the existing response graph and `group.next` Completed edge. Actions,
+decisions, sequential groups and explicit State/self-transition terminals may
+follow a group. Do not strip destinations or synthesize relay events. Discover
+support through `gameplay_groups.device_subset.continuation: response_graph`.
+The wire extension is RSP1 v10 and requires matching device firmware. Older
+source and tail-Stay group encoding remain compatible.
+
+Publication additionally requires the `group-continuation` worker report for
+API152+, bound to the same archive SHA-256. It covers public editing, undo/redo,
+save/reopen, ordered preview, rollback and browser/desktop egg equality. Native
+installed-runtime tests are separate; no new physical-device or Android result
+is implied by this browser report.

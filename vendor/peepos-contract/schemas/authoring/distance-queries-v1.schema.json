@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "distance-queries-v1.schema.json",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "query_id",
+      "entity_ref",
+      "target_ref",
+      "metric",
+      "radius"
+    ],
+    "properties": {
+      "query_id": {
+        "type": "string",
+        "minLength": 1
+      },
+      "entity_ref": {
+        "type": "string",
+        "minLength": 1
+      },
+      "target_ref": {
+        "type": "string",
+        "minLength": 1
+      },
+      "metric": {
+        "type": "string",
+        "enum": [
+          "cardinal_steps",
+          "eight_direction_steps",
+          "straight_line_radius"
+        ]
+      },
+      "radius": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 4294967295
+      }
+    }
+  },
+  "$defs": {
+    "shared": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "query_id",
+          "x",
+          "y",
+          "target_x",
+          "target_y",
+          "cell_width",
+          "cell_height",
+          "metric",
+          "radius"
+        ],
+        "properties": {
+          "query_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "x": {
+            "type": "string",
+            "minLength": 1
+          },
+          "y": {
+            "type": "string",
+            "minLength": 1
+          },
+          "target_x": {
+            "type": "string",
+            "minLength": 1
+          },
+          "target_y": {
+            "type": "string",
+            "minLength": 1
+          },
+          "cell_width": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4294967295
+          },
+          "cell_height": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4294967295
+          },
+          "metric": {
+            "type": "string",
+            "enum": [
+              "cardinal_steps",
+              "eight_direction_steps",
+              "straight_line_radius"
+            ]
+          },
+          "radius": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295
+          }
+        }
+      }
+    },
+    "guard": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "query_ref",
+        "operator",
+        "value"
+      ],
+      "properties": {
+        "kind": {
+          "const": "distance.compare"
+        },
+        "query_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "operator": {
+          "enum": [
+            "eq",
+            "ne"
+          ]
+        },
+        "value": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

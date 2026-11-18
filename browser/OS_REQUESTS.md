@@ -77,3 +77,36 @@ Complete runtime resources are loaded from a revision-specific URL directory. In
 Linked typed-flow duplication now preserves Scene links and shared behaviour definitions exactly. Real Map Duplicate/click-to-place, undo/redo and Save/reopen pass. Both independent enemies traverse clear/blocked branches and turn at both boundaries. Existing embedded flows remain supported without guessing lost shared identities.
 
 Mounted object-inspector inversion, visibility and undo/redo preserve live time, active effect and animation phase. World-object exclusion returns an understandable restart reason. Evidence: tests/browser-callable-duplicate-check.cjs, tests/browser-map-duplicate-ui.cjs, tests/browser-patrol-branches.cjs, tests/browser-live-visual-check.cjs and tests/browser-visibility-latency.cjs. All projects/profiles are disposable; no user project or local PeepOS checkout was used. Physical audio, Android and hardware qualification are not claimed by these tests.
+
+## API151 ordered-group export continuation limitation — resolved in API152
+
+Runtime/contracts: 4241a3e2d136e35f777e177f7b804bf0c9b8fdf9, API151/protocol 1. User's authored dungeon runs in preview but public Build rejects:
+
+`RESPONSE_PROGRAM_UNSUPPORTED: scenes[main].machine_logic.routes[response_1].response.nodes[action_2]: installed groups require a following Stay terminal; pending continuations are not supported`
+
+Pinned Combat_Device_Integration.md explicitly admits group-then-Stay but refuses following actions or an explicit State destination. Studio serializes its group diamond as a public group response node and preserves its next connection. An explicit self-loop is therefore not silently converted into Stay. The user's exact following chain has not been inspected; do not claim otherwise.
+
+Request: support ordered-group continuations through public device export, including subsequent actions and explicit State destinations/self-loops already admitted by preview, preserving member/descendant-event settlement and authored order. If forms must remain restricted, expose precise diagnostics distinguishing the next action from a destination and identify their support separately. Do not require authors to generate relay machines or change intended gameplay just to export.
+
+Studio will allow drag reordering on the same transition segment so the author can put a group send last. This does not remove the separate explicit-State restriction: last group followed by a State destination may still be rejected. No automatic rewiring or source migration is authorized.
+
+
+### API152 integration verification — 18 November 2026
+
+Resolved by runtime/contracts `e1083629d01c83c9754ff17a317106a4f4afd40f`, protocol 1.
+ZIP SHA-256 `312aa061edfe076525fdadde4a3f3085bddcf392f47a9e2b4b94e3be6d63310d`.
+The complete worker is installed at its revision-specific URL; all 453 contract
+files verify offline. Fresh worker discovery confirms response-graph continuation,
+RSP1 v10, explicit State destinations and actions after groups.
+
+Studio's isolated two-enemy fixture moves both members in order and builds with its
+explicit self-transition unchanged. Undo/redo and archive reopen preserve the
+response; the reopened build has identical bytes. The original user's dungeon
+still needs Build after Save, browser reload and reopen. No source conversion was
+performed. Packaged /peep-studio/ loading, new project, save/reopen and Run/Stop pass
+without external runtime requests. Evidence: tests/browser-api152-group-export.cjs
+and tests/browser-website.cjs.
+
+Use matching RSP1 v10 firmware and reinstall eggs after flashing (receipt 23).
+Nested/recursive group restrictions remain; no new physical hardware or Android
+qualification is claimed.

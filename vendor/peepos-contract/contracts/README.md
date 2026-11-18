@@ -9,8 +9,15 @@ not overrides of a newer, specifically qualified contract.
 For the runnable browser distribution and its separate file transport, read the
 [browser backend integration guide](../tools/authoring/browser_runtime/README.md).
 The contract snapshot itself still does not contain the runtime binaries.
+For API144 explicit, actor-relative and adjacent-facing destinations, read
+[the spatial query implementation status](../docs/03%20Engine%20API/Spatial_Query_Plan.md).
+It separates connected device execution from pending physical qualification and
+from the remaining distance/ranged-query work.
 For API143 live authored inversion and explicit preview restart reasons, read
 [the live visual editing contract](../docs/11%20Development%20Tools/Live_Visual_Editing_API119.md).
+
+For API150 Animated Move execution and its pending hardware test, read
+[the Animated Move contract](../docs/03%20Engine%20API/Animated_Move_Design.md).
 
 PeepOS owns these files. Studio imports a read-only-in-practice reference snapshot
 at one full Git commit SHA; edits originate here and are explicitly reimported.

@@ -12,7 +12,7 @@ CAPABILITY = dict(host_editing=True, host_preview=True, persisted=True, undo_red
     command_schema='schemas/authoring/behavior-destination-command-v1.schema.json',
     commands=['scene.behavior.destination.set', 'scene.behavior.destination.remove', 'scene.response.set'],
     actor='self', grid='enclosing_map_scene', maximum_destinations=128,
-    cell_kinds=['adjacent', 'cell'], directions=list(DIRECTIONS), facing_relative=True,
+    cell_kinds=['adjacent', 'cell', 'actor_relative'], directions=list(DIRECTIONS), facing_relative=True,
     facing_reference_field='cell.facing_ref', explicit_cell=True,
     guard_kinds=['destination.clear', 'destination.blocked'], action_kind='destination.move',
     check_lifetime='same_response_path', check_across_events=False,
@@ -69,14 +69,15 @@ def lower(source, grid, facings):
         require(type(row['include_actors']) is bool and type(cell) is dict, f'{ref}: invalid cell/actor policy')
         facing = cell.get('kind') == 'adjacent' and cell.get('direction') == 'facing'
         absolute = cell.get('kind') == 'cell'
+        relative = cell.get('kind') == 'actor_relative'
         if facing:
             require(set(cell) == {'kind', 'direction', 'facing_ref'} and type(cell['facing_ref']) is str
                     and cell['facing_ref'] in facings, f'{ref}: requires a named Self facing property')
             dx, dy, query_kind = cell['facing_ref'], 0, 3 + int(row['include_actors'])
-        elif absolute:
+        elif absolute or relative:
             require(set(cell) == {'kind', 'x', 'y'} and all(type(cell[a]) is int and
                     -2**31 <= cell[a] < 2**31 for a in ('x', 'y')), f'{ref}: invalid explicit grid cell')
-            dx, dy, query_kind = cell['x'], cell['y'], 5 + int(row['include_actors'])
+            dx, dy, query_kind = cell['x'], cell['y'], (7 if relative else 5) + int(row['include_actors'])
             require(-2**31 <= dx * width < 2**31 and -2**31 <= dy * height < 2**31,
                     f'{ref}: grid cell exceeds coordinate range')
         else:
@@ -89,9 +90,9 @@ def lower(source, grid, facings):
             query = 'ps_behavior_destination_' + str(int(query.rsplit('_', 1)[1]) + 1)
         names.add(query)
         queries.append((query, x, y, width, height, dx, dy, query_kind))
-        destinations[ref] = (query, facing or absolute, x if facing or absolute or dx else y,
-                             0 if facing or absolute else dx * width or dy * height)
-        if not facing and not absolute and dx and dy:
+        destinations[ref] = (query, facing or absolute or relative, x if facing or absolute or relative or dx else y,
+                             0 if facing or absolute or relative else dx * width or dy * height)
+        if not facing and not absolute and not relative and dx and dy:
             diagonal_moves[ref] = (y, dy * height)
         dependencies[ref] = {x, y}
         if row['include_actors']:

@@ -120,7 +120,7 @@ def structural(value, validator, path, issues):
     # Schema checks shapes. Identity collisions are not unfinished references.
     pending = [(value, path)]
     identity_keys = ('scene_id', 'object_id', 'state_id', 'machine_id', 'route_id',
-                     'event_id', 'entity_id', 'reference_id', 'variable_id', 'node_id',
+                     'event_id', 'entity_id', 'reference_id', 'variable_id', 'node_id', 'move_id', 'projectile_id',
                      'flowchart_id', 'action_id', 'handler_id', 'binding_id', 'page_id', 'entry_id', 'group_id')
     while pending:
         row, where = pending.pop()
@@ -252,6 +252,14 @@ def project_for_execution(bundle, *, _terminal=True, _debug_calls=None, _editing
     """Produce a private execution view; never save generated object-layer plumbing."""
     from .project import ValidationIssue
     from .entity_editing import remap, names, template_bindings
+    # Source-level diagnostics must run before materialization or terminal lowering.
+    # Never silently execute a draft Animated Move as an instantaneous move.
+    if not _editing:
+        from .animated_move_contract import execution_issues as movement_issues
+        from .projectile_source import execution_issues as projectile_issues
+        pending = movement_issues(bundle) + projectile_issues(bundle)
+        if pending:
+            return replace(bundle, issues=tuple(bundle.issues) + tuple(pending))
     from .machine_startup import enabled as startup_enabled, prepare
     if startup_enabled(bundle) and not _editing:
         bundle = prepare(bundle)

@@ -237,7 +237,10 @@ def collect(player, previous):
         if key in player._inventory_state['collected']:
             continue
         ref = pickup['collector_ref']
-        if position(previous, ref) == position(player, ref) or position(player, ref) != position(player, pickup['object_ref']):
+        actor=player._world_context.positions[ref][0]
+        if actor in getattr(player,'_animated_moves',{}):continue
+        arrived=actor in getattr(player,'_move_arrivals',set())
+        if (not arrived and position(previous, ref) == position(player, ref)) or position(player, ref) != position(player, pickup['object_ref']):
             continue
         item, amount = pickup['item_ref'], pickup['quantity']
         count = player._inventory_state['counts'][item]

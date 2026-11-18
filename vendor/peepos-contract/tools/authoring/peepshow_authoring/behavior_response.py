@@ -12,7 +12,7 @@ COMMANDS = ('scene.response.set', 'scene.response.remove')
 
 CAPABILITY = dict(field='behaviors[].machine_logic.routes[].response',
     schema='schemas/authoring/behavior-response-v1.schema.json', source_version=3,
-    node_kinds=['decision', 'actions', 'return'], conditions=['collision.compare', 'adjacency.compare', 'property.compare', 'destination.clear', 'destination.blocked'],
+    node_kinds=['decision', 'actions', 'return'], conditions=['collision.compare', 'adjacency.compare', 'distance.compare', 'property.compare', 'destination.clear', 'destination.blocked', 'movement.busy'],
     branch_fields=['when_true', 'when_false'], branch_labels=True,
     return_target='target_state', omitted_target='stay', terminal_kinds=['stay','state'], maximum_nodes=32,
     maximum_paths=32, maximum_decisions_per_path=8, maximum_actions_per_path=8,
@@ -99,6 +99,7 @@ def lower_behavior(behavior, version, *, ordinary=False, source_map=None, termin
                 condition = node['condition']
                 check(type(condition) is dict, f'{nid}: invalid condition')
                 destination = condition.get('kind') in ('destination.clear', 'destination.blocked')
+                movement_busy = condition.get('kind') == 'movement.busy'
                 key = 'destination_ref' if destination else ('property_ref' if condition.get('kind') == 'property.compare' else 'query_ref')
                 if ordinary:
                     if response_conditions.is_condition(condition):
@@ -112,6 +113,10 @@ def lower_behavior(behavior, version, *, ordinary=False, source_map=None, termin
                           f'{nid}: condition requires a supported comparison')
                     check(condition.get('kind') not in ('property.compare','adjacency.compare'),
                           f'{nid}: use Scene references in an ordinary response')
+                elif movement_busy:
+                    check(terminal_order and set(condition) == {'kind','entity_ref','expected'} and
+                          condition['entity_ref']=='self' and type(condition['expected']) is bool,
+                          f'{nid}: movement busy requires Self and a boolean expected value')
                 elif destination:
                     check(set(condition) == {'kind', 'destination_ref'}, f'{nid}: invalid destination condition')
                 else:
@@ -119,12 +124,12 @@ def lower_behavior(behavior, version, *, ordinary=False, source_map=None, termin
                       condition.get('kind') in CAPABILITY['conditions'] and
                       type(condition.get('operator')) is str and condition['operator'] in inverse,
                       f'{nid}: unsupported condition')
-                check(ordinary or key != 'query_ref' or (type(condition['value']) is bool and condition['operator'] in ('eq', 'ne')),
+                check(ordinary or movement_busy or key != 'query_ref' or (type(condition['value']) is bool and condition['operator'] in ('eq', 'ne')),
                       f'{nid}: spatial condition requires a boolean EQ/NE comparison')
                 namespace = ('destinations' if destination else 'properties' if key == 'property_ref' else
-                             'collision_queries' if condition.get('kind') == 'collision.compare' else 'adjacency_queries')
+                             'collision_queries' if condition.get('kind') == 'collision.compare' else 'distance_queries' if condition.get('kind') == 'distance.compare' else 'adjacency_queries')
                 identity = 'destination_id' if destination else 'name' if key == 'property_ref' else 'query_id'
-                if not ordinary:
+                if not ordinary and not movement_busy:
                     check(type(condition[key]) is str and any(type(row) is dict and row.get(identity) == condition[key]
                           for row in result.get(namespace, [])), f'{nid}: unknown {key} {condition[key]!r}')
                 for port, negate in [('when_false', True), ('when_true', False)]:
@@ -136,7 +141,9 @@ def lower_behavior(behavior, version, *, ordinary=False, source_map=None, termin
                     if ordinary and response_conditions.is_condition(condition):
                         guard = dict(kind=response_conditions.GUARD_KIND, condition=guard, expected=not negate)
                     elif negate:
-                        if guard.get('kind') in ('destination.clear','destination.blocked'):
+                        if movement_busy:
+                            guard['expected'] = not guard['expected']
+                        elif guard.get('kind') in ('destination.clear','destination.blocked'):
                             guard['kind'] = 'destination.blocked' if guard['kind']=='destination.clear' else 'destination.clear'
                         else:
                             guard['operator'] = inverse[guard['operator']]
@@ -189,7 +196,7 @@ SCENE_CAPABILITY = dict(CAPABILITY, field='machine_logic.routes[].response',
     contexts=['ordinary_machine','shared_behavior'],
     triggers=['input','named_event','timer'], terminal_kinds=['stay','state','scene_exit'],
     scene_terminal_fields=['scene_exit_ref','target_scene'], scene_restart='explicit_self_scene_exit',
-    conditions=['variable_compare','world.compare','facing.compare','collision.compare','destination.clear','destination.blocked','inventory.compare',
+    conditions=['variable_compare','world.compare','facing.compare','collision.compare','distance.compare','destination.clear','destination.blocked','inventory.compare',
                 'machine_state','time_available','time_of_day_range'],
     state_time_conditions=response_conditions.CAPABILITY)
 SCENE_CAPABILITY.pop('source_version')  # Version 3 belongs to shared behavior source only.

@@ -2,37 +2,179 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://peepshow.dev/schema/authoring/destination-v1.schema.json",
   "title": "Checked grid destinations",
-  "description": "A named adjacent cell or explicit zero-based map-grid cell for a registered actor. Check and move share the declaration and same-path proof; no intervening occupancy or used-facing write is allowed. Explicit cells check only the destination, not a traversed path. No scratch coordinates or cross-event proof. Named eight-way adjacent destinations support device export; diagonals require destination and both orthogonal side cells clear. Facing-relative and explicit cells remain preview-only; behavior-local declarations use behavior-destination-v1.schema.json.",
+  "description": "Checked grid cells for an admitted map actor. Named adjacent directions retain their corner policy. Explicit cells and actor_relative offsets check the endpoint only, not a swept path. Facing is cardinal. Export uses WOP1 revision 8 for the new forms, with exact installed terrain-budget admission; hardware qualification of these new forms is pending. Invalid queries reject the transaction; bounds are blocking.",
   "$ref": "#/$defs/declarations",
   "$defs": {
-    "declarations": {"type": "array", "maxItems": 128, "items": {"$ref": "#/$defs/destination"}},
+    "declarations": {
+      "type": "array",
+      "maxItems": 128,
+      "items": {
+        "$ref": "#/$defs/destination"
+      }
+    },
     "destination": {
-      "type": "object", "additionalProperties": false,
-      "required": ["destination_id", "entity_ref", "cell", "include_actors"],
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "destination_id",
+        "entity_ref",
+        "cell",
+        "include_actors"
+      ],
       "properties": {
-        "destination_id": {"$ref": "scene-object-model-v2.schema.json#/$defs/id"},
-        "entity_ref": {"type": "string", "pattern": "^object:[1-9][0-9]*$"},
-        "cell": {"oneOf": [{"$ref": "#/$defs/explicit_cell"}, {"type": "object", "additionalProperties": false, "required": ["kind", "direction"], "properties": {
-          "kind": {"const": "adjacent"}, "direction": {"enum": ["left", "right", "up", "down", "up_left", "up_right", "down_left", "down_right", "facing"]},
-          "facing_ref": {"$ref": "scene-object-model-v2.schema.json#/$defs/id"}
-        }, "if": {"properties": {"direction": {"const": "facing"}}, "required": ["direction"]},
-          "then": {"required": ["facing_ref"]}, "else": {"not": {"required": ["facing_ref"]}}}]},
-        "include_actors": {"type": "boolean"}
+        "destination_id": {
+          "$ref": "scene-object-model-v2.schema.json#/$defs/id"
+        },
+        "entity_ref": {
+          "type": "string",
+          "pattern": "^object:[1-9][0-9]*$"
+        },
+        "cell": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/explicit_cell"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "direction"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "adjacent"
+                },
+                "direction": {
+                  "enum": [
+                    "left",
+                    "right",
+                    "up",
+                    "down",
+                    "up_left",
+                    "up_right",
+                    "down_left",
+                    "down_right",
+                    "facing"
+                  ]
+                },
+                "facing_ref": {
+                  "$ref": "scene-object-model-v2.schema.json#/$defs/id"
+                }
+              },
+              "if": {
+                "properties": {
+                  "direction": {
+                    "const": "facing"
+                  }
+                },
+                "required": [
+                  "direction"
+                ]
+              },
+              "then": {
+                "required": [
+                  "facing_ref"
+                ]
+              },
+              "else": {
+                "not": {
+                  "required": [
+                    "facing_ref"
+                  ]
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "x",
+                "y"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "actor_relative"
+                },
+                "x": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "y": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                }
+              },
+              "description": "Signed cell offsets from the actor current transaction position. Endpoint collision only; no swept path."
+            }
+          ]
+        },
+        "include_actors": {
+          "type": "boolean"
+        }
       }
     },
     "explicit_cell": {
-      "type": "object", "additionalProperties": false, "required": ["kind", "x", "y"],
-      "properties": {"kind": {"const": "cell"},
-        "x": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647},
-        "y": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647}}
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "x",
+        "y"
+      ],
+      "properties": {
+        "kind": {
+          "const": "cell"
+        },
+        "x": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        "y": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        }
+      }
     },
-    "guard": {"type": "object", "additionalProperties": false, "required": ["kind", "destination_ref"], "properties": {
-      "kind": {"enum": ["destination.clear", "destination.blocked"]},
-      "destination_ref": {"$ref": "scene-object-model-v2.schema.json#/$defs/id"}
-    }},
-    "action": {"type": "object", "additionalProperties": false, "required": ["kind", "destination_ref"], "properties": {
-      "kind": {"const": "destination.move"},
-      "destination_ref": {"$ref": "scene-object-model-v2.schema.json#/$defs/id"}
-    }}
+    "guard": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "destination_ref"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "destination.clear",
+            "destination.blocked"
+          ]
+        },
+        "destination_ref": {
+          "$ref": "scene-object-model-v2.schema.json#/$defs/id"
+        }
+      }
+    },
+    "action": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "destination_ref"
+      ],
+      "properties": {
+        "kind": {
+          "const": "destination.move"
+        },
+        "destination_ref": {
+          "$ref": "scene-object-model-v2.schema.json#/$defs/id"
+        }
+      }
+    }
   }
 }

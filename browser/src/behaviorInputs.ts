@@ -26,7 +26,7 @@ export function consolidateBehaviorInputs(scene:Scene,doc:DocumentResult):Comman
   if(!value||typeof value!=='object')return;
   if(Array.isArray(value)){value.forEach(v=>rewrite(v,self));return;}
   const o=value as Record<string,unknown>;
-  if(o.kind==='send_event'&&typeof o.event_ref==='string'){
+  if((o.kind==='send_event'||o.kind==='send_input')&&typeof o.event_ref==='string'){
    const map=o.instance_ref?targetMap(o.instance_ref):self&&o.machine_ref==='self'?mapFor(self):new Map<string,string>();
    o.event_ref=map.get(o.event_ref)??o.event_ref;
   }
@@ -44,6 +44,11 @@ export function consolidateBehaviorInputs(scene:Scene,doc:DocumentResult):Comman
    r.event_ref=event;
   }
   if(b.interface.outputs.some(id=>map.has(id)))throw Error('A duplicate input is also an output. Its separate output binding must be resolved first.');
+  for(const [from,to] of map){
+   const args=b.interface.input_arguments??{};
+   if(JSON.stringify(Object.entries(args[from]??{}).sort())!==JSON.stringify(Object.entries(args[to]??{}).sort()))throw Error('These inputs have different argument definitions. Resolve them before combining.');
+   delete args[from];
+  }
   b.interface.inputs=[...new Set(b.interface.inputs.map(id=>map.get(id)??id))];
   b.machine_logic.events=b.machine_logic.events.filter(e=>!map.has((e as {event_id:string}).event_id));
   rewrite(b.machine_logic,b.behavior_id);

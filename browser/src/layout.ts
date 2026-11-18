@@ -625,3 +625,37 @@ export function placeInsertedAction(layout:Layout,scene:Scene,routeId:string,edg
  }
  return next;
 }
+
+/** Sort a dropped diamond into execution order; keep coincident drops saveable. */
+export function actionDrop(fractions:number[], from:number) {
+  if(!Number.isInteger(from)||from<0||from>=fractions.length||fractions.some(f=>!Number.isFinite(f)))throw Error("Invalid action drop.");
+  const order=fractions.map((fraction,index)=>({fraction,index})).sort((a,b)=>a.fraction-b.fraction||a.index-b.index);
+  const positions=order.map(a=>Math.max(.02,Math.min(.98,a.fraction)));
+  const gap=Math.min(.002,.9/Math.max(1,positions.length));
+  for(let i=1;i<positions.length;i++)positions[i]=Math.max(positions[i],positions[i-1]+gap);
+  if(positions.at(-1)!>.98){positions[positions.length-1]=.98;for(let i=positions.length-2;i>=0;i--)positions[i]=Math.min(positions[i],positions[i+1]-gap);}
+  return {to:order.findIndex(a=>a.index===from),fractions:positions};
+}
+
+/** Dragging never displaces another diamond. */
+export function actionDrag(original:number[], from:number, value:number):number[] {
+  if(!Number.isInteger(from)||from<0||from>=original.length||!Number.isFinite(value))throw Error("Invalid action drag.");
+  const next=[...original]; next[from]=Math.max(.02,Math.min(.98,value));
+  return next;
+}
+
+/** Resolve the drop separately from the pointer preview. Reuse existing slots
+ * when there is no room; never squeeze the other diamonds together. */
+export function actionDragDrop(original:number[], from:number, value:number, pathLength:number, zoom=1):number[] {
+  const next=actionDrag(original,from,value);
+  const order=next.map((fraction,index)=>({fraction,index})).sort((a,b)=>a.fraction-b.fraction||a.index-b.index);
+  const to=order.findIndex(a=>a.index===from);
+  const gap=Math.max(52,28/Math.max(.1,zoom))/Math.max(1,pathLength);
+  const low=to===0?.02:order[to-1].fraction+gap;
+  const high=to===order.length-1?.98:order[to+1].fraction-gap;
+  if(low<=high) { next[from]=Math.max(low,Math.min(high,next[from])); return next; }
+  // Keep the established positions; change which action occupies each slot on drop.
+  const slots=[...original].sort((a,b)=>a-b);
+  order.forEach((a,i)=>{next[a.index]=slots[i];});
+  return next;
+}

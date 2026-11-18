@@ -1,7 +1,7 @@
 # Ordered gameplay groups: API135
 
 Status: implemented host authoring/preview increment, 2026-11-06. This implements
-steps 1â€“2 of [[Enemy_Groups_and_Combat_Plan]]. It does not implement targeting,
+steps 1ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“2 of [[Enemy_Groups_and_Combat_Plan]]. It does not implement targeting,
 damage payloads, probability, aggregation, or the replacement combat dungeon.
 API136 subsequently adds targeting and typed-input support; see [[Targeted_Inputs_Contract]]
 for precise contexts and remaining limits.
@@ -158,12 +158,34 @@ edits, unfinished save/reopen, undo/redo, archive transport, typed continuations
 shared triggers, debugger stepping/breakpoints/abort and Scene restart defaults.
 Legacy pet/dungeon source, preview and egg hashes remain the compatibility check.
 
-The browser archive adapter is tested natively; actual Pyodide group/debugger
-execution and Android usability are not qualified by that test. No browser bundle
-or firmware was rebuilt for this increment. Device export remains false for the
-new contract. Menu/shell lifetime mechanisms are unchanged; new group-specific
-hardware/lifecycle qualification belongs to the later device milestone.
+## API152 installed continuations
 
-Next: moving-target selection and typed recipient delivery, then authored damage,
-defeat, group queries and probability. Preserve the canonical dungeon until that
-replacement is built through public operations and separately qualified.
+Public export supports an ordered group followed by actions, decisions, another
+sequential group, or an explicit State destination, including a self-transition.
+Studio must preserve the authored graph; do not replace a destination with Stay
+or generate relay events. The `next` edge remains the Completed continuation.
+Discovery reports `gameplay_groups.device_subset.continuation: response_graph`,
+`actions_after_group: true`, `explicit_state_destination: true` and
+`response_program_revision: 10`.
+
+Members execute in authored order, with each member's descendant events settled
+before the next member. The caller resumes its successor after the group. Its
+State destination executes only when reached, and a self-transition retains its
+normal State activation/lifecycle semantics. All changes remain tentative until
+the entire root succeeds. Failure in a later member or continuation rolls back
+member changes, caller changes and pending effects together.
+
+The exporter selects RSP1 v10 when this continuation is required. Existing tail
+Stay groups retain their previous encoding. New v10 packages require matching
+firmware; older firmware must reject them rather than reinterpret the graph.
+Launch-receipt compatibility is 23 because retained response views grew; reinstall
+the egg after flashing this firmware so its stored budgets are revalidated.
+Existing nesting, causal lifecycle and aggregate-subset restrictions remain.
+This extension does not introduce recursive groups or asynchronous waits inside
+responses. Animation completion is still a separate authored event.
+
+The packaged API152 worker qualification uses public transactions, undo/redo,
+save/reopen, preview and package build, and compares its egg with desktop export.
+Native qualification exercises installed loading and saved launch receipts.
+These tests do not establish physical-device or fresh Android qualification for
+the new continuation path. Existing dungeon content remains unchanged.
