@@ -308,14 +308,14 @@ test("target outcomes retain independent action paths when actions are added and
 });
 
 
-test("local flow edits keep existing output wiring and leave new outputs disconnected",()=>{
+test("local flow edits keep existing output wiring and finish disconnected new outputs without changing State",()=>{
  const doc=fixture(),s=doc.document.scenes[0],def=flow.blankFlow('local');
  s.machine_logic.flowcharts=[def];
  s.machine_logic.routes=[flow.attachFlow(s,'local',def,'r')[0].route];
  const next={...def,outputs:[...def.outputs,{output_id:'missing',label:'Nothing found'}]};
  const changed=flow.updateFlowDefinition(s,'local',next)[0].machine_logic;
  const call=changed.routes[0].response.nodes.find(n=>n.kind==='call');
- assert.equal(call.continuations.out,'move');assert.equal(call.continuations.missing,'unconnected');
+ assert.equal(call.continuations.out,'move');assert.deepEqual(changed.routes[0].response.nodes.find(n=>n.node_id===call.continuations.missing),{node_id:call.continuations.missing,kind:'return'});
  assert.equal(s.machine_logic.flowcharts[0].outputs.length,1);
 });
 test("internal flow wiring rejects loops and action deletion preserves its line",()=>{
@@ -343,4 +343,24 @@ test("flow sockets stay on borders and survive layout save/read",()=>{
  assert.deepEqual(reopened.scenes.main.flows['local.socket.out'],{x:.4,y:1});
  assert.deepEqual(flowSocket(def,'out',{out:reopened.scenes.main.flows['local.socket.out']}),{x:.4,y:1});
  assert.equal(JSON.stringify(doc),source);assert.deepEqual(original,layout.emptyLayout());
+});
+
+test('repair only disconnected caller outputs; preserve actions and wiring',()=>{
+ const doc=fixture(),s=doc.document.scenes[0],def=flow.blankFlow('local');
+ def.outputs.push({output_id:'missing',label:'Nothing found'});
+ s.machine_logic.flowcharts=[def];
+ s.machine_logic.routes=[flow.attachFlow(s,'local',def,'r')[0].route];
+ const call=s.machine_logic.routes[0].response.nodes.find(n=>n.kind==='call');
+ call.continuations.missing='unconnected';
+ const before=structuredClone(s);
+ const fixed=flow.repairDisconnectedFlowOutputs(s)[0].machine_logic;
+ const repaired=fixed.routes[0].response.nodes.find(n=>n.kind==='call');
+ assert.equal(repaired.continuations.out,call.continuations.out);
+ assert.deepEqual(fixed.routes[0].response.nodes.filter(n=>n.node_id!==call.node_id).slice(0,-1),s.machine_logic.routes[0].response.nodes.filter(n=>n.node_id!==call.node_id && n.node_id!=='output_end_1'));
+ assert.ok(!fixed.routes[0].response.nodes.some(n=>n.node_id==='output_end_1'));
+ assert.deepEqual(s,before);
+ assert.deepEqual(flow.repairDisconnectedFlowOutputs({...s,machine_logic:fixed}),[]);
+ call.continuations.missing='deleted_real_node';
+ const broken=flow.repairDisconnectedFlowOutputs(s)[0].machine_logic.routes[0].response;
+ assert.equal(broken.nodes.find(n=>n.kind==='call').continuations.missing,'deleted_real_node');
 });

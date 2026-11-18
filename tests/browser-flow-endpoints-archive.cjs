@@ -1,0 +1,45 @@
+const {app,BrowserWindow}=require('electron');
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+const input=process.argv[2];if(!input)throw Error('Pass an explicitly supplied project ZIP for read-only testing.');
+const original=fs.readFileSync(input),hash=b=>crypto.createHash('sha256').update(b).digest('hex');
+app.setPath('userData',path.resolve('dist-test/flow-endpoints/profile'));
+app.setPath('crashDumps',path.resolve('dist-test/flow-endpoints/crashes'));
+app.commandLine.appendSwitch('disable-gpu');
+app.whenReady().then(async()=>{let server;try{
+ const {createServer}=await import('vite');server=await createServer({configFile:'browser/vite.config.mts',cacheDir:path.resolve('dist-test/flow-endpoints/vite'),server:{host:'127.0.0.1',port:0,strictPort:false,open:false}});await server.listen();
+ const w=new BrowserWindow({show:false,webPreferences:{partition:'flow-endpoints-test',backgroundThrottling:false}});
+ await w.loadURL(server.resolvedUrls.local[0]);
+ const result=await w.webContents.executeJavaScript('('+exercise.toString()+')('+JSON.stringify(original.toString('base64'))+')');
+ if(hash(original)!==hash(fs.readFileSync(input)))throw Error('Original ZIP changed');
+ console.log(JSON.stringify({...result,originalUnchanged:true}));
+ w.destroy();await server.close();app.exit(0);
+}catch(e){console.error(e);await server?.close();app.exit(1);}});
+async function exercise(data){
+ const {BrowserRuntime,fromBase64,toBase64}=await import('/src/runtime.ts');
+ const {openArchive:unpackArchive}=await import('/src/projectArchive.ts');
+ const {repairDisconnectedFlowOutputs}=await import('/src/flowAuthoring.ts');
+ const r=new BrowserRuntime();await r.initialize();
+ const unpacked=await unpackArchive(fromBase64(data));
+ const imported=await r.transport('project.import',{data_base64:toBase64(unpacked.archive)});
+ let d=await r.rpc('project.load',{path:imported.root});
+ const before=JSON.stringify(d.document);
+ const commands=d.document.scenes.flatMap(repairDisconnectedFlowOutputs);
+ if(!commands.length)throw Error('Did not reproduce obsolete endpoint');
+ const expected=structuredClone(d.document);
+ const route=expected.scenes.find(s=>s.scene_id==='main').machine_logic.routes.find(x=>x.route_id==='response_5');
+ route.response.nodes=route.response.nodes.filter(n=>n.node_id!=='destination');
+ d=await r.rpc('project.apply_commands',{project_revision:d.project_revision,commands});
+ if(JSON.stringify(d.document)!==JSON.stringify(expected))throw Error('Cleanup changed more than the obsolete destination');
+ if(d.execution_issues?.length)throw Error(JSON.stringify(d.execution_issues));
+ d=await r.rpc('project.undo',{project_revision:d.project_revision});if(JSON.stringify(d.document)!==before)throw Error('Undo failed');
+ d=await r.rpc('project.redo',{project_revision:d.project_revision});if(JSON.stringify(d.document)!==JSON.stringify(expected))throw Error('Redo failed');
+ await r.rpc('project.save',{project_revision:d.project_revision});
+ const exported=await r.transport('project.export',{root:imported.root});
+ const reopened=await r.transport('project.import',{data_base64:exported.data_base64});
+ d=await r.rpc('project.load',{path:reopened.root});
+ if(JSON.stringify(d.document)!==JSON.stringify(expected))throw Error('Save/reopen changed source');
+ if(d.document.scenes.flatMap(repairDisconnectedFlowOutputs).length)throw Error('Cleanup not idempotent');
+ await r.rpc('project.preview_reset',{project_revision:d.project_revision,scene_id:'main',scope_host:{version:1}});
+ const build=await r.rpc('project.build_package',{project_revision:d.project_revision});
+ r.close();return {passed:true,removed:'response_5.destination',history:true,reopen:true,preview:true,build:build.package.sha256};
+}

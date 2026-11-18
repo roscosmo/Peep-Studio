@@ -1,3 +1,4 @@
+import {cleanFlowEndpoints} from './flowEndpoints';
 import {flowPlacements} from "./flowPlacements";
 import {behaviors, behaviorSelection, changeBehavior} from "./behaviorAuthoring";
 import type {FlowCheckDraft} from "./layout";
@@ -38,14 +39,50 @@ export function definitionFor(
   return doc.document.project.flowchart_definitions?.find(f => f.flowchart_id === link?.definition_ref)
     ?? behaviors(scene).behaviors.flatMap(b => b.machine_logic.flowcharts ?? []).find(f => f.flowchart_id === alias);
 }
+/** Only repair absent caller outputs and Studio's disconnected sentinel.
+ * Arbitrary dangling node IDs and unfinished internal edges remain diagnostics. */
+function finishDisconnectedOutputs(route: Route, call: NonNullable<Route['response']>['nodes'][number], outputs: FlowDefinition['outputs']) {
+  const continuations = {...call.continuations as Record<string,string>};
+  let changed = false;
+  for (const output of outputs) {
+    const destination = continuations[output.output_id];
+    if (destination && destination !== 'unconnected') continue;
+    const node_id = nextId('output_end', route.response!.nodes.map(n=>n.node_id));
+    route.response!.nodes.push({node_id,kind:'return'});
+    continuations[output.output_id] = node_id;
+    changed = true;
+  }
+  if (changed) call.continuations = continuations;
+  return changed;
+}
+export function repairDisconnectedFlowOutputs(scene: Scene): Command[] {
+  const graph = structuredClone(scene.machine_logic);
+  let changed = false;
+  const repair = (logic: Scene['machine_logic']) => {
+    for (const route of logic.routes) for (const call of [...route.response?.nodes ?? []]) {
+      if (call.kind !== 'call') continue;
+      const definition = logic.flowcharts?.find(f=>f.flowchart_id===call.flowchart_ref);
+      if (definition) changed = finishDisconnectedOutputs(route,call,definition.outputs) || changed;
+    }
+  };
+  repair(graph);
+  const clean = (logic: Scene['machine_logic']) => {
+    logic.routes = logic.routes.map(route=>{
+      const next = cleanFlowEndpoints(route);
+      if (next!==route) changed=true;
+      return next;
+    });
+  };
+  clean(graph);
+  for (const behavior of behaviors({...scene,machine_logic:graph}).behaviors) {repair(behavior.machine_logic);clean(behavior.machine_logic);}
+  return changed ? [{kind:'scene.machines.set',scene_id:scene.scene_id,machine_logic:graph}] : [];
+}
 export function updateFlowDefinition(scene: Scene, alias: string, definition: FlowDefinition): Command[] {
   const updateGraph=(graph:Scene['machine_logic'])=>{
     graph.flowcharts=graph.flowcharts!.map(f=>f.flowchart_id===alias?{...definition,flowchart_id:alias}:f);
     for(const route of graph.routes)for(const node of route.response?.nodes??[]){
       if(node.kind!=='call'||node.flowchart_ref!==alias)continue;
-      const continuations={...node.continuations as Record<string,string>};
-      for(const output of definition.outputs)if(!continuations[output.output_id])continuations[output.output_id]='unconnected';
-      node.continuations=continuations;
+      finishDisconnectedOutputs(route,node,definition.outputs);
     }
   };
   const owner = behaviors(scene).behaviors.find(b => b.machine_logic.flowcharts?.some(f => f.flowchart_id === alias));

@@ -1,3 +1,4 @@
+import {cleanFlowEndpointCommands} from './flowEndpoints';
 import {TargetFields} from './TargetFields';
 import {targetCheck} from './targetAuthoring';
 import {buildGame, downloadGame} from "./buildGame";
@@ -13,7 +14,7 @@ import {withActionDrafts,extractActionDrafts} from "./actionDrafts";
 import {duplicateBehaviorInputs,consolidateBehaviorInputs} from "./behaviorInputs";
 import {cleanUnusedCells} from "./checkedCells";
 import {bindGridCheck} from "./gridAuthoring";
-import {uses} from "./flowAuthoring";
+import {uses,repairDisconnectedFlowOutputs} from "./flowAuthoring";
 import type {FlowCheckDraft} from "./layout";
 import {useMemo} from 'react';
 import {repairBehaviorReferences,behaviorScene,behaviorDocument,translateBehaviorCommands,behaviorSelection,behaviorKey,behaviors,objectBehavior} from './behaviorAuthoring';
@@ -605,7 +606,7 @@ export default function App() {
       )!;
       const drafted=extractActionDrafts(latest,build(withActionDrafts(behaviorScene(latest),journal.current.layout),document),journal.current.layout);
       const naming=synchronizeObjectNames(document,cleanUnusedCells(document,latest,translateBehaviorCommands(latest,drafted.commands)),drafted.layout.objectNameModes);
-      const commands=naming.commands;
+      const commands=cleanFlowEndpointCommands(naming.commands);
       drafted.layout={...drafted.layout,objectNameModes:naming.modes};
       const visual=commands.length>0&&commands.every(c=>c.kind==="object.set_defaults"&&Object.keys(c.properties as object).every(k=>k==="visible"||k==="inverted"));
       if(!visual)await stop(
@@ -761,7 +762,7 @@ export default function App() {
       data_base64: toBase64(unpacked.archive),
     });
     sessionEvent({ type: "loading", label: `Opening ${label}…` });
-    const loaded = await runtime.current!.rpc<DocumentResult>("project.load", {
+    let loaded = await runtime.current!.rpc<DocumentResult>("project.load", {
       path: imported.root,
     });
     setFocusConnection(null);
@@ -772,12 +773,19 @@ export default function App() {
     setPlacementTool("select");
     nameDirty.current = false;
     journal.current.reset(initializeLayout(unpacked.layout, loaded));
+    const cleanup = loaded.document.scenes.flatMap(repairDisconnectedFlowOutputs);
+    if (cleanup.length) {
+      loaded = await runtime.current!.rpc<DocumentResult>('project.apply_commands',{
+        project_revision:loaded.project_revision, commands:cleanup,
+      });
+      journal.current.record('backend',journal.current.layout);
+    }
     publishLayout();
     adopt(loaded, true);
     setSceneId(loaded.document.project.entry_scene);
     setSelection({ kind: "scene", id: loaded.document.project.entry_scene });
     setTool("select");
-    setStatus("Opened saved project");
+    setStatus(cleanup.length ? "Opened · obsolete flow endpoints cleaned up · not saved" : "Opened saved project");
   }
   function exportGame() {
     setBuilding(true);

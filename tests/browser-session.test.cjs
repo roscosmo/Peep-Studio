@@ -139,3 +139,11 @@ test("Run refusal still opens the actual readiness diagnostics", () => {
     true,
   );
 });
+
+test('audio preparation reports callable graph failures as logic problems',()=>{
+ const failure=operationError(new Error('AUDIO_AUDITION_FAILED: scenes[main].machine_logic.routes[response_5].response: Missing edge, cycle or excessive path work in callable graph'));
+ assert.equal(failure.title,'A flowchart connection prevents Run');
+ assert.equal(failure.showProblems,true);
+ assert.match(failure.message,/response_5/);
+ assert.equal(operationError(new Error('AUDIO_AUDITION_FAILED: invalid waveform')).showProblems,false);
+});

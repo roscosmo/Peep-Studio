@@ -121,6 +121,17 @@ await apply(groups.groupMemberChange(d.document.scenes[0],'enemies',grid.gridEnt
 const response=d.document.scenes[0].machine_logic.routes.find(x=>x.route_id===input.id).response;
 const definition={flowchart_id:'attack_flow',display_name:'Attack',parameters:[],outputs:[{output_id:'out',label:'Done'},{output_id:'blocked',label:'Nothing found'}],root:response.root,nodes:response.nodes.map(n=>n.kind==='return'?{node_id:n.node_id,kind:'return',output_ref:n.node_id==='target_end_1'?'blocked':'out'}:n)};
 await apply([{kind:'scene.machines.set',scene_id:'main',machine_logic:{...d.document.scenes[0].machine_logic,flowcharts:[...(d.document.scenes[0].machine_logic.flowcharts??[]),definition],routes:d.document.scenes[0].machine_logic.routes.map(route=>route.route_id!==input.id?route:{...route,response:{root:'call_attack',nodes:[{node_id:'call_attack',kind:'call',flowchart_ref:'attack_flow',arguments:{},continuations:{out:'done',blocked:'done'}},{node_id:'done',kind:'return',target_state:'start'}]}})}}]);
+// Reproduce an older Studio-created disconnected outer output, then repair atomically.
+const brokenGraph=structuredClone(d.document.scenes[0].machine_logic);
+brokenGraph.routes.find(x=>x.route_id===input.id).response.nodes.find(n=>n.node_id==='call_attack').continuations.blocked='unconnected';
+await apply([{kind:'scene.machines.set',scene_id:'main',machine_logic:brokenGraph}]);
+const brokenSource=JSON.stringify(d.document);
+await apply(flows.repairDisconnectedFlowOutputs(d.document.scenes[0]));
+const repairedSource=JSON.stringify(d.document);
+d=await r.rpc('project.undo',{project_revision:d.project_revision});
+if(JSON.stringify(d.document)!==brokenSource)throw Error('Repair undo changed unrelated source');
+d=await r.rpc('project.redo',{project_revision:d.project_revision});
+if(JSON.stringify(d.document)!==repairedSource)throw Error('Repair redo lost source');
 console.log('diagnostics',JSON.stringify(d.execution_issues));
 if(d.execution_issues?.length)throw Error(JSON.stringify(d.execution_issues));
 const source=JSON.stringify(d.document);d=await r.rpc('project.undo',{project_revision:d.project_revision});d=await r.rpc('project.redo',{project_revision:d.project_revision});
