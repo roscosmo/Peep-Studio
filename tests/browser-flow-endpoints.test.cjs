@@ -34,3 +34,23 @@ test('normal response and machine edits clean ordinary and behaviour endpoints t
  assert.equal(cleaned[1].machine_logic.instance_behaviors.behaviors[0].machine_logic.routes[0].response.nodes.length,3);
  assert.equal(graph.routes[0].response.nodes.length,4);
 });
+
+// Exact shape reported by the saved Damage response, without user project data.
+test('behaviour Damage cleanup removes the abandoned trigger end and preserves subtraction and the flow',()=>{
+ const r={route_id:'response_3',response:{root:'action_1',nodes:[
+  {node_id:'end',kind:'return'},
+  {node_id:'flow_call_1',kind:'call',flowchart_ref:'health',arguments:{},continuations:{out:'output_end_1'}},
+  {node_id:'action_1',kind:'input.apply',argument_ref:'Damage',property_ref:'Health',operation:'subtract',next:'flow_call_1'},
+  {node_id:'output_end_1',kind:'return'}]}};
+ const before=structuredClone(r),clean=cleanFlowEndpoints(r);
+ assert.deepEqual(clean.response.nodes,before.response.nodes.slice(1));assert.equal(clean.response.root,'action_1');assert.deepEqual(r,before);
+ assert.equal(cleanFlowEndpoints(clean),clean);
+});
+test('referenced, configured and labelled behaviour ends survive cleanup',()=>{
+ for(const extra of [{target_state:'defeated'},{label:'Authored end'},{output_ref:'out'}]){
+  const r=route();r.response.nodes.push({node_id:'clear_end',kind:'return',...extra});
+  assert.ok(cleanFlowEndpoints(r).response.nodes.some(n=>n.node_id==='clear_end'));
+ }
+ const r=route();r.response.nodes.push({node_id:'blocked_end',kind:'return'},{node_id:'draft',kind:'actions',actions:[],next:'blocked_end'});
+ assert.ok(cleanFlowEndpoints(r).response.nodes.some(n=>n.node_id==='blocked_end'));
+});

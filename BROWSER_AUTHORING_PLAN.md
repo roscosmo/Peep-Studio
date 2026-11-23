@@ -1,5 +1,10 @@
 # Browser authoring implementation plan — API151
 
+> Historical API151 baseline. For a new planning pass, start with
+> [BROWSER_RESTART_HANDOFF.md](BROWSER_RESTART_HANDOFF.md) and
+> [BROWSER_VISUAL_SYSTEM.md](BROWSER_VISUAL_SYSTEM.md). The runtime is now
+> API152; the implementation status and some gap claims below are stale.
+
 Updated: 18 November 2026. Status: audit complete; implementation slices not started under this plan.
 
 ## Purpose and authority

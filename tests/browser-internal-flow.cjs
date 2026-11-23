@@ -11,7 +11,7 @@ async function exercise(testUIUrl){
 const tick=()=>new Promise(r=>setTimeout(r,80));
 const until=async(test)=>{for(let i=0;i<300;i++){if(test())return;await new Promise(r=>setTimeout(r,100));}throw Error('Timed out: '+document.body.innerText.slice(-1600));};
 const {BrowserRuntime,fromBase64}=await import('/src/runtime.ts'),flows=await import('/src/flowAuthoring.ts');
-console.log('probe: initializing worker');const behavior=await import('/src/behaviorAuthoring.ts'),maps=await import('/src/mapAuthoring.ts');const r=new BrowserRuntime();await r.initialize();console.log('probe: worker ready');const {root}=await r.transport('project.allocate');let d=await r.rpc('project.create',{path:root,execution_semantics:'terminal_order_v1'});const drafts=await import('/src/actionDrafts.ts'),groups=await import('/src/gameplayGroups.ts');let layout={scenes:{}};const view=()=>drafts.withActionDrafts(behavior.behaviorScene(d.document.scenes[0]),layout);const apply=async commands=>{if(!commands.length)return d;const x=drafts.extractActionDrafts(d.document.scenes[0],commands,layout);layout=x.layout;d=await r.rpc('project.apply_commands',{project_revision:d.project_revision,commands:behavior.translateBehaviorCommands(d.document.scenes[0],x.commands)});return d;};
+console.log('probe: initializing worker');const behavior=await import('/src/behaviorAuthoring.ts'),maps=await import('/src/mapAuthoring.ts');const r=new BrowserRuntime();await r.initialize();console.log('probe: worker ready');const {root}=await r.transport('project.allocate');let d=await r.rpc('project.create',{path:root,execution_semantics:'terminal_order_v1'});const drafts=await import('/src/actionDrafts.ts'),groups=await import('/src/gameplayGroups.ts'),endpoints=await import('/src/flowEndpoints.ts');let layout={scenes:{}};const view=()=>drafts.withActionDrafts(behavior.behaviorScene(d.document.scenes[0]),layout);const apply=async commands=>{if(!commands.length)return d;const x=drafts.extractActionDrafts(d.document.scenes[0],commands,layout);layout=x.layout;d=await r.rpc('project.apply_commands',{project_revision:d.project_revision,commands:endpoints.cleanFlowEndpointCommands(behavior.translateBehaviorCommands(d.document.scenes[0],x.commands))});return d;};
 // Build and reopen an unfinished local flow without registering a shared definition.
 const draftFlow=flows.placeFlow(d,d.document.scenes[0]);await apply(draftFlow.commands);
 const unfinished={...draftFlow.definition,nodes:[...draftFlow.definition.nodes,{node_id:'find',kind:'target',target_id:'found',actor_ref:'unconfigured',group_ref:'unconfigured',search:{direction:'right',range:1,stop_on_terrain:true},when_found:{label:'Found',next:'unconnected'},when_missing:{label:'Missing',next:'unconnected'}},{node_id:'action',kind:'actions',actions:[],next:'unconnected'},{node_id:'check',kind:'decision',condition:{binding:{variable_scope:'package',variable_ref:'unconfigured'},operator:'eq',value:0},when_true:{label:'True',next:'unconnected'},when_false:{label:'False',next:'unconnected'}}]};
@@ -116,6 +116,31 @@ if(!host.innerText.includes('Value'))throw Error('Boolean property editor missin
 
 
 
+// Configure a normal internal action through the selected-node inspector.
+const {FlowNodeProperties}=await import('/src/FlowNodeProperties.tsx'),flowActions=await import('/src/flowActions.ts');
+let healthFlow=structuredClone(flows.definitionFor(d,view(),f.id));
+// Leave the non-defeated branch unwired: it must finish, not run the defeat action.
+const healthCheck=healthFlow.nodes.find(n=>n.kind==='decision'),oldFalse=healthCheck.when_false.next;
+healthCheck.when_false.next='unconnected';healthFlow.nodes=healthFlow.nodes.filter(n=>n.node_id!==oldFalse);
+// The fixture originally authored a second border output; remove that test wiring
+// so this acceptance exercises a genuinely unwired internal branch.
+healthFlow.outputs=healthFlow.outputs.filter(o=>o.output_id!=='blocked');
+const withoutBlocked=structuredClone(view().machine_logic.routes.find(r=>r.route_id===rid));
+const healthCall=withoutBlocked.response.nodes.find(n=>n.kind==='call'),blockedTerminal=healthCall.continuations.blocked;
+delete healthCall.continuations.blocked;withoutBlocked.response.nodes=withoutBlocked.response.nodes.filter(n=>n.node_id!==blockedTerminal);
+await apply([{kind:'scene.response.set',scene_id:'main',route:withoutBlocked}]);
+healthFlow.nodes.push({node_id:'subtract_inside',kind:'actions',actions:[],next:healthFlow.root});healthFlow.root='subtract_inside';
+await apply(flows.updateFlowDefinition(view(),f.id,healthFlow));
+const renderInside=async()=>{ui.render(React.createElement(FlowNodeProperties,{definition:flows.definitionFor(d,view(),f.id),nodeId:'subtract_inside',scene:view(),document:d,edit,change:def=>edit(s=>flows.updateFlowDefinition(s,f.id,def)),remove:()=>{}}));await tick();};
+await renderInside();await select('Action','property.add');await renderInside();
+if(host.innerText.includes('Use received value'))throw Error('Callable exposes unsupported received-value application');
+await r.rpc('project.save',{project_revision:d.project_revision});d=await r.rpc('project.load',{path:root});
+await renderInside();if(host.querySelector('label select').value!=='property.add')throw Error('Unfinished internal action lost selected kind');
+await select('Property','Health');await renderInside();
+const amount=host.querySelector('input[type=number]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(amount,'-1');amount.dispatchEvent(new Event('input',{bubbles:true}));amount.dispatchEvent(new FocusEvent('focusout',{bubbles:true}));await pending;await tick();
+await apply(visual.removeMoveAction(view(),rid,subtract.id,0));
+const inside=flows.definitionFor(d,view(),f.id);if(inside.nodes.find(n=>n.node_id==='subtract_inside').actions[0].value!==-1)throw Error('Internal subtract was not saved');
+const beforeInsideUndo=JSON.stringify(d.document);d=await r.rpc('project.undo',{project_revision:d.project_revision});d=await r.rpc('project.redo',{project_revision:d.project_revision});if(JSON.stringify(d.document)!==beforeInsideUndo)throw Error('Internal action history changed source');
 await apply(groups.duplicateEnemy(d.document.scenes[0],'enemy',{x:4,y:2}));
 await apply(groups.groupMemberChange(d.document.scenes[0],'enemies',grid.gridEntities(d.document.scenes[0]).find(e=>e.entity_id!=='enemy'&&e.entity_id!=='player').entity_id));
 const response=d.document.scenes[0].machine_logic.routes.find(x=>x.route_id===input.id).response;

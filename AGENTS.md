@@ -22,6 +22,8 @@ authorize otherwise.
 
 Read [NEW_AGENT_ALIGNMENT.md](NEW_AGENT_ALIGNMENT.md) before planning or changing
 Studio. It records agreed editor ownership, visual semantics and working rules.
+For a new browser planning pass, read [BROWSER_RESTART_HANDOFF.md](BROWSER_RESTART_HANDOFF.md)
+and [BROWSER_VISUAL_SYSTEM.md](BROWSER_VISUAL_SYSTEM.md) before adding graph controls.
 
 For PeepOS contracts, start at
 [vendor/peepos-contract/contracts/README.md](vendor/peepos-contract/contracts/README.md).

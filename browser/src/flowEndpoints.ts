@@ -1,7 +1,9 @@
 import type {Command, Logic, Route} from './model';
+import {finishGraphFlowEnds} from './flowEnds';
 
 /** Remove only unused, empty implementation endpoints, never authored nodes.
  * Count references from every node (even disconnected drafts and unknown fields).
+ * Includes the ordinary and reusable-trigger endpoint names.
  * A plain unfinished trigger still needs its destination placeholder. */
 export function cleanFlowEndpoints(route: Route): Route {
   const response = route.response;
@@ -15,13 +17,14 @@ export function cleanFlowEndpoints(route: Route): Route {
   };
   response.nodes.forEach(visit);
   const nodes = response.nodes.filter(n=>!(n.kind==='return'
-    && /^(destination|output_end_[0-9]+)$/.test(n.node_id)
+    && /^(destination|end|clear_end|blocked_end|output_end_[0-9]+)$/.test(n.node_id)
     && Object.keys(n).every(k=>k==='node_id'||k==='kind')
     && !references.has(n.node_id)));
   return nodes.length===response.nodes.length ? route : {...route,response:{...response,nodes}};
 }
 export function cleanFlowGraphEndpoints(graph: Logic): Logic {
   const copy = structuredClone(graph);
+  finishGraphFlowEnds(copy);
   copy.routes = copy.routes.map(cleanFlowEndpoints);
   const instances = copy.instance_behaviors as {behaviors?:{machine_logic:Logic}[]}|undefined;
   for (const behavior of instances?.behaviors??[])

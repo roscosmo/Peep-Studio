@@ -32,6 +32,8 @@ export function removeFlowNode(def:FlowDefinition,id:string):FlowDefinition {
  if(copy.root===id)copy.root=replacement;
  for(const n of copy.nodes)for(const p of flowPorts(n))if(p.next===id){if(p.id==='next')n.next=replacement;else(n[p.id] as {next:string}).next=replacement;}
  copy.nodes=copy.nodes.filter(n=>n.node_id!==id);
+ const metadata=copy.layout as {actionDrafts?:Record<string,unknown>;actionBindings?:Record<string,unknown>}|undefined;
+ if(metadata){delete metadata.actionDrafts?.[id];const source=JSON.stringify(copy.nodes);for(const name of Object.keys(metadata.actionBindings??{}))if(!source.includes('"parameter_ref":"'+name+'"')){delete metadata.actionBindings![name];copy.parameters=copy.parameters.filter(p=>p.parameter_id!==name);}}
  // Output identities remain authored: removing a node must not destroy caller wiring.
  return copy;
 }

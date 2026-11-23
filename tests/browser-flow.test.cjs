@@ -364,3 +364,30 @@ test('repair only disconnected caller outputs; preserve actions and wiring',()=>
  const broken=flow.repairDisconnectedFlowOutputs(s)[0].machine_logic.routes[0].response;
  assert.equal(broken.nodes.find(n=>n.kind==='call').continuations.missing,'deleted_real_node');
 });
+
+test("actions before a custom-output flow remain editable with unfinished destinations", () => {
+  const scene=fixture().document.scenes[0],route=scene.machine_logic.routes[0];
+  route.response={root:'check',nodes:[
+    {node_id:'check',kind:'call',flowchart_ref:'health',arguments:{},continuations:{out:'unconnected',output_1:'defeat'}},
+    {node_id:'defeat',kind:'return',target_state:'b'},
+  ]};
+  const original=structuredClone(route.response);
+  const first=visual.addMoveAction(scene,'r',0,'before');
+  route.response=first.commands[0].route.response;
+  assert.equal(route.response.root,first.id);
+  assert.equal(route.response.nodes.find(n=>n.node_id===first.id).next,'check');
+  assert.deepEqual(route.response.nodes.filter(n=>n.node_id!==first.id),original.nodes);
+  const second=visual.addMoveAction(scene,'r',1,'before');
+  route.response=second.commands[0].route.response;
+  const changed=visual.updateMoveAction(scene,'r',first.id,0,{kind:'play_sfx',cue_ref:'hit'});
+  route.response=changed.at(-1).route.response;
+  assert.equal(visual.moveActions(route,'before')[0].action.cue_ref,'hit');
+  const reordered=visual.reorderActionTo(scene,'r','before',0,1);
+  route.response=reordered.commands[0].route.response;
+  assert.equal(visual.moveActions(route,'before')[1].action.cue_ref,'hit');
+  assert.deepEqual(route.response.nodes.find(n=>n.node_id==='check'),original.nodes[0]);
+  for(const slot of [...visual.moveActions(route,'before')].reverse()){
+    route.response=visual.removeMoveAction(scene,'r',slot.nodeId,slot.index)[0].route.response;
+  }
+  assert.deepEqual(route.response,original);
+});

@@ -110,3 +110,57 @@ and tests/browser-website.cjs.
 Use matching RSP1 v10 firmware and reinstall eggs after flashing (receipt 23).
 Nested/recursive group restrictions remain; no new physical hardware or Android
 qualification is claimed.
+
+
+## API152 received-value comparisons — public authoring gap
+
+Current browser pin: e1083629d01c83c9754ff17a317106a4f4afd40f.
+Studio can author typed Damage(Amount), subtract Amount from Self.Health using
+input.apply, compare Health to literal zero in a typed callable property check,
+and set Self.Alive=false before an explicit Defeated destination. The actual
+packaged worker admits, previews and exports this sequence.
+
+The next requested operation is a direct check of a received value, e.g.
+Damage -> Amount > 0, and eventually Health <= Amount. The pinned behaviour
+response schema admits property.compare against a literal; targeted-input-v1
+publishes input.apply but no received-value comparison. Typed_Callable_Flows.md
+specifies literal value call arguments rather than runtime value expressions;
+Spatial_Query_Plan.md also records the literal comparison limitation.
+
+Please confirm whether a public received-value comparison/typed call argument
+form exists outside these contracts; if not, provide that general capability.
+Specify ordinary/reusable responses, callable-flow forwarding, preview/export
+support and typed diagnostics. Studio will not invent argument.compare fields,
+copy Amount into hidden scratch properties, or generate relay wiring.
+
+Separate UI work remains for other admitted condition types; that is not an OS
+request. No backend change is needed for the Health defeat sequence above.
+
+
+## API152 actions inside local callable flows — confirmed binding gaps
+
+Studio integration uses the packaged API152 worker at
+`e1083629d01c83c9754ff17a317106a4f4afd40f`. Local flowcharts are still public
+callable graphs even when the author has not shared their definition.
+
+- `input.apply` is rejected within a called graph. Receiving Damage(Amount) can
+  subtract Amount on the outer response, but cannot perform that same operation
+  inside the local flow. Literal `property.add` inside a typed flow works and has
+  been exercised through the inspector, save/reopen, undo/redo, preview and Build.
+  Please provide a public way to forward received values into the flow and use
+  them in actions; do not require hidden scratch variables or relay handlers.
+- Reusable behaviour effects/clips accept Self on the outer response, but a typed
+  callable's writable object parameter requires an ordinary owned Scene object.
+  The packaged worker rejects `self` with “Caller does not own writable object
+  self”; a literal Self action instead fails “Typed flow writes must use explicit
+  writable parameter”. Please support the existing instance-owned visual binding
+  within callable actions, preserving instance isolation and the existing
+  completion restrictions.
+- Ordinary Facing is a writable world reference, while the public callable
+  property parameter binds behaviour properties and actor members bind x/y only.
+  Studio currently exposes Set Facing inside behaviour flows via their writable
+  Facing property, but leaves ordinary Facing on the response. Please confirm or
+  supply the public typed binding for ordinary Facing inside a flow.
+
+No backend files, vendored contracts or user projects were modified. These are
+specific callable-context gaps, not requests for new combat-specific operations.

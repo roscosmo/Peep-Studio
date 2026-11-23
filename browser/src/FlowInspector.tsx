@@ -44,7 +44,7 @@ export function FlowInspector({ document, scene, alias, busy, edit,gridDraft,con
   const [newVariable, setNewVariable] = useState(false);
   const [showUnused,setShowUnused]=useState(false);
   const def = definitionFor(document, scene, alias);
-  const embedded = !!def && [scene.machine_logic, ...behaviors(scene).behaviors.map(b=>b.machine_logic)].some(g=>g.flowcharts?.includes(def));
+  const embedded = !!def && [scene.machine_logic, ...behaviors(scene).behaviors.map(b=>b.machine_logic)].some(g=>g.flowcharts?.some(f=>f.flowchart_id===def.flowchart_id));
   const instances = uses(scene, alias),
     use = instances[0];
   const args = use?.call.arguments as

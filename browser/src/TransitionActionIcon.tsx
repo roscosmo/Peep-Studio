@@ -2,9 +2,9 @@ import {Compass,GitBranch,Network,Hourglass,RotateCcw,X,Volume2,Eye,Move,Image,P
 // Match the desktop SceneInspection action symbols. Keep browser actions independent of desktop code.
 export function TransitionActionIcon({kind}:{kind:string}){
  if(kind==='studio.unconfigured')return <span>?</span>;
- if(['set_variable','property.set','input.apply'].includes(kind))return <span>Xy</span>;
+ if(['set_variable','property.set','property.add','input.apply'].includes(kind))return <span>Xy</span>;
  const Icon=kind==='facing.set'?Compass:kind==='run_flowchart'?GitBranch:
- ['studio.group','send_event','emit_output'].includes(kind)?Network:
+ ['studio.group','send_event','send_input','emit_output'].includes(kind)?Network:
  kind==='start_timer'?Hourglass:kind==='restart_timer'?RotateCcw:kind==='cancel_timer'?X:
  kind==='play_sfx'?Volume2:
  ['set_element_visibility','object.set_visibility'].includes(kind)?Eye:

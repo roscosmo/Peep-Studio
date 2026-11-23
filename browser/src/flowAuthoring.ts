@@ -1,4 +1,6 @@
-import {cleanFlowEndpoints} from './flowEndpoints';
+import {actionData,bindFlowActionCalls,claimFlowActionWrites} from './flowActions';
+import {cleanFlowEndpoints,cleanFlowGraphEndpoints} from './flowEndpoints';
+import {editableFlowEnds} from './flowEnds';
 import {flowPlacements} from "./flowPlacements";
 import {behaviors, behaviorSelection, changeBehavior} from "./behaviorAuthoring";
 import type {FlowCheckDraft} from "./layout";
@@ -33,11 +35,12 @@ export function definitionFor(
   const graph = owner?.machine_logic ?? scene.machine_logic;
   const embedded = graph.flowcharts?.find(f => f.flowchart_id === alias)
     ?? scene.machine_logic.flowcharts?.find(f => f.flowchart_id === alias);
-  if (embedded) return embedded;
+  if (embedded) return editableFlowEnds(embedded);
   const link = graph.flowchart_links?.find(l => l.flowchart_id === alias)
     ?? scene.machine_logic.flowchart_links?.find(l => l.flowchart_id === alias);
-  return doc.document.project.flowchart_definitions?.find(f => f.flowchart_id === link?.definition_ref)
+  const definition = doc.document.project.flowchart_definitions?.find(f => f.flowchart_id === link?.definition_ref)
     ?? behaviors(scene).behaviors.flatMap(b => b.machine_logic.flowcharts ?? []).find(f => f.flowchart_id === alias);
+  return definition && editableFlowEnds(definition);
 }
 /** Only repair absent caller outputs and Studio's disconnected sentinel.
  * Arbitrary dangling node IDs and unfinished internal edges remain diagnostics. */
@@ -75,11 +78,14 @@ export function repairDisconnectedFlowOutputs(scene: Scene): Command[] {
   };
   clean(graph);
   for (const behavior of behaviors({...scene,machine_logic:graph}).behaviors) {repair(behavior.machine_logic);clean(behavior.machine_logic);}
-  return changed ? [{kind:'scene.machines.set',scene_id:scene.scene_id,machine_logic:graph}] : [];
+  const finished=cleanFlowGraphEndpoints(graph);
+  changed ||= JSON.stringify(finished)!==JSON.stringify(graph);
+  return changed ? [{kind:'scene.machines.set',scene_id:scene.scene_id,machine_logic:finished}] : [];
 }
 export function updateFlowDefinition(scene: Scene, alias: string, definition: FlowDefinition): Command[] {
   const updateGraph=(graph:Scene['machine_logic'])=>{
     graph.flowcharts=graph.flowcharts!.map(f=>f.flowchart_id===alias?{...definition,flowchart_id:alias}:f);
+      bindFlowActionCalls(graph,definition);
     for(const route of graph.routes)for(const node of route.response?.nodes??[]){
       if(node.kind!=='call'||node.flowchart_ref!==alias)continue;
       finishDisconnectedOutputs(route,node,definition.outputs);
@@ -89,7 +95,9 @@ export function updateFlowDefinition(scene: Scene, alias: string, definition: Fl
   if (owner) return changeBehavior(scene, owner.behavior_id, b => updateGraph(b.machine_logic));
   if (scene.machine_logic.flowcharts?.some(f => f.flowchart_id === alias)) {
     const graph=structuredClone(scene.machine_logic);updateGraph(graph);
-    return [{kind:'scene.machines.set',scene_id:scene.scene_id,machine_logic:graph}];
+    let staged={...scene,machine_logic:graph};const extra:Command[]=[];
+    for(const use of uses(staged,alias))for(const c of claimFlowActionWrites(staged,definition,use.route.route_id)){if(c.kind==='scene.machines.set')staged={...staged,machine_logic:c.machine_logic as Scene['machine_logic']};else extra.push(c);}
+    return [...extra,{kind:'scene.machines.set',scene_id:scene.scene_id,machine_logic:staged.machine_logic}];
   }
   // Preserve explicitly shared definitions already authored by previous versions.
   return [{kind:'project.flowchart.set', definition}];
@@ -261,7 +269,7 @@ function routeCommand(scene: Scene, route: Route): Command {
   return { kind: "scene.response.set", scene_id: scene.scene_id, route };
 }
 function defaultArguments(def: FlowDefinition) {
-  return def.parameters.some(p=>p.parameter_id==="limit") ? { limit: def.parameters.find(p=>p.parameter_id==="limit")?.type==="boolean"?false:0 } : {};
+  return {...(def.parameters.some(p=>p.parameter_id==="limit") ? { limit: def.parameters.find(p=>p.parameter_id==="limit")?.type==="boolean"?false:0 } : {}),...actionData(def).actionBindings};
 }
 export function attachFlow(
   scene: Scene,
@@ -317,7 +325,8 @@ export function attachFlow(
     const staged={...scene,machine_logic:{...scene.machine_logic,routes:scene.machine_logic.routes.map(r=>r.route_id===routeId?connected:r)}};
     return bindGridCheck(staged,alias,draft.entityId,draft.direction,draft.includeObjects);
   }
-  return [...(scopeCommand?[scopeCommand]:[]),routeCommand(scene, connected)];
+  const staged={...scene,machine_logic:{...scene.machine_logic,routes:scene.machine_logic.routes.map(r=>r.route_id===routeId?connected:r)}};
+  return [...(scopeCommand?[scopeCommand]:[]),routeCommand(scene, connected),...(!scopeOwner?claimFlowActionWrites(staged,def,routeId):[])];
 }
 // Adding a condition deliberately gives every use the same two output meanings:
 // Pass preserves its authored continuation; Blocked ends without a State change.

@@ -187,23 +187,47 @@ export type ActionPhase="before"|"after"|"blocked";
 export function actionPhaseForEdge(id?:string):ActionPhase {
   return id?.startsWith('flow-in:')||id?.startsWith('check:')?'before':id?.startsWith('blocked:')||id?.startsWith('when_false:')?'blocked':'after';
 }
+// Resolve only the selected segment; unfinished sibling outputs do not gate edits.
+function actionSegment(route:Route,phase:ActionPhase) {
+  const response=route.response;
+  if(!response)return null;
+  const byId=new Map(response.nodes.map(n=>[n.node_id,n]));
+  const walk=(start:string)=>{
+    const nodes:ResponseNode[]=[],seen=new Set<string>();let next=start;
+    while(byId.get(next)?.kind==='actions'){
+      if(seen.has(next))throw Error("This action path contains a cycle.");
+      seen.add(next);const node=byId.get(next)!;nodes.push(node);
+      if(typeof node.next!=='string')throw Error("This action has no outgoing connection.");
+      next=node.next;
+    }
+    return {nodes,next};
+  };
+  const prefix=walk(response.root),branch=byId.get(prefix.next);
+  if(!branch||!['call','decision','target'].includes(branch.kind))return phase==='blocked'?null:{...prefix,branch:undefined,key:undefined};
+  if(phase==='before')return {...prefix,branch:undefined,key:undefined};
+  const key=branch.kind==='call'?(phase==='blocked'?'blocked':'out'):branch.kind==='target'?(phase==='blocked'?'when_missing':'when_found'):(phase==='blocked'?'when_false':'when_true');
+  const start=branch.kind==='call'?(branch.continuations as Record<string,string>)[key]:(branch[key] as {next:string}|undefined)?.next;
+  return typeof start==='string'?{...walk(start),branch,key}:null;
+}
 export function actionPhase(route:Route,nodeId:string):ActionPhase {
-  const chain=linearResponse(route);
-  return chain?.blockedActions.some(n=>n.node_id===nodeId)?'blocked':chain?.beforeActions.some(n=>n.node_id===nodeId)&&!!(chain.calls.length||chain.decision)?'before':'after';
+  if(actionSegment(route,'blocked')?.nodes.some(n=>n.node_id===nodeId))return 'blocked';
+  const prefix=actionSegment(route,'before');
+  return prefix?.nodes.some(n=>n.node_id===nodeId)&&route.response?.nodes.some(n=>n.node_id===prefix.next&&['call','decision','target'].includes(n.kind))?'before':'after';
 }
 export function moveActions(route:Route,phase?:ActionPhase) {
-  const chain=linearResponse(route);
-  const branched=!!(chain?.calls.length||chain?.decision);
-  const nodes=!chain?[]:phase==='blocked'?chain.blockedActions:phase&&branched?(phase==='before'?chain.beforeActions:chain.afterActions):phase?chain.actions:[...chain.actions,...chain.blockedActions];
+  const candidates=phase?actionSegment(route,phase)?.nodes??[]:[
+    ...(actionSegment(route,'before')?.nodes??[]),
+    ...(actionSegment(route,'after')?.nodes??[]),
+    ...(actionSegment(route,'blocked')?.nodes??[]),
+    ...(route.response?.nodes.filter(n=>n.kind==='actions')??[]),
+  ];
+  const nodes=[...new Map(candidates.map(n=>[n.node_id,n])).values()];
   return nodes.flatMap(n=>(n.actions as Record<string,unknown>[]).map((action,index)=>({nodeId:n.node_id,index,action})));
 }
 export function addMoveAction(scene: Scene, routeId: string, insertion?:number,phase:ActionPhase="after") {
   const route = scene.machine_logic.routes.find((r) => r.route_id === routeId)!;
-  const chain = actionChain(route);
-  if (!chain || (phase!=="blocked" && routeDestination(route) === undefined))
-    throw Error(
-      "Connect this response before placing an action. Branching responses are preserved.",
-    );
+  const segment=actionSegment(route,phase);
+  if(!segment)throw Error("Select a transition line to place the action.");
   const id = nextId(
     "action",
     route.response!.nodes.map((n) => n.node_id),
@@ -218,18 +242,13 @@ export function addMoveAction(scene: Scene, routeId: string, insertion?:number,p
     (node.actions as Record<string,unknown>[]).splice(before.index,0,placeholder);
     return {id:before.nodeId,index:before.index,commands:[{kind:"scene.response.set",scene_id:scene.scene_id,route:{...route,response}}] as Command[]};
   }
-  const linear=linearResponse(route)!;
-  const branch=linear.calls[0]??linear.decision;
-  const segment=phase==='blocked'?linear.blockedActions:branch?(phase==='before'?linear.beforeActions:linear.afterActions):linear.actions;
-  const last=segment.at(-1);
-  const terminal=phase==='blocked'?linear.blockedTerminal:chain.terminal;
-  if(!terminal)throw Error("Connect this output before placing an action.");
-  const next=branch&&phase==='before'?branch.node_id:terminal.node_id;
+  const last=segment.nodes.at(-1);
+  const next=segment.next;
   if(last)response.nodes.find(n=>n.node_id===last.node_id)!.next=id;
-  else if(branch&&phase!=='before'){
-    const node=response.nodes.find(n=>n.node_id===branch.node_id)!;
-    if(node.kind==='call')(node.continuations as Record<string,string>)[phase==='blocked'?'blocked':'out']=id;
-    else (node[node.kind==='target'?(phase==='blocked'?'when_missing':'when_found'):(phase==='blocked'?'when_false':'when_true')] as {next:string}).next=id;
+  else if(segment.branch&&segment.key){
+    const node=response.nodes.find(n=>n.node_id===segment.branch!.node_id)!;
+    if(node.kind==='call')(node.continuations as Record<string,string>)[segment.key]=id;
+    else (node[segment.key] as {next:string}).next=id;
   }else response.root=id;
   response.nodes.push({
     node_id: id,
@@ -257,8 +276,6 @@ export function updateMoveAction(
   action: MoveAction,
 ): Command[] {
   const route = scene.machine_logic.routes.find((r) => r.route_id === routeId)!;
-  if (!actionChain(route))
-    throw Error("This response is not a linear action path.");
   const response = structuredClone(route.response!);
   const node = response.nodes.find((n) => n.node_id === nodeId);
   if (!node || !Array.isArray(node.actions) || !node.actions[index])
@@ -334,8 +351,6 @@ export function removeMoveAction(
   index: number,
 ): Command[] {
   const route = scene.machine_logic.routes.find((r) => r.route_id === routeId)!;
-  if (!actionChain(route))
-    throw Error("This response is not a linear action path.");
   const response = structuredClone(route.response!);
   const node = response.nodes.find((n) => n.node_id === nodeId)!;
   (node.actions as unknown[]).splice(index, 1);
