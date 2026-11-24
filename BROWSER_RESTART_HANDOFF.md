@@ -4,6 +4,10 @@ Updated 23 November 2026. This is a planning baseline for a new chat, not a clai
 
 ## Read first
 
+24 November API153 integration supersedes the API152 runtime baseline below: contracts and worker pin 3748b29f02d999437cc6648f979bc5a6b753b721. Read the pinned Studio_API153_Target_Authoring_Contract.md and BROWSER_STUDIO.md integration record. Palette authority is target_authoring; target_issues retain exact authored paths. Historical test results below are not API153 retests.
+
+Current planning checkpoint: [BROWSER_REBUILD_PLAN.md](BROWSER_REBUILD_PLAN.md) records the 23 November source/evidence inventory, agreed rebuild sequence, diagnostics/performance foundation and author decisions on Scene previews and movable State controls. Its implementation slices remain pending. Read it alongside the visual system; API151 status below remains historical.
+
 1. `AGENTS.md` and `NEW_AGENT_ALIGNMENT.md` for the repository boundary and authoring intent.
 2. This handoff and `BROWSER_VISUAL_SYSTEM.md`.
 3. `vendor/peepos-contract/contracts/README.md`, the pinned API152 contracts, and fresh `service.hello` discovery for public capabilities.
@@ -51,3 +55,32 @@ Work only inside the Peep Studio repository. Do not inspect or edit a local Peep
 ## Acceptance rule for the restart
 
 A new control is not finished because a backend transaction passes. The author must be able to discover it visually, use it predictably, see its result on the canvas, undo it, save/reopen it, and understand any blocker. Before adding a new node, socket, connector, overlay, palette control or inspector section, compare it with the existing equivalent and apply the visual system. No default-looking transition lines or one-off node styles.
+
+
+## Current named Scene exits correction — 24 November 2026
+
+The latest author correction supersedes earlier Open-footer and outside-label claims: labels stay inside landscape Scene cards; double-click opens Logic; repeated Entry becomes the actual machine/initial-State summary. Exit creation is in the Logic palette with explicit name/destination/placement. The same stable exit name appears across Logic, Scene flow and destinations, independent of target name. The shared inspector exposes every machine/State/trigger/branch origin, exact response-node path and Show origin navigation. New source names use public display_name; later name edits use stable-ID Studio sidecar metadata because API153 has no rename operation. Names/layout never issue semantic or preview work.
+
+The actual built GUI workflow now tests two distinct exits to one Scene, A/B origins to one exit, a third input to the other, exact B ending selection, named readiness recovery, explicit source construction and Save/reopen. Scene model coverage is 18 tests; see browser/SCENE_FLOW.md and dist-test/browser/scene-workflow/report.json. Scene-component parity, author verification, tablet and long-session qualification remain separate. This update does not claim to complete the lifecycle milestone.
+
+
+## Author-confirmed Go to Scene model — 24 November 2026
+
+The author specified: “logic machines can have a 'go to scene' node, which changes scene. if a 'go to scene' is added in logic it should create a corresponding labelled scene exit.”
+
+Go to Scene is authored in Logic. Its matching labelled Scene-card exit is the overview projection of that same operation, not an independently created prerequisite. One palette placement creates the Logic node and its labelled overview projection; an unconfigured node is a saved Studio draft, and selecting its destination creates the public exit declaration; incoming trigger/response wiring remains explicit. The runtime representation is an ordinary response return with matched scene_exit_ref/target_scene when connected. Do not invent a new runtime opcode. An unconnected node remains saveable and its overview exit remains visible. Naming and targeting must stay consistent in both views. Selecting the projection can locate the Go to Scene node even without incoming responses; connected responses also retain exact machine/State/trigger/branch tracing.
+
+Callable helpers return outputs to their caller; a caller continuation can reach Go to Scene. Shared behaviours cannot directly change Scene. Editor-only Go To references are visual aliases and must not be confused with executable Go to Scene logic.
+
+All labels stay inside Scene cards. Double-click opens Logic; no Open Scene buttons or separate + Exit workflow. Use existing SVG surfaces, sockets and line styling. This slice must not introduce another card redesign. The previous agent's machine-start rows and 320 × 240 size were implementation decisions, not author-approved requirements. Layout and names stay editor metadata with zero semantic/build/framebuffer/reset work. Preserve incomplete source, explicit Save, undo/redo and stable identities. Referenced-node removal must require explicit disconnection; never silently replace the response with Stay.
+
+The previous “Latest Scene correction” text incorrectly treated the agent's decisions as agreed rules. This section replaces it. Broader Scene lifecycle, visual acceptance, tablet and long-session qualification remain separate.
+
+
+## Fresh-project Go to Scene placement correction — 24 November 2026
+
+Place Go to Scene directly in a machine before choosing a destination. A fresh project has only its starter Scene: do not require another Scene, silently choose Restart, or fabricate a target. The unconfigured node and its labelled overview exit are saved Studio draft metadata (goToDrafts), with local history and no semantic RPC. The published API requires a real destination for scene_exit.add, so the public declaration is created only when the author selects one. Keep the draft name, placement and machine ownership when configuring it. Wiring requires a selected destination; no response or trigger is invented. Pending nodes stay selectable, renameable, removable and saveable/reopenable. The shared Scene inspector lists pending exits too.
+
+Configured nodes retain machine ownership in goToOwners. Both pending and configured nodes placed inside a machine are its children and contribute to frame containment. Machine movement carries their saved positions. Layout pruning must retain draft metadata and draft overview ports through Save/load and unrelated semantic changes. Do not lose unfinished nodes merely because there is not yet a backend exit identity.
+
+The prior GUI test pre-created a destination and placed outside the machine; it did not cover the reported fresh-project interaction. The new test starts before any other Scene exists, places inside Main, checks an empty destination, renames, verifies the matching overview exit, inspects saved source for zero fabricated exits/routes, reloads/reopens, then tests removal/history. The normal journey configures a node placed inside the machine and wires it through actual Run. See dist-test/browser/scene-workflow/00-fresh-machine-draft.png and 00-fresh-overview-draft.png. User acceptance remains separate.

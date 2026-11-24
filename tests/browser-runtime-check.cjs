@@ -61,7 +61,7 @@ app
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
     const win = new BrowserWindow({
       show: false,
-      webPreferences: { nodeIntegration: false, contextIsolation: true },
+      webPreferences: { nodeIntegration: false, contextIsolation: true, backgroundThrottling: false },
     });
     const externalRequests = [];
     win.webContents.session.webRequest.onBeforeRequest((details, callback) => {
@@ -110,6 +110,7 @@ app
       });
       return document;
     };
+    if(process.env.STUDIO_TEST_SCENE_EXITS_ONLY){await require('./browser-scene-exits-runtime.cjs')(win);win.destroy();server.close();app.exit(0);return;}
     const scene = () => document.document.scenes[0];
     assert.equal(scene().machine_logic.machines[0].entry_state, "start");
     const added = model.createState(scene(), "main", { x: 400, y: 150 });
@@ -181,10 +182,12 @@ app
     );
     // Exercise the application's actual client and preview consumer with a fresh worker.
     const consumer = await win.webContents.executeJavaScript(`(async()=>{
-    const {BrowserRuntime,PreviewHost,EditHistory,emptyLayout,moveItem,resizeMachine,machineFrame,saveArchive,openArchive,fromBase64,toBase64,saveProject,savedProjects}=await import('/test-host.mjs');
+    const {diagnostics,BrowserRuntime,PreviewHost,EditHistory,emptyLayout,moveItem,resizeMachine,machineFrame,saveArchive,openArchive,fromBase64,toBase64,saveProject,savedProjects}=await import('/test-host.mjs');
     const runtime=new BrowserRuntime();
     try{
       const hello=await runtime.initialize();
+      try{await runtime.rpc('service.diagnostics_missing_operation');throw Error('Missing operation unexpectedly succeeded');}
+      catch(error){if(!error.operationId)throw Error('Runtime error has no operation ID');const event=diagnostics.snapshot().events.find(e=>e.id===error.operationId);if(!event||event.outcome!=='error'||!event.code)throw Error('Runtime error cannot be traced to its recorded failure');}
       const draftImport=await runtime.transport('project.import',{data_base64:${JSON.stringify(unfinishedArchive.data_base64)}});
       const draft=await runtime.rpc('project.load',{path:draftImport.root});
       const draftRoot=draft.document.scenes[0].machine_logic.routes[0].response.root;
@@ -216,6 +219,11 @@ app
       history.record('layout',moveItem(history.layout,document,scene,'machine','main',{x:200,y:650}));
       history.finish('undo');history.finish('undo');history.finish('redo');history.finish('redo');
       const resizeFrame=machineFrame(document,scene,history.layout,'main');
+      const baseline=diagnostics.snapshot().counters;
+      for(let i=0;i<100;i++)history.record('layout',moveItem(history.layout,document,scene,'machine','empty',{x:1101+i,y:500}));
+      for(let i=0;i<100;i++)history.finish('undo');
+      const afterLayout=diagnostics.snapshot().counters;
+      for(const key of ['semantic.requests','build.requests','preview.resets','framebuffer.renderRequests'])if((afterLayout[key]??0)!==(baseline[key]??0))throw Error('Layout triggered forbidden work: '+key);
       history.record('layout',resizeMachine(history.layout,document,scene,'main',{...resizeFrame,width:resizeFrame.width+160,height:resizeFrame.height+120}));
       history.finish('undo');history.finish('redo');history.finish('undo');
       runtime.rpc=originalRpc;
@@ -234,7 +242,7 @@ app
       return {api:hello.service_api_version,draftRoot,draftIssues,initial,active,paused,noPausedAdvance,resumed,afterMove,afterLocalMoves,movementRequests,noSourceMutation,sourceRoundTrip:JSON.stringify(reload.document)===originalSource,layoutRoundTrip:JSON.stringify(reopened.layout)===JSON.stringify(history.layout),emptyFrame:machineFrame(reload,reload.document.scenes[0],reopened.layout,'empty'),populatedFrame:machineFrame(reload,reload.document.scenes[0],reopened.layout,'main'),stopped:host.snapshot===null,held:host.held.size};
     }finally{runtime.close();}
   })()`);
-    assert.equal(consumer.api, 140);
+    assert.equal(consumer.api, require('../browser/runtime-release.json').api);
     assert.equal(consumer.draftRoot, "unconnected");
     assert.ok(consumer.draftIssues > 0);
     assert.equal(
@@ -630,6 +638,13 @@ app
     const flows = require("../dist-test/browser-model/flowAuthoring.js");
     const placedFlow = flows.placeFlow(document, scene());
     await apply(placedFlow.commands);
+    // This exercise covers shared, parameterized presets. New placements are
+    // now local; explicitly publish/select the definition before shared editing.
+    placedFlow.definition = {...placedFlow.definition,flowchart_id:'shared_check'};
+    await apply([
+      {kind:'project.flowchart.set',definition:placedFlow.definition},
+      ...flows.chooseDefinition({...document,document:{...document.document,project:{...document.document.project,flowchart_definitions:[...(document.document.project.flowchart_definitions??[]),placedFlow.definition]}}},scene(),placedFlow.id,placedFlow.definition.flowchart_id),
+    ]);
     assert.equal(
       scene().machine_logic.routes[0].response.nodes.some(
         (n) => n.kind === "call",
@@ -842,7 +857,8 @@ app
       flows.definitionFor(document, scene(), placedFlow.id),
       "Shared definition edit is visible in both placements",
     );
-    await apply(flows.createCheckPreset(document, scene(), placedSecond.id));
+    const presetCommands=flows.createCheckPreset(document, scene(), placedSecond.id);
+    await apply(presetCommands);
     assert.notEqual(
       flows.definitionFor(document, scene(), placedSecond.id).flowchart_id,
       placedFlow.definition.flowchart_id,
@@ -938,6 +954,7 @@ app
     console.log(
       "PASS: blank/unwired flow, unfinished check Save, false blocks movement/State change, true moves pixels, shared definitions, independent preset, undo/redo and fresh-worker archive reopen.",
     );
+    await require("./browser-scene-exits-runtime.cjs")(win);
     await require("./browser-map-check.cjs")(win);
     await require("./browser-grid-check.cjs")(win);
     await require("./browser-camera-check.cjs")(win);

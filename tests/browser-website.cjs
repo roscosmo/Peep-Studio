@@ -1,7 +1,7 @@
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
 const {app,BrowserWindow}=require('electron');
 const root=path.resolve(process.argv[2]||'dist-browser');
-app.setPath('userData',path.resolve('dist-test/website-profile'));app.commandLine.appendSwitch('disable-gpu');
+app.setPath('userData',path.resolve('dist-test/website-profile'));app.setPath('crashDumps',path.resolve('dist-test/website-profile/crashes'));app.commandLine.appendSwitch('disable-gpu');
 const requests=[],failures=[];
 let server;
 app.whenReady().then(async()=>{try{
@@ -16,12 +16,22 @@ app.whenReady().then(async()=>{try{
  const origin='http://127.0.0.1:'+server.address().port;
  const w=new BrowserWindow({show:false,width:1400,height:1000,webPreferences:{offscreen:true,backgroundThrottling:false,partition:'website-'+Date.now()}});
  const external=[];w.webContents.session.webRequest.onBeforeRequest((details,callback)=>{if(/^https?:/.test(details.url)&&!details.url.startsWith(origin+'/')){external.push(details.url);callback({cancel:true});}else callback({});});
- const js=s=>w.webContents.executeJavaScript(s);
+ const js=async s=>{try{return await w.webContents.executeJavaScript(s);}catch(e){console.error('Browser evaluation failed:',s.slice(0,180));throw e;}};
  const wait=async s=>{for(let n=0;n<300;n++){if(await js(s))return;await new Promise(r=>setTimeout(r,100));}throw Error('Timeout '+s+' '+await js('document.body.innerText.slice(-1500)'));};
  await w.loadURL(origin+'/peep-studio/');
  const pin=require('../browser/runtime-release.json');
  const discovery=await js(`new Promise((resolve,reject)=>{const worker=new Worker(new URL('peepos/${pin.revision}/worker.js',location.href),{type:'module'});const timer=setTimeout(()=>{worker.terminate();reject(Error('Discovery timeout'));},30000);worker.onerror=e=>{clearTimeout(timer);worker.terminate();reject(Error(e.message));};worker.onmessage=({data})=>{clearTimeout(timer);worker.terminate();if(data.error)reject(Error(JSON.stringify(data.error)));else resolve(data.result);};worker.postMessage({id:1,kind:'init'});})`);
  assert.equal(discovery.hello.service_api_version,pin.api);assert.equal(discovery.hello.protocol_version,pin.protocol);assert.equal(discovery.manifest.backend_source_commit,pin.revision);assert.equal(discovery.manifest.contract_snapshot_revision,pin.revision);
+ if(pin.api>=153){
+  const target=discovery.hello.target_authoring;
+  assert.equal(target.version,1);
+  assert.equal(target.contexts.typed_callable_flow.build_supported,true);
+  assert.equal(target.actions.runtime_camera.all_contexts.author_save,false);
+  assert.equal(target.actions.send_and_typed_input.typed_callable_flow.author_save,false);
+  assert.ok(target.contexts.actor_output_response.build_projection);
+  assert.equal(target.source_reuse.project_typed_flow_links.installed_runtime,false);
+  assert.equal(target.source_reuse.project_typed_flow_links.build_supported,true);
+ }
  if(pin.api>=152){
   const groups=discovery.hello.scene_machines?.gameplay_groups??discovery.hello.gameplay_groups;
   assert.equal(groups?.device_subset?.continuation,'response_graph');
@@ -34,6 +44,10 @@ app.whenReady().then(async()=>{try{
  await wait(`document.querySelector('button[aria-label="New project"]')&&!document.querySelector('button[aria-label="New project"]').disabled`);
  await js(`document.querySelector('button[aria-label="New project"]').click()`);
  await wait(`document.querySelector('footer')?.textContent.includes('New project')`);
+ if(process.env.STUDIO_TEST_AUTHORING==='1'){
+  await require('./browser-scene-authoring-ui.cjs')(w);
+  assert.deepEqual(failures,[],'Missing app resources');assert.deepEqual(external,[],'External requests');app.exit(0);return;
+ }
  await js(`document.querySelector('button[aria-label="Logic"]').click()`);
  await wait(`document.querySelectorAll('.react-flow__node').length>=2`);
  const before=await js(`document.querySelectorAll('.react-flow__node').length`);
@@ -50,6 +64,17 @@ app.whenReady().then(async()=>{try{
  await js(`[...document.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')==='Run'&&!b.disabled).click()`);
  await wait(`[...document.querySelectorAll('button')].some(b=>b.getAttribute('aria-label')==='Pause')`);
  await js(`[...document.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')==='Stop').click()`);
+ await wait(`document.querySelector('footer')?.textContent.includes('Preview stopped')`);
+ const diagnosticsBeforeDrag=await js(`globalThis[Symbol.for('peep-studio.diagnostics.v1')].snapshot()`);
+ for(let i=0;i<5;i++){
+  const point=await js(`(()=>{const r=document.querySelector('.react-flow__node-state .peep-state-name').getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)};})()`);
+  w.webContents.sendInputEvent({type:'mouseMove',...point});w.webContents.sendInputEvent({type:'mouseDown',...point,button:'left',clickCount:1});
+  for(let step=1;step<=10;step++){w.webContents.sendInputEvent({type:'mouseMove',x:point.x+step*3,y:point.y+step*2});await new Promise(r=>setTimeout(r,12));}
+  w.webContents.sendInputEvent({type:'mouseUp',x:point.x+30,y:point.y+20,button:'left',clickCount:1});await new Promise(r=>setTimeout(r,100));
+ }
+ const diagnosticsAfterDrag=await js(`globalThis[Symbol.for('peep-studio.diagnostics.v1')].snapshot()`);
+ assert.ok(diagnosticsAfterDrag.counters['layout.commits']>(diagnosticsBeforeDrag.counters['layout.commits']??0),'Real pointer drag must commit layout');
+ for(const key of ['semantic.requests','build.requests','preview.resets','framebuffer.renderRequests','framebuffer.devicePaints'])assert.equal(diagnosticsAfterDrag.counters[key]??0,diagnosticsBeforeDrag.counters[key]??0,'Layout drag triggered '+key);
 
  if(process.env.STUDIO_TEST_BUILD==='1') {
  const fixtures=await js(`(async()=>{
@@ -102,6 +127,21 @@ app.whenReady().then(async()=>{try{
  fs.writeFileSync('dist-test/browser/build-acceptance.json',JSON.stringify({uiPassed:true,successfulDownloads,nativeMapExport:fixtures.first.error??'passed',checks:['actual toolbar','save/reopen','backend diagnostics preserved','unfinished build no download','editing remains available']},null,2));
  console.log('PASS Build toolbar and failure handling; successful native-map downloads: '+successfulDownloads);
  }
+ // Exercise the visible export control without writing a browser download.
+ await js(`document.querySelector('button[aria-label="Settings"]').click()`);
+ await wait(`!!document.querySelector('section[aria-label="Diagnostics"]')`);
+ const cancelDiagnosticDownload=(_event,item)=>item.cancel();w.webContents.session.once('will-download',cancelDiagnosticDownload);
+ await js(`(()=>{const original=URL.createObjectURL;URL.createObjectURL=function(blob){window.diagnosticTestBlob=blob;return original.call(URL,blob);};document.querySelector('section[aria-label="Diagnostics"] button:nth-of-type(2)').click();URL.createObjectURL=original;})()`);
+ const diagnosticReport=await js(`window.diagnosticTestBlob.text().then(JSON.parse)`);
+ assert.equal(diagnosticReport.runtime.api,pin.api);assert.equal(diagnosticReport.measurements.version,1);
+ assert.ok(diagnosticReport.measurements.counters['preview.resets']>=1);
+ assert.ok(diagnosticReport.measurements.operations['rpc.project.load'].count>=1);
+ assert.ok(diagnosticReport.measurements.events.every(e=>!('params' in e)&&!('document' in e)&&!('message' in e)));
+ await js(`[...document.querySelectorAll('section[aria-label="Diagnostics"] button')].find(b=>b.textContent==='Refresh measurements').click()`);
+ fs.writeFileSync('dist-test/browser/diagnostics-acceptance.json',JSON.stringify({passed:true,checks:['visible Settings panel','export JSON','runtime identity','real RPC counters','payload-free event schema','five real pointer layout drags commit','zero semantic/build/framebuffer/reset work during drags'],layout:{before:diagnosticsBeforeDrag.counters,after:diagnosticsAfterDrag.counters},report:diagnosticReport},null,2));
+ fs.writeFileSync('dist-test/browser/diagnostics-settings.png',(await w.webContents.capturePage()).toPNG());
+ w.webContents.session.removeListener('will-download',cancelDiagnosticDownload);
+ if(process.env.STUDIO_TEST_SCENES==='1')await require('./browser-scene-ui.cjs')(w);
  assert.deepEqual(failures,[],'Missing or incorrectly rooted resources');assert.deepEqual(external,[],'External runtime requests');
  assert.ok(requests.some(x=>x.endsWith('/worker.js')));assert.ok(requests.some(x=>x.endsWith('.wasm')));
  const report={passed:true,base:'/peep-studio/',api:discovery.hello.service_api_version,revision:discovery.manifest.backend_source_commit,checks:['built UI','new project','Save to browser','reload','archive reopen','Run/Stop','no missing resources','no external requests'],requests:[...new Set(requests)]};

@@ -1,4 +1,5 @@
 import type {Command,DocumentResult,FlowDefinition,Scene} from './model';
+import {targetActionAllowed} from './targetCapabilities';
 import {nextId} from './model';
 import {mapBinding} from './mapAuthoring';
 import {behaviors,behaviorSelection} from './behaviorAuthoring';
@@ -27,7 +28,7 @@ export const actionCatalog=[
  ['visibility.world','Show / hide world','scene'],['visibility.layer','Show / hide map layer','scene'],['visibility.group','Show / hide visual group','scene'],
  ['interact_ahead','Interact ahead','scene'],['request_render','Redraw','scene'],
 ] as const;
-export const availableFlowActions=(s:Scene,d:FlowDefinition)=>actionCatalog.filter(x=>x[2]==='both'||x[2]===(flowBehavior(s,d)?'behavior':'scene'));
+export const availableFlowActions=(s:Scene,d:FlowDefinition)=>actionCatalog.filter(x=>(x[2]==='both'||x[2]===(flowBehavior(s,d)?'behavior':'scene'))&&targetActionAllowed(x[0],'typed_callable_flow'));
 export function newFlowAction(kind:string):FlowAction{
  const base:Record<string,object>={set_variable:{operation:'assign',value:0},'property.set':{value:0},'property.add':{value:1},'facing.set':{direction:'right'},'object.move_by':{dx:0,dy:0},'object.set_position':{x:0,y:0},'object.set_visibility':{visible:true},'object.set_inversion':{mode:'inverted'},'scene.set_inversion':{mode:'inverted'},'object.play_effect':{effect:'shake',duration_ms:250,step_ms:50,amplitude:2},'object.play_clip':{end_policy:'restore'},'camera.follow':{offset:{x:0,y:0}},'camera.look_at':{position:{x:0,y:0}},'visibility.world':{visible:true},'visibility.layer':{visible:true},'visibility.group':{visible:true},'send_event':{},'send_input':{target_ref:'unconfigured',event_ref:'unconfigured',arguments:{}}};
  return {kind,...base[kind],...(kind.startsWith('world.')?{value:0,axis:'x'}:{})};

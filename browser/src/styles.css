@@ -1,4 +1,10 @@
 :root {
+  --graph-route:#4c9ce5;
+  --graph-canvas:#e8eeea;
+  --graph-entry:#40c057;
+  --graph-output:#fa5252;
+  --graph-border:#2c312e;
+  --graph-route-dash:8 5;
   font-family: Inter, "Segoe UI", Arial, sans-serif;
   color: #263a34;
   background: #e8eeea;
@@ -7,6 +13,33 @@
   --accent: #20765b;
   --line: #d6e0d9;
 }
+
+.scene-overview {--surface-fill:#f4f8f5;--surface-stroke:#688578;background:var(--graph-canvas);}
+.scene-overview-card {position:relative;width:320px;height:240px;isolation:isolate;color:var(--text,#27352e);--surface-fill:#f4f8f5;--surface-stroke:#688578;--surface-stroke-width:2;}
+.scene-overview-card.selected>.canvas-surface>.canvas-surface-selection {display:block;}
+.scene-overview-title {position:absolute;top:8px;left:18px;right:18px;max-height:42px;overflow:hidden;white-space:normal;overflow-wrap:anywhere;text-align:left;font-size:18px;line-height:21px;}
+.scene-entry-preview {position:absolute;top:64px;left:104px;width:112px;height:96px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:12px;color:var(--muted,#607568);background:#e3e9e4;}
+.scene-entry-preview canvas {width:112px;height:96px;image-rendering:pixelated;}
+.thumbnail-status {position:absolute;bottom:0;left:0;right:0;background:#f8df9d;color:#342c18;font-size:11px;}
+.scene-entry-card {position:relative;width:150px;height:50px;isolation:isolate;display:flex;align-items:center;justify-content:center;--surface-fill:#edf5ee;--surface-stroke:#688578;}
+.react-flow .graph-socket {width:28px!important;height:28px!important;min-width:28px;min-height:28px;border:0!important;background:transparent!important;}
+.graph-socket-face {width:28px;height:28px;display:block;overflow:visible;pointer-events:none;}
+.graph-socket-face ellipse {fill:var(--graph-entry);stroke:var(--graph-border);stroke-width:1.5;}
+.graph-socket-output .graph-socket-face ellipse {fill:var(--graph-output);}
+.scene-boundary-label {position:absolute;max-width:72px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;pointer-events:none;}
+.scene-boundary-label.right {transform:translate(calc(-100% - 18px),-50%);}
+.scene-boundary-label.left {transform:translate(18px,-50%);}
+.scene-boundary-label.top {transform:translate(-50%,16px);}
+.scene-boundary-label.bottom {transform:translate(-50%,calc(-100% - 16px));}
+.scene-preview-controls {position:absolute;z-index:6;top:12px;right:12px;max-width:400px;}
+.scene-preview-controls button {display:flex;gap:8px;align-items:center;}
+.scene-preview-controls p {background:var(--panel,#fff);padding:12px;max-height:140px;overflow:auto;}
+.scene-preview-error {background:var(--panel,#fff);padding:12px;margin-top:8px;max-height:190px;overflow:auto;}
+.scene-empty {position:absolute;left:160px;top:45%;max-width:340px;pointer-events:none;}
+.graph-link-label {font-size:12px;fill:var(--text,#27352e);stroke:var(--graph-canvas);stroke-width:5px;paint-order:stroke;pointer-events:none;}
+[data-theme="dark"] .scene-overview {--graph-canvas:#1c2420;--text:#e0e8e3;--muted:#b8c8bf;}
+[data-theme="dark"] :is(.scene-overview-card,.scene-entry-card) {--surface-fill:#28332d;--surface-stroke:#93aa9c;}
+[data-theme="dark"] .scene-entry-preview {background:#202922;color:#c5d4ca;}
 
 /* A flow is a component on a transition; its checks live inside its boundary. */
 .flow-card {
@@ -1875,3 +1908,22 @@ html body .wire-arrow-hit:focus-visible {background:transparent;border:0;box-sha
 
 .flow-edit-selected .flow-socket-grip {opacity:.4;border-style:dotted!important;}
 .flow-edit-selected .flow-socket-grip:hover {opacity:1;border-style:solid!important;}
+.boundary-grip.scene-boundary-label {pointer-events:auto;display:flex;align-items:center;gap:4px;width:max-content;max-width:136px;min-height:28px;padding:2px 4px;border:0;background:transparent;color:inherit;cursor:grab;touch-action:none;}
+.boundary-grip:active {cursor:grabbing;}
+.boundary-grip svg {flex:none;width:8px;height:12px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;opacity:.65;}
+.boundary-grip span {white-space:normal;overflow-wrap:anywhere;text-align:left;line-height:1.35;}
+.boundary-grip:focus-visible {outline:2px solid var(--graph-route);outline-offset:1px;}
+.scene-layout-error {position:absolute;z-index:8;bottom:60px;left:160px;background:var(--panel,#fff);color:var(--text,#27352e);padding:10px;}
+.scene-local-exit {width:220px;height:76px;position:relative;isolation:isolate;--surface-fill:#f4f8f5;--surface-stroke:#688578;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--text,#27352e);}
+.scene-local-exit strong,.scene-local-exit span {max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.scene-local-exit span {font-size:12px;}
+.scene-local-exit.selected>.canvas-surface>.canvas-surface-selection {display:block;}
+[data-theme="dark"] .scene-local-exit {--surface-fill:#28332d;--surface-stroke:#93aa9c;color:#e0e8e3;}
+.scene-exit-use {display:flex;gap:8px;margin-block:8px;}
+.graph-socket:focus-visible {outline:none;}
+.graph-socket:focus-visible ellipse {stroke:var(--graph-route);stroke-width:3;}
+.scene-start-summary {position:absolute;top:38px;left:40px;right:16px;font-size:12px;line-height:16px;}
+.scene-exit-origin {margin-block:12px;padding-block:8px;border-bottom:1px solid var(--line);}
+.scene-exit-origin strong {display:block;}
+.scene-exit-origin button {margin:4px 6px 4px 0;}
+.scene-property-row {display:block;width:100%;text-align:left;margin-block:6px;}

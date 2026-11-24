@@ -20,45 +20,46 @@ function run(executable, args) {
 }
 (async () => {
   await require("../scripts/install-browser-runtime.cjs").verify();
+  await run(process.execPath, ['tests/run-browser-scene-tests.cjs']);
+  await run(process.execPath, ["--test", "tests/browser-diagnostics.test.cjs"]);
+  await run(process.execPath, ["--test", "tests/browser-target-capabilities.test.cjs"]);
   await run(process.execPath, ["--test", "tests/browser-watcher.test.mjs"]);
-  await run(process.execPath, ["node_modules/typescript/bin/tsc", "--ignoreConfig", "tests/browser-flow-inspector.test.tsx", "--jsx", "react-jsx", "--esModuleInterop", "--module", "commonjs", "--target", "ES2022", "--types", "node", "--outDir", "dist-test/flow-inspector", "--skipLibCheck"]);
-  await run(process.execPath, ["--test", "dist-test/flow-inspector/tests/browser-flow-inspector.test.js"]);
+  // Compile the browser import graph with Vite, as the application does. Keep
+  // Node's test runner and React external; no worker is created by this markup test.
+  const { build } = await import("vite");
+  await build({
+    configFile: false,
+    root,
+    publicDir: false,
+    logLevel: "error",
+    define: { "import.meta.env.BASE_URL": JSON.stringify("/") },
+    build: {
+      outDir: "dist-test/flow-inspector",
+      emptyOutDir: true,
+      lib: {
+        entry: path.join(root, "tests/browser-flow-inspector.test.tsx"),
+        formats: ["cjs"],
+        fileName: () => "browser-flow-inspector.test.cjs",
+      },
+      rollupOptions: { external: [/^node:/, /^react(?:\/|$)/, /^react-dom(?:\/|$)/] },
+    },
+  });
+  await run(process.execPath, ["--test", "dist-test/flow-inspector/browser-flow-inspector.test.cjs"]);
   await run(process.execPath, [
     "node_modules/typescript/bin/tsc",
     "-p",
     "browser/tsconfig.json",
   ]);
-  await run(process.execPath, [
-    "node_modules/typescript/bin/tsc",
-    "--ignoreConfig",
-    "browser/src/facingAuthoring.ts",
-    "browser/src/animationAuthoring.ts",
-    "browser/src/actionDrafts.ts",
-    "browser/src/model.ts",
-    "browser/src/mapAuthoring.ts",
-    "browser/src/mapSelection.ts",
-    "browser/src/mapObjects.ts",
-    "browser/src/cameraAuthoring.ts",
-    "browser/src/variableAuthoring.ts",
-    "browser/src/variableTypeChange.ts",
-    "browser/src/mapViewport.ts",
-    "browser/src/placementViewport.ts",
-    "browser/src/authoringFeedback.ts",
-    "browser/src/visualAuthoring.ts",
-    "browser/src/flowAuthoring.ts",
-    "browser/src/layout.ts",
-    "browser/src/graphArrowGeometry.ts",
-    "browser/src/projectArchive.ts",
-    "browser/src/operationErrors.ts",
-    "browser/src/projectSession.ts",
-    "--target",
-    "ES2022",
-    "--module",
-    "commonjs",
-    "--outDir",
-    "dist-test/browser-model",
-    "--skipLibCheck",
-  ]);
+  // Emit explicit flat entry paths, cleaning old artifacts. TypeScript's inferred
+  // root can change as imports grow, leaving tests loading stale flat files.
+  const files = await require('node:fs/promises').readdir(path.join(root,'browser/src'));
+  await build({
+    configFile:false, root, publicDir:false, logLevel:'error',
+    define:{'import.meta.env.BASE_URL':JSON.stringify('/')},
+    build:{outDir:'dist-test/browser-model',emptyOutDir:true,minify:false,
+      lib:{entry:Object.fromEntries(files.filter(f=>f.endsWith('.ts')&&!f.endsWith('.d.ts')).map(f=>[f.slice(0,-3),path.join(root,'browser/src',f)])),formats:['cjs'],fileName:(_format,name)=>name+'.js'},
+    },
+  });
   await run(process.execPath, [
     "--test",
     "tests/browser-facing.test.cjs",
@@ -81,7 +82,6 @@ function run(executable, args) {
     "tests/browser-runtime-installer.test.cjs",
     "tests/browser-session.test.cjs",
   ]);
-  const { build } = await import("vite");
   await build({
     configFile: false,
     root,

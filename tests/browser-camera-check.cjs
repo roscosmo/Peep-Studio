@@ -26,7 +26,7 @@ module.exports=async function(win){
  doc=await runtime.rpc('project.undo',{project_revision:doc.project_revision});const undo=camera.sceneCamera(scene()).mode==='manual';
  doc=await runtime.rpc('project.redo',{project_revision:doc.project_revision});const redo=camera.sceneCamera(scene()).mode==='follow';
  const input=model.addTrigger(scene(),'start','JOY_RIGHT','press');await apply(input.commands);await apply([model.connectRoute(scene(),input.id,'start')]);
- const flow=flows.placeFlow(doc,scene());await apply(flow.commands);await apply(flows.addCondition(doc,flow.definition.flowchart_id,'grid'));await apply(flows.attachFlow(scene(),flow.id,flows.definitionFor(doc,scene(),flow.id),input.id));await apply([mapObjects.setObjectCollision(scene(),object.id,true)]);await apply(grid.bindGridCheck(scene(),flow.id,object.id,'right',true));
+ const flow=flows.placeFlow(doc,scene());await apply(flow.commands);await apply(flows.updateFlowDefinition(scene(),flow.id,flows.gridCheckFlow(flow.definition)));await apply(flows.attachFlow(scene(),flow.id,flows.definitionFor(doc,scene(),flow.id),input.id));await apply([mapObjects.setObjectCollision(scene(),object.id,true)]);await apply(grid.bindGridCheck(scene(),flow.id,object.id,'right',true));
  const action=visual.addMoveAction(scene(),input.id);await apply(action.commands);
  const destination=grid.gridDestinations(scene())[0].destination_id;
  await apply(visual.updateMoveAction(scene(),input.id,action.id,0,{kind:'destination.move',destination_ref:destination}));

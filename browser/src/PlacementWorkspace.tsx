@@ -10,7 +10,7 @@ import {drawingBounds,type PlacementTool,type PlacementRequest} from "./placemen
 import type {Edit} from "./VisualInspector";
 
 const icon=(name:string)=>`${import.meta.env.BASE_URL}tool-icons/${name}.png`;
-const tools=[['select','Select'],['sprite','Sprite'],['text','Text'],['rectangle','Rectangle'],['circle','Oval'],['line','Line']] as const;
+const tools=[['select','Select'],['sprite','Sprite'],['animation','Animation'],['text','Text'],['rectangle','Rectangle'],['circle','Oval'],['line','Line']] as const;
 export function Artwork({object,urls,frameId}:{object:SceneObject;urls:Record<string,string>;frameId?:string}){
  const {width:w,height:h,kind}=object;
  const ink=object.defaults.inverted?'white':'black',filled=kind.startsWith('filled_');

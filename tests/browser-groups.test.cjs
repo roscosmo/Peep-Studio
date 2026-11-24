@@ -22,6 +22,7 @@ test('group inputs intersect actual input identities; duplication explicitly dis
  const s=scene();s.machine_logic.instance_behaviors={version:3,behaviors:[{behavior_id:'patrol',interface:{inputs:['turn']},machine_logic:{events:[{event_id:'turn',display_name:'Take turn'}]}}],instances:[{instance_id:'a',behavior_ref:'patrol',entity:{owner_id:'enemy'}}]};
  assert.deepEqual(groupInputs(s,{members:[{entity_ref:'enemy',instance_ref:'a'}]}),[{id:'turn',name:'Take turn'}]);
  assert.deepEqual(groupInputs(s,{members:[{entity_ref:'missing',instance_ref:'missing'}]}),[]);
+ s.world={entities:[{entity_id:'enemy',display_name:'Enemy',position:{x:0,y:0}}]};
  const c=duplicateEnemy(s,'enemy',{x:3,y:4})[0];assert.equal(c.copy_connections,false);assert.deepEqual(c.position,{column:3,row:4});assert.equal(c.source_instance_ref,'a');
 });
 

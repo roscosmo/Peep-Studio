@@ -1,4 +1,6 @@
 import type {ObjectNameModes} from "./objectNames";
+import {diagnostics} from './diagnostics';
+import {readSceneOverview,maintainScenePorts,type SceneOverview} from './sceneAuthoring';
 import {flowPlacements} from "./flowPlacements";
 import type {DraftEntries} from "./actionDrafts";
 import {behaviorScene,behaviorDocument} from './behaviorAuthoring';
@@ -17,8 +19,13 @@ import type { Bounds } from "./stateConnections";
 import type { DocumentResult, Scene, Point } from "./model";
 
 export type FlowCheckDraft = {entityId?:string;direction:string;includeObjects:boolean};
+export type GoToDraft={name:string;position:Point;machineId?:string};
 export type Layout = {
+  goToDrafts?:Record<string,Record<string,GoToDraft>>;
+  goToOwners?:Record<string,Record<string,string>>;
   version: 1;
+  sceneOverview?:SceneOverview;
+  sceneExitNames?:Record<string,string>;
   objectNameModes?: ObjectNameModes;
   artworkSources?: Record<string,ArtworkSource>;
   mapNames?: Record<string,string>;
@@ -28,6 +35,7 @@ export type Layout = {
       machines: Record<string, Point>;
       states: Record<string, Point>;
       flows?: Record<string, Point>;
+      exitNodes?: Record<string,Point>;
       flowChecks?: Record<string, FlowCheckDraft>;
       actionDrafts?: DraftEntries;
       entries?: Record<string, Point>;
@@ -59,6 +67,7 @@ export function readLayout(value: unknown): Layout {
       machines: Record<string, Point>;
       states: Record<string, Point>;
       flows?: Record<string, Point>;
+      exitNodes?: Record<string,Point>;
       flowChecks?: Record<string, FlowCheckDraft>;
       actionDrafts?: DraftEntries;
       entries?: Record<string, Point>;
@@ -69,9 +78,9 @@ export function readLayout(value: unknown): Layout {
       arrowOrders?: Record<string,string[]>;
       connections?: Record<string, { target: string; port: StatePort }>;
     } = { machines: {}, states: {} };
-    for (const kind of ["machines", "states", "flows", "entries"] as const) {
-      if ((kind === "flows" || kind === "entries") && !scene[kind]) continue;
-      if (kind === "flows" || kind === "entries") copy[kind] = {};
+    for (const kind of ["machines", "states", "flows", "entries", "exitNodes"] as const) {
+      if ((kind === "flows" || kind === "entries" || kind === "exitNodes") && !scene[kind]) continue;
+      if (kind === "flows" || kind === "entries" || kind === "exitNodes") copy[kind] = {};
       const entries = scene?.[kind];
       if (!entries || typeof entries !== "object" || Array.isArray(entries))
         throw Error("Invalid layout positions.");
@@ -199,6 +208,11 @@ export function readLayout(value: unknown): Layout {
     scenes[id] = copy;
   }
   const mapNames:Record<string,string> = {};
+  const sceneExitNames:Record<string,string>={};
+  if(source.sceneExitNames)for(const [id,name]of Object.entries(source.sceneExitNames)){
+    if(!/^[a-z][a-z0-9_.-]{0,63}:[a-z][a-z0-9_.-]{0,63}$/.test(id)||typeof name!=='string'||!name.trim()||name.length>96)throw Error('Invalid Scene exit name.');
+    sceneExitNames[id]=name;
+  }
   if(source.mapNames) for(const [id,name] of Object.entries(source.mapNames)) {
     if(!/^[a-z][a-z0-9_.-]{0,63}$/.test(id)||id==="__proto__"||typeof name!=="string"||!name.trim()||name.length>512)throw Error("Invalid map name.");
     mapNames[id]=name;
@@ -218,7 +232,20 @@ export function readLayout(value: unknown): Layout {
       objectNameModes[scene][id]=mode;
     }
   }
-  return { version: 1, scenes, ...(source.objectNameModes?{objectNameModes}:{}), ...(source.mapNames?{mapNames}:{}),...(source.artworkSources?{artworkSources}:{}) };
+  const goToDrafts:NonNullable<Layout['goToDrafts']>={},goToOwners:NonNullable<Layout['goToOwners']>={};
+  const validId=(id:string)=>/^[a-z][a-z0-9_.-]{0,63}$/.test(id)&&id!=='__proto__';
+  for(const [scene,rows]of Object.entries(source.goToDrafts??{})){
+    if(!validId(scene)||!rows||typeof rows!=='object'||Array.isArray(rows))throw Error('Invalid Go to Scene drafts.');goToDrafts[scene]={};
+    for(const [id,d]of Object.entries(rows)){
+      if(!validId(id)||!d||typeof d.name!=='string'||!d.name.trim()||d.name.length>96||!d.position||![d.position.x,d.position.y].every(v=>Number.isFinite(v)&&Math.abs(v)<=100000)||(d.machineId!==undefined&&!validId(d.machineId)))throw Error('Invalid Go to Scene draft.');
+      goToDrafts[scene][id]=structuredClone(d);
+    }
+  }
+  for(const [scene,rows]of Object.entries(source.goToOwners??{})){
+    if(!validId(scene)||!rows||typeof rows!=='object'||Array.isArray(rows))throw Error('Invalid Go to Scene ownership.');goToOwners[scene]={};
+    for(const [id,owner]of Object.entries(rows)){if(!validId(id)||!validId(owner))throw Error('Invalid Go to Scene ownership.');goToOwners[scene][id]=owner;}
+  }
+  return { version: 1, scenes, ...(source.goToDrafts?{goToDrafts}:{}),...(source.goToOwners?{goToOwners}:{}), ...(source.sceneExitNames?{sceneExitNames}:{}), ...(source.sceneOverview?{sceneOverview:readSceneOverview(source.sceneOverview)}:{}), ...(source.objectNameModes?{objectNameModes}:{}), ...(source.mapNames?{mapNames}:{}),...(source.artworkSources?{artworkSources}:{}) };
 }
 export function statePositions(
   document: DocumentResult,
@@ -362,6 +389,8 @@ export function moveItem(
     const frame = origin ?? machineFrame(document, scene, layout, id),
       positions = statePositions(document, scene, layout);
     result.machines[id] = next;
+    for(const draft of Object.values(copy.goToDrafts?.[scene.scene_id]??{}))if(draft.machineId===id){draft.position.x+=next.x-frame.x;draft.position.y+=next.y-frame.y;}
+    for(const [exit,owner]of Object.entries(copy.goToOwners?.[scene.scene_id]??{}))if(owner===id&&result.exitNodes?.[exit]){result.exitNodes[exit].x+=next.x-frame.x;result.exitNodes[exit].y+=next.y-frame.y;}
     const before = machineFrame(document, scene, layout, id);
     (result.entries ??= {})[id] ??= { x: before.x + 25, y: before.y + 75 };
     flowPlacements(scene).forEach((link, index) => {
@@ -393,9 +422,15 @@ export function moveItem(
   }
   return copy;
 }
-export function pruneLayout(layout: Layout, document: DocumentResult): Layout {
+export function pruneLayout(layout: Layout, document: DocumentResult, before?:DocumentResult): Layout {
   document=behaviorDocument(document);
   const copy = emptyLayout();
+  const overview=before?maintainScenePorts(layout.sceneOverview,before,document):layout.sceneOverview;
+  if(overview)copy.sceneOverview=structuredClone(overview);
+  if(layout.sceneExitNames){const valid=new Set(document.document.scenes.flatMap(s=>(s.scene_exits as {scene_exit_id:string}[]|undefined??[]).map(e=>s.scene_id+':'+e.scene_exit_id)));copy.sceneExitNames=Object.fromEntries(Object.entries(layout.sceneExitNames).filter(([key])=>valid.has(key)));}
+  if(layout.goToDrafts)copy.goToDrafts=Object.fromEntries(Object.entries(layout.goToDrafts).filter(([id])=>document.document.scenes.some(s=>s.scene_id===id)).map(([id,rows])=>[id,structuredClone(rows)]));
+  if(layout.goToOwners)copy.goToOwners=Object.fromEntries(Object.entries(layout.goToOwners).filter(([id])=>document.document.scenes.some(s=>s.scene_id===id)).map(([id,rows])=>[id,Object.fromEntries(Object.entries(rows).filter(([exit])=>(document.document.scenes.find(s=>s.scene_id===id)?.scene_exits as {scene_exit_id:string}[]|undefined)?.some(e=>e.scene_exit_id===exit)))]));
+  if(copy.sceneOverview)for(const [scene,rows]of Object.entries(copy.goToDrafts??{}))for(const id of Object.keys(rows)){const key=scene+':exit:'+scene+':'+id;if(layout.sceneOverview?.ports[key])copy.sceneOverview.ports[key]={...layout.sceneOverview.ports[key]};}
   if(layout.objectNameModes)copy.objectNameModes=structuredClone(layout.objectNameModes);
   if(layout.mapNames) copy.mapNames = {...layout.mapNames};
   if(layout.artworkSources) copy.artworkSources = structuredClone(layout.artworkSources);
@@ -403,6 +438,7 @@ export function pruneLayout(layout: Layout, document: DocumentResult): Layout {
     const old = layout.scenes[scene.scene_id];
     if (!old) continue;
     copy.scenes[scene.scene_id] = {
+      ...(old.exitNodes?{exitNodes:Object.fromEntries(Object.entries(old.exitNodes).filter(([id])=>(scene.scene_exits as {scene_exit_id:string}[]|undefined)?.some(e=>e.scene_exit_id===id)))}:{}),
       ...(old.flowChecks ? {flowChecks:Object.fromEntries(Object.entries(old.flowChecks).filter(([id])=>flowPlacements(scene).some(l=>l.flowchart_id===id)))} : {}),
       ...(old.actionDrafts?{actionDrafts:Object.fromEntries(Object.entries(old.actionDrafts).filter(([key])=>scene.machine_logic.routes.some(r=>r.response?.nodes.some(n=>key===r.route_id+":"+n.node_id))))}:{}),
       ...(old.arrowOrders ? {arrowOrders:structuredClone(old.arrowOrders)} : {}),
@@ -508,6 +544,7 @@ export class EditHistory {
     this.steps = [];
     this.cursor = 0;
     this.markSaved();
+    diagnostics.gauge('history.entries',0);
   }
   markSaved(layout = this.layout) {
     this.saved = JSON.stringify(layout);
@@ -530,6 +567,7 @@ export class EditHistory {
       JSON.stringify(after) === JSON.stringify(this.layout)
     )
       return;
+    diagnostics.measure(`history.${kind}`,()=>{
     this.steps.splice(this.cursor);
     this.steps.push({
       kind, visual,
@@ -538,6 +576,9 @@ export class EditHistory {
     });
     this.cursor++;
     this.layout = structuredClone(after);
+    diagnostics.gauge('history.entries',this.steps.length);
+    diagnostics.count(kind==='layout'?'layout.commits':'semantic.historyCommits');
+    });
   }
   finish(direction: "undo" | "redo") {
     const step = this.peek(direction);

@@ -1,3 +1,8 @@
+import {SceneExitNode} from './SceneExitNode';
+import {useGraphWire} from './GraphConnectionLine';
+import {sceneExits,bindSceneExit,bindFlowSceneExit,createSceneExit,exitName} from './sceneExits';
+import {planSceneFlowRoutes,type SceneFlowObstacle} from './sceneFlowRouting';
+import type {NewExitDraft} from './NewSceneExitProperties';
 import {flowNodeLabel} from './flowNodeLabels';
 import {flowMinimumSize} from "./flowGeometry";
 import {flowPrimaryPath} from "./flowPrimaryPath";
@@ -106,6 +111,7 @@ export type Selection = {
     | "machine"
     | "state"
     | "route"
+    | "sceneExit"
     | "entry"
     | "animation"
     | "asset"
@@ -123,6 +129,7 @@ export type Tool =
   | "state"
   | "action"
   | "flow"
+  | "exit"
   | "condition" | "variable" | "grid" | "property" | "target" | "output";
 type Data = {
   label: string;
@@ -233,6 +240,7 @@ const nodeTypes = {
   entry: EntryNode,
   flow: FlowNode,
   behaviorDecision: BehaviorDecisionNode,
+  sceneExit: SceneExitNode,
 };
 type ActionEdgeData = {
   actions: { kind: string; label: string; selected: boolean; select: () => void }[];
@@ -252,6 +260,7 @@ type ActionEdgeData = {
   bounds?: Bounds;
   lane?: number;
   machineId?: string;
+  obstacles?:SceneFlowObstacle[];
 };
 function ActionEdge(props: EdgeProps<Edge<ActionEdgeData>>) {
   const { sourceX: sx, sourceY: sy, targetX: tx, targetY: ty, data } = props;
@@ -260,7 +269,9 @@ function ActionEdge(props: EdgeProps<Edge<ActionEdgeData>>) {
   const [arrowHover,setArrowHover]=useState(false);
   const arrow=incomingArrow(data?.socket??{center:{x:tx,y:ty},width:8,height:8},props.targetPosition as Side,data?.peers??[props.id],props.id,data?.otherTips);
   const source={x:sx,y:sy},target=arrow.routeTarget;
-  const rawControls=wireDraft??(data?.wire?routePoints(source,target,props.sourcePosition as Side,props.targetPosition as Side,data.wire):data?.self&&data.bounds?loopPoints(source,target,props.sourcePosition as Side,props.targetPosition as Side,data.bounds,60+(data.lane??0)*24):routePoints(source,target,props.sourcePosition as Side,props.targetPosition as Side));
+  const obstacleKey=JSON.stringify(data?.obstacles);
+  const planned=useMemo(()=>data?.obstacles?planSceneFlowRoutes([{id:props.id,sourceNode:props.source,targetNode:props.target,source,target,sourceSide:props.sourcePosition as Side,targetSide:props.targetPosition as Side}],data.obstacles)[props.id]?.route.controlPoints:undefined,[sx,sy,target.x,target.y,props.sourcePosition,props.targetPosition,obstacleKey]);
+  const rawControls=wireDraft??(data?.wire?routePoints(source,target,props.sourcePosition as Side,props.targetPosition as Side,data.wire):data?.self&&data.bounds?loopPoints(source,target,props.sourcePosition as Side,props.targetPosition as Side,data.bounds,60+(data.lane??0)*24):planned??routePoints(source,target,props.sourcePosition as Side,props.targetPosition as Side));
   const rendered=renderedRoute(rawControls,props.targetPosition as Side);
   const controls=rendered.controlPoints;
   const path=rendered.path+arrow.leadPath;
@@ -414,6 +425,9 @@ export function LogicCanvas({
   positionActions,
   positionWire,
   resize,
+  exitDraft,
+  invalidExit,
+  placeGoToDraft,
 }: {
   document: DocumentResult;
   scene: Scene;
@@ -429,11 +443,14 @@ export function LogicCanvas({
   positionActions: (edgeId: string, fractions: number[], draggedIndex?: number, routeId?: string) => void | Promise<void>;
   positionWire:(edgeId:string,wire:WireLayout|null)=>void;
   resize: (id: string, frame: Bounds) => void;
+  exitDraft?:NewExitDraft;
+  placeGoToDraft:(point:Point,machineId?:string)=>void;
+  invalidExit?:(message:string)=>void;
   pinEntry: (edgeId: string, target: string, port: StatePort, order?:string[]) => void;
   busy: boolean;
-  focusConnection: { routeId: string; flowId?: string; token: number } | null;
+  focusConnection: { routeId: string; flowId?: string; exitId?:string; nodeId?:string; token: number } | null;
   move: (
-    kind: "state" | "machine" | "flow" | "entry",
+    kind: "state" | "machine" | "flow" | "entry" | "sceneExit",
     id: string,
     point: Point,
     origin?: Point,
@@ -444,6 +461,7 @@ export function LogicCanvas({
     layoutChange?: (layout: Layout, result: DocumentResult) => Layout,
   ) => void;
 }) {
+  const wire=useGraphWire();
   const canvasRoot = useRef<HTMLDivElement>(null);
   const resizing = useRef(false);
   const measureContent = useRef<() => void>(() => {});
@@ -482,11 +500,11 @@ export function LogicCanvas({
     const route = scene.machine_logic.routes.find(
       (r) => r.route_id === focusConnection.routeId,
     );
-    if (!route) return;
+    if (!route&&!focusConnection.exitId) return;
     const targets = (
-      focusConnection.flowId
+      focusConnection.exitId ? ['x:'+focusConnection.exitId] : focusConnection.flowId
         ? ["f:" + focusConnection.flowId]
-        : route.from_states.map((id) => "s:" + id)
+        : [...route!.from_states.map((id) => "s:" + id),...route!.response?.nodes.filter(n=>n.node_id===focusConnection.nodeId&&typeof n.scene_exit_ref==="string").map(n=>"x:"+n.scene_exit_ref)??[]]
     )
       .map((id) => flow.getNode(id))
       .filter((n): n is Node => !!n);
@@ -663,6 +681,13 @@ export function LogicCanvas({
       const object=gridEntities(scene).find(e=>e.entity_id===check.actor_ref),group=gameplayGroups(scene).find(g=>g.group_id===check.group_ref),search=check.search as {direction:string;range:number};
       next.push({id:'b:'+r.route_id,type:'behaviorDecision',zIndex:2,position:layout.scenes[scene.scene_id]?.flows?.[r.route_id]??{x:(source?.position.x??0)+(parent?.position.x??0)+STATE_WIDTH+90,y:(source?.position.y??0)+(parent?.position.y??0)+20},data:{label:'Find object',blockedConnected:!!linearResponse(r)?.blockedConnected,foundLabel:'Found',missingLabel:'Nothing found',checkLabel:`${object?.display_name??'Choose object'} · ${search.direction} · ${group?.display_name??'Choose group'}`,editCheck:()=>select({kind:'route',id:r.route_id})},selected:selection.kind==='route'&&selection.id===r.route_id});
     });
+    const exitX=Math.max(500,...next.filter(n=>n.type==='machine').map(n=>n.position.x+Number(n.style?.width??500)))+160;
+    sceneExits(scene).forEach((exit,i)=>next.push({id:'x:'+exit.scene_exit_id,type:'sceneExit',position:layout.scenes[scene.scene_id]?.exitNodes?.[exit.scene_exit_id]??{x:exitX,y:100+i*120},data:{label:exitName(scene,exit,layout.sceneExitNames),destination:document.document.scenes.find(s=>s.scene_id===exit.target_scene)?.display_name??'Missing Scene'},selected:selection.kind==='sceneExit'&&selection.id===exit.scene_exit_id,style:{width:220,height:76}}));
+    for(const [id,draft]of Object.entries(layout.goToDrafts?.[scene.scene_id]??{}))next.push({id:'x:'+id,type:'sceneExit',position:draft.position,data:{label:draft.name,destination:'Choose Scene…',pending:true},selected:selection.kind==='sceneExit'&&selection.id===id,style:{width:220,height:76}});
+    for(const node of next.filter(n=>n.type==='sceneExit')){
+      const id=node.id.slice(2),owner=layout.goToDrafts?.[scene.scene_id]?.[id]?.machineId??layout.goToOwners?.[scene.scene_id]?.[id],parent=next.find(n=>n.id==='m:'+owner);
+      if(parent){node.parentId=parent.id;node.position={x:node.position.x-parent.position.x,y:node.position.y-parent.position.y};}
+    }
     setNodes((previous) => next.map((node) => {
       const old = previous.find((item) => item.id === node.id);
       // Rebuilding data/selection must not make a measured node disappear.
@@ -704,7 +729,7 @@ export function LogicCanvas({
         },
         selected:
           node.id ===
-          `${selection.kind === "machine" ? "m" : selection.kind === "state" ? "s" : selection.kind === "entry" ? "e" : selection.kind === "flow" ? "f" : "?"}:${selection.id}`,
+          `${selection.kind === "machine" ? "m" : selection.kind === "state" ? "s" : selection.kind === "entry" ? "e" : selection.kind === "flow" ? "f" : selection.kind === "sceneExit" ? "x" : "?"}:${selection.id}`,
       })),
     );
   }, [selection, setNodes]);
@@ -789,8 +814,8 @@ export function LogicCanvas({
       const chain=linearResponse(r);
       for(const branch of ['when_true','when_false']){
         const end=branch==='when_true'?chain?.terminal:chain?.blockedTerminal;
-        if(!end)continue;const source=r.from_states[0],target=end.target_state??source,id=`${branch}:${r.route_id}:${source}`;
-        edges.push({id,source:'b:'+r.route_id,sourceHandle:branch==='when_true'?'clear':'blocked',target:'s:'+target,targetHandle:entryPort(id,'b:'+r.route_id,branch==='when_true'?'clear':'blocked',target),style,type:'actions',markerEnd:{type:MarkerType.ArrowClosed,color:'#4c9ce5'},data:branchData(id,branch==='when_true'?'after':'blocked')});
+        if(!end)continue;const source=r.from_states[0],target=end.target_state??source,exitId=typeof end.scene_exit_ref==='string'?end.scene_exit_ref:undefined,id=`${branch}:${r.route_id}:${source}`;
+        edges.push({id,source:'b:'+r.route_id,sourceHandle:branch==='when_true'?'clear':'blocked',target:exitId?'x:'+exitId:'s:'+target,targetHandle:exitId?'in':entryPort(id,'b:'+r.route_id,branch==='when_true'?'clear':'blocked',target),style,type:'actions',markerEnd:{type:MarkerType.ArrowClosed,color:'#4c9ce5'},data:{...branchData(id,branch==='when_true'?'after':'blocked'),machineId:exitId?undefined:r.machine_ref}});
       }return;
     }
     const target = routeDestination(flowPrimaryPath(r));
@@ -823,6 +848,8 @@ export function LogicCanvas({
         }),
       );
     if(shownFlow&&call){for(const [output,next] of Object.entries(call.continuations as Record<string,string>)){if(output==='out'||output==='blocked')continue;let n=r.response!.nodes.find(n=>n.node_id===next);const seen=new Set<string>();while(n&&typeof n.next==='string'&&!seen.has(n.node_id)){seen.add(n.node_id);n=r.response!.nodes.find(x=>x.node_id===n!.next);}if(n?.kind!=='return'||!n.target_state)continue;const id=`output:${r.route_id}:${output}`;edges.push({id,source:'f:'+alias,sourceHandle:output,target:'s:'+n.target_state,targetHandle:entryPort(id,'f:'+alias,output,n.target_state),type:'smoothstep',style:{stroke:'#4c9ce5',strokeWidth:2.5,strokeDasharray:'7 5'},markerEnd:{type:MarkerType.ArrowClosed,color:'#4c9ce5'}});}}
+    const blockedEnd=shownFlow?linearResponse(flowPrimaryPath(r))?.blockedTerminal:undefined;
+    if(shownFlow&&blockedEnd?.scene_exit_ref){const id=`blocked:${r.route_id}:${r.from_states[0]}`;edges.push({id,source:'f:'+alias,sourceHandle:'blocked',target:'x:'+String(blockedEnd.scene_exit_ref),targetHandle:'in',type:'actions',data:{...branchData(id,'blocked'),machineId:undefined},style:{stroke:'var(--graph-route)',strokeWidth:2.5,strokeDasharray:'var(--graph-route-dash)'},markerEnd:{type:MarkerType.Arrow,color:'#4c9ce5'}});}
     const blocked = shownFlow ? blockedDestination(flowPrimaryPath(r), alias!) : undefined;
     if (shownFlow && blocked && scene.states.some(s => s.state_id === blocked)) {
       const edgeId = `blocked:${r.route_id}:${r.from_states[0]}`;
@@ -830,6 +857,13 @@ export function LogicCanvas({
         targetHandle:entryPort(edgeId,"f:"+alias,"blocked",blocked),reconnectable:"target",type:"actions",
         data:branchData(edgeId,"blocked"),style:{stroke:"#4c9ce5",strokeWidth:2.5,strokeDasharray:"7 5"},
         markerEnd:{type:MarkerType.ArrowClosed,color:"#4c9ce5"}});
+    }
+    if(target?.startsWith('exit:')){
+      const exitId=target.slice(5);if(!sceneExits(scene).some(e=>e.scene_exit_id===exitId))return;
+      (shownFlow?r.from_states.slice(0,1):r.from_states).forEach(source=>{
+        const id=`scene-ending:${r.route_id}:${source}`;
+        edges.push({id,source:shownFlow?'f:'+alias:'s:'+source,sourceHandle:shownFlow?'out':r.route_id,target:'x:'+exitId,targetHandle:'in',type:'actions',style:{stroke:'var(--graph-route)',strokeWidth:2.5,strokeDasharray:'var(--graph-route-dash)'},markerEnd:{type:MarkerType.Arrow,color:'#4c9ce5'},data:{...branchData(id,'after'),machineId:undefined}});
+      });return;
     }
     if (
       target === undefined ||
@@ -878,6 +912,13 @@ export function LogicCanvas({
     return [...saved.filter(id=>ids.includes(id)),...ids.filter(id=>!saved.includes(id))];
   };
   for(const edge of edges){
+    if(edge.target.startsWith('x:')){
+      edge.data={...edge.data,obstacles:nodes.filter(n=>n.type!=='machine').map(n=>({id:n.id,...bounds(n.id)}))};
+      const route=scene.machine_logic.routes.find(r=>r.route_id===edge.id.split(':')[1]);
+      const chain=route&&linearResponse(flowPrimaryPath(route));
+      const ending=edge.id.startsWith('blocked:')||edge.id.startsWith('when_false:')?chain?.blockedTerminal:chain?.terminal;
+      if(ending&&selection.kind==='route'&&selection.id===route?.route_id&&selection.nodeId===ending.node_id){edge.className='scene-origin-selected';edge.style={...edge.style,strokeWidth:4.5};}
+    }
     const targetBox=bounds(edge.target),handle=edge.targetHandle??"";
     const state=edge.target.startsWith("s:"),top=handle.startsWith("entry-top"),left=handle.includes("-left:");
     const corner=handle.split(":")[0];
@@ -1007,6 +1048,15 @@ export function LogicCanvas({
       x: event.clientX,
       y: event.clientY,
     });
+    if(tool==='exit'){
+      if(!exitDraft?.target){placeGoToDraft(point,machine);return;}
+      if(!exitDraft.name.trim()){invalidExit?.('Enter a name for Go to Scene.');return;}
+      const previous=new Set(sceneExits(scene).map(e=>e.scene_exit_id));let id='';
+      apply((_s,d)=>[createSceneExit(d,scene.scene_id,exitDraft.target,exitDraft.name)],()=>{setTool('select');select({kind:'sceneExit',id});},(l,result)=>{
+        const added=sceneExits(result.document.scenes.find(s=>s.scene_id===scene.scene_id)!).find(e=>!previous.has(e.scene_exit_id));if(!added)throw Error('Exit creation did not return a new identity.');id=added.scene_exit_id;
+        const next=structuredClone(l);next.scenes[scene.scene_id]??={machines:{},states:{}};(next.scenes[scene.scene_id].exitNodes??={})[id]=point;if(machine)((next.goToOwners??={})[scene.scene_id]??={})[id]=machine;return next;
+      });return;
+    }
     if (tool === "flow") {
       placeNewFlow(point);
     } else if (tool === "machine") {
@@ -1063,6 +1113,7 @@ export function LogicCanvas({
     );
   }
   function connect(connection: Connection) {
+    if(!wire.allowed())return;
     if (
       connection.source?.startsWith("s:") &&
       connection.sourceHandle?.startsWith("draft:") &&
@@ -1088,7 +1139,7 @@ export function LogicCanvas({
                   added.id,
                   layout.scenes[s.scene_id]?.flowChecks?.[connection.target!.slice(2)],
                 )
-              : [connectRoute(staged, added.id, connection.target!.slice(2))]),
+              : [connection.target!.startsWith('x:')?bindSceneExit(staged,added.id,connection.target!.slice(2)):connectRoute(staged, added.id, connection.target!.slice(2))]),
           ];
         },
         undefined,
@@ -1131,6 +1182,8 @@ export function LogicCanvas({
       );
       return;
     }
+    if(connection.target?.startsWith('x:')&&connection.source?.startsWith('s:')&&connection.sourceHandle){apply(s=>[bindSceneExit(s,connection.sourceHandle!,connection.target!.slice(2))]);return;}
+    if(connection.target?.startsWith('x:')&&connection.source?.startsWith('f:')){const route=uses(scene,connection.source.slice(2))[0]?.route;if(route&&['out','blocked'].includes(connection.sourceHandle??''))apply(s=>[bindFlowSceneExit(s,route.route_id,connection.source!.slice(2),connection.sourceHandle!,connection.target!.slice(2))]);return;}
     if (!connection.target?.startsWith("s:")) return;
     const target = connection.target.slice(2);
     if(connection.source?.startsWith('b:')){
@@ -1216,11 +1269,12 @@ export function LogicCanvas({
       edgeTypes={edgeTypes}
       onNodesChange={onNodesChange}
       onConnect={connect}
+      connectionLineComponent={wire.line} onConnectStart={wire.start}
       isValidConnection={(c) =>
         !!c.source &&
         !!c.target &&
         (!reconnectTarget.current || c.target === reconnectTarget.current) &&
-        (c.target.startsWith("s:")
+        (c.target.startsWith('x:') ? !!sceneExits(scene).find(e=>e.scene_exit_id===c.target!.slice(2))&&((c.source.startsWith('s:')&&!c.sourceHandle?.startsWith('behavior.'))||(c.source.startsWith('f:')&&['out','blocked'].includes(c.sourceHandle??''))) : c.target.startsWith("s:")
           ? isStatePort(c.targetHandle) &&
             (c.sourceHandle?.startsWith("draft:")
               ? !!scene.machine_logic.machines
@@ -1257,10 +1311,11 @@ export function LogicCanvas({
       nodesConnectable={editable}
       onPaneClick={(event) => place(event)}
       onNodeClick={(event, node) => {
+        if(node.type==="sceneExit"){select({kind:"sceneExit",id:node.id.slice(2)});return;}
         if(node.type==="behaviorDecision"){select({kind:"route",id:node.id.slice(2)});return;}
         if (
           node.type === "machine" &&
-          (tool === "state" || tool === "flow") &&
+          (tool === "state" || tool === "flow" || tool === "exit") &&
           !(event.target as Element).closest(".machine-handle")
         )
           place(event, node.id.slice(2));
@@ -1291,7 +1346,7 @@ export function LogicCanvas({
             flow.screenToFlowPosition({ x: event.clientX, y: event.clientY }),
             id,
           );
-        } else if (tool === "action" && /^(route|flow-in|blocked|check|when_true|when_false):/.test(edge.id)) {
+        } else if (tool === "action" && /^(route|scene-ending|flow-in|blocked|check|when_true|when_false):/.test(edge.id)) {
           const element=(event.target as Element).closest('.react-flow__edge')?.querySelector<SVGPathElement>('.react-flow__edge-path');
           if(!element)return;
           const point=flow.screenToFlowPosition({x:event.clientX,y:event.clientY});
@@ -1314,7 +1369,7 @@ export function LogicCanvas({
           kind:
             node.type === "machine"
               ? "machine"
-              : node.type === "behaviorDecision" ? "route" : node.type === "flow"
+              : node.type === "sceneExit" ? "sceneExit" : node.type === "behaviorDecision" ? "route" : node.type === "flow"
                 ? "flow"
                 : node.type === "entry"
                   ? "entry"
@@ -1360,7 +1415,8 @@ export function LogicCanvas({
                 : previous;
             });
           move("machine", id, node.position, origin ?? undefined);
-        } else if (node.type === "behaviorDecision" || node.type === "flow")
+        } else if(node.type==="sceneExit"){const parent=flow.getNode(node.parentId??'');move("sceneExit",node.id.slice(2),{x:node.position.x+(parent?.position.x??0),y:node.position.y+(parent?.position.y??0)});}
+        else if (node.type === "behaviorDecision" || node.type === "flow")
           move("flow", node.id.slice(2), node.position);
         dragStart.current = null;
       }}

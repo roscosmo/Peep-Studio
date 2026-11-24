@@ -1,0 +1,6 @@
+import {SceneDestinationField,type CreateDestination} from './SceneDestinationField';
+import type {DocumentResult} from './model';
+import type {GoToDraft} from './layout';
+export function GoToDraftProperties(p:{createScene?:CreateDestination;doc:DocumentResult;sceneId:string;id:string;draft:GoToDraft;busy:boolean;rename:(name:string)=>void;configure:(target:string)=>void;remove:()=>void;showNode?:()=>void}){
+ return <section data-exit-id={p.id}><h2>Go to Scene</h2><label>Name<input aria-label="Exit name" key={p.id+p.draft.name} defaultValue={p.draft.name} maxLength={96} disabled={p.busy} onBlur={e=>{const name=e.target.value.trim();if(name&&name!==p.draft.name)p.rename(name);}}/></label><SceneDestinationField doc={p.doc} sceneId={p.sceneId} value="" disabled={p.busy} ariaLabel="Exit destination Scene" create={p.createScene} change={p.configure}/><p>Choose a destination to connect this node.</p>{p.showNode&&<button onClick={p.showNode}>Show Go to Scene node</button>}<button className="danger" disabled={p.busy} onClick={p.remove}>Remove Go to Scene</button></section>;
+}

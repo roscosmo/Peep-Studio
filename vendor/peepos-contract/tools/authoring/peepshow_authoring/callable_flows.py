@@ -16,6 +16,7 @@ CAPABILITY = dict(field='machine_logic.flowcharts', discriminator='parameters_an
     writer_policy='caller_must_already_own_resolved_target',
     contexts=['ordinary_machine','shared_behavior'], project_definitions=True,
     legacy_fixed_reference_flows='unchanged', host_preview=True, runtime=False, export=False,
+    runtime_encoded=False, build_projection='expand_bounded_calls_to_terminal_response_program', build_supported=True,
     trace_field='machine_execution.trace[].terminal_response.node_path',
     call_path_format='<call-node>/<flowchart-id>/<helper-node>', trace_action_completion=False)
 

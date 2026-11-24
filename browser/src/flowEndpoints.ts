@@ -1,4 +1,5 @@
 import type {Command, Logic, Route} from './model';
+import {linearResponse} from './model';
 import {finishGraphFlowEnds} from './flowEnds';
 
 /** Remove only unused, empty implementation endpoints, never authored nodes.
@@ -8,6 +9,7 @@ import {finishGraphFlowEnds} from './flowEnds';
 export function cleanFlowEndpoints(route: Route): Route {
   const response = route.response;
   if (!response?.nodes.some(n=>n.kind==='call')) return route;
+  const path=linearResponse(route),unfinishedEnd=path&&!path.connected?path.terminal.node_id:undefined;
   const references = new Set<string>([response.root]);
   const visit = (value: unknown): void => {
     if (typeof value==='string') references.add(value);
@@ -19,7 +21,7 @@ export function cleanFlowEndpoints(route: Route): Route {
   const nodes = response.nodes.filter(n=>!(n.kind==='return'
     && /^(destination|end|clear_end|blocked_end|output_end_[0-9]+)$/.test(n.node_id)
     && Object.keys(n).every(k=>k==='node_id'||k==='kind')
-    && !references.has(n.node_id)));
+    && !references.has(n.node_id)&&n.node_id!==unfinishedEnd));
   return nodes.length===response.nodes.length ? route : {...route,response:{...response,nodes}};
 }
 export function cleanFlowGraphEndpoints(graph: Logic): Logic {

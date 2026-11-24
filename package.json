@@ -10,6 +10,7 @@
     "browser:dev": "npm run browser:verify && vite --config browser/vite.config.mts",
     "browser:build": "npm run browser:verify && tsc -p browser/tsconfig.json && vite build --config browser/vite.config.mts",
     "test:browser": "node tests/run-browser-tests.cjs",
+    "test:browser:authoring": "npm run browser:build && node tests/run-browser-authoring-ui.cjs",
     "contracts:sync": "node scripts/sync-peepos-contract.cjs",
     "contracts:verify": "node scripts/sync-peepos-contract.cjs --verify",
     "test:contracts": "node --test tests/contract-sync.test.cjs",

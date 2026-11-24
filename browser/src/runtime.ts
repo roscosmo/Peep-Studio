@@ -1,9 +1,12 @@
 import pin from "../runtime-release.json";
+import {setTargetAuthoring} from './targetCapabilities';
+import {diagnostics,authoredPath,type TraceMeta} from './diagnostics';
 export class PublicError extends Error {
   constructor(
     readonly code: string,
     message: string,
     readonly details?: unknown,
+    readonly operationId?: string,
   ) {
     super(`${code}: ${message}`);
   }
@@ -17,12 +20,15 @@ export class BrowserRuntime {
   private tail: Promise<unknown> = Promise.resolve();
   private worker: Worker;
   private failure: Error | null = null;
+  private closed=false;
   private failureListeners = new Set<(error: Error) => void>();
   constructor() {
     this.worker = new Worker(
       new URL(`${import.meta.env.BASE_URL}peepos/${pin.revision}/worker.js`, location.href),
       { type: "module" },
     );
+    diagnostics.count('worker.created');
+    diagnostics.adjustGauge('worker.instances',1);
     this.worker.onmessage = ({ data }) => {
       const pending = this.pending.get(data.id);
       if (!pending) return;
@@ -49,32 +55,47 @@ export class BrowserRuntime {
   private fail(error: Error) {
     if (this.failure) return;
     this.failure = error;
+    if(!this.closed)diagnostics.count('worker.failures');
     for (const p of this.pending.values()) p.reject(error);
     this.pending.clear();
     for (const listener of this.failureListeners) listener(error);
   }
   onFailure(listener: (error: Error) => void): () => void {
     this.failureListeners.add(listener);
+    diagnostics.adjustGauge('worker.failureListeners',1);
     if (this.failure) listener(this.failure);
     return () => {
-      this.failureListeners.delete(listener);
+      if(this.failureListeners.delete(listener))diagnostics.adjustGauge('worker.failureListeners',-1);
     };
   }
-  private send(kind: string, request?: unknown): Promise<any> {
+  private send(kind: string, request?: unknown, meta:TraceMeta={}): Promise<any> {
+    const body=request as {operation?:string;params?:Record<string,unknown>}|undefined;
+    const operation=body?.operation??kind;
+    const trace=diagnostics.begin(`${kind}.${operation}`,{...meta,revision:typeof body?.params?.project_revision==='number'?body.params.project_revision:meta.revision,path:body?.params?authoredPath(body.params):meta.path});
     const job = this.tail.then(
       () =>
         new Promise((resolve, reject) => {
+          trace.start();
           if (this.failure) {
             reject(this.failure);
             return;
           }
           const id = ++this.sequence;
+          if(operation==='project.apply_commands')diagnostics.count('semantic.requests');
+          if(operation==='project.build_package')diagnostics.count('build.requests');
+          if(operation==='project.preview_reset')diagnostics.count('preview.resets');
+          if(operation==='project.scene_thumbnails')diagnostics.count('thumbnail.requests');
+          if(/^project\.render/.test(operation))diagnostics.count('framebuffer.renderRequests');
           this.pending.set(id, { resolve, reject });
-          this.worker.postMessage({ id, kind, request });
+          try{this.worker.postMessage({ id, kind, request });}catch(error){this.pending.delete(id);reject(error);}
         }),
     );
-    this.tail = job.catch(() => undefined);
-    return job;
+    const measured=job.then((result:any)=>{
+      if(kind==='rpc'&&result.ok===false)throw new PublicError(result.error.code,result.error.message,result.error.details,trace.id);
+      trace.finish();return result;
+    }).catch(error=>{trace.finish('error',error instanceof PublicError?error.code:'CLIENT_ERROR');if(error instanceof PublicError&&!error.operationId)throw new PublicError(error.code,error.message.replace(error.code+': ',''),error.details,trace.id);throw error;});
+    this.tail = measured.catch(() => undefined);
+    return measured;
   }
   async initialize() {
     const result = await this.send("init");
@@ -85,18 +106,20 @@ export class BrowserRuntime {
       result.manifest.contract_snapshot_revision !== pin.revision
     )
       throw Error("Browser runtime does not match the pinned contracts.");
+    setTargetAuthoring(result.hello.target_authoring);
     return result.hello;
   }
   async rpc<T = any>(
     operation: string,
     params: Record<string, unknown> = {},
+    trace:TraceMeta={},
   ): Promise<T> {
     const envelope = await this.send("rpc", {
       protocol_version: 1,
       id: crypto.randomUUID(),
       operation,
       params,
-    });
+    },trace);
     if (!envelope.ok)
       throw new PublicError(
         envelope.error.code,
@@ -112,6 +135,9 @@ export class BrowserRuntime {
     return this.send("transport", { operation, ...params });
   }
   close() {
+    if(this.closed)return;this.closed=true;
+    diagnostics.count('worker.closed');
+    diagnostics.adjustGauge('worker.instances',-1);
     this.worker.terminate();
     this.fail(
       new PublicError("BROWSER_BACKEND_UNAVAILABLE", "Browser backend closed."),

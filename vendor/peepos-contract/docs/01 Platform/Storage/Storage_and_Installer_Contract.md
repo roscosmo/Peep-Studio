@@ -2,6 +2,49 @@
 
 This document defines active HW6 storage ownership, flash behavior, region model, USB staging/export mode, and installer isolation. Retained HW5 behavior must be revalidated on HW6.
 
+### Install browser (2026-11-23)
+
+Product Install entry uses a metadata-only staging-directory listing. This is
+distinct from the legacy candidate-validation SCAN operation: listing must not
+enter Installer, retire the paused package, validate through shared runtime
+scratch, erase/program flash or remove Resume. Storage publishes a bounded
+filename snapshot after closing FileX/LevelX and parking its owner. UI/Display
+read it only after workflow completion; navigation is locked while it changes.
+
+The initial browser holds eight root-directory `.egg` filenames of up to 127
+bytes each, in directory order. Other files are ignored. Additional or longer
+names are counted as omitted and the browser reports that limitation; names
+are never truncated for file selection. Firmware uses fixed storage, no heap.
+
+Selecting a filename opens confirmation. B cancels without retiring anything.
+Only A on confirmation enters the existing package-retirement/Installer path.
+Storage then reopens that exact filename, performs full validation, and continues
+to installation only on success. A missing/invalid selected file fails; another
+file is never substituted. Candidate discovery, validation and loading apply the
+same explicit filename filter, allowing other staged eggs to coexist. The
+unselected legacy scanner retains its single-candidate behavior.
+
+Install confirmation ends the paused session even if subsequent validation
+fails; existing installed-slot protection and transaction rules still apply.
+Launch remains a separate action after successful installation. Native tests
+cover non-destructive workflow routing, navigation/cancel, exact-name reopening,
+missing-file refusal and validation-to-install continuation. Hardware acceptance
+of the confirmed-install path is pending. The user confirmed listing, cancel,
+and Resume on hardware.
+
+The scan-to-install callback can start another asynchronous validation job under
+the same workflow sequence. Completion of the old scan must not finish the UI
+workflow while that new job owns storage. The storage service records the
+completed kind before invoking the callback and retains the workflow if the
+callback transfers ownership to an active different-kind job of the same
+sequence. Normal terminal failures and stale-sequence checks remain unchanged.
+The triggering hardware capture showed workflow 4 ended with TX_NOT_DONE,
+STAGED_INSTALL abandoned and install/erase counts zero. The native continuation
+regression now services both real admission tokens through success, scan failure,
+install-validation failure and cancellation, checking no premature or duplicate
+terminal result. The Debug build passes; successful hardware installation is
+still required.
+
 For execution-level USB bring-up and regression recovery steps, use [[USB_MSC_Bring-up_and_Recovery_Runbook]].
 
 Developer USB mode and the MSC/CDC personality split are defined in [[USB_Development_Mode_Contract]].

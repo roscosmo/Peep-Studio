@@ -1,7 +1,16 @@
 # PeepOS contract snapshot for Studio
 
-Read this file first and [API143 reusable actor presentation](../docs/03%20Engine%20API/Reusable_Behavior_Presentation.md), then [the API140 combat handoff](../docs/03%20Engine%20API/Combat_API140_GUI_Handoff.md)
-and [the current authoring/debugger handoff](../docs/11%20Development%20Tools/Preview_Debugger_API134_GUI_Handoff.md).
+Read this file first, then the
+[API153 target-scoped authoring contract](../docs/03%20Engine%20API/Studio_API153_Target_Authoring_Contract.md).
+It defines the creatable HW6 palette, compatibility-source behavior and the
+independent author/save, strict-preview, build, installed-runtime and hardware
+qualification fields. The
+[API152 Studio capability audit](../docs/03%20Engine%20API/Studio_API152_Capability_Audit.md)
+is the detailed audit that led to that contract.
+Use the [API143 reusable actor presentation](../docs/03%20Engine%20API/Reusable_Behavior_Presentation.md),
+[API140 combat handoff](../docs/03%20Engine%20API/Combat_API140_GUI_Handoff.md)
+and [authoring/debugger handoff](../docs/11%20Development%20Tools/Preview_Debugger_API134_GUI_Handoff.md)
+only for their narrower implementation history and detail.
 The [general backend handoff](../docs/11%20Development%20Tools/Peep_Studio_Current_Backend_Handoff.md)
 contains chronological API increments: older unsupported statements are historical,
 not overrides of a newer, specifically qualified contract.
@@ -16,8 +25,10 @@ from the remaining distance/ranged-query work.
 For API143 live authored inversion and explicit preview restart reasons, read
 [the live visual editing contract](../docs/11%20Development%20Tools/Live_Visual_Editing_API119.md).
 
-For API150 Animated Move execution and its pending hardware test, read
+For API150 Animated Move design and lifecycle detail, read
 [the Animated Move contract](../docs/03%20Engine%20API/Animated_Move_Design.md).
+The API153 target contract records the corrected hardware status and current
+context limits. Projectile status is likewise summarized there.
 
 PeepOS owns these files. Studio imports a read-only-in-practice reference snapshot
 at one full Git commit SHA; edits originate here and are explicitly reimported.
@@ -52,8 +63,16 @@ capabilities, validation diagnostics and final package readiness together.
 Authoring/save, preview, device export and physical hardware qualification are
 separate claims. Plans (including Chapter 1), deferred sections and historical
 handoffs never enable features. API140's admitted combat export subset supersedes
-API139's lack of combat export; full combat hardware qualification is still pending.
+API139's lack of combat export. Use the API153 target contract for current
+palette decisions and the API152 audit for the detailed capability inventory.
 Keep the worker's API version consistent with the contract revision you consume.
+
+For HW6 Studio integration, host preview alone is not an authoring grant. The
+normal palette must expose only semantics with a complete public author, preview,
+package-build and installed-runtime path for the selected target. Structurally
+valid unfinished use of those supported semantics remains saveable; a semantic
+that the target cannot build must not be offered merely because host preview can
+run it. API153 implements that target-scoped integration plan.
 
 ## Maintaining the list
 
@@ -95,5 +114,5 @@ cell, distance, ranged-targeting and presentation facilities. They grant no new
 discovery capabilities; Studio must wait for the versioned implementation contract.
 
 The [API143 Studio authoring audit](../docs/03%20Engine%20API/Studio_API143_Authoring_Audit.md)
-records reproduced linked-flow duplication, live inversion and visibility-latency
-limitations plus planned corrections. It does not declare those corrections shipped.
+records the historical linked-flow duplication, live inversion and
+visibility-latency investigation. The API152 audit supersedes its status summary.

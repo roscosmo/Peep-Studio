@@ -15,7 +15,8 @@ CAPABILITY = dict(
         end_exclusive=True, midnight_wrap=True, unavailable_range_result=False,
         reconciliation_field='time_reconcile', automatic_polling=False),
     composition='connected_decision_nodes', inverse='when_false',
-    host_preview=True, runtime=False, export=False)
+    host_preview=True, runtime=False, export=False, runtime_encoded=False,
+    build_projection='host_guard_lowering_only', build_supported=False)
 
 
 def is_condition(value):

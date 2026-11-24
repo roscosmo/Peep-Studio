@@ -17,6 +17,7 @@ app.whenReady().then(async()=>{try{
  const expected=groups.map(group=>({...group,members:group.members.filter(m=>m.entity_ref!==deleted)}));
  const commands=deleteMapObjects(scene(),[deleted]);if(commands.length!==4)throw Error('Only affected groups should be updated');await apply(commands);
  if(JSON.stringify(g.gameplayGroups(scene()))!==JSON.stringify(expected))throw Error('Membership/order mismatch');
+ if(b.objectBehavior(scene(),deleted)||(scene().world?.entities??[]).some(e=>e.entity_id===deleted))throw Error('Deleted object/instance survived');
  const after=JSON.stringify(d.document);d=await r.rpc('project.undo',{project_revision:d.project_revision});if(JSON.stringify(d.document)!==before)throw Error('Single undo did not restore entire deletion');
  d=await r.rpc('project.redo',{project_revision:d.project_revision});if(JSON.stringify(d.document)!==after)throw Error('Redo mismatch');
  await r.rpc('project.save',{project_revision:d.project_revision});const archive=await r.transport('project.export',{root:imp.root});const reopened=await r.transport('project.import',{data_base64:archive.data_base64});d=await r.rpc('project.load',{path:reopened.root});if(JSON.stringify(d.document)!==after)throw Error('Save/reopen changed source');

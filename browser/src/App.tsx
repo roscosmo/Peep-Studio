@@ -1,8 +1,14 @@
+import {GoToDraftProperties} from './GoToDraftProperties';
+import {NewSceneExitProperties,type NewExitDraft} from './NewSceneExitProperties';
+import {SceneExitProperties} from './SceneExitProperties';
+import {sceneExits,createSceneExit,bindSceneExit,exitName,namedExit,exitUses} from './sceneExits';
+import {SceneProperties} from './SceneProperties';
 import {cleanFlowEndpointCommands} from './flowEndpoints';
 import {TargetFields} from './TargetFields';
 import {targetCheck} from './targetAuthoring';
 import {buildGame, downloadGame} from "./buildGame";
 import runtimePin from "../runtime-release.json";
+import {targetContextAllowed} from './targetCapabilities';
 import {objectName,synchronizeObjectNames} from "./objectNames";
 import {GroupHierarchy,objectDrag} from "./GroupMembers";
 import {flowPlacements} from "./flowPlacements";
@@ -63,6 +69,12 @@ import { FlowInspector } from "./FlowInspector";
 import { InspectorPanel, ProjectPanel } from "./InspectorPanel";
 import { EmulatorDock } from "./EmulatorDock";
 import { StudioSettings } from "./StudioSettings";
+import {PerformanceTracking,exportDiagnostics} from './DiagnosticsPanel';
+import {diagnostics,type TraceMeta} from './diagnostics';
+import {SceneOverview} from './SceneOverview';
+import {sceneEditingView,newSceneCommand,addedScene} from './sceneAuthoring';
+import {EntryThumbnails,type EntryFrame} from './entryThumbnails';
+import type {Viewport} from '@xyflow/react';
 import { definitionFor, removePlacement } from "./flowAuthoring";
 import {
   AssetsWorkspace,
@@ -87,7 +99,7 @@ import {
   unfinishedConnection,
   issueTarget,
 } from "./authoringFeedback";
-import { BrowserRuntime, fromBase64, toBase64 } from "./runtime";
+import { BrowserRuntime, PublicError, fromBase64, toBase64 } from "./runtime";
 import { PreviewHost, visualRestartReason, type Preview } from "./preview";
 import { getBrowserSession } from "./browserSession";
 import { operationError } from "./operationErrors";
@@ -158,9 +170,13 @@ function NameField({
   );
 }
 export default function App() {
+  const [entryThumbnails]=useState(()=>new EntryThumbnails());
+  const overviewView=useRef<Viewport|undefined>(undefined);
+  const [overviewInspector,setOverviewInspector]=useState<HTMLDivElement|null>(null);
   const journal = useRef(new EditHistory());
   const [layout, setLayout] = useState<Layout>(emptyLayout);
   function publishLayout() {
+    diagnostics.count('layout.published');
     setLayout(journal.current.layout);
     setUnsaved(
       !!current.current?.dirty || nameDirty.current || journal.current.dirty,
@@ -241,8 +257,8 @@ export default function App() {
   const [triggerState, setTriggerState] = useState<string | null>(null),
     [input, setInput] = useState("BUTTON_A"),
     [eventKind, setEventKind] = useState("press");
-  const [workspace, setWorkspace] = useState<"logic" | "scene" | "assets" | "map">(
-    "logic",
+  const [workspace, setWorkspace] = useState<"scenes" | "logic" | "scene" | "assets" | "map">(
+    "scenes",
   );
   const [placementTool, setPlacementTool] = useState<PlacementTool>(
     "select",
@@ -252,10 +268,12 @@ export default function App() {
     sceneId: string;
     routeId: string;
     flowId?: string;
+    exitId?: string;
+    nodeId?: string;
     token: number;
   } | null>(null);
   const focusSequence = useRef(0);
-  function showConnection(sceneId: string, routeId?: string, flowId?: string) {
+  function showConnection(sceneId: string, routeId?: string, flowId?: string,nodeId?:string) {
     setSceneId(sceneId);
     switchWorkspace("logic");
     sessionEvent({ type: "return" });
@@ -263,22 +281,31 @@ export default function App() {
     selected({
       kind: flowId ? "flow" : routeId ? "route" : "scene",
       id: flowId ?? routeId ?? sceneId,
+      nodeId,
     });
     if (routeId)
       setFocusConnection({
         sceneId,
         routeId,
         flowId,
+        nodeId,
         token: ++focusSequence.current,
       });
   }
+  function showGoToScene(sceneId:string,exitId:string){
+    setSceneId(sceneId);switchWorkspace('logic');setInspector(true);selected({kind:'sceneExit',id:exitId});
+    setFocusConnection({sceneId,routeId:'',exitId,token:++focusSequence.current});
+  }
+  const [exitDraft,setExitDraft]=useState<NewExitDraft>({name:'Go to Scene',target:'',error:''});
+  useEffect(()=>setExitDraft({name:'Go to Scene',target:'',error:''}),[sceneId]);
   const [assetInspector,setAssetInspector]=useState<HTMLDivElement|null>(null);
   const [placementInspector,setPlacementInspector]=useState<HTMLDivElement|null>(null);
   const [mapInspector, setMapInspector] = useState<HTMLDivElement|null>(null);
   const [selectedMap, setSelectedMap] = useState("");
   const mapMemory = useRef<MapMemory>({});
   const file = useRef<HTMLInputElement>(null);
-  function switchWorkspace(value: "logic" | "scene" | "assets" | "map") {
+  function switchWorkspace(value: "scenes" | "logic" | "scene" | "assets" | "map") {
+    diagnostics.count(`view.workspace.${value}`);
     sessionEvent({ type: "return" });
     setWorkspace(value);
     if(value === "map") setInspector(true);
@@ -364,12 +391,17 @@ export default function App() {
     );
   }
 
-  function adopt(result: DocumentResult, opened = false) {
+  function adopt(result: DocumentResult, opened = false, commands?:Command[]) {
+    if(opened){entryThumbnails.reset();overviewView.current=undefined;}
+    else if(result.project_revision!==current.current?.project_revision)entryThumbnails.changed(result.document.scenes.map(s=>s.scene_id),commands);
+    const trace=diagnostics.begin('ui.stateScheduled',{revision:result.project_revision});trace.start();
     sessionEvent({ type: opened ? "loaded" : "updated", document: result });
     setUnsaved(result.dirty || nameDirty.current || journal.current.dirty);
+    trace.finish();
   }
   const perform = useCallback(
-    (work: () => Promise<void>, quiet = false, requiresProject = true, routineEdit = false) => {
+    (work: (trace:TraceMeta) => Promise<void>, quiet = false, requiresProject = true, routineEdit = false) => {
+      const trace=diagnostics.begin(quiet?'ui.preview':routineEdit?'ui.edit':'ui.operation',{revision:current.current?.project_revision});
       const generation = sessionGeneration.current;
       if (!quiet) {
         if(routineEdit)setUpdating(count=>count+1);
@@ -388,12 +420,14 @@ export default function App() {
               sessionGeneration.current,
             )
           )
-            return;
-          return work();
+            {trace.finish('cancelled');return;}
+          trace.start();return work({parentId:trace.id});
         })
         .catch(async (cause) => {
           const failure = operationError(cause);
-          setError(failure.message);
+          trace.finish('error',cause instanceof PublicError?cause.code:'CLIENT_ERROR');
+          const operationId=cause instanceof PublicError?cause.operationId:undefined;
+          setError(`${failure.message} · Operation ${operationId??trace.id}`);
           setShowProblems(failure.showProblems);
           if (failure.sessionLost || sessionRef.current.phase === "loading") {
             sessionEvent({
@@ -432,6 +466,7 @@ export default function App() {
           }
         })
         .finally(() => {
+          trace.finish();
           if (!quiet) {
             if(routineEdit)setUpdating(count=>count-1);
             else {pending.current--;setBusy(pending.current > 0);}
@@ -551,9 +586,12 @@ export default function App() {
     if (!isRunning) return;
     let cancelled = false,
       timer: ReturnType<typeof setTimeout>;
+    let timerPending=false;
     const schedule = () => {
+      timerPending=true;diagnostics.adjustGauge('preview.timers',1);
       timer = setTimeout(
         () => {
+          timerPending=false;diagnostics.adjustGauge('preview.timers',-1);
           void perform(async () => {
             if (cancelled || !running.current) return;
             const now = performance.now();
@@ -573,6 +611,7 @@ export default function App() {
     return () => {
       cancelled = true;
       clearTimeout(timer);
+      if(timerPending)diagnostics.adjustGauge('preview.timers',-1);
     };
   }, [isRunning, perform]);
   const displayDoc=useMemo(()=>doc?behaviorDocument(doc):null,[doc]);
@@ -581,6 +620,7 @@ export default function App() {
     doc?.document.scenes[0];
   const scene = useMemo(()=>rawScene?withActionDrafts(behaviorScene(rawScene),layout):undefined,[rawScene,layout]);
   function selected(s: Selection) {
+    diagnostics.count('view.selections');
     if(s.kind === "map") setSelectedMap(s.id);
     sessionEvent({ type: "return" });
     setFocusConnection(null);
@@ -595,15 +635,16 @@ export default function App() {
     after?: () => void,
     layoutChange?: (layout: Layout, result: DocumentResult) => Layout,
   ) {
-    return perform(async () => {
+    return perform(async (trace) => {
       const document = current.current!;
       if (document.document.project.execution_semantics !== "terminal_order_v1")
         throw Error(
           "This first browser editor preserves older projects without editing them.",
         );
-      const latest = document.document.scenes.find(
+      const source = document.document.scenes.find(
         (s) => s.scene_id === sceneId,
       )!;
+      const latest=sceneEditingView(source);
       const drafted=extractActionDrafts(latest,build(withActionDrafts(behaviorScene(latest),journal.current.layout),document),journal.current.layout);
       const naming=synchronizeObjectNames(document,cleanUnusedCells(document,latest,translateBehaviorCommands(latest,drafted.commands)),drafted.layout.objectNameModes);
       const commands=cleanFlowEndpointCommands(naming.commands);
@@ -613,16 +654,17 @@ export default function App() {
         "Stopped because gameplay logic changed. Run starts the updated version.",
       );
       const params={project_revision:document.project_revision,commands};
-      const result = visual ? await host.current!.applyVisualEdit("project.apply_commands",params) : await runtime.current!.rpc<DocumentResult>("project.apply_commands",params);
+      const result = visual ? await host.current!.applyVisualEdit("project.apply_commands",params,trace) : await runtime.current!.rpc<DocumentResult>("project.apply_commands",params,trace);
       if(visual)finishVisualEdit(result);
       const nextLayout = pruneLayout(
         layoutChange
           ? layoutChange(drafted.layout, result)
           : drafted.layout,
         result,
+        document,
       );
       journal.current.record(result.project_revision !== document.project_revision?"backend":"layout", nextLayout, visual);
-      adopt(result);
+      adopt(result,false,commands);
       publishLayout();
       after?.();
       setSelection(previous=>{if(previous.kind!=='action')return previous;const moved=drafted.actionRemap[previous.id+':'+previous.nodeId+':'+previous.index];return moved?{...previous,...moved}:previous;});
@@ -631,17 +673,17 @@ export default function App() {
   }
   const commitMap: MapCommit = async (build, layoutChange) => {
     let success = false;
-    await perform(async () => {
+    await perform(async (trace) => {
       const document = current.current!;
       const commands = await build(document);
       if(!commands.length) { success=true; return; }
       if(new TextEncoder().encode(JSON.stringify({project_revision:document.project_revision,commands})).length+256>1048576)
         throw Error("This map edit is too large. Edit a smaller region.");
       await stop("Stopped because map artwork changed. Run starts the updated version.");
-      const result = await runtime.current!.rpc<DocumentResult>("project.apply_commands", {project_revision:document.project_revision,commands});
+      const result = await runtime.current!.rpc<DocumentResult>("project.apply_commands", {project_revision:document.project_revision,commands},trace);
       const next = layoutChange ? layoutChange(journal.current.layout,result) : journal.current.layout;
       if(result.project_revision!==document.project_revision)journal.current.record("backend",next);
-      adopt(result);publishLayout();setStatus("Map edited · not saved");success=true;
+      adopt(result,false,commands);publishLayout();setStatus("Map edited · not saved");success=true;
     }, false, true, true);
     return success;
   };
@@ -657,6 +699,30 @@ export default function App() {
     journal.current.record("layout",{...journal.current.layout,mapNames:{...journal.current.layout.mapNames,[id]:name}});
     publishLayout();setStatus("Map renamed · not saved");
   }
+  function updateGoToDraft(sceneId:string,id:string,name?:string,point?:{x:number;y:number},machineId?:string){
+    const next=structuredClone(journal.current.layout);const rows=(next.goToDrafts??={})[sceneId]??={};
+    if(name===undefined&&!point)delete rows[id];else rows[id]={...rows[id],name:name??rows[id]?.name??'Go to Scene',position:point??rows[id]?.position??{x:0,y:0},...(machineId?{machineId}:{})};
+    journal.current.record('layout',next);publishLayout();setStatus('Go to Scene edited · not saved');
+  }
+  function placeGoToDraft(point:{x:number;y:number},machineId?:string){
+    const rows=journal.current.layout.goToDrafts?.[sceneId]??{};let n=1;while(rows['draft_goto_'+n]||sceneExits(current.current!.document.scenes.find(s=>s.scene_id===sceneId)!).some(e=>e.scene_exit_id==='draft_goto_'+n))n++;
+    const id='draft_goto_'+n;updateGoToDraft(sceneId,id,exitDraft.name.trim()||'Go to Scene',point,machineId);setTool('select');selected({kind:'sceneExit',id});
+  }
+  function configureGoToDraft(source:string,id:string,target:string){
+    const draft=journal.current.layout.goToDrafts?.[source]?.[id];if(!draft)return;
+    const previous=new Set(sceneExits(current.current!.document.scenes.find(s=>s.scene_id===source)!).map(e=>e.scene_exit_id));let addedId='';
+    void editProject([createSceneExit(current.current!,source,target,draft.name)],()=>selected({kind:'sceneExit',id:addedId}),result=>{
+      addedId=sceneExits(result.document.scenes.find(s=>s.scene_id===source)!).find(e=>!previous.has(e.scene_exit_id))!.scene_exit_id;
+      const next=structuredClone(journal.current.layout);delete next.goToDrafts![source][id];next.scenes[source]??={machines:{},states:{}};(next.scenes[source].exitNodes??={})[addedId]=draft.position;
+      if(draft.machineId)((next.goToOwners??={})[source]??={})[addedId]=draft.machineId;
+      const oldKey=source+':exit:'+source+':'+id,newKey=source+':exit:'+source+':'+addedId;if(next.sceneOverview?.ports[oldKey]){next.sceneOverview.ports[newKey]=next.sceneOverview.ports[oldKey];delete next.sceneOverview.ports[oldKey];}return next;
+    });
+  }
+  function renameExit(sceneId:string,id:string,name:string){
+    const next=structuredClone(journal.current.layout);next.sceneExitNames=namedExit(next.sceneExitNames??{},sceneId,id,name);
+    journal.current.record('layout',next);publishLayout();setStatus('Exit renamed · not saved');
+  }
+  function selectSceneStart(sceneId:string,id:string){setSceneId(sceneId);switchWorkspace('logic');selected({kind:'entry',id});}
   function attachSceneMap(sceneId:string,assetId:string) {
     void commitMap(d=>{
       const target=d.document.scenes.find(s=>s.scene_id===sceneId)!;
@@ -665,14 +731,46 @@ export default function App() {
       if(!asset)throw Error("Choose an existing map.");return [attachMap(target,asset)];
     });
   }
+  function editProject(commands:Command[],after?:(result:DocumentResult)=>void,changeLayout?:(result:DocumentResult)=>Layout){
+    return perform(async trace=>{
+      const before=current.current!;
+      await stop('Stopped because Scene authoring changed. Run starts the updated version.');
+      const result=await runtime.current!.rpc<DocumentResult>('project.apply_commands',{project_revision:before.project_revision,commands},trace);
+      const next=changeLayout?changeLayout(result):pruneLayout(journal.current.layout,result,before);
+      journal.current.record('backend',next);adopt(result,false,commands);publishLayout();after?.(result);setStatus('Scene edited · not saved');
+    });
+  }
+  async function createDestinationScene(name:string){
+    const before=current.current!;let id:string|undefined;
+    await editProject([{...newSceneCommand(),display_name:name}],result=>{id=addedScene(before,result).scene_id;});
+    return id;
+  }
+  function createScene(point:{x:number;y:number}){
+    const before=current.current!;
+    void editProject([newSceneCommand()],result=>{const s=addedScene(before,result);setSceneId(s.scene_id);selected({kind:'scene',id:s.scene_id});},result=>{
+      const scene=addedScene(before,result),next=pruneLayout(journal.current.layout,result);
+      next.sceneOverview??={positions:{},ports:{}};next.sceneOverview.positions[scene.scene_id]=point;return next;
+    });
+  }
+  function overviewLayout(field:'positions'|'ports',id:string,point:{x:number;y:number}){
+    diagnostics.measure('layout.sceneOverview',()=>{
+      const next=structuredClone(journal.current.layout);next.sceneOverview??={positions:{},ports:{}};next.sceneOverview[field][id]=point;
+      journal.current.record('layout',next);publishLayout();setStatus('Layout edited · not saved');
+    });
+  }
   function move(
-    kind: "state" | "machine" | "flow" | "entry",
+    kind: "state" | "machine" | "flow" | "entry" | "sceneExit",
     id: string,
     point: { x: number; y: number },
     origin?: { x: number; y: number },
   ) {
     const document = current.current;
     if (!document) return;
+    if(kind==='sceneExit'){
+      if(journal.current.layout.goToDrafts?.[sceneId]?.[id]){updateGoToDraft(sceneId,id,undefined,point);return;}
+      const scene=document.document.scenes.find(s=>s.scene_id===sceneId);if(!scene||!sceneExits(scene).some(e=>e.scene_exit_id===id))return;
+      const next=structuredClone(journal.current.layout);next.scenes[sceneId]??={machines:{},states:{}};(next.scenes[sceneId].exitNodes??={})[id]=point;journal.current.record('layout',next);publishLayout();setStatus('Layout edited · not saved');return;
+    }
     const source = document.document.scenes.find((s) => s.scene_id === sceneId);
     const target = source ? behaviorScene(source) : undefined;
     if (!target) return;
@@ -686,7 +784,7 @@ export default function App() {
           : !target.states.some((s) => s.state_id === id)
     )
       return;
-    journal.current.record(
+    diagnostics.measure('layout.move',()=>{journal.current.record(
       "layout",
       moveItem(
         journal.current.layout,
@@ -700,6 +798,7 @@ export default function App() {
     );
     publishLayout();
     setStatus("Layout edited · not saved");
+    },{revision:document.project_revision,path:`scenes[${sceneId}]`});
   }
   function replace(action: () => void) {
     if (current.current && unsaved) setReplacement(() => action);
@@ -747,6 +846,7 @@ export default function App() {
             });
             setTool("select");
             setStatus("New project · not saved");
+            setWorkspace('scenes');
           },
           false,
           false,
@@ -786,6 +886,7 @@ export default function App() {
     setSelection({ kind: "scene", id: loaded.document.project.entry_scene });
     setTool("select");
     setStatus(cleanup.length ? "Opened · obsolete flow endpoints cleaned up · not saved" : "Opened saved project");
+    setWorkspace('scenes');
   }
   function exportGame() {
     setBuilding(true);
@@ -882,6 +983,16 @@ export default function App() {
         journal.current.finish(operation);
         adopt(result);
       } else journal.current.finish(operation);
+      if(selection.kind==='sceneExit'){
+        const restored=journal.current.layout,source=current.current!.document.scenes.find(s=>s.scene_id===sceneId);
+        const exists=restored.goToDrafts?.[sceneId]?.[selection.id]||source&&sceneExits(source).some(e=>e.scene_exit_id===selection.id);
+        if(!exists){
+          const previous=operation==='undo'?step.after:step.before;
+          const draft=Object.keys(restored.goToDrafts?.[sceneId]??{}).find(id=>!previous.goToDrafts?.[sceneId]?.[id]);
+          const configured=Object.keys(restored.scenes[sceneId]?.exitNodes??{}).find(id=>!previous.scenes[sceneId]?.exitNodes?.[id]&&source&&sceneExits(source).some(e=>e.scene_exit_id===id));
+          selected(draft||configured?{kind:'sceneExit',id:(draft??configured)!}:{kind:'scene',id:sceneId});
+        }
+      }
       publishLayout();
       setStatus(
         operation === "undo" ? "Undone · not saved" : "Redone · not saved",
@@ -1068,6 +1179,7 @@ export default function App() {
         } as CSSProperties
       }
     >
+      <PerformanceTracking/>
       <header
         className="app-bar"
         style={{ backgroundColor: chrome, color: chromeText(chrome) }}
@@ -1171,6 +1283,7 @@ export default function App() {
         {editingProject && (
           <>
             <nav className="workspace-tabs" aria-label="Workspace">
+              <button className={workspace==='scenes'?'chosen':''} aria-label="Scene flow" title="Scene flow" aria-pressed={workspace==='scenes'} onClick={()=>switchWorkspace('scenes')}><Workflow size={26}/><span className="sr-only">Scene flow</span></button>
               <button
                 className={workspace === "scene" ? "chosen" : ""}
                 aria-label="Scene"
@@ -1480,6 +1593,11 @@ export default function App() {
               </>
             )}
           </div>
+        ) : doc && workspace==='scenes' ? (
+          <SceneOverview createDestination={createDestinationScene} key={root} doc={doc} layout={layout.sceneOverview} selected={sceneId} busy={busy||!newModel} inspector={overviewInspector} cache={entryThumbnails} view={overviewView} names={layout.sceneExitNames} mapNames={layout.mapNames} drafts={layout.goToDrafts??{}} renameDraft={(s,id,name)=>updateGoToDraft(s,id,name)} removeDraft={(s,id)=>updateGoToDraft(s,id)} configureDraft={configureGoToDraft} renameExit={renameExit} showNode={showGoToScene} attachMap={attachSceneMap} selectStart={selectSceneStart} showUse={(sceneId,routeId,nodeId)=>showConnection(sceneId,routeId,undefined,nodeId)}
+            choose={id=>{setSceneId(id);selected({kind:'scene',id});}} open={id=>{setSceneId(id);selected({kind:'scene',id});switchWorkspace('logic');}}
+            create={createScene} move={(id,p)=>overviewLayout('positions',id,p)} port={(id,p)=>overviewLayout('ports',id,p)} edit={commands=>void editProject(commands)}
+            thumbnails={()=>runtime.current!.rpc<{thumbnails:{scene_id:string;framebuffer:EntryFrame}[]}>('project.scene_thumbnails',{project_revision:current.current!.project_revision})}/>
         ) : doc && workspace === "map" ? (
           <MapWorkspace propertyPreview={preview} livePreview={liveMap&&(isRunning||previewStatus.mode==="paused")?preview:null} focusCamera={selection.kind==="camera"} selectCamera={id=>{setSceneId(id);selected({kind:"camera",id});}} showInspector={()=>setInspector(true)} focusToken={selection} focusObject={selection.kind==="mapObject"?selection.id:undefined} selectObject={(id,target)=>{if(target)setSceneId(target);selected({kind:"mapObject",id});}} chooseScene={id=>{setSceneId(id);selected({kind:"scene",id});}} openScene={()=>{switchWorkspace("scene");selected({kind:"scene",id:scene?.scene_id??"main"});}} sceneId={scene?.scene_id} key={root} artworkSources={layout.artworkSources??{}} doc={doc} names={layout.mapNames??{}} chosen={selectedMap || mapBinding(scene)?.asset_ref || ""} choose={id=>selected({kind:"map",id})}
             openBehavior={(id,sceneId)=>{setSceneId(sceneId);switchWorkspace("logic");const s=doc.document.scenes.find(s=>s.scene_id===sceneId)!;selected({kind:"machine",id:behaviorKey(id,behaviors(s).behaviors.find(b=>b.behavior_id===id)!.machine_logic.machines[0].machine_id)});}}
@@ -1570,6 +1688,7 @@ export default function App() {
                       { id: "state", label: "State", Icon: Square },
                       { id: "action", label: "Action", Icon: Diamond },
                       { id: "flow", label: "Flowchart", Icon: GitBranch },
+                      { id: "exit", label: "Go to Scene", Icon: PanelRightOpen },
                     ] as const)
                 ).map((item) => (
                   <button
@@ -1580,7 +1699,7 @@ export default function App() {
                     className={tool === item.id ? "chosen" : ""}
                     onClick={() => setTool(item.id)}
                     disabled={
-                      !newModel
+                      !newModel || !targetContextAllowed(selection.kind==='flow'?'typed_callable_flow':'ordinary_response')
                     }
                   >
                     {["select", "state"].includes(item.id) ? (
@@ -1595,7 +1714,7 @@ export default function App() {
                   </button>
                 ))}
               </nav>
-              <LogicCanvas
+              <LogicCanvas placeGoToDraft={placeGoToDraft} exitDraft={exitDraft} invalidExit={error=>setExitDraft(d=>({...d,error}))}
                 document={displayDoc!}
                 scene={scene}
                 selection={selection}
@@ -1711,6 +1830,7 @@ export default function App() {
                 <p>{operationError(error).guidance}</p>
               )}
               <p className="operation-error-detail">{error}</p>
+              <button onClick={exportDiagnostics}>Export diagnostics</button>
             </div>
             <button
               aria-label="Dismiss operation error"
@@ -1727,6 +1847,7 @@ export default function App() {
               <button onClick={() => setShowProblems(false)}>Close</button>
             </header>
             {scene && duplicateBehaviorInputs(scene).length>0 && <button className="repair-inputs" onClick={()=>edit((s,d)=>consolidateBehaviorInputs(s,d))}>Combine duplicate behaviour inputs</button>}
+            {!!doc?.target_issues?.length && <section aria-label="Target compatibility issues"><h3>HW6 compatibility</h3><p>This content is preserved for inspection, Save and removal. It is unsupported for this target.</p>{doc.target_issues.map((issue,i)=><article key={i}><strong>{issue.message}</strong><p><code>{issue.path}</code></p><small>{issue.code}</small><button onClick={()=>showBuildIssue(issue)}>Show affected content</button></article>)}</section>}
             {scene && repairBehaviorReferences(scene).length>0 && <button onClick={()=>edit(s=>repairBehaviorReferences(s))}>Repair behaviour flowchart references</button>}
             {feedback.unfinished.length > 0 && (
               <div className="unfinished-list">
@@ -1777,6 +1898,12 @@ export default function App() {
                   return (
                     <article key={i}>
                       <strong>{issue.message}</strong>
+                      {issue.guidance&&<p>{issue.guidance}</p>}
+                      {issue.readiness&&<button onClick={()=>{
+                        const r=issue.readiness!;setSceneId(r.sceneId);switchWorkspace('logic');setInspector(true);setShowProblems(false);setError('');sessionEvent({type:'return'});
+                        selected({kind:r.kind==='entry'?'entry':r.machineId?'machine':'scene',id:r.machineId??r.sceneId});
+                        setTool(r.kind==='entry'?'select':r.kind);
+                      }}>{issue.readiness.kind==='machine'?'Add machine':issue.readiness.kind==='state'?'Add State':'Connect initial State'} in {doc!.document.scenes.find(s=>s.scene_id===issue.readiness!.sceneId)?.display_name}</button>}
                       {issue.collision&&<>
                         <button onClick={()=>{const c=issue.collision!;setInspector(true);setError("");showConnection(c.sceneId,c.routeId,c.flowId);}}>Show collision check</button>
                         <button onClick={()=>{const c=issue.collision!;setSceneId(c.sceneId);setInspector(true);setShowProblems(false);setError("");sessionEvent({type:"return"});setSelectedMap(mapBinding(doc!.document.scenes.find(s=>s.scene_id===c.sceneId))?.asset_ref??'');switchWorkspace("map");selected({kind:"mapObject",id:c.entityId});}}>Select object</button>
@@ -1788,7 +1915,7 @@ export default function App() {
                         if(a.entityId){setSelectedMap(mapBinding(doc!.document.scenes.find(s=>s.scene_id===a.sceneId))?.asset_ref??'');switchWorkspace("map");selected({kind:"mapObject",id:a.entityId});}
                         else {switchWorkspace("scene");setPlacementTool("select");selected({kind:"object",id:a.objectId});setArtworkFocus({id:a.objectId,token:Date.now()});}
                       }}>Select object</button>}
-                      <details><summary>Technical details</summary><small>{issue.code} · {issue.path}</small>{issue.technical?.map((t,j)=><small key={j}>{t.message} · {t.path}</small>)}</details>
+                      <details><summary>Technical details</summary><small>{issue.code} · {issue.path}</small>{issue.technical?.map((t,j)=><small key={j}>{t.code} · {t.path} · {t.message}</small>)}</details>
                       {issue.reference && <>
                         <button onClick={()=>{
                           const ref=issue.reference!;
@@ -1801,7 +1928,7 @@ export default function App() {
                           return [removeInvalidObjectPermission(s,ref.machineId,ref.objectId)];
                         })}>Remove invalid permission</button>}
                       </>}
-                      {!issue.reference && !issue.collision && target && (
+                      {!issue.readiness && !issue.reference && !issue.collision && target && (
                         <button
                           onClick={() =>
                             showConnection(target.sceneId, target.routeId)
@@ -1810,6 +1937,7 @@ export default function App() {
                           Show affected logic
                         </button>
                       )}
+                      {!issue.readiness&&!issue.reference&&!issue.collision&&!issue.artwork&&!target&&doc?.document.scenes.some(s=>(issue.path??'').includes(`scenes[${s.scene_id}]`))&&<button onClick={()=>showBuildIssue(issue)}>Show affected Scene</button>}
                     </article>
                   );
                 })}
@@ -1846,7 +1974,7 @@ export default function App() {
           selectionKey={`${workspace}:${sceneId}:${JSON.stringify(selection)}`}
         >
           <div className="section-title">INSPECTOR</div>
-          {selection.kind==='group'&&scene?<GameplayGroupInspector scene={scene} id={selection.id} busy={busy} edit={edit} selectObject={id=>selected({kind:"mapObject",id})}/>:selection.kind==="camera"&&workspace!=="map"&&scene?<CameraInspector scene={scene} busy={busy} edit={make=>edit(make)} openMap={()=>{setSelectedMap(mapBinding(scene)?.asset_ref??"");switchWorkspace("map");}}/>:selection.kind==='variable'||selection.kind==='newVariable' ? (()=>{
+          {workspace==='scenes'?<div ref={setOverviewInspector}/>:workspace==='logic'&&tool==='exit'&&doc?<NewSceneExitProperties busy={busy} createScene={createDestinationScene} doc={doc} sceneId={sceneId} value={exitDraft} change={setExitDraft}/>:selection.kind==='group'&&scene?<GameplayGroupInspector scene={scene} id={selection.id} busy={busy} edit={edit} selectObject={id=>selected({kind:"mapObject",id})}/>:selection.kind==="camera"&&workspace!=="map"&&scene?<CameraInspector scene={scene} busy={busy} edit={make=>edit(make)} openMap={()=>{setSelectedMap(mapBinding(scene)?.asset_ref??"");switchWorkspace("map");}}/>:selection.kind==='variable'||selection.kind==='newVariable' ? (()=>{
             const variable=doc?.document.project.package_variables?.find(v=>v.variable_id===selection.id);
             return doc&&(selection.kind==='newVariable'||variable)?<VariableInspector key={selection.kind+JSON.stringify(variable)} doc={doc} variable={variable} busy={busy} edit={(make,after)=>edit((_s,d)=>make(d),after)} created={id=>selected({kind:'variable',id})}/>:<p>Variable no longer exists.</p>;
           })() : workspace === "scene" && placementTool!=="select" ? <div ref={setPlacementInspector} className="placement-inspector-content"/> : workspace === "map" ? <div ref={setMapInspector} className="map-inspector-content"/> : workspace === "assets" && newModel ? <div ref={setAssetInspector} className="asset-inspector-content"/> : scene && newModel ? (
@@ -2043,9 +2171,10 @@ export default function App() {
                     </select>
                   </label>
                 </>
-              ) : selection.kind === "route" && route ? (
+              ) : selection.kind === "sceneExit" && layout.goToDrafts?.[scene.scene_id]?.[selection.id] ? <GoToDraftProperties createScene={createDestinationScene} doc={doc!} sceneId={scene.scene_id} id={selection.id} draft={layout.goToDrafts[scene.scene_id][selection.id]} busy={busy} rename={name=>updateGoToDraft(scene.scene_id,selection.id,name)} configure={target=>configureGoToDraft(scene.scene_id,selection.id,target)} remove={()=>{updateGoToDraft(scene.scene_id,selection.id);selected({kind:'scene',id:scene.scene_id});}}/> : selection.kind === "sceneExit" ? <SceneExitProperties createScene={createDestinationScene} doc={doc!} scene={scene} id={selection.id} names={layout.sceneExitNames} rename={(id,name)=>renameExit(scene.scene_id,id,name)} busy={busy} edit={commands=>edit(()=>commands)} showUse={(id,node)=>showConnection(scene.scene_id,id,undefined,node)}/> : selection.kind === "route" && route ? (
                 <>
                   <h2>Trigger response</h2>
+                  {selection.nodeId&&(()=>{const end=route.response?.nodes.find(n=>n.node_id===selection.nodeId),exit=sceneExits(scene).find(e=>e.scene_exit_id===end?.scene_exit_ref);if(!exit)return null;const use=exitUses(scene,exit.scene_exit_id,doc!).find(u=>u.routeId===route.route_id&&u.nodeId===selection.nodeId);return <section aria-label="Selected Scene ending" data-node-id={selection.nodeId}><h3>{exitName(scene,exit,layout.sceneExitNames)}</h3><p>{use?.origin}</p>{use?.branches.map(branch=><p key={branch}>{branch}</p>)}<details><summary>Authored location</summary>{use?.path}</details></section>;})()}
                   {targetCheck(route)&&<TargetFields scene={scene} route={route} edit={edit}/>}
                   {connectionNotice && (
                     <section className="connection-notice">
@@ -2085,7 +2214,7 @@ export default function App() {
                           edit((s) => [
                             e.target.value === "unconnected"
                               ? disconnectRoute(s, route.route_id)
-                              : connectRoute(
+                              : e.target.value.startsWith("exit:") ? bindSceneExit(s,route.route_id,e.target.value.slice(5)) : connectRoute(
                                   s,
                                   route.route_id,
                                   e.target.value === "stay"
@@ -2097,6 +2226,7 @@ export default function App() {
                       >
                         <option value="unconnected">Not connected</option>
                         <option value="stay">Stay in current State</option>
+                        {sceneExits(scene).map(exit=><option key={exit.scene_exit_id} value={'exit:'+exit.scene_exit_id}>{exitName(scene,exit,layout.sceneExitNames)} → {doc?.document.scenes.find(s=>s.scene_id===exit.target_scene)?.display_name??'Missing Scene'}</option>)}
                         {scene.machine_logic.machines
                           .find((m) => m.machine_id === route.machine_ref)
                           ?.states.map((id) => (
@@ -2138,17 +2268,10 @@ export default function App() {
                 </>
               ) : (
                 <>
-                  <h2>{scene.display_name}</h2>
-                  <span className="property-badge">Scene</span>
-                  <label>Map<select value={mapBinding(scene)?.asset_ref??""} disabled={busy} onChange={e=>attachSceneMap(scene.scene_id,e.target.value)}><option value="">None</option>{doc?.document.map_assets?.map(m=><option value={m.asset_id} key={m.asset_id}>{layout.mapNames?.[m.asset_id]??m.asset_id}</option>)}</select></label>
-                  {mapBinding(scene)&&<button onClick={()=>{setSelectedMap(mapBinding(scene)!.asset_ref);switchWorkspace("map");}}>Open map in editor</button>}
-                  <p>
-                    {scene.machine_logic.machines.length} machines ·{" "}
-                    {scene.states.length} States
-                  </p>
+                  <SceneProperties drafts={layout.goToDrafts?.[scene.scene_id]} scene={scene} doc={doc!} names={layout.sceneExitNames} mapNames={layout.mapNames} busy={busy} edit={commands=>edit(()=>commands)} attachMap={id=>attachSceneMap(scene.scene_id,id)} selectStart={id=>selectSceneStart(scene.scene_id,id)} selectExit={id=>selected({kind:"sceneExit",id})}/>
                 </>
               )}
-              {selection.kind !== "scene" && selection.kind !== "map" && !behaviorSelection(scene,selection.id) && !triggerState && (
+              {selection.kind !== "sceneExit" && selection.kind !== "scene" && selection.kind !== "map" && !behaviorSelection(scene,selection.id) && !triggerState && (
                 <button
                   className="delete-button"
                   disabled={busy}

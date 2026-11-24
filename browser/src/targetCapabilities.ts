@@ -1,0 +1,20 @@
+type Support = {author_save?:boolean;strict_preview?:boolean;build_supported?:boolean;installed_runtime?:boolean;hardware_qualification?:string;build_projection?:string};
+export type TargetAuthoring = {version:number;target_profile_id:string;contexts:Record<string,Support>;actions:Record<string,Record<string,Support>>;[key:string]:unknown};
+let registry:TargetAuthoring|undefined;
+export function setTargetAuthoring(value:TargetAuthoring){
+ if(value?.version!==1||!value.contexts||!value.actions)throw Error('Target authoring discovery is unavailable or unsupported.');
+ registry=value;
+}
+export function targetSupportAllowed(s:Support|undefined){return !!s&&s.author_save===true&&s.strict_preview===true&&s.build_supported===true&&s.installed_runtime===true;}
+export function targetContextAllowed(context:string){return targetSupportAllowed(registry?.contexts[context]);}
+// The registry describes semantic families; narrower callable binding restrictions
+// remain enforced by the existing contextual editor and the public service.
+export function targetActionAllowed(kind:string,context:string){
+ if(!targetContextAllowed(context))return false;
+ const family=kind.startsWith('camera.')?'runtime_camera':kind.startsWith('visibility.')?'world_layer_group_visibility':
+ kind==='movement.start'?'animated_move':kind==='projectile.launch'?'projectile_launch':
+ ['send_input','send_event','emit_output','input.apply','studio.group'].includes(kind)?'send_and_typed_input':
+ kind==='play_sfx'||['object.play_effect','object.play_clip','object.cancel_clip'].includes(kind)?'play_sfx_play_clip_and_effects':'variables_objects_world_and_facing';
+ const contexts=registry!.actions[family];
+ return targetSupportAllowed(contexts?.[context]??contexts?.all_contexts);
+}

@@ -2,6 +2,7 @@ import {nextId,type Scene,type Command,type DocumentResult} from "./model";
 import {mapBinding} from "./mapAuthoring";
 import {gridEntities,type GridEntity} from "./gridAuthoring";
 import {placeObject,assignSprite} from "./visualAuthoring";
+import {objectBehavior} from "./behaviorAuthoring";
 import {gameplayGroups,setGroup} from "./gameplayGroups";
 export function createMapObject(scene:Scene,position:{x:number;y:number}){
   if(!mapBinding(scene))throw Error("Attach a map to this Scene first.");
@@ -26,6 +27,13 @@ export function deleteMapObjects(scene:Scene,ids:string[]):Command[]{
   const groups=gameplayGroups(scene).filter(group=>group.members.some(member=>removed.has(member.entity_ref)));
   return [
     ...groups.map(group=>setGroup(scene,{...group,members:group.members.filter(member=>!removed.has(member.entity_ref))})),
-    ...[...removed].map(entity_id=>({kind:"scene.entity.remove",scene_id:scene.scene_id,entity_id})),
+    ...[...removed].map(entity_id=>{
+      const instance=objectBehavior(scene,entity_id);
+      // A duplicated enemy is a complete placement, not just an entity override.
+      // Keep external references protected; the backend refuses referenced removals.
+      return instance
+        ? {kind:"scene.actor.remove",scene_id:scene.scene_id,instance_ref:instance.instance_id,remove_connections:false}
+        : {kind:"scene.entity.remove",scene_id:scene.scene_id,entity_id};
+    }),
   ];
 }

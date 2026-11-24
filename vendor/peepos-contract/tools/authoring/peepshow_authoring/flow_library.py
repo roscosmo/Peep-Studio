@@ -14,7 +14,9 @@ CAPABILITY = dict(project_field='flowchart_definitions', graph_field='flowchart_
     independent_copy='root_and_transitive_dependencies_with_same_local_alias',
     overrides=False, implicit_detach=False, missing_definition='authored_execution_diagnostic',
     readiness_scope='participating_call_dependencies',
-    definition_kinds=['typed_flowcharts'], persistence='explicit_save', undo_redo=True, host_preview=True, runtime=False, export=False)
+    definition_kinds=['typed_flowcharts'], persistence='explicit_save', undo_redo=True,
+    host_preview=True, runtime=False, export=False, runtime_encoded=False,
+    build_projection='materialize_link_then_expand_bounded_calls', build_supported=True)
 
 
 class LibraryError(ValueError):

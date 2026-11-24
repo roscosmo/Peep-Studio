@@ -59,6 +59,7 @@ function finishDisconnectedOutputs(route: Route, call: NonNullable<Route['respon
   return changed;
 }
 export function repairDisconnectedFlowOutputs(scene: Scene): Command[] {
+  if(!scene.machine_logic)return [];
   const graph = structuredClone(scene.machine_logic);
   let changed = false;
   const repair = (logic: Scene['machine_logic']) => {
@@ -472,6 +473,10 @@ export function chooseDefinition(
       ...scene,
       machine_logic: {
         ...scene.machine_logic,
+        // Subsequent ownership commands replace the complete graph. Stage the
+        // newly selected link so they cannot restore the previous definition.
+        flowcharts: scene.machine_logic.flowcharts?.filter(f=>f.flowchart_id!==alias),
+        flowchart_links: [...(scene.machine_logic.flowchart_links??[]).filter(l=>l.flowchart_id!==alias),{flowchart_id:alias,definition_ref:definitionId}],
         routes: scene.machine_logic.routes.map((r) =>
           r === u.route ? bare : r,
         ),
@@ -602,9 +607,10 @@ export function connectBlockedOutput(scene: Scene, alias: string, target?: strin
     const response = structuredClone(route.response!);
     const id = linearResponse(route)?.blockedTerminal?.node_id;
     const end = response.nodes.find(n => n.node_id === id);
-    if (!end || end.kind !== "return" || end.target_scene || end.scene_exit_ref)
+    if (!end || end.kind !== "return" || (end.target_scene && !end.scene_exit_ref))
       throw Error("This output contains other logic; its wiring was preserved.");
     delete end.target_state;
+    delete end.target_scene;delete end.scene_exit_ref;
     if (target) end.target_state = target;
     return routeCommand(scene, {...route,response});
   });
@@ -617,6 +623,8 @@ export function connectFlowOutput(scene:Scene,alias:string,output:string,target:
   while(node&&typeof node.next==='string'&&!seen.has(node.node_id)){seen.add(node.node_id);node=response.nodes.find(n=>n.node_id===node!.next);}
   if(node&&node.kind!=='return')throw Error('This output contains branching logic; it was preserved.');
   if(!node){node={node_id:nextId('output_end',response.nodes.map(n=>n.node_id)),kind:'return'};response.nodes.push(node);exits[output]=node.node_id;}
+  if(node.target_scene&&!node.scene_exit_ref)throw Error('This compatibility Scene ending has been preserved.');
+  delete node.target_scene;delete node.scene_exit_ref;
   node.target_state=target;return routeCommand(scene,{...route,response});
  });
 }

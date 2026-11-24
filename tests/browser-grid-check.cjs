@@ -24,7 +24,7 @@ module.exports=async function(win){
   let entity=grid.gridEntities(scene())[0];await apply(mapObjects.objectArtwork(doc,scene(),entity,doc.document.compiled_asset_frames[0].frame_id));
   entity=grid.gridEntities(scene())[0];const obj={id:entity.visual_ref};await apply([mapObjects.setObjectCollision(scene(),entity.entity_id,true)]);
   const input=model.addTrigger(scene(),'start','JOY_RIGHT','press');await apply(input.commands);await apply([model.connectRoute(scene(),input.id,'start')]);
-  const flow=flows.placeFlow(doc,scene());await apply(flow.commands);await apply(flows.addCondition(doc,flow.definition.flowchart_id,'grid'));
+  const flow=flows.placeFlow(doc,scene());await apply(flow.commands);await apply(flows.updateFlowDefinition(scene(),flow.id,flows.gridCheckFlow(flow.definition)));
   await apply(flows.attachFlow(scene(),flow.id,flows.definitionFor(doc,scene(),flow.id),input.id));
   await runtime.rpc('project.save',{project_revision:doc.project_revision});
   const unfinished=doc.execution_issues.length>0;

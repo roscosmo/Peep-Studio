@@ -64,10 +64,10 @@ from .protocol import (
 )
 
 
-from . import authoring_foundation, execution_semantics
+from . import authoring_foundation, execution_semantics, target_authoring
 from .preview_debug import CAPABILITY as PREVIEW_DEBUG_CAPABILITY
 
-SERVICE_API_VERSION = 152
+SERVICE_API_VERSION = 153
 
 # Copy source/preview capabilities; do not broaden their grammars or mutate the
 # legacy guards used by non-map exports. Public builds negotiate a map subset.
@@ -285,6 +285,7 @@ def _scene_capabilities(bundle: ProjectBundle, _export_ready=None) -> dict[str, 
                 row['behavior_library'] = deepcopy(contract['behavior_library'])
                 facilities['instance_behaviors']['project_library'] = deepcopy(contract['behavior_library'])
             row['scene_machines'] = facilities
+            row['target_authoring'] = target_authoring.capability()
             row['world_properties'] = deepcopy(facilities['world_properties'])
             row['instance_behaviors'] = deepcopy(facilities['instance_behaviors'])
             row['supported_commands'] = [c for c in OBJECT_COMMANDS + COMMON_SCENE_COMMANDS
@@ -317,6 +318,7 @@ def _scene_capabilities(bundle: ProjectBundle, _export_ready=None) -> dict[str, 
             "scoped_variables": deepcopy(SCOPED_VARIABLE_CAPABILITY) if scene["schema_version"] == 2 else None,
             "entry_graph": deepcopy(SCENE_ENTRY_CAPABILITY) if scene["schema_version"] == 2 and "machine_logic" not in scene else None,
             "scene_machines": deepcopy(SCENE_MACHINES_CAPABILITY) if scene["schema_version"] == 2 else None,
+            "target_authoring": target_authoring.capability(),
             "menu_component": deepcopy(MENU_COMPONENT_CAPABILITY) if scene["schema_version"] == 2 else None,
             "presentation_selectors": deepcopy(SCENE_MACHINES_CAPABILITY["presentation_selectors"]) if "machine_logic" in scene else None,
             "flowcharts": deepcopy(SCENE_MACHINES_CAPABILITY["flowcharts"]) if "machine_logic" in scene else None,
@@ -477,7 +479,7 @@ def _placement_ownership(bundle: ProjectBundle) -> dict[str, Any]:
 class AuthoringService:
     """Single-session deterministic facade over the headless authoring API."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, _allow_target_unsupported: bool = False) -> None:
         self._bundle: ProjectBundle | None = None
         self._project_revision = 0
         self._preview: StateScenePreview | None = None
@@ -490,6 +492,9 @@ class AuthoringService:
         self._preview_update = "not_started"
         self._preview_update_reason = None
         self._preview_scene_identities = {}
+        # Internal regression harness only. No public operation or worker request
+        # can change this boundary; production services always use the default.
+        self._allow_target_unsupported = _allow_target_unsupported
         from .processing_cache import ProcessingCache
         self._processing_cache = ProcessingCache()
 
@@ -570,6 +575,7 @@ class AuthoringService:
             "issues": _issues(bundle),
             "build_issues": build_readiness_issues(bundle),
             "execution_issues": authoring_foundation.execution_issues(bundle),
+            "target_issues": target_authoring.public_issues(bundle),
             "execution_semantics": execution_semantics.report(bundle.project),
             "machine_participation": participation_report(bundle),
             "world_authoring": world_report(bundle),
@@ -612,6 +618,7 @@ class AuthoringService:
             "service_api_version": SERVICE_API_VERSION,
             "preview_editing": deepcopy(preview_editing),
             "authoring_foundation": deepcopy(authoring_foundation.CAPABILITY),
+            "target_authoring": target_authoring.capability(),
             "execution_semantics": execution_semantics.capability(),
             "gameplay_groups": deepcopy(terminal["gameplay_groups"]),
             "targeted_inputs": deepcopy(terminal["targeted_inputs"]),
@@ -1125,6 +1132,7 @@ class AuthoringService:
             "execution_semantics": execution_semantics.report(bundle.project),
             "issues": _issues(bundle),
             "execution_issues": authoring_foundation.execution_issues(bundle),
+            "target_issues": target_authoring.public_issues(bundle),
             "map_colour_issues": map_colour_diagnostics(bundle),
             "build_issues": build_readiness_issues(bundle),
             "semantic_sha256": (
@@ -1324,6 +1332,18 @@ class AuthoringService:
             updated, applied = apply_project_commands(bundle, params["commands"])
         except ProjectCommandError as exc:
             raise ProtocolError(exc.code, exc.message) from exc
+        unsupported = ([] if self._allow_target_unsupported else
+                       target_authoring.introduced(bundle, updated))
+        if unsupported:
+            raise ProtocolError(
+                target_authoring.ISSUE_CODE,
+                "The transaction introduces semantics that cannot run or build for the selected target.",
+                details={
+                    "issues": unsupported,
+                    "target_profile_id": bundle.project.get("selected_target_profile"),
+                    "project_revision": self._project_revision,
+                },
+            )
         preserved = self._prepare_preview_edit(updated)
         self._remember_undo(bundle)
         self._bundle = updated
@@ -1463,6 +1483,14 @@ class AuthoringService:
                 "project must validate before preview",
                 details={"issues": _issues(bundle)},
             )
+        target_problems = ([] if self._allow_target_unsupported else
+                           target_authoring.public_issues(bundle))
+        if target_problems:
+            raise ProtocolError(
+                'PREVIEW_TARGET_UNSUPPORTED',
+                'The selected target cannot execute the reported authored semantics.',
+                details={'issues': target_problems, 'project_revision': self._project_revision,
+                         'target_profile_id': bundle.project.get('selected_target_profile')})
         problems = authoring_foundation.execution_issues(bundle)
         if problems:
             raise ProtocolError('PREVIEW_NOT_READY', 'Finish the reported execution requirements before Run',
@@ -1504,6 +1532,14 @@ class AuthoringService:
                 "project must validate before preview",
                 details={"issues": _issues(bundle)},
             )
+        target_problems = ([] if self._allow_target_unsupported else
+                           target_authoring.public_issues(bundle))
+        if target_problems:
+            raise ProtocolError(
+                'PREVIEW_TARGET_UNSUPPORTED',
+                'The selected target cannot execute the reported authored semantics.',
+                details={'issues': target_problems, 'project_revision': self._project_revision,
+                         'target_profile_id': bundle.project.get('selected_target_profile')})
         try:
             package = build_preview_package(bundle)
             preview = StateScenePreview(package, scene_id, state_id)

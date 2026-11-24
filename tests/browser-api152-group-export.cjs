@@ -64,6 +64,48 @@ const fresh=new BrowserRuntime();await fresh.initialize();const imported=await f
 if(JSON.stringify(reopened.document.scenes[0].machine_logic.routes.find(x=>x.route_id===input.id).response)!==beforeGraph)throw Error('Reopen changed response');
 const rebuilt=await fresh.rpc('project.build_package',{project_revision:reopened.project_revision});
 if(rebuilt.package.sha256!==built.package.sha256)throw Error('Reopen build differs');
-fresh.close();r.close();return {passed:true,before,after,sha256:built.package.sha256,bytes:atob(built.package.blob_base64).length,checks:['two ordered enemies move','explicit self destination preserved','undo/redo','archive reopen','identical public build']};
+fresh.close();
+const {deleteMapObjects}=await import('/src/mapObjects.ts');
+const copy=grid.gridEntities(d.document.scenes[0]).find(e=>e.entity_id!=='enemy');
+const removedInstance=behavior.objectBehavior(d.document.scenes[0],copy.entity_id).instance_id;
+const visualIds=[copy.visual_ref,...(copy.visual_bindings??[]).map(b=>b.object_ref)].filter(Boolean);
+const shared=JSON.stringify(behavior.behaviors(d.document.scenes[0]).behaviors);
+const assets=JSON.stringify(d.document.assets),sourceMap=JSON.stringify(d.document.map_assets);
+const originalGroup=groups.gameplayGroups(d.document.scenes[0])[0];
+await apply([groups.setGroup(d.document.scenes[0],{...originalGroup,group_id:'second',members:[...originalGroup.members].reverse()})]);
+const fullBeforeDelete=JSON.stringify(d.document);
+const expectedGroups=groups.gameplayGroups(d.document.scenes[0]).map(g=>({...g,members:g.members.filter(m=>m.entity_ref!==copy.entity_id)}));
+await apply(deleteMapObjects(d.document.scenes[0],[copy.entity_id]));
+const checkDeleted=()=>{
+ const scene=d.document.scenes[0];
+ if(grid.gridEntities(scene).some(e=>e.entity_id===copy.entity_id))throw Error('Deleted enemy still present');
+ if(scene.objects.some(o=>visualIds.includes(o.object_id)))throw Error('Deleted visual still present');
+ if(behavior.behaviors(scene).instances.some(i=>i.instance_id===removedInstance))throw Error('Deleted instance still present');
+ if(JSON.stringify(groups.gameplayGroups(scene))!==JSON.stringify(expectedGroups))throw Error('Group members/order changed');
+ if(JSON.stringify(behavior.behaviors(scene).behaviors)!==shared)throw Error('Shared behaviour changed');
+ if(JSON.stringify(d.document.assets)!==assets||JSON.stringify(d.document.map_assets)!==sourceMap)throw Error('Shared assets changed');
+};
+checkDeleted();const deletedSource=JSON.stringify(d.document);
+d=await r.rpc('project.undo',{project_revision:d.project_revision});if(JSON.stringify(d.document)!==fullBeforeDelete)throw Error('Undo did not restore full object and groups');
+d=await r.rpc('project.redo',{project_revision:d.project_revision});if(JSON.stringify(d.document)!==deletedSource)throw Error('Redo deletion mismatch');checkDeleted();
+await r.rpc('project.save',{project_revision:d.project_revision});const deletedArchive=await r.transport('project.export',{root});
+const checkRuntime=new BrowserRuntime();await checkRuntime.initialize();const deletedImport=await checkRuntime.transport('project.import',{data_base64:deletedArchive.data_base64});
+d=await checkRuntime.rpc('project.load',{path:deletedImport.root});checkDeleted();checkRuntime.close();
+// Reproduce the previous partial deletion, then remove the surviving assembly.
+const repairRuntime=new BrowserRuntime();await repairRuntime.initialize();const partialImport=await repairRuntime.transport('project.import',{data_base64:archive.data_base64});
+let partial=await repairRuntime.rpc('project.load',{path:partialImport.root});
+const partialApply=async commands=>partial=await repairRuntime.rpc('project.apply_commands',{project_revision:partial.project_revision,commands});
+await partialApply([...groups.gameplayGroups(partial.document.scenes[0]).map(g=>groups.setGroup(partial.document.scenes[0],{...g,members:g.members.filter(m=>m.entity_ref!==copy.entity_id)})),{kind:'scene.entity.remove',scene_id:'main',entity_id:copy.entity_id}]);
+if(!behavior.objectBehavior(partial.document.scenes[0],copy.entity_id))throw Error('Partial-delete fixture lost instance');
+const {cleanUnusedCells}=await import('/src/checkedCells.ts'),{synchronizeObjectNames}=await import('/src/objectNames.ts');
+const partialScene=partial.document.scenes[0];
+const partialBefore=JSON.stringify(partial.document),partialRevision=partial.project_revision;
+let refused=false;
+try { await partialApply(deleteMapObjects(partialScene,[copy.entity_id])); }
+catch(error) { refused=String(error).includes('Actor placement is missing'); }
+if(!refused||JSON.stringify(partial.document)!==partialBefore||partial.project_revision!==partialRevision)throw Error('Partial-deletion refusal must preserve source');
+repairRuntime.close();
+
+r.close();return {passed:true,before,after,sha256:built.package.sha256,bytes:atob(built.package.blob_base64).length,checks:['two ordered enemies move','explicit self destination preserved','undo/redo','archive reopen','identical public build','complete enemy deletion','all group memberships removed','shared behaviour/assets preserved','deletion undo/redo','deleted object absent after fresh-worker reopen','previous partial deletion refused without further mutation']};
 
 }

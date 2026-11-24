@@ -11,14 +11,17 @@ export async function behaviorCanvasCheck(input:DocumentResult){
  const host=document.createElement('div');host.style.cssText='position:fixed;inset:0;display:grid;grid-template-columns:1000px 300px;background:#eef4ef';document.body.append(host);
  const root=createRoot(host);const selections:Selection[]=[];
  function Fixture(){const [selection,choose]=useState<Selection>({kind:'machine',id:behaviorKey(bid,'self')}),[trigger,setTrigger]=useState<string|null>(null);const select=(s:Selection)=>{selections.push(s);choose(s);};return <><div style={{height:740}}><ReactFlowProvider><LogicCanvas document={doc} scene={scene} selection={selection} tool="select" preview={null} paused={false} setTool={()=>{}} select={select} addTrigger={id=>{select({kind:'state',id});setTrigger(id);}} apply={()=>{}} addAction={()=>{}} layout={layout} move={()=>{}} resize={()=>{}} positionWire={()=>{}} positionActions={()=>{}} pinEntry={()=>{}} busy={false} focusConnection={null}/></ReactFlowProvider></div><aside className="inspector">{behaviorSelection(scene,selection.id)&&<BehaviorInspector scene={scene} selection={selection} triggerState={trigger} busy={false} edit={()=>{}} select={select} addTrigger={()=>setTrigger(selection.id)} closeTrigger={()=>setTrigger(null)}/>}</aside></>;}
- root.render(<Fixture/>);await new Promise(r=>setTimeout(r,400));
- const check=host.querySelector<HTMLButtonElement>('.behavior-check');if(!check)throw Error('Missing decision on canvas');check.click();await new Promise(r=>setTimeout(r,450));
- if(selections.at(-1)?.kind!=='route')throw Error('Decision selection did not open response inspector');
- if(!host.querySelector('.behavior-properties')?.textContent?.includes('Move to checked cell'))throw Error('Missing response editing controls');
- const outputs=host.querySelectorAll('.react-flow__node-behaviorDecision .source').length;
- const branches=host.querySelectorAll('.react-flow__edge').length;
- if(outputs!==host.querySelectorAll(".react-flow__node-behaviorDecision").length*2||branches<4)throw Error('Decision alternatives not drawn');
- return {outputs,branches,selection:selections.at(-1)};
+ const waitFor=async(check:()=>boolean,message:string)=>{const deadline=performance.now()+5000;while(!check()){if(performance.now()>deadline)throw Error(message);await new Promise(r=>setTimeout(r,40));}};
+ root.render(<Fixture/>);
+ try{
+  await waitFor(()=>!!host.querySelector('.behavior-check'),'Missing decision on canvas');
+  host.querySelector<HTMLButtonElement>('.behavior-check')!.click();
+  await waitFor(()=>selections.at(-1)?.kind==='route'&&!!host.querySelector('.behavior-properties')?.textContent?.includes('Move to checked cell'),'Decision selection did not open response inspector');
+  const rendered=()=>({decisions:host.querySelectorAll('.react-flow__node-behaviorDecision').length,outputs:host.querySelectorAll('.react-flow__node-behaviorDecision .source').length,branches:host.querySelectorAll('.react-flow__edge').length});
+  try{await waitFor(()=>{const r=rendered();return r.decisions>=2&&r.outputs===r.decisions*2&&r.branches>=4;},'Decision alternatives did not finish rendering');}
+  catch(error){throw Error(`${(error as Error).message}: ${JSON.stringify(rendered())}`);}
+  const {outputs,branches}=rendered();return {outputs,branches,selection:selections.at(-1)};
+ }finally{root.unmount();host.remove();}
 }
 
 export async function ordinaryFlowCanvasCheck(input:DocumentResult,alias:string){

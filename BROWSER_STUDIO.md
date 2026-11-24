@@ -1,5 +1,33 @@
 # Browser Studio — first authoring slice
 
+## Scene flow reconstruction — 24 November 2026
+
+After the author's screenshot review, cards now follow the compact specimen and show full movable exit labels beside their paths. Run problems name the Scene/machine, explain the missing machine, State or Start wiring, and navigate directly to the repair. The actual New → Scene link → repair each Run issue → A transition → Save/reopen journey is now exercised by `npm run test:browser:authoring` (13 checks plus inspected screenshots). It also caught and fixed the first-machine edit crash on an empty Scene. See [browser/SCENE_FLOW.md](browser/SCENE_FLOW.md) for current evidence. Author visual acceptance and tablet qualification remain separate.
+
+New/Open now starts in Scene flow. Empty V2 Scene placement, naming, opening, explicit package entry and portable local arrangement are implemented. Scene exits are created from an on-card socket, retargeted through wiring, and bound from local responses/Out/Blocked flow outputs. Their labelled layout grips stay on canvas. References, disconnect and guarded removal live in contextual properties. Entry previews remain explicitly refreshed and cached. See [browser/SCENE_FLOW.md](browser/SCENE_FLOW.md) for scope and verification: public non-map/map Scene transitions pass preview, while the three-Scene map export fixture hits a reproduced metadata/context admission refusal even without Scene endings. Scene deletion still needs a public operation. Save/download then refresh for frontend changes; backend is unchanged. Current exit GUI/touch/visual acceptance remains pending author review.
+
+## Diagnostics foundation — 24 November 2026
+
+Settings -> Diagnostics now exposes bounded operation/timing snapshots and JSON export, also available from operation errors with trace IDs. Runtime requests, semantic edits, local layout history, actual builds/preview resets/render requests, emulator drawing and initial owned resources are measured. No diagnostic polling, request payload retention or project Save side effect. See [browser/DIAGNOSTICS.md](browser/DIAGNOSTICS.md) for coverage and remaining work. Save/download then refresh Studio for the frontend update; backend is unchanged. Long-session responsiveness and tablet qualification remain pending.
+
+## Browser harness repair — 24 November 2026
+
+`npm run test:browser` now passes on API153: 144 model tests, target-policy/watcher/inspector checks, strict browser type checking, and packaged-worker authoring, map, camera, placement, session and reusable-behaviour workflows. The earlier CommonJS compilation failure recorded below is resolved. This is coverage of this runner, not every standalone browser test or tablet/hardware qualification. Production browser build also passes.
+
+Inspector and model test artifacts now use Vite with explicit CommonJS entry paths; generated directories are cleaned, avoiding TypeScript inferred-root changes leaving stale flat artifacts in use. Browser source remains strictly type-checked under its ESNext/Bundler configuration. Fixtures now explicitly select the condition, include the duplicated source object, distinguish camera tool/visibility controls, use current local/shared flow semantics and compare the actual API with the runtime pin.
+
+The refreshed tests exposed two application defects: ownership updates could restore the old shared-flow link after choosing a preset; the Animation placement palette entry was missing despite the implemented workflow. Both are repaired and covered by the worker regressions. No user project was opened or changed. Refresh Studio for these frontend fixes; the API153 worker is unchanged from the integration above/below.
+
+## API153 integration — 24 November 2026
+
+Runtime and 456-file contract snapshot pin `3748b29f02d999437cc6648f979bc5a6b753b721`, API153/protocol 1. ZIP SHA-256: `4d32bf250129409b01504045003c8df809b4c8d9cb3b6f8da830b515b539794b`. Offline integrity and fresh hosted-worker identity/target registry checks pass. Production build and isolated hosted New/Save/reload/archive reopen/Run/Stop pass. Contract sync/runtime installer tests: 13 pass. Target-policy test passes. Aggregate browser runner currently stops compiling its CommonJS inspector harness because it traverses runtime.ts (import.meta); it is not a passing full regression claim.
+
+Studio consumes target_issues with exact paths in Problems. Local callable action choices now use target_authoring support and exclude target-unsupported camera/visibility and typed send contexts. Ordinary logic tools require supported contexts. Existing compatibility source is preserved; no generated package-readiness content. Hardware status and build projections remain independent. Broader reconstruction controls must use this registry plus their narrower schemas, not host-preview flags.
+
+The existing ordered-group regression also passes against API153: two enemies move in order, explicit self destination, complete object deletion, undo/redo and fresh-worker archive reopen; repeated builds agree (3,344 bytes). This tests a disposable fixture, not the user's project or new hardware qualification.
+
+Save/download your current session, refresh the browser to load the new worker, then reopen. No companion/backend server restart is required. No new Android or hardware qualification.
+
 ## Build game
 
 Use **Build game** in the file toolbar to compile the current session and download a `.egg`. Save and Download project remain source-project operations. Build neither saves the project nor restarts preview. Returned bytes are checked against the backend checksum; errors appear in Project problems.
@@ -676,8 +704,75 @@ save/reopen and mounted decision selection. It never opens a user's project.
 
 Map object Properties > Custom properties adds named Integer/Boolean initial values. Values belong to each placed object; deleting a property preserves authored consumers for diagnostics. Facing remains in its existing optional editor. During preview, bound instance properties show their current values separately from authored initial values.
 
-Select a reusable behaviour input trigger to edit its Input arguments (Integer/Boolean). Arguments are shared by every handler of that input. Add a normal action diamond and select Apply input value: received argument, object property, and Set/Add/Subtract (Boolean supports Set only). Binding requires the same compatible property on every attached object, and refuses conflicting ownership. It does not generate properties, handlers, States or combat logic.
+Select a reusable behaviour input trigger to edit its directly visible Received values (Integer/Boolean). Arguments are shared by every handler of that input. Add a normal action diamond and select Use received value: Received Amount (or another named received value), object property, and Set/Add/Subtract (Boolean supports Set only). Binding requires the same compatible property on every attached object, and refuses conflicting ownership. It does not generate properties, handlers, States or combat logic.
 
-Send input to object exposes the chosen input's argument fields. Missing configuration remains a red editor draft, skipped until complete. Configured sends use public send_input nodes and receiver actions use input.apply nodes, projected as ordinary diamonds. The serializer retains execution order, next links and node identity. Health, Damage and Amount have no built-in significance.
+Send event to object exposes Receiving object, Event and Values to send. Missing configuration remains a red editor draft, skipped until complete. Configured sends use public send_input nodes and receiver actions use input.apply nodes, projected as ordinary diamonds. The serializer retains execution order, next links and node identity. Health, Damage and Amount have no built-in significance.
 
 Acceptance: tests/browser-typed-inputs.cjs covers two independent objects, Integer subtraction and Boolean Set, source undo/redo, archive save/reopen and re-execution. tests/browser-property-input-ui.cjs exercises real property, argument and action inspectors, including incomplete argument drafts. All fixtures are disposable.
+
+
+## Reusable object-property checks — API152
+
+Flowchart source & presets now offers **Copy preset: Object property** for
+reusable behaviour responses. Connect its input, select Health (or another
+Integer/Boolean property), comparison and literal value. Both existing output
+connections remain ordinary caller paths. Checks read the instance's Self
+property without acquiring write ownership. Labels use compact comparisons and
+Boolean if/not notation. Ordinary machine property checks are not exposed by
+this preset; received-value comparisons remain the OS question recorded in
+browser/OS_REQUESTS.md, not implemented controls.
+
+The ordinary action palette now offers **Set object property** in a reusable
+response, with compatible property and Integer/Boolean value controls. Writes
+use public property.set and explicit existing ownership checks. No property,
+Damage handler, destination, Alive rule, occupancy filter or group rule is
+created automatically. Authors may place Apply input value before the check,
+Set object property on its passing path and wire Defeated themselves.
+
+Acceptance: tests/browser-property-check.cjs mounts the real FlowInspector and
+ActionInspector, selects Boolean then Integer properties, checks read-only
+binding, configures Health <= 0 and Alive=false, and runs the packaged API152
+worker. Unfinished save/load, undo/redo, fresh-worker archive reopen, independent
+duplicated enemy Health, first-hit survival, second-hit defeat and public egg
+build pass. tests/browser-property-ui.ts is its React import adapter. This does
+not claim Android/touch or physical hardware qualification of the new controls.
+
+
+Received-value presentation keeps backend identities unchanged: the receiver
+declares names/types, while the sender sets their values. Receiver declarations
+are directly visible below the event name, not hidden in Input arguments.
+Outgoing diamond labels include supplied values (Enemy -> Damage (Amount=1));
+receiving labels say Subtract Received Amount from Health. These labels retain
+the existing hover/selection visibility policy. Selecting a received Integer
+preserves the selected arithmetic operation; Boolean still permits Set only.
+The property-check acceptance test now configures both sender and receiver
+through the real action inspectors and checks source is unchanged by inspection.
+
+
+### Sender-first values and target checks
+
+Select an ordinary trigger response and choose **Add target check**. Its visible
+Find object node selects from an authored group using an object, direction (including
+Facing), range in cells and collision-tile policy. Configure Found and Nothing found
+through its inspector or wire its outputs to States. Nothing found starts unwired;
+no handler or State is generated. The check uses the public `target` response node,
+not a flowchart pretending to export a locally selected target.
+
+On the Found transition, add **Send event to object**, choose **Found object**, then
+an event shared by the possible recipients. **Add value** creates a named Integer
+or Boolean event field and sets this sender's value in one undoable transaction.
+Existing field spelling/type is retained; conflicting definitions are not replaced.
+The receiver's Received values and Use received value selectors use the same event
+signature. Existing receiver actions, checks and States are unchanged. Other sends
+missing a newly required field remain diagnosed rather than receiving invented values.
+
+Current query editor covers one target decision in an ordinary response with ordered
+before/Found/Nothing found actions. More complex loaded graphs are preserved. Target
+checks inside callable flowcharts and shared behaviours are not exposed by this slice.
+Sends are queued: this tool does not install a turn controller or turn-completion event.
+
+`tests/browser-target-send.cjs` exercises actual inspector controls and the API152
+worker: sender-created Amount, target configuration, unfinished save/reopen, receiver
+Health application, two hits to defeat, Nothing found, independent enemy Health,
+history, archive reopen and public egg build. Existing property-check acceptance is
+retained separately. These tests use disposable projects, not author projects.

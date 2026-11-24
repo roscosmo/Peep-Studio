@@ -16,7 +16,7 @@ export async function cameraInteractionCheck(input:DocumentResult,png:string){
  const find=(selector:string)=>{const e=host.querySelector<HTMLElement>(selector);if(!e)throw Error('Missing control '+selector);return e;};
  const click=async(selector:string)=>{find(selector).click();await tick();};
  const change=async(selector:string,value:string)=>{const e=find(selector) as HTMLSelectElement;e.value=value;e.dispatchEvent(new Event('change',{bubbles:true}));await tick();};
- try{root.render(<Fixture/>);await tick();await click('button[aria-label="Camera"]');
+ try{root.render(<Fixture/>);await tick();await click('.map-palette button[aria-label="Camera"]');
  if(commands.length)throw Error('Selecting camera authored source');find('.map-camera');
  await change('select[aria-label="Camera mode"]','follow');await click('[aria-label="Pick camera target on map"]');
  const object=find('.map-object');object.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,pointerId:1,clientX:430,clientY:320}));await tick();
@@ -38,8 +38,8 @@ export async function cameraInteractionCheck(input:DocumentResult,png:string){
  // Visibility is selection-independent and does not author source.
  deferred=false;const beforeToggle=commands.length;
  await click('[aria-label="Select"]');if(find('.map-camera').style.pointerEvents!=='none')throw Error('Passive camera intercepts selection');
- await click('button[aria-label="Camera viewport"]');if(host.querySelector('.map-camera'))throw Error('Viewport toggle did not hide');
- await click('button[aria-label="Camera viewport"]');find('.map-camera');if(commands.length!==beforeToggle)throw Error('Viewport visibility authored source');
+ await click('button[aria-label="Camera"]:not(.map-palette button)');if(host.querySelector('.map-camera'))throw Error('Viewport toggle did not hide');
+ await click('button[aria-label="Camera"]:not(.map-palette button)');find('.map-camera');if(commands.length!==beforeToggle)throw Error('Viewport visibility authored source');
  await click('[aria-label="Objects"]');await click('[aria-label="Select"]');
  const actor=find('.map-object'),stage=find('.map-stage');stage.setPointerCapture=()=>{};stage.hasPointerCapture=()=>false;
  const actorLeft=parseFloat(actor.style.left),actorTop=parseFloat(actor.style.top);deferred=true;

@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="1050" viewBox="0 0 1400 1050">
+<defs>
+ <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M1 1L9 5L1 9" fill="none" stroke="context-stroke" stroke-width="1.8"/></marker>
+ <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#cbd8d0"/></pattern>
+ <style>text{font-family:Segoe UI,Arial,sans-serif;fill:#27352e;font-size:16px}.title{font-weight:700;font-size:23px}.small{font-size:13px}.label{font-weight:600}.surface{fill:#f6f8f6;stroke:#688578;stroke-width:2}.wire{fill:none;stroke:#4c9ce5;stroke-width:2.5;stroke-dasharray:8 5;marker-end:url(#arrow)}.inside{fill:none;stroke:#4c9ce5;stroke-width:2.5;marker-end:url(#arrow)}.entry{fill:#40c057;stroke:#2c312e;stroke-width:1.5}.out{fill:#fa5252;stroke:#2c312e;stroke-width:1.5}.action{fill:#edf3ee;stroke:#5b756a;stroke-width:2}.condition{fill:#ffdf64;stroke:#a68423;stroke-width:2}</style>
+</defs>
+<rect width="1400" height="1050" fill="#eaf0ec"/><rect width="1400" height="1050" fill="url(#dots)"/>
+<text x="36" y="40" class="title">Peep Studio · proposed shared graph language</text>
+<text x="36" y="66" class="small">Planning specimen · schematic entry images · routing and movable controls for review · no application code</text>
+<text x="36" y="108" class="label">SCENE FLOW</text>
+<g transform="translate(170 135)"><rect class="surface" width="270" height="190" rx="14"/><text x="18" y="30" class="title">Title</text><rect x="42" y="48" width="168" height="110" fill="#fafafa" stroke="#b1bdb5"/><text x="83" y="90" class="label">BUTTON GAME</text><text x="96" y="126" class="small">Press A</text><text x="18" y="177" class="small">Entry appearance</text><ellipse class="entry" cx="0" cy="60" rx="8" ry="13"/><circle class="out" cx="270" cy="100" r="7"/></g>
+<g transform="translate(570 135)"><rect class="surface" width="270" height="190" rx="14"/><text x="18" y="30" class="title">Play</text><rect x="42" y="48" width="168" height="110" fill="#fafafa" stroke="#b1bdb5"/><text x="56" y="73" class="small">Score 0</text><rect x="99" y="100" width="24" height="30" fill="#27352e"/><text x="18" y="177" class="small">Open Scene ↗</text><ellipse class="entry" cx="0" cy="100" rx="8" ry="13"/><circle class="out" cx="270" cy="100" r="7"/><circle class="out" cx="135" cy="190" r="7"/></g>
+<g transform="translate(990 135)"><rect class="surface" width="270" height="190" rx="14"/><text x="18" y="30" class="title">Results</text><rect x="42" y="48" width="168" height="110" fill="#fafafa" stroke="#b1bdb5"/><text x="87" y="105" class="label">YOU WON</text><text x="74" y="135" class="small">B · Play again</text><ellipse class="entry" cx="0" cy="100" rx="8" ry="13"/><circle class="out" cx="135" cy="0" r="7"/></g>
+<text x="34" y="187" class="label">Egg entry</text><path class="wire" d="M105 195H161"/>
+<path class="wire" d="M447 235H561"/><text x="472" y="222" class="small">Start</text>
+<path class="wire" d="M847 235H981"/><text x="874" y="222" class="small">Won</text>
+<path class="wire" d="M1125 128V96H705V126"/><text x="867" y="90" class="small">Play again · explicit reset</text>
+<path class="wire" d="M705 332V360H132V250H161"/><text x="392" y="353" class="small">Back to title</text>
+<text x="36" y="410" class="label">PLAY / LOGIC · opening a Scene enters its workspace</text>
+<rect x="36" y="435" width="1328" height="500" rx="16" fill="#d7e4dc" fill-opacity=".45" stroke="#9db4a5" stroke-width="2"/>
+<text x="58" y="465" class="label">Main machine</text><rect x="70" y="490" width="85" height="32" rx="16" class="surface"/><text x="92" y="511" class="small">Start</text>
+<path d="M155 506H198V592H219" class="inside" stroke="#309454"/>
+<g transform="translate(225 565)">
+ <rect width="290" height="235" rx="14" fill="#e9ecef" stroke="#2c312e" stroke-width="2"/>
+ <rect x="-4" y="-4" width="298" height="243" rx="18" fill="none" stroke="#175f8a" stroke-width="3"/>
+ <text x="117" y="44" class="title">IDLE</text><text x="83" y="68" class="small">Selected State</text>
+ <ellipse class="entry" cx="0" cy="27" rx="8" ry="13"/>
+ <path d="M145 0V14" stroke="#2c312e" stroke-width="1.5"/>
+ <rect x="124" y="14" width="42" height="29" rx="8" fill="#fd7e14" stroke="#2c312e" stroke-width="1.5"/><text x="139" y="34" class="label">B</text><circle class="out" cx="145" cy="0" r="7"/>
+ <text x="173" y="32" class="small">Moved to top</text>
+ <path d="M246 124H290" stroke="#2c312e" stroke-width="1.5"/><rect x="205" y="110" width="42" height="28" rx="8" fill="#fd7e14" stroke="#2c312e" stroke-width="1.5"/><text x="219" y="130" class="label">A</text><circle class="out" cx="290" cy="124" r="7"/>
+ <rect x="77" y="189" width="137" height="28" rx="8" fill="#ffdf64" stroke="#a68423"/><text x="96" y="209" class="small">Round timer</text><path d="M145 217V235" stroke="#2c312e"/><circle class="out" cx="145" cy="235" r="7"/>
+</g>
+<path class="wire" d="M370 558V480H557Q570 480 570 493V548Q570 560 582 560H1092"/><text x="716" y="548" class="small">B · explicit self-transition</text>
+<g transform="translate(650 615)"><rect class="surface" width="340" height="200" rx="14"/><text x="18" y="29" class="label">Check score · selected at close zoom</text><ellipse class="entry" cx="0" cy="80" rx="8" ry="13"/><circle class="out" cx="340" cy="80" r="7"/>
+<rect class="condition" x="40" y="58" width="160" height="40" rx="10"/><text x="56" y="84">Score ≥ target</text><path class="inside" d="M8 80H34"/><path d="M200 80H333" fill="none" stroke="#309454" stroke-width="2.5" marker-end="url(#arrow)"/>
+<path d="M120 98V121" fill="none" stroke="#c23d3d" stroke-width="2.5" marker-end="url(#arrow)"/><rect class="condition" x="40" y="127" width="160" height="40" rx="10"/><text x="56" y="153">Bonus enabled</text><path d="M200 147H262V88" fill="none" stroke="#309454" stroke-width="2.5" marker-end="url(#arrow)"/><path d="M120 167V187" stroke="#c23d3d" stroke-width="2.5" marker-end="url(#arrow)"/><path d="M112 189H128" stroke="#c23d3d" stroke-width="3"/>
+</g>
+<path class="wire" d="M522 689H642"/>
+<g transform="translate(580 689)"><rect x="-14" y="-14" width="28" height="28" rx="3" transform="rotate(45)" class="action"/><text x="-5" y="5">+</text><text x="15" y="24" class="small">1</text></g>
+<g transform="translate(1028 695)"><rect x="-14" y="-14" width="28" height="28" rx="3" transform="rotate(45)" class="action"/><text x="-7" y="5">♪</text><text x="15" y="24" class="small">2</text></g>
+<path class="wire" d="M997 695H1005M1050 695H1092"/>
+<g transform="translate(1100 615)"><rect class="surface" width="220" height="150" rx="14"/><ellipse class="entry" cx="0" cy="80" rx="8" ry="13"/><text x="79" y="55" class="title">WON</text><text x="33" y="91" class="small">Explicit destination</text></g>
+<path class="wire" d="M1100 560H1335V850H185V670H216"/>
+<g transform="translate(880 850)"><rect x="-14" y="-14" width="28" height="28" rx="3" transform="rotate(45)" class="action"/><text x="-7" y="5">↗</text><text x="15" y="24" class="small">3</text></g>
+<path d="M880 873V907H1080" fill="none" stroke="#138c87" stroke-width="2.5" stroke-dasharray="3 5" marker-end="url(#arrow)"/><text x="1087" y="912" class="small">Enemy instance · Take turn</text>
+<circle cx="370" cy="827" r="7" fill="#ffc9c9" stroke="#2c312e"/><text x="390" y="832" class="small">Unwired timer output</text>
+<text x="36" y="973" class="label">Crossing key · no connection</text>
+<path d="M440 950V1010" class="inside"/>
+<path d="M420 980H432 A8 8 0 0 1 448 980H470" fill="none" stroke="#eaf0ec" stroke-width="7"/>
+<path d="M380 980H432 A8 8 0 0 1 448 980H500" class="inside"/>
+<text x="530" y="985" class="small">Rounded jump + background clearance · no junction dot</text>
+<text x="36" y="1027" class="small">Static light-theme composition only. Dark theme, zoom, pointer/touch and crowded-route interaction remain unqualified.</text>
+</svg>

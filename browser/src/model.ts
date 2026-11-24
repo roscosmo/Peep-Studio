@@ -115,6 +115,8 @@ export type DocumentResult = {
     audio_assets?: import("./audioAuthoring").AudioAsset[];
   };
   execution_issues?: Issue[];
+  target_issues?: Issue[];
+  target_authoring?: import('./targetCapabilities').TargetAuthoring;
   build_issues?: Issue[];
   issues?: Issue[];
   scene_capabilities?: Record<string, { supported_commands?: string[] }>;
@@ -249,7 +251,7 @@ export function linearResponse(route: Route) {
       if(id==='unconnected')return {connected:false,terminal:undefined};
       const node=response.nodes.find(n=>n.node_id===id);if(!node)return null;
       visited.add(id);
-      if(node.kind==='return')return !node.target_scene&&!node.scene_exit_ref?{connected:true,terminal:node}:null;
+      if(node.kind==='return')return (node.target_scene||node.scene_exit_ref)&&(!node.target_scene||!node.scene_exit_ref||node.target_state)?null:{connected:true,terminal:node};
       if(node.kind!=='actions'||!Array.isArray(node.actions)||typeof node.next!=='string')return null;
       actions.push(node);id=node.next;
     }
@@ -281,14 +283,14 @@ export function linearResponse(route: Route) {
     // Retain the existing disconnected-terminal representation without connecting it.
     if(!terminal)terminal=response.nodes.find(n=>n.kind==='return'&&!visited.has(n.node_id));
     if(terminal&&!path.connected)visited.add(terminal.node_id);
-    if(!terminal||terminal.target_scene||terminal.scene_exit_ref||visited.size!==response.nodes.length)return null;
+    if(!terminal||((terminal.target_scene||terminal.scene_exit_ref)&&(!terminal.target_scene||!terminal.scene_exit_ref||terminal.target_state))||visited.size!==response.nodes.length)return null;
     return {actions:[...beforeActions,...afterActions],beforeActions,afterActions,blockedActions,calls,decision,terminal,blockedTerminal,connected:path.connected,blockedConnected};
   }
   return null;
 }
 export function routeDestination(route: Route): string | null | undefined {
   const chain = linearResponse(route);
-  return chain?.connected ? (chain.terminal.target_state ?? null) : undefined;
+  return chain?.connected ? (chain.terminal.scene_exit_ref ? 'exit:'+String(chain.terminal.scene_exit_ref) : chain.terminal.target_scene ? 'scene:'+String(chain.terminal.target_scene) : chain.terminal.target_state ?? null) : undefined;
 }
 export function isSimpleRoute(route: Route) {
   return !!linearResponse(route);
@@ -391,6 +393,7 @@ export function connectRoute(
     (n) => n.node_id === chain.terminal.node_id,
   )!;
   delete terminal.target_state;
+  delete terminal.target_scene;delete terminal.scene_exit_ref;
   if (target) terminal.target_state = target;
   if (response.root === "unconnected") response.root = terminal.node_id;
   response.nodes.forEach((n) => {
@@ -418,6 +421,7 @@ export function disconnectRoute(scene: Scene, id: string): Command {
     );
   const response = structuredClone(route.response!);
   const chain = linearResponse(route)!;
+  const terminal=response.nodes.find(n=>n.node_id===chain.terminal.node_id)!;delete terminal.scene_exit_ref;delete terminal.target_scene;
   const last = (chain.calls.length||chain.decision?chain.afterActions:chain.actions).at(-1);
   if (last)
     response.nodes.find((n) => n.node_id === last.node_id)!.next =

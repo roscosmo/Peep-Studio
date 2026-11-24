@@ -1,5 +1,4 @@
 # Shell and UI Navigation State Machine
-
 This document defines explicit state machines for shell flow, focus/navigation behavior, and modal interaction.
 
 Shell settings, first setup, calibration, and package-management ownership are defined in [[Shell_Settings_Calibration_Contract]].
@@ -7,6 +6,58 @@ Shell settings, first setup, calibration, and package-management ownership are d
 ---
 
 ## Scope
+
+### Landing / pause page (2026-11-23)
+
+HOME is the shell-owned landing page, using the supplied landing reference.
+A always opens the System grid. B resumes the retained paused game; its button
+and Back label are absent when Resume is unavailable. Directional input has no
+landing selection. Explicit runtime exit and shell entry without a paused game
+use this page; eggless remains a separate existing route awaiting its own design.
+
+The clock displays Power-supplied local 24-hour HH:mm, or --:-- when unavailable.
+The battery number is percent from the published fuel SOC snapshot, admitted
+only with a successful SOC register read, a present battery and value 0..100;
+otherwise it shows --. No UI/display peripheral reads are introduced.
+The colon uses Display's full-scene LPBAM waiting path during STOP2. Minute
+refresh is a Power-owned shared RTC deadline, never a shell polling timer.
+Fresh entry, return from System/time editing and restoration sample time before
+publishing; late/hidden-session replies cannot repaint a later page.
+
+Host compositor, complete-cycle admission, navigation and minute bridge checks
+cover this implementation. Hardware acceptance, 2026-11-23: the user confirmed
+landing entry with time/battery, paused-game Resume, System grid access, return
+to STOP2, and waking to increment the displayed minute. The user reported all
+requested checks pass. This is functional acceptance, not a current measurement.
+
+### System grid (2026-11-23)
+
+The System menu is a Platform-owned 3x2 icon grid: Joystick, Time/date,
+Sound / USB Flash, Install, Shutdown. This replaces the scrolling SYSTEM list
+described in historical bring-up notes below. Status is removed from normal
+navigation; diagnostic infrastructure remains available.
+
+Fresh entry selects Joystick. Subpage return restores its icon. Four-way
+navigation stops at edges; L/R move through row-major order without wrapping.
+A invokes the existing workflow; B returns to the shell entry screen. USB Flash
+requests MSC. Install (including the entry-screen Packages shortcut) requests a
+metadata-only list of staged eggs and preserves the paused package and Resume.
+Up/down or L/R selects a filename; A opens REPLACE GAME confirmation. B returns
+to the list, then to the grid, without changing the game. Only A on confirmation
+retires the package, validates the selected file and starts installation. An
+empty list has no install action. The first text-only browser displays one
+selected filename with its position/count; visual redesign remains separate.
+Sound currently
+shows a static Volume/Coming Soon page. Volume is deferred.
+
+Only the selected icon animates, restarting at frame one on selection. Other
+icons hold frame one. There is no outline, inversion, or legacy blinking cursor.
+Title, icons and selected-item label use firmware-owned artwork and layout;
+package maps, scene loading and gameplay state are not dependencies.
+
+Host tests cover grid navigation, Sound/Calibration return, USB/scan actions,
+and complete LPBAM cycle admission. Physical navigation, sleep/wake animation
+continuity and paused-game Resume require target verification.
 
 Defines:
 - shell page-flow state machine

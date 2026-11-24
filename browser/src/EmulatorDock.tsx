@@ -3,6 +3,7 @@ import { List, Map as MapIcon, Play, Pause, Square } from "lucide-react";
 import type { Preview } from "./preview";
 import { fromBase64 } from "./runtime";
 import "./EmulatorDock.css";
+import {diagnostics} from './diagnostics';
 
 type Panel = {floating:boolean;x:number;y:number;width:number;height:number};
 const panelKey="peep-studio.emulator-panel";
@@ -45,6 +46,8 @@ function Frame({ preview }: { preview: Preview | null }) {
   useEffect(() => {
     const f = preview?.framebuffer;
     if (!f || !canvas.current) return;
+    diagnostics.measure('ui.framebuffer.decodeAndDraw',()=>{
+    if(!canvas.current)return;
     const context = canvas.current.getContext("2d")!;
     canvas.current.width = f.width;
     canvas.current.height = f.height;
@@ -61,6 +64,8 @@ function Frame({ preview }: { preview: Preview | null }) {
         pixels.data[n + 3] = 255;
       }
     context.putImageData(pixels, 0, 0);
+    diagnostics.count('framebuffer.devicePaints');
+    });
   }, [preview]);
   return (
     <canvas ref={canvas} className="device-frame" aria-label="Device preview" />

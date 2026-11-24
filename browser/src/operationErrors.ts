@@ -15,16 +15,17 @@ export function operationError(error: unknown) {
     backendUnavailable;
   const runBlocked =
     code === "PREVIEW_NOT_READY" || message.startsWith("PREVIEW_NOT_READY:");
+  const targetBlocked = ['TARGET_AUTHORING_UNSUPPORTED','PREVIEW_TARGET_UNSUPPORTED'].some(value=>code===value||message.startsWith(value+':'));
   return {
     message,
     sessionLost,
     backendUnavailable,
-    showProblems: runBlocked || flowPreparationFailed,
+    showProblems: runBlocked || flowPreparationFailed || targetBlocked,
     title: sessionLost
       ? "The project session is no longer loaded"
-      : flowPreparationFailed ? "A flowchart connection prevents Run" : "The operation could not be completed",
+      : targetBlocked ? "This content is unsupported for the selected target" : flowPreparationFailed ? "A flowchart connection prevents Run" : "The operation could not be completed",
     guidance: sessionLost
       ? "Editing is unavailable until a project is loaded again. Reopen a saved project to continue."
-      : flowPreparationFailed ? "Logic validation failed while preparing preview sounds. Check the flowchart connections; the original backend error is shown below." : "",
+      : targetBlocked ? "Review the authored path in Problems. Existing content can be saved, inspected or removed; a rejected edit leaves the project unchanged." : flowPreparationFailed ? "Logic validation failed while preparing preview sounds. Check the flowchart connections; the original backend error is shown below." : "",
   };
 }

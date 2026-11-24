@@ -397,6 +397,66 @@ margin, energy superiority, or final profile selection.
 
 ## Reactive Transaction Policy
 
+### Shell landing minute refresh (2026-11-23)
+
+The visible non-eggless HOME clock contributes one Power-owned next-minute
+deadline. The existing UI SystemTime Request/Take lease supplies one immutable
+sample including subsecond phase; Power derives the remaining local-minute
+interval from that sample. The shared RTC selector takes the earliest shell,
+interaction, state, battery, calendar or machine deadline. Its existing fine/
+coarse non-early RTC rounding still applies; no RTC alarm or second wake timer
+is allocated. A coarse wake can be less than one RTC second late. Every refresh
+resamples current local time, so lateness does not accumulate into clock drift.
+
+STOP2 completion rebases the remaining interval using measured RTC elapsed
+time even for an earlier external wake. A due shell refresh wakes UI for one
+bounded read/publication and then permits normal STOP2 admission. The RTC ISR
+does not dispatch a package event for this source. Hidden/eggless pages and
+completed unavailable time contribute no minute deadline. Mapping generation/
+status changes invalidate unavailable/stale presentation; old UI sessions are
+consumed without publication. Retained due/read/publication work blocks sleep
+until it is handed off; no awake tick timer, catch-up loop or new RTOS object
+is introduced. Colon animation itself causes no RTC wake.
+
+Host deadline/RTC arbitration and paused-owner readiness tests are software
+evidence only. Hardware acceptance, 2026-11-23: the user confirmed return to
+STOP2 and waking to increment the displayed time on the minute, with all
+requested checks passing. This establishes functional minute refresh and sleep
+return; no numeric STOP2 current or subsecond timing measurement was supplied.
+
+### Shell and retained package admission (2026-11-23)
+
+Final RTC preparation repeats paused-host readiness after Display has started
+the autonomous shell program. Package-owner drain checks still require stopped
+audio, idle candidate/frame/effect work, completed render requests and no lease
+fault. An active display is permitted here only on MENU with the current
+successful LPBAM ready receipt matching its page and render generation. The
+strict `PS_HW6_MachineHost_OwnersStopped` retirement contract continues to require
+LPBAM inactive; sleep admission must not use that strict display-stop condition.
+
+Hardware capture showed successful quiesce and STOP-enter transition, with
+clock preparation and GPIO parking never reached. The strict check rejected
+the started shell animation in `InteractionStop2TimeoutPrepare`, causing repeated
+start/abort attempts before WFI. The regression now executes actual owner-drain,
+paused-host readiness and RTC preparation before and after shell animation start,
+checks successful RTC arming, and rejects stale receipts and unfinished package
+work. Host tests/build do not establish physical WFI or current; hardware
+verification remains pending.
+
+A safely suspended package retained for shell Resume is not active runtime
+work. Machine sleep admission accepts a paused host with stopped owners after
+pending UI/power handoffs, media work, display claims and effect ownership are
+checked. The additional object-runtime busy check does not require a suspended
+package to remain on its runtime presentation page or in RUNNING lifecycle.
+Normal queue, clock, owner-quiescence and final-input checks still apply.
+
+Settled shell pages permit STOP2 immediately after bounded work finishes.
+Calibration and active USB MSC remain awake. Install/save operations and audio
+previews must finish their required work before idle admission. Shutdown follows
+its own existing transaction. A shell waiting animation is presentation, not
+evidence of gameplay execution. Host checks validate paused-machine guards;
+repeated on-target sleep/wake and Resume remain required.
+
 A reactive transaction begins when the runtime receives an admitted event. It ends only after:
 
 1. bounded package/Engine logic has completed

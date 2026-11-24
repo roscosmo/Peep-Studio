@@ -1,4 +1,4 @@
-# PeepOS API151 browser backend â€” transport version 1
+# PeepOS API153 browser backend — transport version 1
 
 This is a self-hosted browser runtime for public PeepOS authoring, preview and
 admitted egg compilation. It is not Studio or a new game executor. No Python,
@@ -182,3 +182,22 @@ API152+, bound to the same archive SHA-256. It covers public editing, undo/redo,
 save/reopen, ordered preview, rollback and browser/desktop egg equality. Native
 installed-runtime tests are separate; no new physical-device or Android result
 is implied by this browser report.
+
+## API153 target-scoped authoring
+
+Use `service.hello.target_authoring` as the HW6 palette authority. Every context
+separates `author_save`, `strict_preview`, `build_supported`,
+`installed_runtime` and `hardware_qualification`. Do not infer support from the
+older generic `runtime` or `export` fields.
+
+Loaded, edited and validated projects expose `target_issues`. A transaction that
+newly introduces compatibility-only source fails atomically with
+`TARGET_AUTHORING_UNSUPPORTED`. Existing compatibility source still imports,
+saves, undoes/redoes and can be removed; strict Run fails with
+`PREVIEW_TARGET_UNSUPPORTED` before execution. This differs from incomplete use
+of a supported semantic, which remains saveable and reports `execution_issues`.
+
+The packaged-worker target-authoring qualification covers discovery, atomic
+host-only machine-State condition rejection, compatibility-source save/reopen,
+strict-Run refusal and Remove/undo/redo. It uses only public worker transport and service RPCs; the
+internal Python regression switch is not exposed by the worker.

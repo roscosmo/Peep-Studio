@@ -15,7 +15,8 @@ CAPABILITY = dict(project_field='behavior_definitions', graph_field='instance_be
     independent_copy='behavior_and_linked_flow_closures_with_same_local_alias',
     missing_definition='authored_execution_diagnostic', readiness_scope='instantiated_links',
     implicit_detach=False, persistence='explicit_save', undo_redo=True,
-    host_preview=True, runtime=False, export=False)
+    host_preview=True, runtime=False, export=False, runtime_encoded=False,
+    build_projection='materialize_referenced_behavior_before_encoding', build_supported=True)
 
 
 class LibraryError(ValueError):

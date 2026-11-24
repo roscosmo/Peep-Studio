@@ -1,5 +1,6 @@
 import { BrowserRuntime, PublicError, fromBase64 } from "./runtime";
 import type { DocumentResult } from "./model";
+import type {TraceMeta} from './diagnostics';
 type SoundEvent={cue_id:string;volume:number};
 export type Preview = {
   world?: {camera:{x:number;y:number}};
@@ -184,15 +185,15 @@ export class PreviewHost {
     this.operationSequence++;
     return this.settle();
   }
-  async applyVisualEdit(operation:string,params:Record<string,unknown>):Promise<DocumentResult> {
+  async applyVisualEdit(operation:string,params:Record<string,unknown>,trace:TraceMeta={}):Promise<DocumentResult> {
     let result:DocumentResult;
-    try { result=await this.runtime.rpc<DocumentResult>(operation,params); }
+    try { result=await this.runtime.rpc<DocumentResult>(operation,params,trace); }
     catch(error){
       if(!(error instanceof PublicError)||error.code!=='PREVIEW_AUDIO_STOP_REQUIRED')throw error;
       // Rejected edits have no source/history effects. Acknowledge actual audio
       // completion before the one contract-directed retry.
       await this.pause();
-      result=await this.runtime.rpc<DocumentResult>(operation,params);
+      result=await this.runtime.rpc<DocumentResult>(operation,params,trace);
     }
     if(result.preview_update==='restart_required'){
       await this.stopAudio();this.snapshot=null;this.paused=false;this.held.clear();

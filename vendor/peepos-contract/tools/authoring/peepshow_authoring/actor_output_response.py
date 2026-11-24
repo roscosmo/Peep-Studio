@@ -15,6 +15,7 @@ CAPABILITY = dict(field='instances[].output_responses', commands=list(COMMANDS),
     delivery='existing_mixed_event_fifo', synchronous=False,
     outgoing_binding_conflict='reject_same_output', host_editing=True,
     host_preview=True, persisted=True, undo_redo=True, runtime=False, export=False,
+    runtime_encoded=False, build_projection='lower_to_owned_ordinary_event_route', build_supported=True,
     preview_context='actor_output')
 
 

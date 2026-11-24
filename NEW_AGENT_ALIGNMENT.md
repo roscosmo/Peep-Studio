@@ -1,5 +1,10 @@
 # Peep Studio new agent alignment
 
+## Current browser authoring decisions — 18 November 2026
+
+Read [BROWSER_AUTHORING_PLAN.md](BROWSER_AUTHORING_PLAN.md) before browser implementation. It consolidates the agreed model and API151 audit. For the browser, New supplies Main, one machine and one State; older incremental/desktop defaults below do not override this. Menus remains the name; Scene is the general presentation workspace. Targeting is general interaction tooling, not a combat-only editor. Follow the plan for current priorities and distinguish planned controls from verified capabilities.
+
+
 ## Non-negotiable repository boundary
 
 NEVER WORK OUTSIDE `C:\Peepshow\Peep Studio`. This applies to reading, writing,
@@ -817,3 +822,42 @@ palette must expose the actual sprite, animation, text, rectangle, oval and line
 workflows with the desktop icons. Renaming a generic Object button is not a
 replacement for implementing those tools. Verify rendered palette contents as
 well as backend commands; backend acceptance alone cannot prove tool visibility.
+
+## Browser boundary interaction correction — 24 November 2026
+
+Scene, State and flow endpoint layout belongs on the canvas. The socket core is the wiring target; its labelled grip moves the endpoint unit around the boundary. Support pointer/touch dragging and keyboard access through that grip. Do not substitute inspector side/position dropdowns or sliders, or add permanent implementation/status instructions to selected-item properties. This supersedes the earlier proposed inspector alternative in the visual plan.
+
+## Actual Scene workflow verification — author instruction, 24 November 2026
+
+For the screenshot-driven Scene repair, the author explicitly instructed: “test the actual authoring workflow before handing it back.” This authorizes the built Studio GUI regression in a disposable repository-local test session for this work. It does not authorize reading/changing user projects or operating unrelated apps. Run `npm run test:browser:authoring` for the actual New, link, Run-repair, explicit machine/State/Start, A transition and Save/reopen journey; backend construction tests alone do not satisfy it. Keep author acceptance distinct from automated GUI evidence.
+
+Scene cards follow the approved compact landscape specimen. Do not cap a named endpoint to a tiny strip or substitute a tooltip for readable text. Scene endpoint labels/grips sit beside their connecting paths and move with their sockets; long text wraps. Physical State controls remain inside their State. Readiness errors name the Scene and relevant machine, explain the next explicit repair, and retain all original diagnostic paths. A Scene-wide error must not become an unnamed generic instruction.
+
+
+## Author-confirmed Go to Scene model — 24 November 2026
+
+The author specified: “logic machines can have a 'go to scene' node, which changes scene. if a 'go to scene' is added in logic it should create a corresponding labelled scene exit.”
+
+Go to Scene is authored in Logic. Its matching labelled Scene-card exit is the overview projection of that same operation, not an independently created prerequisite. One palette placement creates the Logic node and its labelled overview projection; an unconfigured node is a saved Studio draft, and selecting its destination creates the public exit declaration; incoming trigger/response wiring remains explicit. The runtime representation is an ordinary response return with matched scene_exit_ref/target_scene when connected. Do not invent a new runtime opcode. An unconnected node remains saveable and its overview exit remains visible. Naming and targeting must stay consistent in both views. Selecting the projection can locate the Go to Scene node even without incoming responses; connected responses also retain exact machine/State/trigger/branch tracing.
+
+Callable helpers return outputs to their caller; a caller continuation can reach Go to Scene. Shared behaviours cannot directly change Scene. Editor-only Go To references are visual aliases and must not be confused with executable Go to Scene logic.
+
+All labels stay inside Scene cards. Double-click opens Logic; no Open Scene buttons or separate + Exit workflow. Use existing SVG surfaces, sockets and line styling. This slice must not introduce another card redesign. The previous agent's machine-start rows and 320 × 240 size were implementation decisions, not author-approved requirements. Layout and names stay editor metadata with zero semantic/build/framebuffer/reset work. Preserve incomplete source, explicit Save, undo/redo and stable identities. Referenced-node removal must require explicit disconnection; never silently replace the response with Stay.
+
+The previous “Latest Scene correction” text incorrectly treated the agent's decisions as agreed rules. This section replaces it. Broader Scene lifecycle, visual acceptance, tablet and long-session qualification remain separate.
+
+
+## Fresh-project Go to Scene placement correction — 24 November 2026
+
+Place Go to Scene directly in a machine before choosing a destination. A fresh project has only its starter Scene: do not require another Scene, silently choose Restart, or fabricate a target. The unconfigured node and its labelled overview exit are saved Studio draft metadata (goToDrafts), with local history and no semantic RPC. The published API requires a real destination for scene_exit.add, so the public declaration is created only when the author selects one. Keep the draft name, placement and machine ownership when configuring it. Wiring requires a selected destination; no response or trigger is invented. Pending nodes stay selectable, renameable, removable and saveable/reopenable. The shared Scene inspector lists pending exits too.
+
+Configured nodes retain machine ownership in goToOwners. Both pending and configured nodes placed inside a machine are its children and contribute to frame containment. Machine movement carries their saved positions. Layout pruning must retain draft metadata and draft overview ports through Save/load and unrelated semantic changes. Do not lose unfinished nodes merely because there is not yet a backend exit identity.
+
+The prior GUI test pre-created a destination and placed outside the machine; it did not cover the reported fresh-project interaction. The new test starts before any other Scene exists, places inside Main, checks an empty destination, renames, verifies the matching overview exit, inspects saved source for zero fabricated exits/routes, reloads/reopens, then tests removal/history. The normal journey configures a node placed inside the machine and wires it through actual Run. See dist-test/browser/scene-workflow/00-fresh-machine-draft.png and 00-fresh-overview-draft.png. User acceptance remains separate.
+
+
+## Global authoring interaction rule — author instruction, 24 November 2026
+
+Place first, configure in the inspector, then move/wire. This is the default semantic for every authoring tool, not a special case for Go to Scene. Preserve unconfigured items through local history and explicit Save/reopen. If the public API cannot represent an incomplete item, use truthful Studio draft metadata until it can be configured; do not invent runtime records or silently pick values. Do not make pre-placement configuration or a workspace detour a prerequisite for ordinary creation. Existing tools must be checked against this rule as their slices are rebuilt; recording this rule does not claim every existing tool has already been corrected.
+
+When a reference requires another authorable item, offer New in its inspector picker where the public API supports creation. Keep the current editing workspace, item and unfinished work. Create only the item explicitly requested; do not synthesize machines, States, artwork or gameplay to make it executable. The author wants a convenient and fun game-making workflow. Verify discovery and the real fresh-project journey, not only backend acceptance or preconfigured fixtures.

@@ -34,7 +34,7 @@ export function triggerLabel(scene: Scene, route: Route) {
     return `${name} ${event === "press" ? "pressed" : event === "release" ? "released" : event}`;
   }
   const event = (
-    scene.machine_logic.events as { event_id?: string; display_name?: string }[]
+    (scene.machine_logic.events??[]) as { event_id?: string; display_name?: string }[]
   ).find((e) => e.event_id === route.event_ref);
   return event?.display_name ?? route.event_ref;
 }
@@ -87,6 +87,22 @@ export function issueTarget(document: DocumentResult, issue: Issue) {
   );
   return route ? { sceneId: scene.scene_id, routeId: route.route_id } : null;
 }
+export function sceneForIssue(document:DocumentResult,issue:Issue){
+ const location=`${issue.path??''} ${issue.message}`;
+ return document.document.scenes.find(s=>location.includes(`scene[${s.scene_id}]`)||location.includes(`scenes[${s.scene_id}]`));
+}
+/** Explain a reported readiness failure from the current authored Scene, never fix it implicitly. */
+export function describeSceneIssue(document:DocumentResult,issue:Issue):ObjectReferenceIssue{
+ const scene=sceneForIssue(document,issue);if(!scene)return issue;
+ if(issue.code==='AUTHORING_MACHINE_REQUIRED'||/Connect at least one machine initial State before Run/i.test(issue.message)){
+  const machines=scene.machine_logic?.machines??[];
+  const machine=machines.find(m=>m.states.some(id=>scene.states.some(s=>s.state_id===id)))??machines[0];
+  if(!machine)return {...issue,message:`${scene.display_name}: add a machine before Run.`,guidance:'In Logic, place a Machine, add a State inside it, then connect its Start marker to that State.',readiness:{sceneId:scene.scene_id,kind:'machine'},technical:[issue]};
+  if(!machine.states.some(id=>scene.states.some(s=>s.state_id===id)))return {...issue,message:`${scene.display_name} / ${machine.display_name}: add a State before Run.`,guidance:'Place a State inside this machine, then connect its Start marker to that State.',readiness:{sceneId:scene.scene_id,machineId:machine.machine_id,kind:'state'},technical:[issue]};
+  return {...issue,message:`${scene.display_name} / ${machine.display_name}: connect an initial State before Run.`,guidance:'Connect this machine’s Start marker to one of its States.',readiness:{sceneId:scene.scene_id,machineId:machine.machine_id,kind:'entry'},technical:[issue]};
+ }
+ return {...issue,message:`${scene.display_name}: ${issue.message}`,technical:[issue]};
+}
 export function authoringFeedback(document: DocumentResult | null) {
   const unfinished: UnfinishedConnection[] = [];
   const errors: ObjectReferenceIssue[] = [];
@@ -124,6 +140,7 @@ export function authoringFeedback(document: DocumentResult | null) {
   for (const issue of [
     ...(document.issues ?? []),
     ...(document.execution_issues ?? []),
+    ...(document.target_issues ?? []),
   ]) {
     const key = JSON.stringify([issue.code, issue.path, issue.message]);
     if (seen.has(key)) continue;
@@ -162,12 +179,17 @@ export function authoringFeedback(document: DocumentResult | null) {
         ))
     )
       item.technical.push(issue);
-    else errors.push(issue);
+    else {
+      const explained=describeSceneIssue(document,issue);
+      const existing=explained.readiness&&errors.find(e=>e.readiness&&JSON.stringify(e.readiness)===JSON.stringify(explained.readiness));
+      if(existing)existing.technical=[...(existing.technical??[]),...(explained.technical??[issue])];
+      else errors.push(explained);
+    }
   }
   return { unfinished, errors };
 }
 
-export type ObjectReferenceIssue = Issue & {collision?:{sceneId:string;routeId:string;flowId:string;entityId:string;destinationId:string};artwork?:{sceneId:string;objectId:string;entityId?:string;stateId?:string};technical?:Issue[];reference?:{sceneId:string;machineId:string;routeId?:string;nodeId?:string;index?:number;objectId:string;ownership:boolean}};
+export type ObjectReferenceIssue = Issue & {guidance?:string;readiness?:{sceneId:string;machineId?:string;kind:'machine'|'state'|'entry'};collision?:{sceneId:string;routeId:string;flowId:string;entityId:string;destinationId:string};artwork?:{sceneId:string;objectId:string;entityId?:string;stateId?:string};technical?:Issue[];reference?:{sceneId:string;machineId:string;routeId?:string;nodeId?:string;index?:number;objectId:string;ownership:boolean}};
 export function missingObjectReferences(document:DocumentResult):ObjectReferenceIssue[]{
  const issues:ObjectReferenceIssue[]=[];
  for(const scene of document.document.scenes){

@@ -11,7 +11,8 @@ CAPABILITY = dict(kind=KIND, schema='schemas/authoring/inventory-condition-v1.sc
     sampling='accepted_inventory_before_current_event_chain',
     collection_visibility='next_event_or_settled_menu_presentation',
     host_editing=True, persisted=True, undo_redo=True, host_preview=True,
-    preview_requires='scope_host_v1', runtime=False, export=False)
+    preview_requires='scope_host_v1', runtime=False, export=False,
+    runtime_encoded=False, build_projection='host_condition_only', build_supported=False)
 
 
 def is_condition(value):

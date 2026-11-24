@@ -1,11 +1,12 @@
 import {enableBehaviorFacing} from "./facingAuthoring";
+import {sceneEditingView} from './sceneAuthoring';
 import {nextId,graphCommand,type Scene,type Logic,type State,type Route,type Command,type DocumentResult} from './model';
 import {gridEntities} from './gridAuthoring';
 import {mapBinding} from './mapAuthoring';
 export type Behavior={behavior_id:string;properties:Record<string,unknown>[];collision_queries:unknown[];states:State[];machine_logic:Logic;interface:{inputs:string[];outputs:string[];input_arguments?:Record<string,Record<string,'int32'|'boolean'>>};destinations?:{destination_id:string;cell:{kind:'adjacent';direction:string};include_actors:boolean}[]};
 export type Instance={instance_id:string;behavior_ref:string;entity:{asset_id:string;owner_id:string;field:string;value_type:string};writer_ref:string;target:Instance['entity']|null};
 export type Behaviors={version:3;behaviors:Behavior[];instances:Instance[];bridges:unknown[];[key:string]:unknown};
-export const behaviors=(s:Scene):Behaviors=>(s.machine_logic.instance_behaviors as Behaviors)??{version:3,behaviors:[],instances:[],bridges:[]};
+export const behaviors=(s:Scene):Behaviors=>(s.machine_logic?.instance_behaviors as Behaviors)??{version:3,behaviors:[],instances:[],bridges:[]};
 export const behaviorKey=(b:string,id:string)=>`behavior.${b}.${id}`;
 export function behaviorSelection(s:Scene,id:string){for(const b of behaviors(s).behaviors){const p=`behavior.${b.behavior_id}.`;if(id.startsWith(p))return {behavior:b,id:id.slice(p.length)};}return null;}
 export const objectBehavior=(s:Scene,id:string)=>behaviors(s).instances.find(i=>i.entity.owner_id===id);
@@ -26,6 +27,7 @@ export function attachBehavior(s:Scene,entityId:string,ref?:string){
 }
 // Presentation IDs are scoped to the definition. They never enter authored runtime graphs.
 export function behaviorScene(s:Scene):Scene{
+ s=sceneEditingView(s);
  if(!s.machine_logic?.instance_behaviors)return s;
  const states=s.states.filter(x=>!behaviorSelection(s,x.state_id)),machines=s.machine_logic.machines.filter(x=>!behaviorSelection(s,x.machine_id)),routes=s.machine_logic.routes.filter(x=>!behaviorSelection(s,x.route_id)),events=s.machine_logic.events.filter(x=>!behaviorSelection(s,(x as {event_id:string}).event_id));
  for(const b of behaviors(s).behaviors){const key=(id:string)=>behaviorKey(b.behavior_id,id);states.push(...b.states.map(x=>({...x,state_id:key(x.state_id)})));

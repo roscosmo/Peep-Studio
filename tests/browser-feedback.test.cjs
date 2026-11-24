@@ -127,3 +127,18 @@ test("connecting or Stay clears unfinished feedback; undo and disconnected actio
     /actions are still/,
   );
 });
+
+test('Run readiness identifies the authored Scene and distinguishes missing machine, State and Start wiring',()=>{
+ const {describeSceneIssue}=require('../dist-test/browser-model/authoringFeedback.js');
+ const issue={code:'TERMINAL_ORDER_UNAVAILABLE',path:'scenes[garden]',message:'Connect at least one machine initial State before Run'};
+ const s={scene_id:'garden',display_name:'Courtyard',states:[],objects:[],input_actions:[]},doc={document:{scenes:[s]}};
+ const before=JSON.stringify(doc);let result=describeSceneIssue(doc,issue);assert.equal(result.message,'Courtyard: add a machine before Run.');assert.equal(result.readiness.kind,'machine');assert.deepEqual(result.technical,[issue]);assert.equal(result.path,issue.path);assert.equal(JSON.stringify(doc),before);
+ s.machine_logic={machines:[{machine_id:'m',display_name:'Player logic',states:[],entry_state:null}],routes:[],events:[]};result=describeSceneIssue(doc,issue);assert.equal(result.message,'Courtyard / Player logic: add a State before Run.');assert.equal(result.readiness.machineId,'m');assert.equal(result.readiness.kind,'state');
+ s.states=[{state_id:'arrival',display_name:'Arrival'}];s.machine_logic.machines[0].states=['arrival'];result=describeSceneIssue(doc,issue);assert.equal(result.message,'Courtyard / Player logic: connect an initial State before Run.');assert.match(result.guidance,/Start marker/);assert.equal(result.readiness.kind,'entry');
+ const unknown={code:'FUTURE_FAILURE',path:'scenes[garden]',message:'A different failure'};result=describeSceneIssue(doc,unknown);assert.equal(result.message,'Courtyard: A different failure');assert.equal(result.readiness,undefined);assert.deepEqual(result.technical,[unknown]);
+});
+
+test('parallel backend readiness reports consolidate one Scene repair and retain both exact diagnostics',()=>{
+ const doc={document:{scenes:[{scene_id:'garden',display_name:'Courtyard',objects:[],input_actions:[],states:[{state_id:'arrival'}],machine_logic:{machines:[{machine_id:'m',display_name:'Player logic',states:['arrival'],entry_state:null}],routes:[],events:[]}}]},execution_issues:[{code:'TERMINAL_ORDER_UNAVAILABLE',path:'scenes[garden]',message:'Connect at least one machine initial State before Run'}],target_issues:[{code:'AUTHORING_MACHINE_REQUIRED',path:'scenes[garden].machine_logic.machines',message:'The current map/machine execution profile requires a configured machine; source editing does not'}]};
+ const before=JSON.stringify(doc),feedback=authoringFeedback(doc);assert.equal(feedback.errors.length,1);assert.equal(feedback.errors[0].readiness.kind,'entry');assert.equal(feedback.errors[0].technical.length,2);assert.deepEqual(feedback.errors[0].technical,[...doc.execution_issues,...doc.target_issues]);assert.equal(JSON.stringify(doc),before);
+});

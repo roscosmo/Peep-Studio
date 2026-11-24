@@ -2,10 +2,10 @@
 import type {Point} from "./model";
 import type {Side} from "./stateConnections";
 type StateTransitionRoutePoint=Point;
-type StateGraphExitSide=Side;
-type StateGraphEntrySide=Side;
+export type StateGraphExitSide=Side;
+export type StateGraphEntrySide=Side;
 export type EditorRouteRail={axis:"x"|"y";value:number};
-type StateTransitionRoute={path:string;points:Point[];controlPoints:Point[];rails:EditorRouteRail[]};
+export type StateTransitionRoute={path:string;points:Point[];controlPoints:Point[];rails:EditorRouteRail[]};
 type StateTransitionRouteSection={controlSegmentIndex:number;orientation:"horizontal"|"vertical";start:Point;end:Point;center:Point;length:number};
 const STATE_CARD_ROUTE_CLEARANCE=72;
 const STATE_CARD_ROUTE_LANE_STEP=36;

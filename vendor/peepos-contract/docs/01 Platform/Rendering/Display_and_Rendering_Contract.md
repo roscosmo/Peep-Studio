@@ -6,6 +6,137 @@ Display is Platform-owned. Engine and Reference Game code request scene/frame pr
 
 ## Hardware Path
 
+### Firmware-owned landing / pause artwork (2026-11-23)
+
+`tools/gen_shell_landing.py` retains the landing project in `assets/shell`,
+flattens its two background layers once, and generates independent shell
+bitmaps. The title is at (40,0), clock at (24,24), A at (56,72), B at (56,104),
+System/Back labels at (92,84)/(92,116), and battery percent number at (20,96).
+The fixed clock image is separated into its original seven-segment pixel
+shapes and colon; runtime digits select generated cells. Missing values show
+dashes. B and its label are omitted together when there is no Resume target.
+
+UI supplies copied minute, battery and Resume values in a pointer-free
+session-tagged message. The private bounded presentation-text clock resolver
+produces five bytes, HH:mm or --:--; this does not add a package clock-token
+encoding or advertise a Studio capability. Battery decimal formatting reuses
+the existing bounded quantity resolver. Unchanged resolved content reuses the
+admitted frame. Display never samples mutable bindings or RTC itself.
+
+The landing uses the existing retained cursor-base framebuffer; another page
+invalidates it. Its two-phase full-scene descriptor damages only the 11 native
+rows crossing the colon and uses `shell_clock_colon_period_ms` (default 500 ms).
+The production payload compiler admits the full cycle in 4/18 slots and 2336
+payload bytes. No additional framebuffer or SRAM4 arena is allocated. Native
+tests cover all 1440 minute strings, missing values, hidden B, retained-base
+retirement and colon-only damage. Hardware acceptance, 2026-11-23: the user
+confirmed landing entry with time/battery, System grid access, paused-game
+Resume, return to STOP2 and visible minute increments, reporting all requested
+checks pass. No measured current or optical timing trace is implied.
+
+#### Intermittent landing Resume freeze (2026-11-24)
+
+A subsequent B/Resume capture found Runtime handoff token 4 claimed but
+incomplete at age 2595 ticks against its 1000-tick budget. UI had transferred
+to the runtime page while Display still reported HOME. CFSR/HFSR were clear.
+Display's deadline remained 41438 at tick 44014, with 348592 overdue passes,
+zero queue wait and a pending LPBAM edge. Display priority 8 outranked runnable
+UI/Runtime at 12/13; Runtime retained six queued messages and unfinished
+presentation preparation. Those counters show repeated scheduling, not drawing.
+
+The periodic service deferred for the protected handoff, but queue reception
+still selected the expired deadline and never yielded. Both paths now use
+`PS_HW6_RTOS_DisplayPeriodicDeferred`. During deferral, Display uses the existing
+bounded queue wait; incoming owner messages can still wake it immediately.
+The protected deadline/receipt are preserved. Releasing deferral restores normal
+deadline scheduling; shell landing/grid animation is not suppressed merely
+because a package remains retained. No priorities, RTC policy, owners, buffers
+or SRAM4 allocations change. The native wait regression failed on the captured
+state before this correction and passes afterward. Hardware follow-up,
+2026-11-24: the user opened and closed the shell several times and reported
+it seems okay, with no recurrence reported. This is a successful short
+functional retest; it does not establish a long-duration failure rate.
+
+### Firmware-owned shell grid (2026-11-23)
+
+Shell artwork is retained in `assets/shell` and regenerated with
+`tools/gen_shell_grid.py` (Pillow). The generated bitmap header is not edited
+manually. The Studio project is an artwork source only; shell rendering does
+not execute its map or runtime objects.
+
+The reference Background/Details layers are flattened once with
+`tools/import_shell_background.py` into `assets/shell/system-background.png`.
+This standalone bitmap is the generator input for the striped outer frame and
+rounded title/selected-label panels. Firmware draws it on initial menu composition;
+no map loader or gameplay data is involved. Native-compositor preview checks cover the outer-frame pixels,
+and all six complete cycles retain the same LPBAM slot counts. RAM/SRAM4 use
+is unchanged. This background addition still needs on-device visual acceptance.
+
+Shell animation composition reuses the renderer's existing retained cursor-base
+framebuffer. While the grid remains visible, selection changes replace the old
+and new icon and the label interior; static background/title/other icons remain
+retained. Animation candidates copy that immutable base and replace only the
+selected icon. Recording any other page into the shared base invalidates grid
+reuse, so returning reconstructs once. No additional framebuffer or six prepacked
+menu copies are allocated. Native tests compare every frame and all 36 selection
+pairs with full reference composition, enforce selected-icon-only animation damage,
+and exercise shared-buffer invalidation. Complete LPBAM cycle budgets are unchanged.
+The build passes; hardware confirmation of the reported first-frame pause remains
+pending.
+
+The logical layout is title (40,0), 88x16; icon columns 16/64/112,
+rows 24/72, each 40x40; selected label (32,124), 104x16. White artwork is
+composed on black. Display owns a full-scene waiting descriptor for the selected
+icon, with native panel candidate rows and the existing autonomous compiler.
+Frame counts in row-major order are 8/6/3/7/7/6. Cadence is 150 ms except
+Install at 250 ms, retained from the authored animation. These are content
+timings, not Platform tuning knobs. Full-scene descriptors do not use the
+legacy per-element four-phase limit or reduced-element fallback.
+
+Production payload-compiler host checks admit every complete cycle. Allocated
+slot counts are 16/11/6/12/14/12 of 18. SRAM4 remains 15480 bytes in the Debug
+build. Existing admission failure probes and held-frame fallback remain in
+effect; reduced animation is not accepted as the final shell design. Host
+admission does not establish optical continuity or STOP2 current on hardware.
+
+The package-only mid-frame failure branch is restricted to the runtime handoff
+page. A retained package behind the shell does not own the shell waiting
+program: shell compilation uses the ordinary display path and must not set the
+package LPBAM fault flag. Existing package faults are preserved. Native regression
+checks cover successful and failed shell compilation with retained package state,
+and genuine runtime-presentation failures. The Debug build passes with unchanged
+RAM/SRAM4 usage. Hardware follow-up is pending. The triggering capture showed a
+successful 20760-byte install at generation 184, launch stopped before stage 13,
+and recovery retained `lpbam_fault=1` for activation 2; this establishes the
+latched fault but does not identify its original write site.
+
+The periodic-render pending-handoff guard is likewise restricted to the runtime
+handoff page. On shell entry, a retained package must not prevent shell
+eligibility/deadline cleanup. The subsequent hardware stall capture showed HOME,
+deadline 659, handoff pending, package animation enabled, no blink suppression,
+1430977 deadline-due passes and a zero receive wait. The unscoped guard returned
+before cleanup, leaving Display runnable and starving shell work. Native tests
+now exercise that captured state, grid animation service, and unchanged runtime
+pending/prearmed protection. The Debug build passes; hardware revalidation is
+pending. These deadline counters establish repeated scheduling, not useful
+drawing or STOP2 residency.
+
+The next grid capture admitted all eight Joystick frames in 16 payload slots,
+but recorded 966 preparations, 1704 edge runs, 1213 rearms and 501 aborts with
+LPBAM not ready. The edge handoff still resolved the paused package's position
+before prearm. That check now applies only on runtime presentation. Overdue shell
+edges use shell scheduling; package early-start service requires a running
+runtime page. Full-scene wake reconciliation uses the sampled hardware compare
+edge even without a retained package, while package deadline/reduced-cycle repair
+is confined to runtime presentation. Start/wake bookkeeping mutates the package
+timeline only when the selected composer context is the package waiting program.
+
+Host checks cover retained-shell payload reconstruction, edge rendering, prearm,
+wake frame/residual restoration, unchanged package deadlines, and package-path
+failure checks. Package STOP2 tests and all six icon admissions pass. Debug RAM
+and SRAM4 remain 783816 and 15480 bytes. These changes still require hardware
+verification of grid motion, STOP2 and Resume.
+
 ### Install-time action-clip graphics admission (2026-11-16)
 
 Measured map Scene graphics budgets include the distinct frame union of admitted

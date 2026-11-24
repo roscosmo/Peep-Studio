@@ -1,4 +1,5 @@
 import {SendValueFields} from './SendValueFields';
+import {targetActionAllowed} from './targetCapabilities';
 import {inputArguments,propertyChoices} from "./objectProperties";
 import {objectName,type ObjectNameModes} from "./objectNames";
 import {gameplayGroups,groupInputs,setGroup} from "./gameplayGroups";
@@ -280,8 +281,8 @@ export function ActionInspector({
           }}
         >
           <option value="studio.unconfigured" disabled>Choose action…</option>
-          {!route.machine_ref.startsWith("behavior.")&&<option value="studio.group">Send event to group</option>}
-          <option value="send_input">Send event to object</option>{route.machine_ref.startsWith('behavior.')&&<><option value="input.apply">Use received value</option><option value="property.set">Set object property</option></>}
+          {!route.machine_ref.startsWith("behavior.")&&targetActionAllowed('studio.group','ordinary_response')&&<option value="studio.group">Send event to group</option>}
+          {targetActionAllowed('send_input',route.machine_ref.startsWith('behavior.')?'shared_behavior':'ordinary_response')&&<option value="send_input">Send event to object</option>}{route.machine_ref.startsWith('behavior.')&&<><option value="input.apply">Use received value</option><option value="property.set">Set object property</option></>}
           <option value="facing.set">Set Facing</option>
           <option value="play_sfx">Play SFX</option>
           {route.machine_ref.startsWith("behavior.")&&<><option value="object.play_effect">Play effect</option><option value="object.play_clip">Play clip</option><option value="object.cancel_clip">Cancel clip</option></>}

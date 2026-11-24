@@ -4,6 +4,8 @@ Updated 23 November 2026. **This is a design constraint for the next planning pa
 
 ## One grammar across Logic
 
+Current delivery and evidence baseline: [BROWSER_REBUILD_PLAN.md](BROWSER_REBUILD_PLAN.md). The additions below record the author's restart decisions; they are not claims of implementation.
+
 | Meaning | Required treatment |
 | --- | --- |
 | State | Existing PeepShow State card language: clear border, entry sockets, trigger controls exposed only when relevant, active-State indication. |
@@ -41,3 +43,74 @@ Updated 23 November 2026. **This is a design constraint for the next planning pa
 ## Review gate for every new visual primitive
 
 Before implementation, show a small mockup or in-app prototype beside existing State/machine/flow visuals. Check normal and dark themes at overview, 100%, 150% and high zoom, with selected, hovered, active and unconnected states. Test drag, wire, resize, pan and touch. Verify route readability on a multi-branch flow and on a machine with several inputs. The author reviews the grammar once; future components follow it instead of reintroducing browser defaults.
+
+## Agreed movable boundaries and Scene overview
+
+Scene flow shows titled cards with cached entry framebuffer thumbnails and labelled inter-Scene links, following desktop SceneInspection.tsx SceneCardNode. Opening a Scene enters its workspace; do not nest all its machines in its overview card. Single-click selects; provide a visible Open action for touch/keyboard as well as desktop double-click.
+
+Scenes, States and flows support entries/outputs around all four sides. State physical controls default to their familiar controller positions, but the icon/label, stem and socket move together: B can move to the top without changing B's trigger or response. Other named triggers have the same movable labelled endpoint model. Author positions remain authoritative; automatic arrangement is explicit. This supersedes automatic State-corner reassignment after movement for the rebuilt browser.
+
+Socket repositioning is distinct from starting a wire. Proposed interaction: core socket drags a wire; selected control/label grip moves its whole endpoint unit, with pointer/touch dragging and keyboard arrows on the same canvas grip. Do not add inspector side/position forms. Preview placement and reject overlap rather than silently exchanging identities. Exact grip appearance is for specimen review.
+
+All layout participates in local undo/redo and explicit archive Save/reopen. Layout, selection and zoom trigger zero semantic RPCs, package builds, thumbnail regeneration or preview resets. See the rebuild plan for cache dependencies and instrumentation assertions.
+
+## Shared tokens and components to implement
+
+Use semantic tokens rather than inline styles. Initial specimen values: local route blue #4c9ce5; entry green #40c057; authored output red #fa5252; unused output pink #ffc9c9; condition yellow #ffdf64. Event delivery uses a distinct teal dashed trace. Match/failure arrows are green/red while output sockets retain their own meaning. Selection blue and runtime-active green remain separately visible. Light/dark pairs require contrast review.
+
+One SVG surface, socket face, directional arrow, path-state treatment and numbered action diamond must serve inner and outer graphs. Initial geometry: 2px borders, 2.5px paths, 14px output faces, approximately 40px diamonds and 4/8/12/16/24px spacing. Hit targets are independent and tablet-sized; at close overlap use explicit selection/zoom rather than ambiguous overlapping hit regions. These dimensions are proposed for the specimen, not visually qualified values.
+
+Outer routes use rounded controlled bends and measured label/node clearance. Inner routes may use short clean splines; both use the same colour/direction/selection semantics. Committed local paths use the same deliberate PeepShow pattern; pending drag wires use a distinguishable temporary treatment. Do not inherit library defaults. Show a single direction arrow per approach without stacked arrowheads; crossing bridges/clearance must not imply junctions.
+
+Actions have no independent visible sockets. Preserve authored action order while moving a diamond along a segment; reorder only after deliberate threshold and insertion preview. Deleting an action rejoins its path; deleting a flow/check does not create replacement wiring. Unwired failure means finish without State change, with no invented loopback. An explicit self-transition is visibly different.
+
+Use SVG geometry for zoomable surfaces, including rounded frames, controls and selection rings. HTML remains responsible for text and accessible interaction. No CSS-rounded replacement surface that reintroduces fractional-zoom cross-line artefacts.
+
+Keep node footprint, sockets and stored positions stable across detail changes. Selected flow internals become editable at 200% and above; detail may fade progressively beforehand without hidden controls intercepting input. This follows NEW_AGENT_ALIGNMENT.md and supersedes historical 150% browser thresholds. States reveal relevant trigger content without rebuilding geometry merely for selection/preview. Scenes open rather than expand into nested logic.
+
+Review the crowded specimen specified in BROWSER_REBUILD_PLAN.md before implementing these primitives. Colours, dash rhythm, arrow dimensions and grip appearance remain specimen-review details; semantic ownership and movable control identity are agreed.
+
+## Intersections and jump lines
+
+Unconnected paths that intersect use a small rounded jump bridge. One path remains straight; the other rises over it with a short background clearance beneath the bridge. The bridge retains its path's semantic colour, stroke, selection and dash treatment. It never receives a junction dot. This applies to Scene links, State routes, flow internals and selected event traces, including dark theme.
+
+Choose the jumping path deterministically from stable connection identity; selection, hover and preview activity must not flip which path jumps. Compute crossings from the rendered route geometry. Use one shared crossing renderer and theme-aware background clearance, not white patches. Keep the bridge and clearance out of node faces, labels, sockets, action diamonds and arrowheads. Reroute tightly clustered crossings or overlapping segments instead of stacking illegible bridges. Shared endpoints are not crossings; genuinely connected branches use their explicit authored node/socket rather than a jump.
+
+Initial specimen geometry is an 8px-radius semicircular bridge with clearance extending 2px beyond its stroke at 100%. Scale it consistently with the graph and review at 75%, overview and close zoom. Routing remains editor presentation only; adding a jump never changes wiring. Acceptance includes horizontal/vertical and curved crossings, several nearby lines, selected/event paths, light/dark themes and stable bridges while dragging. The specimen's crossing key demonstrates the convention; it is not runtime routing implementation.
+
+Physical button artwork and labels remain inside the State near their chosen edge. The short stem meets the boundary socket. Moving a control never leaves its button floating outside the State.
+
+## Scene specimen enforcement after author review — 24 November 2026
+
+The implemented Scene overview uses the specimen's 270 × 190 landscape proportions, an upper-left title, an aspect-preserving cached thumbnail, and a small Open footer. Named Scene endpoint grips are readable beside their connecting paths; use 13px text and wrapping, not the rejected 48px cap/ellipsis. The whole grip/socket unit moves through direct manipulation. The socket core remains the separate wiring target. Physical State controls stay inside the State.
+
+Use SVG faces/selection geometry and the shared path tokens. Arrowheads must remain visible before the green entry face. Verify actual label bounds and screenshots in light/dark and at fractional zoom. Do not replace this with tall placeholder cards or inspector socket-position forms. `npm run test:browser:authoring` supplies the actual browser journey and screenshot evidence for this Scene slice; author acceptance, dense layouts, tablet and long-session qualification remain independent.
+
+
+## Author-confirmed Go to Scene model — 24 November 2026
+
+The author specified: “logic machines can have a 'go to scene' node, which changes scene. if a 'go to scene' is added in logic it should create a corresponding labelled scene exit.”
+
+Go to Scene is authored in Logic. Its matching labelled Scene-card exit is the overview projection of that same operation, not an independently created prerequisite. One palette placement creates the Logic node and its labelled overview projection; an unconfigured node is a saved Studio draft, and selecting its destination creates the public exit declaration; incoming trigger/response wiring remains explicit. The runtime representation is an ordinary response return with matched scene_exit_ref/target_scene when connected. Do not invent a new runtime opcode. An unconnected node remains saveable and its overview exit remains visible. Naming and targeting must stay consistent in both views. Selecting the projection can locate the Go to Scene node even without incoming responses; connected responses also retain exact machine/State/trigger/branch tracing.
+
+Callable helpers return outputs to their caller; a caller continuation can reach Go to Scene. Shared behaviours cannot directly change Scene. Editor-only Go To references are visual aliases and must not be confused with executable Go to Scene logic.
+
+All labels stay inside Scene cards. Double-click opens Logic; no Open Scene buttons or separate + Exit workflow. Use existing SVG surfaces, sockets and line styling. This slice must not introduce another card redesign. The previous agent's machine-start rows and 320 × 240 size were implementation decisions, not author-approved requirements. Layout and names stay editor metadata with zero semantic/build/framebuffer/reset work. Preserve incomplete source, explicit Save, undo/redo and stable identities. Referenced-node removal must require explicit disconnection; never silently replace the response with Stay.
+
+The previous “Latest Scene correction” text incorrectly treated the agent's decisions as agreed rules. This section replaces it. Broader Scene lifecycle, visual acceptance, tablet and long-session qualification remain separate.
+
+
+## Fresh-project Go to Scene placement correction — 24 November 2026
+
+Place Go to Scene directly in a machine before choosing a destination. A fresh project has only its starter Scene: do not require another Scene, silently choose Restart, or fabricate a target. The unconfigured node and its labelled overview exit are saved Studio draft metadata (goToDrafts), with local history and no semantic RPC. The published API requires a real destination for scene_exit.add, so the public declaration is created only when the author selects one. Keep the draft name, placement and machine ownership when configuring it. Wiring requires a selected destination; no response or trigger is invented. Pending nodes stay selectable, renameable, removable and saveable/reopenable. The shared Scene inspector lists pending exits too.
+
+Configured nodes retain machine ownership in goToOwners. Both pending and configured nodes placed inside a machine are its children and contribute to frame containment. Machine movement carries their saved positions. Layout pruning must retain draft metadata and draft overview ports through Save/load and unrelated semantic changes. Do not lose unfinished nodes merely because there is not yet a backend exit identity.
+
+The prior GUI test pre-created a destination and placed outside the machine; it did not cover the reported fresh-project interaction. The new test starts before any other Scene exists, places inside Main, checks an empty destination, renames, verifies the matching overview exit, inspects saved source for zero fabricated exits/routes, reloads/reopens, then tests removal/history. The normal journey configures a node placed inside the machine and wires it through actual Run. See dist-test/browser/scene-workflow/00-fresh-machine-draft.png and 00-fresh-overview-draft.png. User acceptance remains separate.
+
+
+## Global authoring interaction rule — author instruction, 24 November 2026
+
+Place first, configure in the inspector, then move/wire. This is the default semantic for every authoring tool, not a special case for Go to Scene. Preserve unconfigured items through local history and explicit Save/reopen. If the public API cannot represent an incomplete item, use truthful Studio draft metadata until it can be configured; do not invent runtime records or silently pick values. Do not make pre-placement configuration or a workspace detour a prerequisite for ordinary creation. Existing tools must be checked against this rule as their slices are rebuilt; recording this rule does not claim every existing tool has already been corrected.
+
+When a reference requires another authorable item, offer New in its inspector picker where the public API supports creation. Keep the current editing workspace, item and unfinished work. Create only the item explicitly requested; do not synthesize machines, States, artwork or gameplay to make it executable. The author wants a convenient and fun game-making workflow. Verify discovery and the real fresh-project journey, not only backend acceptance or preconfigured fixtures.

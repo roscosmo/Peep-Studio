@@ -31,7 +31,7 @@ def annotate(machine, menu, inventory):
     device(machine['instance_behaviors']['facing'], cardinal=True, diagonal=True)
     device(machine['interactions'], approach_sides=True, no_target='no_op_or_queued_scene_machine_event')
     machine['interactions'].update(no_target_since_api=148, no_target_wire_revision=7,
-        no_target_hardware_validation='pending')
+        no_target_hardware_validation='reference_projectile_fixture_tested')
     device(machine['camera'], modes=['manual', 'follow'], action_kinds=[])
     machine['map_scene']['camera_component'] = deepcopy(machine['camera'])
     device(machine['world_properties'], existing_world_operands=True)
@@ -40,18 +40,18 @@ def annotate(machine, menu, inventory):
            corner_policy='destination_and_both_sides_clear', facing_relative=True, explicit_cell=True, actor_relative=True)
     machine['collision_queries']['diagonal_hardware_validation']='ordinary_fixture_tested'
     for row in (machine['destinations'], machine['instance_behaviors']['destinations'], machine['collision_queries']):
-        row['spatial_hardware_validation']='pending'
+        row['spatial_hardware_validation']='reference_directional_target_fixture_tested'
         row['spatial_wire_revision']=8
         row['spatial_admission']='bounded_actor_reach_and_explicit_cell_anchors'
         row['device_subset']['offset_collision']='endpoint_only'
         row['device_subset']['facing_directions']=['left','right','up','down','up_left','up_right','down_left','down_right']
     for row in (machine['distance_queries'], machine['instance_behaviors']['distance_queries']):
         device(row, metrics=['cardinal_steps','eight_direction_steps','straight_line_radius'], inclusive=True)
-        row.update(hardware_validation='pending', spatial_wire_revision=9)
+        row.update(hardware_validation='reference_directional_target_fixture_tested', spatial_wire_revision=9)
     device(machine['actor_assembly'], expanded_source_admitted=True)
     device(menu, source_versions=[2], presentation=['scene_objects', 'list'], modes=['pause'],
            all_scenes_require_component=True, inventory=True)
-    menu['hardware_validation']='object_dungeon_tested_list_combat_hardware_pending'
+    menu['hardware_validation']='object_dungeon_and_list_combat_hardware_tested'
     menu['device_subset']['list_quantity_text']=False
     menu['requires_for_execution'] = ['project_build_readiness', 'device_exact_admission']
     for key in ('navigation_wrapper', 'object_editing'):

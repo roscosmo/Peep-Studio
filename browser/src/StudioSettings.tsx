@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import {DiagnosticsPanel} from './DiagnosticsPanel';
 
 /** Application preferences only; opening Settings does not change editing context. */
 export function StudioSettings({
@@ -61,6 +62,7 @@ export function StudioSettings({
                 onChange={(event) => changeColour(event.target.value)}
               />
             </label>
+            <DiagnosticsPanel/>
           </aside>,
           document.body,
         )}

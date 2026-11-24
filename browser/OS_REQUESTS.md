@@ -164,3 +164,20 @@ callable graphs even when the author has not shared their definition.
 
 No backend files, vendored contracts or user projects were modified. These are
 specific callable-context gaps, not requests for new combat-specific operations.
+## API153 Scene lifecycle dependency — 24 November 2026
+
+Pinned runtime/contracts: 3748b29f02d999437cc6648f979bc5a6b753b721. Fresh discovery's state_scene_graph.scene_commands contains scene.add, scene.rename and project.set_entry_scene; no public scene.remove/scene.delete operation is advertised. The pinned scene-object command catalog agrees. editor.scene_flow.delete_reference only removes editor references. This is an API gap, not permission to edit project files privately or inspect the OS checkout.
+
+Required authoring result: remove a selected Scene, including the last or entry Scene, through one public undoable transaction. Preserve independent assets and unrelated Scene source; expose reference/readiness issues and retain incomplete editing states without inventing a replacement Scene or package entry. Specify reference rejection/preservation policy and save/reopen behaviour. Studio can add its delete control once that public capability is published. No OS implementation work was performed here.
+
+Separate performance limitation: project.scene_thumbnails accepts only the project revision and internally builds the whole preview package. Studio now caches its results and requests refresh explicitly, never for layout. A future targeted entry-render operation/invalidation contract would allow independent Scene refresh without rebuilding unrelated content; this is not being approximated by starting runtime preview.
+
+## API153 three-Scene map export admission — 24 November 2026
+
+Public-worker reproduction in tests/browser-scene-exits-runtime.cjs, revision 3748b29f02d999437cc6648f979bc5a6b753b721. The fixture explicitly creates Main, Garden and Hall, with terminal-order machines, an ordinary response, mapped world data, tile artwork and one independently sprite-bound actor in each Scene. Main also contains an explicitly authored rectangle/action. Ordinary response Scene transitions, explicit same-Scene restart, and map-to-map preview work.
+
+project.build_package returns PACKAGE_NOT_READY: SMG1: invalid instance metadata context/work bound. Replacing the same response's Scene ending with Stay produces the same refusal. The error therefore does not establish a Scene-ending-specific defect. No current fixture export/hardware qualification is claimed. Earlier no-entity and non-sprite-bound fixture failures were resolved with explicit fixture authoring, never automatic editor content creation.
+
+Owner dependency: identify the exact installed metadata/context/work admission bound for this otherwise previewable source, and expose an authored path/actionable readiness issue if the source is outside supported limits, or correct the public build projection if it is admitted. Studio must not bypass admission or inspect local OS source. No external repository was touched.
+
+The deterministic consumer fixture is tests/browser-scene-exits-runtime.cjs. Running the browser suite writes dist-test/browser/scene-exits-runtime.json (with and without Scene ending comparison) and dist-test/browser/scene-exits-map-fixture.zip. These generated files contain disposable source and can be supplied to the backend owner; they are not user projects and are not part of source staging.

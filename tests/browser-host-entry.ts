@@ -1,5 +1,6 @@
 // Backend consumer test entry only: never mounts or drives the Studio interface.
 export { BrowserRuntime, fromBase64, toBase64 } from "../browser/src/runtime";
+export {diagnostics} from '../browser/src/diagnostics';
 export { PreviewHost } from "../browser/src/preview";
 export { getBrowserSession } from "../browser/src/browserSession";
 export * from "../browser/src/layout";
@@ -35,3 +36,8 @@ export {feedbackInspectorCheck} from './browser-feedback-interactions';
 export {liveVisualCheck} from "./browser-live-visual";
 
 export {propertyInputUI} from "./browser-property-input-ui";
+
+export * as sceneExits from '../browser/src/sceneExits';
+export {sceneEditingView} from '../browser/src/sceneAuthoring';
+
+export {cleanFlowEndpointCommands} from '../browser/src/flowEndpoints';
