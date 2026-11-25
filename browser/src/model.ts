@@ -96,7 +96,7 @@ export type DocumentResult = {
       project_id: string;
       project_name: string;
       execution_semantics: string;
-      entry_scene: string;
+      entry_scene: string|null;
       flowchart_definitions?: FlowDefinition[];
       variable_model?: string;
       package_variables?: Variable[];
@@ -303,8 +303,8 @@ export function addTrigger(
 ) {
   const owner = scene.machine_logic.machines.find((m) =>
     m.states.includes(stateId),
-  );
-  if (!owner) throw Error("State has no machine.");
+  ) ?? (scene.states.some(s=>s.state_id===stateId)?{machine_id:'studio.workspace'}:undefined);
+  if (!owner) throw Error("This State no longer exists.");
   const existing = scene.input_actions.find(
     (a) =>
       a.logical_source === source && (a.event_kind ?? "press") === eventKind,
@@ -312,7 +312,7 @@ export function addTrigger(
   if (
     existing &&
     scene.machine_logic.input_receivers[existing.action_id] &&
-    scene.machine_logic.input_receivers[existing.action_id] !== owner.machine_id
+    scene.machine_logic.input_receivers[existing.action_id] !== owner.machine_id && owner.machine_id!=='studio.workspace'
   )
     throw Error(
       "This physical input belongs to another machine. Choose a different input.",
@@ -385,7 +385,8 @@ export function connectRoute(
   const owner = scene.machine_logic.machines.find(
     (m) => m.machine_id === route.machine_ref,
   );
-  if (target && !owner?.states.includes(target))
+  const targetOwner=scene.machine_logic.machines.find(m=>m.states.includes(target??''));
+  if (target && owner && targetOwner && owner!==targetOwner)
     throw Error("A local transition must target a State in this machine.");
   const response = structuredClone(route.response!);
   const chain = linearResponse(route)!;

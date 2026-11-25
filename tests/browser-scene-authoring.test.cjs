@@ -4,7 +4,47 @@ const {EntryThumbnails}=require('../dist-test/browser-scene-model/entryThumbnail
 const {graphCrossings}=require('../dist-test/browser-scene-model/graphCrossings.js');
 const {planSceneFlowRoutes}=require('../dist-test/browser-scene-model/sceneFlowRouting.js');
 const {EditHistory,readLayout,pruneLayout}=require('../dist-test/browser-scene-model/layout.js');
+const {authoringFeedback}=require('../dist-test/browser-scene-model/authoringFeedback.js');
+const pending=require('../dist-test/browser-scene-model/pendingGoTo.js');
 const frame={width:8,height:8,row_stride_bytes:1,data_base64:'AAAAAAAAAAA='};
+
+test('unfinished Go to Scene wires preserve actions, persist, move between drafts and materialize only after an explicit destination',()=>{
+ const route={route_id:'a',machine_ref:'main',event_ref:'input_a',from_states:['start'],response:{root:'action',nodes:[{node_id:'action',kind:'actions',actions:[{kind:'set_variable',variable_ref:'score',operation:'add',value:1}],next:'end'},{node_id:'end',kind:'return',target_state:'start'}]}};
+ const scene={scene_id:'main',states:[{state_id:'start'}],objects:[],input_actions:[],scene_exits:[{scene_exit_id:'exit_1',display_name:'Leave',target_scene:'garden'}],machine_logic:{machines:[{machine_id:'main',states:['start']}],routes:[route]}};
+ const wire={routeId:'a'},unfinished=pending.unfinishGoToSource(scene,wire)[0].route;assert.deepEqual(unfinished.response.nodes[0].actions,route.response.nodes[0].actions);assert.ok(!Object.hasOwn(unfinished.response.nodes[1],'target_state'));assert.ok(!unfinished.response.nodes.some(n=>n.scene_exit_ref));
+ const staged={...scene,machine_logic:{...scene.machine_logic,routes:[unfinished]}};assert.ok(pending.pendingGoToActive(staged,wire));
+ const layout={version:1,scenes:{main:{machines:{},states:{}}},goToDrafts:{main:{draft_a:{name:'Leave',position:{x:400,y:100}},draft_b:{name:'Other',position:{x:500,y:100}}}}};
+ const connected=pending.connectPendingGoTo(layout,'main','draft_a',wire),moved=pending.connectPendingGoTo(connected,'main','draft_b',wire);assert.equal(connected.goToDrafts.main.draft_a.connections.length,1);assert.equal(moved.goToDrafts.main.draft_a.connections.length,0);assert.deepEqual(readLayout(JSON.parse(JSON.stringify(moved))).goToDrafts,moved.goToDrafts);
+ const command=pending.finishPendingGoTo(staged,moved.goToDrafts.main.draft_b,'exit_1')[0],end=command.route.response.nodes.find(n=>n.node_id==='end');assert.equal(end.target_scene,'garden');assert.equal(end.scene_exit_ref,'exit_1');assert.deepEqual(command.route.response.nodes[0].actions,route.response.nodes[0].actions);
+ const done={...staged,machine_logic:{...staged.machine_logic,routes:[command.route]}};assert.equal(pending.pendingGoToActive(done,wire),false);assert.equal(pruneLayout(moved,{document:{project:{},scenes:[done]}}).goToDrafts.main.draft_b.connections.length,0);
+ assert.throws(()=>readLayout({...layout,goToDrafts:{main:{draft_a:{...layout.goToDrafts.main.draft_a,connections:[{routeId:'../invalid'}]}}}}));
+});
+
+test('pending callable Out and Blocked materialize together without one branch overwriting the other',()=>{
+ const route={route_id:'response_1',machine_ref:'main',event_ref:'input_a',from_states:['start'],response:{root:'call',nodes:[{node_id:'call',kind:'call',flowchart_ref:'helper',arguments:{},continuations:{out:'out_end',blocked:'blocked_end'}},{node_id:'out_end',kind:'return',target_state:null},{node_id:'blocked_end',kind:'return',target_state:null}]}};
+ let scene={scene_id:'main',states:[{state_id:'start'}],objects:[],input_actions:[],scene_exits:[{scene_exit_id:'exit_1',display_name:'Leave',target_scene:'garden'}],machine_logic:{machines:[{machine_id:'main',states:['start']}],routes:[route]}};
+ const connections=[{routeId:'response_1',flowId:'helper',output:'out'},{routeId:'response_1',flowId:'helper',output:'blocked'}];
+ for(const wire of connections){const command=pending.unfinishGoToSource(scene,wire)[0];scene={...scene,machine_logic:{...scene.machine_logic,routes:[command.route]}};}
+ assert.ok(connections.every(w=>pending.pendingGoToActive(scene,w)));
+ const commands=pending.finishPendingGoTo(scene,{name:'Leave',position:{x:0,y:0},connections},'exit_1');assert.equal(commands.length,2);const response=commands[1].route.response,call=response.nodes.find(n=>n.kind==='call');for(const output of ['out','blocked']){const end=response.nodes.find(n=>n.node_id===call.continuations[output]);assert.equal(end.target_scene,'garden');assert.equal(end.scene_exit_ref,'exit_1');}
+});
+
+test('deleting a Scene prunes its owned editor metadata and undo restores it without touching independent assets',()=>{
+ const source={scene_id:'main',display_name:'Main',states:[],objects:[],input_actions:[],scene_exits:[],machine_logic:{machines:[],routes:[]}},garden={...source,scene_id:'garden'};
+ const before={document:{project:{entry_scene:'main'},scenes:[source,garden]}},after={document:{project:{entry_scene:'main'},scenes:[source]}};
+ const layout={version:1,scenes:{garden:{machines:{main:{x:50,y:80}},states:{}}},sceneOverview:{positions:{'$entry':{x:0,y:0},main:{x:300,y:100},garden:{x:800,y:200}},ports:{'garden:entry':{x:0,y:.5}}},goToDrafts:{garden:{draft_goto_1:{name:'Unfinished exit',position:{x:200,y:300},machineId:'main'}}},objectNameModes:{garden:{visual:'manual'}},mapNames:{world:'Retained map'}};
+ assert.deepEqual(a.deleteSceneCommand(before,'garden'),{kind:'scene.delete',scene_id:'garden'});assert.throws(()=>a.deleteSceneCommand(after,'garden'));
+ const pruned=pruneLayout(layout,after,before);assert.ok(!pruned.scenes.garden&&!pruned.goToDrafts.garden&&!pruned.objectNameModes.garden);assert.ok(!pruned.sceneOverview.positions.garden&&!pruned.sceneOverview.ports['garden:entry']);assert.deepEqual(pruned.mapNames,layout.mapNames);assert.deepEqual(pruned.sceneOverview.positions.main,layout.sceneOverview.positions.main);
+ const history=new EditHistory();history.reset(layout);history.record('backend',pruned,false,1,'garden');assert.equal(history.peek('undo').deletedScene,'garden');history.finish('undo');assert.deepEqual(history.layout,layout);history.finish('redo');assert.deepEqual(history.layout,pruned);
+});
+
+test('missing Scene diagnostics name the authored exit and preserve both declaration and response paths',()=>{
+ const exit={scene_exit_id:'door',display_name:'Go to Scene',target_scene:'deleted'},route={route_id:'response_1',machine_ref:'main',event_ref:'a',from_states:['start'],response:{root:'end',nodes:[{node_id:'end',kind:'return',scene_exit_ref:'door',target_scene:'deleted'}]}};
+ const scene={scene_id:'main',display_name:'Main',states:[],objects:[],input_actions:[],scene_exits:[exit],machine_logic:{machines:[],routes:[route]}},paths=['scenes[main].scene_exits[0].target_scene','scenes[main].machine_logic.routes[0].response.nodes[0].target_scene'];
+ const doc={document:{project:{entry_scene:'main'},scenes:[scene]},execution_issues:paths.map(path=>({code:'AUTHORING_REFERENCE_UNRESOLVED',path,message:"Scene 'deleted' does not exist"}))};
+ const feedback=authoringFeedback(doc,{'main:door':'Visit garden'});assert.equal(feedback.errors.length,0);assert.equal(feedback.unfinished.length,1);assert.equal(feedback.unfinished[0].location,'Main / Visit garden');assert.equal(feedback.unfinished[0].sceneExitId,'door');assert.deepEqual(feedback.unfinished[0].technical.map(i=>i.path),paths);
+ const empty=authoringFeedback({document:{project:{entry_scene:null},scenes:[]},execution_issues:[{code:'AUTHORING_REFERENCE_UNRESOLVED',path:'project.entry_scene',message:'Entry missing'}]}).errors[0];assert.match(empty.guidance,/Place a Scene/);assert.equal(empty.packageEntry,true);
+});
 test('Scene creation requests only an empty V2 Scene; view fallback never mutates source',()=>{
  assert.deepEqual(a.newSceneCommand(),{kind:'scene.add',display_name:'New Scene',scene_schema_version:2});
  const s={scene_id:'returned_identity',display_name:'Garden',objects:[],states:[],input_actions:[]},before=JSON.stringify(s);
@@ -183,4 +223,30 @@ test('unconfigured Go to Scene drafts preserve name, placement and machine owner
  const scene={scene_id:'main',display_name:'Main',scene_exits:[{scene_exit_id:'exit_1'}],states:[],objects:[],machine_logic:{machines:[{machine_id:'main',states:[]}],routes:[]}},doc={document:{scenes:[scene],project:{}}},before=JSON.stringify(doc);
  const loaded=readLayout(JSON.parse(JSON.stringify(layout)));assert.deepEqual(loaded.goToDrafts,layout.goToDrafts);const pruned=pruneLayout(loaded,doc,doc);assert.deepEqual(pruned.goToDrafts,layout.goToDrafts);assert.deepEqual(pruned.goToOwners,layout.goToOwners);assert.deepEqual(pruned.sceneOverview.ports['main:exit:main:draft_goto_1'],{x:.5,y:0});assert.equal(JSON.stringify(doc),before);
  assert.throws(()=>readLayout({...layout,goToDrafts:{main:{draft_goto_1:{name:'',position:{x:0,y:0}}}}}));
+});
+
+
+test('Scene creation history groups the public Scene and machine operations without grouping later edits',()=>{
+ const history=new EditHistory();history.reset({version:1,scenes:{}});
+ const created={version:1,scenes:{garden:{machines:{},states:{}}}};
+ history.record('backend',created,false,2);
+ assert.equal(history.peek('undo').backendSteps,2);history.finish('undo');assert.deepEqual(history.layout.scenes,{});
+ assert.equal(history.peek('redo').backendSteps,2);history.finish('redo');assert.deepEqual(history.layout,created);
+ history.record('backend',created);assert.equal(history.peek('undo').backendSteps,1);
+});
+
+
+test('new Scene default is one machine with its initial State, no gameplay or source mutation',()=>{
+ const scene={scene_id:'garden',states:[],objects:[]},original=JSON.stringify(scene);
+ const commands=a.newSceneFoundation(scene),state=commands.find(c=>c.kind==='state.add').state,machine=commands.find(c=>c.kind==='scene.machine.set').machine;
+ assert.equal(commands.length,2);assert.equal(state.display_name,'Start');assert.deepEqual(machine.states,[state.state_id]);assert.equal(machine.entry_state,state.state_id);assert.deepEqual(machine.variable_writes,[]);assert.deepEqual(machine.object_writes,[]);assert.equal(JSON.stringify(scene),original);
+ assert.throws(()=>a.newSceneFoundation({...scene,states:[state]}));
+ assert.throws(()=>a.newSceneFoundation({...scene,machine_logic:{machines:[machine]}}));
+});
+
+
+test('editor focus resolves a deleted or cleared selection to the visible Scene without changing package entry',()=>{
+ const doc={document:{project:{entry_scene:null},scenes:[{scene_id:'main'},{scene_id:'garden'}]}},before=JSON.stringify(doc);
+ assert.equal(a.editingSceneId(doc,'garden'),'garden');assert.equal(a.editingSceneId(doc,'deleted'),'main');assert.equal(a.editingSceneId(doc,''),'main');assert.equal(JSON.stringify(doc),before);
+ assert.equal(a.editingSceneId({document:{project:{entry_scene:null},scenes:[]}},'deleted'),'');assert.equal(a.editingSceneId(null,'main'),'');
 });

@@ -129,6 +129,7 @@ export function bindFlowActionCalls(graph:Scene['machine_logic'],definition:Flow
 
 export function claimFlowActionWrites(s:Scene,d:FlowDefinition,routeId:string):Command[]{
  const route=s.machine_logic.routes.find(r=>r.route_id===routeId);if(!route)return [];
+ if(route.machine_ref==='studio.workspace')return []; // Claim against a real owner during explicit attachment.
  if(behaviorSelection(s,routeId))return []; // Behaviour properties are bound explicitly above.
  const graph=structuredClone(s.machine_logic),owner=graph.machines.find(m=>m.machine_id===route.machine_ref)!;const extra:Command[]=[];
  const objectProps:Record<string,string[]>={'object.set_position':['x','y'],'object.move_by':['x','y'],'object.set_visibility':['visible'],'object.set_inversion':['inverted'],'object.set_frame':['visual_ref'],'object.clear_frame':['visual_ref'],'object.play_clip':['visual_ref'],'object.cancel_clip':['visual_ref']};

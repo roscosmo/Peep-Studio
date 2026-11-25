@@ -73,7 +73,11 @@ TERMINAL_SUBSETS = {
         directional_search=deepcopy(DIRECTIONAL_CAPABILITY),
         send_contexts=['ordinary_machine','shared_behavior'],
         recipients=['machine','instance','bound_target','captured_target'],
-        receiver_operation='input.apply', ownership_checked=True),
+        receiver_operation='input.apply', ownership_checked=True,
+        received_comparisons=['literal','variable','self_property','world_reference'],
+        callable_received_forwarding=True,response_program_revision=12,
+        bounded_variable_writes='saturate_to_declared_minimum_and_maximum',
+        dynamic_outgoing_payloads=False),
     'probability': dict(contexts=['ordinary_machine','shared_behavior'],
         chance='literal_integer_percent_0_to_100', streams='ordinary_and_independent_instances',
         rollback=True),
@@ -107,9 +111,13 @@ def terminal_facilities(facilities, contract):
     for row in (facilities['event_responses'], facilities['instance_behaviors']['event_responses']):
         terminal_device(row, execution_semantics='terminal_order_v1', maximum_nodes_per_response=32,
             operation_order='authored_diagram_order', state_change='at_response_terminal',
-            typed_flow_calls=False, nested_calls=False)
+            typed_flow_calls=True, nested_calls=True, maximum_call_depth=4,
+            received_value_checks=True, received_value_actions=True)
     for name in TERMINAL_SUBSETS:
         facilities[name]=deepcopy(contract[name])
+    facilities['flowcharts'].update(deepcopy(contract['callable_flows']))
+    terminal_device(facilities['flowcharts'], typed_parameters=True, caller_connected_outputs=True,
+        received_values=True, maximum_call_depth=4, recursion=False, waits=False)
     behavior=facilities['instance_behaviors']
     behavior['interfaces']['typed_inputs']=deepcopy(contract['targeted_inputs'])
     for key in ('event_addressing','interfaces','facing','destinations','distance_queries'):

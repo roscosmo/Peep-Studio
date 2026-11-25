@@ -120,12 +120,33 @@ commands. Studio must not depend on private fixture builders.
 | Standalone native map asset | Yes | Asset/editor preview | Yes once attached to a ready map Scene | **Supported.** Map identity, layer identities and metadata persist. |
 | Native map resize/data update | Yes | Yes | Yes | **Supported.** Whole update is atomic; row-major coordinates are preserved. Tile pixel dimensions are not editable. Empty-margin shrink only. |
 | Map base colour | Yes | Yes | Yes, hardware tested | **Supported.** Asset-owned `white`/`black`; new maps default white. Legacy attachment conflicts require explicit resolution. |
+| Non-map Scene canvas colour | No first-class field | Defaults white | Defaults white | **Authoring/runtime extension planned.** Every gameplay Scene should own an effective white/black canvas without requiring a map, Menu, full-screen rectangle or startup logic. `scene.set_inversion` remains a separate dynamic effect applied after composition. |
+| Base colour beyond map bounds | Yes | Host renderer fills its output | Device currently exposes white outside the composed map area | **API155 parity correction planned.** A map asset supplies the Scene canvas colour when attached; that colour must clear the complete gameplay viewport before map layers are drawn, including camera overscan and maps smaller than the viewport. Off-map collision remains blocked; Menu, shell and hidden-world presentation keep their own clear policy. |
 | Attach/detach map | Yes | Yes when all preview Scenes are map-bound | Device profile requires every Scene map-bound | **Partial.** Mixed map and non-map Scenes are preview-only/unavailable to map export. |
 | Map with no visual objects | Yes | Yes | Yes, hardware tested | **Supported by API154.** Public authoring, strict preview, package export and installed HW6 accept a canonical zero-object Scene. Studio must not create a hidden anchor or gameplay object. |
 | Map layers | Yes | Yes | Two artwork layers plus collision | **Supported subset.** Native layer IDs are background 1, details 2, collision 3; collision values are 0/1. |
 | Map dimensions | Yes | Yes | Yes | 1..65535 per axis, at most 1,048,576 combined cells in the public edit transaction; device budgets remain stricter and exact. |
 | Map base without entities | Yes | Yes | Yes | A map asset is independent of gameplay entities. Attaching a map does not fabricate gameplay logic. |
 | Runtime map resizing/painting | No | No | No | **Unsupported.** These are desktop/browser authoring operations only. |
+
+### Planned Scene background authoring model
+
+Studio should present one explicit **Background** choice for an ordinary
+gameplay Scene:
+
+- **White** — a full-viewport white canvas with no map background;
+- **Black** — a full-viewport black canvas with no map background;
+- **Map** — the selected map asset rendered through the Scene camera, with the
+  map asset's white/black base colour clearing the complete viewport.
+
+The Map choice shows the camera viewport in the placement editor. World-bound
+visuals remain positioned through entity/map coordinates and move with the
+camera. Unbound Scene objects are screen-space presentation and remain fixed in
+the viewport, allowing HUD and other UI elements to be designed over the map.
+Studio may toggle editing overlays, grid and camera guides without changing
+runtime content. This background selection does not create a Menu component,
+map entity, fill object, State or handler. Menu and shell presentation remain
+separate system/component surfaces.
 
 All Scenes in the installed map profile use continuous interaction policy. A map
 package supports one to eight Scenes, but every Scene is checked, including
@@ -147,6 +168,8 @@ presentation:
 | --- | ---: | ---: | --- | --- |
 | Independent entity without actor assembly | Yes | Only if execution references are complete | Depends on use | **Draft capable.** Entity editing must not force behavior or artwork. |
 | Visual object without entity | Yes | Yes | Yes | **Supported.** Useful for decoration, UI, projectiles and presentation attachments. |
+| Per-binding visual pixel offset | Yes | Yes | Yes | **Supported.** `world.entities[].visual_bindings[]` carries signed `offset_x`/`offset_y`; ordinary projection and Animated Move use the same offsets. An 8x8 visual in a 16x16 cell can be centred with `(4,4)`. |
+| Semantic visual alignment | Planned | Planned | Resolves to existing offsets | **Authoring extension.** Horizontal left/centre/right and vertical top/middle/bottom are relative to the entity's logical cell, with an optional signed pixel nudge. Frame pivots continue to register animation frames and do not replace the binding alignment. |
 | Complete actor assembly | Yes | Yes | Yes in map subset | **Supported.** Inspection requires complete bindings; incomplete source stays editable and reports `ACTOR_ASSEMBLY_INCOMPLETE`. |
 | Duplicate configured actor | Yes | Yes | Yes when its resolved components are supported | **Supported.** New instance state/properties are independent; assets and shared behavior definition remain shared. Shared typed-flow links are preserved. Runtime state is never copied. |
 | Copy connections | Explicit flag | Yes | Subset | Incoming/outgoing connections copy only when requested; unsupported connection shapes reject rather than disappear. |
@@ -227,6 +250,25 @@ is the intersection of the expanded action/condition and caller context.
 Action arrays are capped at eight per path/node in the machine/response subset.
 The root chain also has bounded event, work, effect and SFX budgets. Exceeding a
 budget rejects the transaction; it is not a partial success.
+
+### Coalescing common response tails
+
+Nodes in one response graph may have multiple incoming paths and execute once
+for the selected path. Separate input handlers are separate response roots;
+their node identities cannot be joined directly across route-local graphs.
+Authors should extract an identical suffix into one explicitly named callable
+flow and call it from each handler. For example, four successful movement
+handlers may each perform their direction-specific Move and Set Facing actions,
+then call `Finish player turn`, whose single definition plays the movement SFX
+and sends the enemy-turn event before returning to the caller's terminal.
+
+Studio may depict those calls as branches converging on a shared continuation
+or offer an explicit **Extract shared continuation** refactor. It must not merely
+draw four independent action copies as one node, or silently deduplicate them:
+editing the shared definition intentionally changes every caller. The callable
+flow remains inline in the same transaction; it is not a queued relay event.
+Named sends still enter the existing FIFO after the sender terminal, and a later
+failure rolls back the whole response chain.
 
 ## Conditions, spatial queries and movement
 
@@ -548,15 +590,18 @@ Implement one bounded vertical slice at a time and hand each to Studio only afte
 public editing, save/reopen, strict preview, package build, installed execution
 and browser-worker qualification exist.
 
-1. reusable behavior-local timers;
-2. first-class dialogue/page/choice component;
-3. objectless installed map Scene support — delivered and hardware-qualified in API154;
-4. installed inventory predicates and remaining menu bindings;
-5. turn-based collision-aware pathfinding next-step query;
-6. offscreen Animated Move visual elision;
-7. input-active/continuous movement and active-only gameplay ticks;
-8. Draft Run for incomplete graphs using only target-supported semantics;
-9. shipping-profile qualification.
+1. target-complete semantic visual alignment over existing visual-binding offsets;
+2. general white/black gameplay Scene canvas, with map colour inheritance and
+   full-viewport camera overscan coverage;
+3. reusable behavior-local timers;
+4. first-class dialogue/page/choice component;
+5. objectless installed map Scene support — delivered and hardware-qualified in API154;
+6. installed inventory predicates and remaining menu bindings;
+7. turn-based collision-aware pathfinding next-step query;
+8. offscreen Animated Move visual elision;
+9. input-active/continuous movement and active-only gameplay ticks;
+10. Draft Run for incomplete graphs using only target-supported semantics;
+11. shipping-profile qualification.
 
 The map composition workflow is not an OS extension in this plan. Studio can
 create a Scene, attach a standalone map and place Scene-owned objects/entities in
@@ -572,19 +617,24 @@ target-scoped contract above is the prerequisite integration correction:
 1. correct API152 discovery contradictions and add explicit build-projection
    fields;
 2. objectless installed map Scenes — delivered and hardware-qualified in API154;
-3. reusable behavior-local timers, needed for independently placed traps and
+3. semantic visual alignment and pixel nudge over the existing target-complete
+   per-binding offsets;
+4. general gameplay Scene canvas colour so non-map Scenes can be white-on-black
+   without a fill object, and map overscan/small maps do not expose the
+   Platform's default white clear;
+5. reusable behavior-local timers, needed for independently placed traps and
    similar actors;
-4. first-class dialogue/page/choice component with graphical presentation and
+6. first-class dialogue/page/choice component with graphical presentation and
    static/dynamic text policy;
-5. physical hardware qualification and clearer diagnostics for bounded typed-flow expansion;
-6. installed inventory predicates and system-list quantity text;
-7. installed runtime camera and world/layer/group visibility actions;
-8. offscreen Animated Move visual elision while preserving identical logical
+7. physical hardware qualification and clearer diagnostics for bounded typed-flow expansion;
+8. installed inventory predicates and system-list quantity text;
+9. installed runtime camera and world/layer/group visibility actions;
+10. offscreen Animated Move visual elision while preserving identical logical
    ordering;
-9. turn-based collision-aware pathfinding next-step query;
-10. input-active/continuous movement and active-only gameplay ticks;
-11. Draft Run with root-transaction rollback and exact gap highlighting;
-12. shipping-profile qualification and machine-readable hardware evidence.
+11. turn-based collision-aware pathfinding next-step query;
+12. input-active/continuous movement and active-only gameplay ticks;
+13. Draft Run with root-transaction rollback and exact gap highlighting;
+14. shipping-profile qualification and machine-readable hardware evidence.
 
 ## Recommended GUI acceptance slices
 

@@ -1,9 +1,9 @@
-# Typed callable flows and outputs - API126
+# Typed callable flows and outputs - API126 through API157
 
-Implemented opt-in host preview for `terminal_order_v1`. Ordinary machines and
-shared behaviours use the existing bounded candidate executor. Existing
+API126 introduced opt-in host preview for `terminal_order_v1`; subsequent
+increments connected the bounded calls to installed execution. API157 adds typed
+received-value forwarding and writable visual/Facing bindings. Existing
 fixed-reference flows and old execution contracts retain their behaviour.
-No firmware, device-export qualification, migration or Draft Run is added.
 
 ## Public source and editing
 
@@ -51,9 +51,10 @@ Unwired outputs and invalid references can save but block Strict Run.
 Each declaration has `parameter_id`, `type`, and optional `access` (`read` by
 default, or `write` for references). Variable/property declarations also specify
 `value_type` (`int32` or `bool`). Every call supplies all parameters explicitly.
-This increment accepts **literal value arguments**, not runtime expressions.
-Literal substitution gives an immutable value for that invocation; reference
-reads continue to observe current tentative transaction values.
+Value arguments are immutable literals for an invocation. In a typed receiver,
+API157 also permits the current received `int32` or Boolean argument; arbitrary
+runtime expressions remain unsupported. Reference reads continue to observe
+current tentative transaction values.
 
 | Type | Actual argument | Use in helper |
 | --- | --- | --- |
@@ -62,8 +63,10 @@ reads continue to observe current tentative transaction values.
 | `direction` | `up`, `down`, `left`, `right` | Same expression in a named direction field |
 | `variable` | `{"variable_scope":"package", "variable_ref":"count"}` (or Scene scope) | `binding` supplies those fields to a variable action/check |
 | `object` | Scene visual object ID | Parameter expression in `object_ref` |
+| `visual` | Scene object, or reusable-behavior `Self`/named visual binding | Writable parameter in effect/clip `object_ref` |
 | `actor` | Independent Scene entity ID | `{"parameter_ref":"actor", "member":"x"}` or `y` supplies its world-coordinate reference |
 | `property` | Shared-behaviour property name | Parameter expression in `property_ref` |
+| `facing` | Named ordinary Facing reference or shared Self Facing property | `facing_ref` in a named Facing operation |
 | `destination` | Existing checked-destination ID in caller context | Parameter expression in `destination_ref` |
 | `event` | Actual `machine_ref` or `instance_ref`, plus `event_ref` | `binding` supplies those fields to `send_event` |
 
@@ -127,10 +130,15 @@ bounded typed nesting. Legacy global fields continue describing legacy flows;
 never reinterpret an existing flow based on the newest API number alone.
 
 API127 adds project-level linked definitions and explicit independent copies; see
-[[Project_Flow_Library]]. Runtime value expressions, general actor-member references,
-migration and Draft Run remain unavailable. API129 adds limited input-driven stepping
-and breakpoints; see [[Preview_Debugger_Foundation]]. Device
-export remains blocked for terminal_order_v1. No canonical source is migrated.
+[[Project_Flow_Library]]. General runtime expressions, general actor-member
+references, migration and Draft Run remain unavailable. API129 adds limited
+input-driven stepping and breakpoints; see [[Preview_Debugger_Foundation]]. The
+admitted terminal-order subset now exports through the target profile; discovery
+and readiness remain authoritative for each feature. No canonical source is migrated.
+
+API157 details, including received `input.compare`/`input.apply`, visual/Facing
+ownership and browser qualification, are in
+[[Studio_API157_Received_Values_and_Callable_Bindings]].
 
 Public-command tests cover bindings, two call sites, output-selected continuations,
 nesting/recursion, read-only/type/ownership refusals, graphical visibility,

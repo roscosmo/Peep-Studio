@@ -250,10 +250,11 @@ export function canConnectState(
   )
     return false;
   const id = target.slice(2);
+  const targetOwner=scene.machine_logic.machines.find(m=>m.states.includes(id));
+  if(!scene.states.some(s=>s.state_id===id))return false;
   if (source.startsWith("e:"))
-    return !!scene.machine_logic.machines
-      .find((m) => m.machine_id === source.slice(2))
-      ?.states.includes(id);
+    return !!scene.machine_logic.machines.find(m=>m.machine_id===source.slice(2))&&(!targetOwner||targetOwner.machine_id===source.slice(2));
+  if(source.startsWith('s:')&&sourceHandle?.startsWith('draft:')){const owner=scene.machine_logic.machines.find(m=>m.states.includes(source.slice(2)));return scene.states.some(s=>s.state_id===source.slice(2))&&(!owner||!targetOwner||owner===targetOwner);}
   const route = source.startsWith("s:")
     ? scene.machine_logic.routes.find(
         (r) =>
@@ -267,9 +268,7 @@ export function canConnectState(
       );
   return (
     !!route &&
-    !!scene.machine_logic.machines
-      .find((m) => m.machine_id === route.machine_ref)
-      ?.states.includes(id)
+    (!targetOwner||route.machine_ref==='studio.workspace'||targetOwner.machine_id===route.machine_ref)
   );
 }
 

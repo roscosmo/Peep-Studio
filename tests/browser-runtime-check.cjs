@@ -14,10 +14,6 @@ let server;
 app
   .whenReady()
   .then(async () => {
-    const model = require("../dist-test/browser-model/model.js");
-    const {
-      authoringFeedback,
-    } = require("../dist-test/browser-model/authoringFeedback.js");
     await fs.mkdir(output, { recursive: true });
     server = http.createServer(async (req, res) => {
       try {
@@ -111,7 +107,14 @@ app
       return document;
     };
     if(process.env.STUDIO_TEST_OBJECTLESS_ONLY){await require('./browser-api154-objectless.cjs')(win);win.destroy();server.close();app.exit(0);return;}
+    if(process.env.STUDIO_TEST_LOGIC_WORKSPACE){await require('./browser-logic-workspace-worker.cjs')(win);win.destroy();server.close();app.exit(0);return;}
+    if(process.env.STUDIO_TEST_PENDING_GOTO_ONLY){await require('./browser-goto-unfinished-worker.cjs')(win);win.destroy();server.close();app.exit(0);return;}
+    if(process.env.STUDIO_TEST_SCENE_DELETE_EXPORT){await require('./browser-scene-delete-export.cjs')(win);win.destroy();server.close();app.exit(0);return;}
+    if(process.env.STUDIO_TEST_API157_ONLY){await require('./browser-api157-check.cjs')(win);win.destroy();server.close();app.exit(0);return;}
+    if(process.env.STUDIO_TEST_SCENE_DELETE_PROBE){await require('./browser-scene-delete-probe.cjs')(win);win.destroy();server.close();app.exit(0);return;}
     if(process.env.STUDIO_TEST_SCENE_EXITS_ONLY){await require('./browser-scene-exits-runtime.cjs')(win);win.destroy();server.close();app.exit(0);return;}
+    const model = require("../dist-test/browser-model/model.js");
+    const {authoringFeedback} = require("../dist-test/browser-model/authoringFeedback.js");
     const scene = () => document.document.scenes[0];
     assert.equal(scene().machine_logic.machines[0].entry_state, "start");
     const added = model.createState(scene(), "main", { x: 400, y: 150 });
@@ -957,6 +960,9 @@ app
     );
     await require("./browser-scene-exits-runtime.cjs")(win);
     await require("./browser-api154-objectless.cjs")(win);
+    await require("./browser-api157-check.cjs")(win);
+    await require("./browser-goto-unfinished-worker.cjs")(win);
+    await require("./browser-logic-workspace-worker.cjs")(win);
     await require("./browser-map-check.cjs")(win);
     await require("./browser-grid-check.cjs")(win);
     await require("./browser-camera-check.cjs")(win);
@@ -983,4 +989,4 @@ setTimeout(() => {
   console.error("Worker acceptance timed out");
   server?.close();
   app.exit(1);
-}, 120000).unref();
+}, 240000).unref();

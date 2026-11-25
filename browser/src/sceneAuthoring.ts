@@ -1,10 +1,24 @@
 import type {Command,DocumentResult,Scene,Point,Logic} from './model';
 import {defaultSceneExitPoint,freeSceneExitPoint} from './sceneExits';
 export type SceneOverview={positions:Record<string,Point>;ports:Record<string,Point>};
+/** Resolve editor focus only; never choose or change the package entry. */
+export function editingSceneId(doc:DocumentResult|null,requested:string):string{return doc?.document.scenes.find(s=>s.scene_id===requested)?.scene_id??doc?.document.scenes[0]?.scene_id??'';}
 export const emptySceneLogic=():Logic=>({model:'scene_machines_v1',seed:1,machines:[],routes:[],events:[],input_receivers:{},timer_receivers:{}});
 /** View-only fallback. Never persisted merely because a Scene is selected. */
 export function sceneEditingView(scene:Scene):Scene{return scene.machine_logic?scene:{...scene,machine_logic:emptySceneLogic()};}
 export function newSceneCommand():Command{return {kind:'scene.add',display_name:'New Scene',scene_schema_version:2};}
+export function deleteSceneCommand(doc:DocumentResult,id:string):Command{
+ if(!doc.document.scenes.some(s=>s.scene_id===id))throw Error('Choose an existing Scene to delete.');
+ return {kind:'scene.delete',scene_id:id};
+}
+/** Author-approved New Scene default. Never use this to repair loaded source. */
+export function newSceneFoundation(scene:Scene):Command[]{
+ if(scene.states.length||scene.machine_logic?.machines.length)throw Error('The new Scene already contains logic.');
+ return [
+  {kind:'state.add',scene_id:scene.scene_id,state:{state_id:'start',display_name:'Start',object_overrides:[]}},
+  {kind:'scene.machine.set',scene_id:scene.scene_id,machine:{machine_id:'main',display_name:'Main',states:['start'],entry_state:'start',variable_writes:[],object_writes:[]}},
+ ];
+}
 export function renameScene(scene:Scene,name:string):Command{
  const display_name=name.trim();if(!display_name||display_name.length>96)throw Error('Scene name must contain 1–96 characters.');
  return {kind:'scene.rename',scene_id:scene.scene_id,display_name};

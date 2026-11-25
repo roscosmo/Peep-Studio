@@ -88,8 +88,10 @@ Its damage response applies the argument, then follows its normal condition/bran
 ```
 
 Package variables are also supported. The receiver must declare write ownership.
-Sending grants no permission to write another machine's variables. An out-of-range
-result rejects the root transaction, rather than wrapping or silently clamping.
+Sending grants no permission to write another machine's variables. For RSP1 v12,
+`set`, `add` and `subtract` saturate an authorized variable write to that
+variable's declared minimum and maximum. Authors do not supply the bounds again.
+Older installed response revisions retain strict out-of-range rejection.
 Negative amounts are valid int32; positive-only damage is an authored policy.
 
 Ordinary senders use `machine_ref` in place of bound_target, including without a
@@ -264,8 +266,10 @@ and read-only `gameplay_group` identities. A local capture can be passed to a ne
 flow through a `selected_target` parameter. It cannot be leaked by naming a child
 call's internal capture. Repeated calls namespace captures independently; Found
 dominance is checked after expansion. Calls retain the four-level/no-recursion,
-32-expanded-node and eight-capture response bounds. `input.apply` remains in the
-receiver response, not in callable flows. No waits or implicit sends are introduced.
+32-expanded-node and eight-capture response bounds. API157 permits `input.apply`
+inside a bounded callable when its typed value comes from the receiver's current
+argument and its destination is supplied as an explicit writable variable/property
+parameter. No waits or implicit sends are introduced.
 
 Installed GQT1 v3 retains one concrete query row per bound sender instance, with a
 family identity and exact sender index. Shared code and authored definitions remain
@@ -277,6 +281,6 @@ Older GQT1/TIP1 encodings remain emitted when their older facilities suffice.
 
 Use the existing `scene.response.set`, `scene.machines.set` and callable/library
 operations. Saved source keeps links and original identities; compiler proof edges
-are never author-facing connections. Discovery publishes targeted-input version 4,
+are never author-facing connections. Discovery publishes targeted-input version 6,
 all four query contexts and map export profile revision 8. Device export remains
 conditional on the complete project's readiness and static memory/event budgets.

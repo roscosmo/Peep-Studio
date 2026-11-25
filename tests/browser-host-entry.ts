@@ -38,6 +38,12 @@ export {liveVisualCheck} from "./browser-live-visual";
 export {propertyInputUI} from "./browser-property-input-ui";
 
 export * as sceneExits from '../browser/src/sceneExits';
+export * as pendingGoTo from '../browser/src/pendingGoTo';
+export * as logicWorkspace from '../browser/src/logicWorkspace';
+export * as goToWorkspace from '../browser/src/goToWorkspace';
+export {prepareWorkspaceBindings} from '../browser/src/logicWorkspaceBindings';
+export * as stagedActions from '../browser/src/stagedActions';
+export * as targetCapabilities from '../browser/src/targetCapabilities';
 export {sceneEditingView} from '../browser/src/sceneAuthoring';
 
 export {cleanFlowEndpointCommands} from '../browser/src/flowEndpoints';

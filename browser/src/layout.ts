@@ -6,6 +6,8 @@ import type {DraftEntries} from "./actionDrafts";
 import {behaviorScene,behaviorDocument} from './behaviorAuthoring';
 import type {WireLayout} from "./transitionRouting";
 import {validateConversion,type ArtworkSource} from "./artworkConversion";
+import {pendingGoToActive} from './pendingGoTo';
+import {readLogicWorkspace,workspaceDocument,type LogicWorkspace} from './logicWorkspace';
 import {
   controllerRoutes,
   cardHeight,
@@ -19,8 +21,10 @@ import type { Bounds } from "./stateConnections";
 import type { DocumentResult, Scene, Point } from "./model";
 
 export type FlowCheckDraft = {entityId?:string;direction:string;includeObjects:boolean};
-export type GoToDraft={name:string;position:Point;machineId?:string};
+export type PendingGoToWire={routeId:string;flowId?:string;output?:'out'|'blocked'};
+export type GoToDraft={name:string;position:Point;target?:string;machineId?:string;connections?:PendingGoToWire[]};
 export type Layout = {
+  logicWorkspaces?:Record<string,LogicWorkspace>;
   goToDrafts?:Record<string,Record<string,GoToDraft>>;
   goToOwners?:Record<string,Record<string,string>>;
   version: 1;
@@ -238,6 +242,8 @@ export function readLayout(value: unknown): Layout {
     if(!validId(scene)||!rows||typeof rows!=='object'||Array.isArray(rows))throw Error('Invalid Go to Scene drafts.');goToDrafts[scene]={};
     for(const [id,d]of Object.entries(rows)){
       if(!validId(id)||!d||typeof d.name!=='string'||!d.name.trim()||d.name.length>96||!d.position||![d.position.x,d.position.y].every(v=>Number.isFinite(v)&&Math.abs(v)<=100000)||(d.machineId!==undefined&&!validId(d.machineId)))throw Error('Invalid Go to Scene draft.');
+      if(d.target!==undefined&&!validId(d.target))throw Error('Invalid staged Scene destination.');
+      if(d.connections!==undefined&&(!Array.isArray(d.connections)||d.connections.length>1024||d.connections.some(w=>!w||!validId(w.routeId)||(w.flowId!==undefined&&!validId(w.flowId))||(w.output!==undefined&&!['out','blocked'].includes(w.output))||(!w.flowId&&w.output!==undefined))))throw Error('Invalid unfinished Go to Scene connections.');
       goToDrafts[scene][id]=structuredClone(d);
     }
   }
@@ -245,7 +251,9 @@ export function readLayout(value: unknown): Layout {
     if(!validId(scene)||!rows||typeof rows!=='object'||Array.isArray(rows))throw Error('Invalid Go to Scene ownership.');goToOwners[scene]={};
     for(const [id,owner]of Object.entries(rows)){if(!validId(id)||!validId(owner))throw Error('Invalid Go to Scene ownership.');goToOwners[scene][id]=owner;}
   }
-  return { version: 1, scenes, ...(source.goToDrafts?{goToDrafts}:{}),...(source.goToOwners?{goToOwners}:{}), ...(source.sceneExitNames?{sceneExitNames}:{}), ...(source.sceneOverview?{sceneOverview:readSceneOverview(source.sceneOverview)}:{}), ...(source.objectNameModes?{objectNameModes}:{}), ...(source.mapNames?{mapNames}:{}),...(source.artworkSources?{artworkSources}:{}) };
+  const logicWorkspaces:NonNullable<Layout['logicWorkspaces']>={};
+  for(const [scene,w]of Object.entries(source.logicWorkspaces??{})){if(!validId(scene))throw Error('Invalid Logic workspace Scene.');logicWorkspaces[scene]=readLogicWorkspace(w);}
+  return { version: 1, scenes, ...(source.logicWorkspaces?{logicWorkspaces}:{}),...(source.goToDrafts?{goToDrafts}:{}),...(source.goToOwners?{goToOwners}:{}), ...(source.sceneExitNames?{sceneExitNames}:{}), ...(source.sceneOverview?{sceneOverview:readSceneOverview(source.sceneOverview)}:{}), ...(source.objectNameModes?{objectNameModes}:{}), ...(source.mapNames?{mapNames}:{}),...(source.artworkSources?{artworkSources}:{}) };
 }
 export function statePositions(
   document: DocumentResult,
@@ -269,6 +277,7 @@ export function statePositions(
         };
     });
   });
+  for(const state of scene.states)if(!positions[state.state_id])positions[state.state_id]=layout.scenes[scene.scene_id]?.states[state.state_id]??stored[state.state_id]??{x:850,y:160+Object.keys(positions).length*280};
   return positions;
 }
 export function machineFrame(
@@ -423,15 +432,17 @@ export function moveItem(
   return copy;
 }
 export function pruneLayout(layout: Layout, document: DocumentResult, before?:DocumentResult): Layout {
-  document=behaviorDocument(document);
+  document=behaviorDocument(workspaceDocument(document,layout.logicWorkspaces));
   const copy = emptyLayout();
+  if(layout.logicWorkspaces)copy.logicWorkspaces=Object.fromEntries(Object.entries(layout.logicWorkspaces).filter(([id])=>document.document.scenes.some(s=>s.scene_id===id)).map(([id,w])=>[id,structuredClone(w)]));
   const overview=before?maintainScenePorts(layout.sceneOverview,before,document):layout.sceneOverview;
-  if(overview)copy.sceneOverview=structuredClone(overview);
+  const sceneIds=new Set(document.document.scenes.map(s=>s.scene_id));
+  if(overview)copy.sceneOverview={positions:Object.fromEntries(Object.entries(overview.positions).filter(([id])=>id==='$entry'||sceneIds.has(id))),ports:Object.fromEntries(Object.entries(overview.ports).filter(([key])=>sceneIds.has(key.split(':')[0])))};
   if(layout.sceneExitNames){const valid=new Set(document.document.scenes.flatMap(s=>(s.scene_exits as {scene_exit_id:string}[]|undefined??[]).map(e=>s.scene_id+':'+e.scene_exit_id)));copy.sceneExitNames=Object.fromEntries(Object.entries(layout.sceneExitNames).filter(([key])=>valid.has(key)));}
-  if(layout.goToDrafts)copy.goToDrafts=Object.fromEntries(Object.entries(layout.goToDrafts).filter(([id])=>document.document.scenes.some(s=>s.scene_id===id)).map(([id,rows])=>[id,structuredClone(rows)]));
+  if(layout.goToDrafts)copy.goToDrafts=Object.fromEntries(Object.entries(layout.goToDrafts).filter(([id])=>document.document.scenes.some(s=>s.scene_id===id)).map(([id,rows])=>[id,Object.fromEntries(Object.entries(rows).map(([key,draft])=>[key,{...structuredClone(draft),...(draft.connections?{connections:draft.connections.filter(w=>pendingGoToActive(document.document.scenes.find(s=>s.scene_id===id)!,w))}:{})}]))]));
   if(layout.goToOwners)copy.goToOwners=Object.fromEntries(Object.entries(layout.goToOwners).filter(([id])=>document.document.scenes.some(s=>s.scene_id===id)).map(([id,rows])=>[id,Object.fromEntries(Object.entries(rows).filter(([exit])=>(document.document.scenes.find(s=>s.scene_id===id)?.scene_exits as {scene_exit_id:string}[]|undefined)?.some(e=>e.scene_exit_id===exit)))]));
   if(copy.sceneOverview)for(const [scene,rows]of Object.entries(copy.goToDrafts??{}))for(const id of Object.keys(rows)){const key=scene+':exit:'+scene+':'+id;if(layout.sceneOverview?.ports[key])copy.sceneOverview.ports[key]={...layout.sceneOverview.ports[key]};}
-  if(layout.objectNameModes)copy.objectNameModes=structuredClone(layout.objectNameModes);
+  if(layout.objectNameModes)copy.objectNameModes=Object.fromEntries(Object.entries(layout.objectNameModes).filter(([id])=>sceneIds.has(id)).map(([id,rows])=>[id,structuredClone(rows)]));
   if(layout.mapNames) copy.mapNames = {...layout.mapNames};
   if(layout.artworkSources) copy.artworkSources = structuredClone(layout.artworkSources);
   for (const scene of document.document.scenes) {
@@ -532,7 +543,7 @@ export function initializeLayout(
     }
   return copy;
 }
-type Step = { visual?: boolean; kind: "layout" | "backend"; before: Layout; after: Layout };
+type Step = { visual?: boolean; backendSteps?:number; deletedScene?:string; kind: "layout" | "backend"; before: Layout; after: Layout };
 // One chronological history, with backend operations only for semantic steps.
 export class EditHistory {
   layout = emptyLayout();
@@ -561,7 +572,7 @@ export class EditHistory {
   peek(direction: "undo" | "redo") {
     return this.steps[direction === "undo" ? this.cursor - 1 : this.cursor];
   }
-  record(kind: Step["kind"], after: Layout, visual = false) {
+  record(kind: Step["kind"], after: Layout, visual = false, backendSteps=1, deletedScene?:string) {
     if (
       kind === "layout" &&
       JSON.stringify(after) === JSON.stringify(this.layout)
@@ -570,7 +581,7 @@ export class EditHistory {
     diagnostics.measure(`history.${kind}`,()=>{
     this.steps.splice(this.cursor);
     this.steps.push({
-      kind, visual,
+      kind, visual, backendSteps, deletedScene,
       before: structuredClone(this.layout),
       after: structuredClone(after),
     });
@@ -630,11 +641,6 @@ export function flowHierarchy(document:DocumentResult,scene:Scene,layout:Layout)
   return flowPlacements(scene).map((link,index)=>{
     const machines=scene.machine_logic.machines??[];
     let machineIds=[...new Set(scene.machine_logic.routes.filter(r=>r.response?.nodes.some(n=>n.kind==="call"&&n.flowchart_ref===link.flowchart_id)).map(r=>r.machine_ref))].filter(id=>machines.some(m=>m.machine_id===id));
-    if(!machineIds.length){
-      const p=layout.scenes[scene.scene_id]?.flows?.[link.flowchart_id]??{x:760+index*380,y:240};
-      const candidates=machines.map(m=>({id:m.machine_id,frame:machineFrame(document,scene,layout,m.machine_id)})).filter(({frame:f})=>p.x>=f.x&&p.y>=f.y&&p.x<f.x+f.width&&p.y<f.y+f.height).sort((a,b)=>a.frame.width*a.frame.height-b.frame.width*b.frame.height);
-      if(candidates.length)machineIds=[candidates[0].id];
-    }
     return {id:link.flowchart_id,machineIds};
   });
 }
@@ -659,13 +665,14 @@ export function placeInsertedAction(layout:Layout,scene:Scene,routeId:string,edg
  let next=layout;
  const route=behaviorScene(scene).machine_logic.routes.find(r=>r.route_id===routeId)!;
  for(const source of route.from_states){
-  const key=`${edgeId.split(":")[0]}:${routeId}:${source}`;
+  const key=actionEdgeForSource(edgeId,source);
   const old=actionFractions(layout.scenes[scene.scene_id]?.actionPositions?.[key],oldCount);
   const positions=key===edgeId?clickedPositions:[...old.slice(0,index),((old[index-1]??.02)+(old[index]??.98))/2,...old.slice(index)];
   next=setActionPositions(next,scene.scene_id,key,positions);
  }
  return next;
 }
+export function actionEdgeForSource(edgeId:string,source:string){const parts=edgeId.split(':');return edgeId.startsWith('pending-scene:')?[...parts.slice(0,-1),source].join(':'):`${parts[0]}:${parts[1]}:${source}`;}
 
 /** Sort a dropped diamond into execution order; keep coincident drops saveable. */
 export function actionDrop(fractions:number[], from:number) {

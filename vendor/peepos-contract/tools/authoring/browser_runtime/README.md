@@ -1,4 +1,4 @@
-# PeepOS API154 browser backend — transport version 1
+# PeepOS API157 browser backend — transport version 1
 
 This is a self-hosted browser runtime for public PeepOS authoring, preview and
 admitted egg compilation. It is not Studio or a new game executor. No Python,
@@ -215,3 +215,54 @@ paints a native map, previews and builds it, adds and deletes the only ordinary
 object with undo/redo, then saves/reopens and verifies deterministic package
 bytes. This qualifies browser authoring, preview and compilation; physical HW6
 installation remains a separate result.
+
+## API155 Scene lifecycle
+
+`project.apply_commands` supports `scene.delete` for incremental projects. The
+worker may delete an ordinary Scene, the package-entry Scene or the last Scene.
+Deleting the entry clears it to `null`; no replacement Scene is generated.
+Scene-owned content is removed while independent catalog assets remain.
+
+Incoming Scene references are preserved and returned as exact authored-path
+execution diagnostics. The unfinished project can be saved, exported and
+reopened, while strict preview and package build remain unavailable until the
+author repairs those references and supplies an executable entry.
+
+The packaged-worker qualification exercises ordinary and last/entry deletion,
+undo/redo and empty-project save/export/import/reopen. This is browser authoring
+and persistence coverage only; Scene deletion is not an installed runtime action.
+
+## API156 targeted Scene entry thumbnails
+
+`project.scene_thumbnails` accepts an optional `scene_id`. With that field it
+returns one entry framebuffer and compiles only the selected Scene, its
+transitive Scene destinations and referenced assets. Omitting the field retains
+the package-wide legacy operation.
+
+Each filtered result includes a stable dependency identity, dependency Scene
+IDs and explicit invalidation categories. Editor layout, unreferenced Scenes and
+running preview state are excluded. Thumbnail generation does not replace,
+restart or advance a live preview. Menu/inventory Scenes use the existing
+`scope_host: {version: 1}` negotiation on this operation.
+
+## API157 received values and callable writable bindings
+
+Typed receiver responses may compare their current `int32`/Boolean argument with
+a literal, variable, Self property or world reference through `input.compare`.
+They may pass that argument into a bounded callable and apply it to a separately
+bound writable variable/property. Dynamic outgoing payload construction remains
+unsupported. Received `set`, `add` and `subtract` writes to variables saturate to
+the variable's declared bounds; Studio should present the bounds as the invariant,
+not as a per-action Clamp option.
+
+Callable parameters also include writable `visual` and `facing` bindings.
+Ordinary calls resolve existing object/Facing ownership; reusable behavior calls
+resolve each instance's Self visual and Facing property independently. Studio
+must use the public callable and machine/response commands and must not create
+relay events or hidden scratch values.
+
+The API157 release qualifier exercises public editing, discovery, undo/redo, ZIP
+save/reopen, repeated-at-bound preview execution, ordinary and reusable bindings, and byte-identical
+native/browser egg compilation in the actual packaged worker. Read
+`Studio_API157_Received_Values_and_Callable_Bindings.md` from the pinned contract
+snapshot for exact source forms and limitations.

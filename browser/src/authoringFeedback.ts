@@ -1,4 +1,5 @@
 import {collisionOccupancyCount,gridDestinations,gridEntities} from "./gridAuthoring";
+import type {GoToDraft} from './layout';
 import {
   linearResponse,
   type DocumentResult,
@@ -10,6 +11,7 @@ import {
 import { definitionFor, editableFlow, isGridFlow } from "./flowAuthoring";
 
 export type UnfinishedConnection = {
+  sceneExitId?:string;
   sceneId: string;
   routeId: string;
   flowId?: string;
@@ -82,9 +84,10 @@ export function issueTarget(document: DocumentResult, issue: Issue) {
       location.includes(`scenes[${s.scene_id}]`),
   );
   if (!scene) return null;
+  const routeToken=issue.path?.match(/\.routes\[([^\]]+)\]/)?.[1];
   const route = scene.machine_logic?.routes.find((r) =>
     location.includes(`routes[${r.route_id}]`),
-  );
+  )??(routeToken&&/^\d+$/.test(routeToken)?scene.machine_logic?.routes[Number(routeToken)]:undefined);
   return route ? { sceneId: scene.scene_id, routeId: route.route_id } : null;
 }
 export function sceneForIssue(document:DocumentResult,issue:Issue){
@@ -92,8 +95,18 @@ export function sceneForIssue(document:DocumentResult,issue:Issue){
  return document.document.scenes.find(s=>location.includes(`scene[${s.scene_id}]`)||location.includes(`scenes[${s.scene_id}]`));
 }
 /** Explain a reported readiness failure from the current authored Scene, never fix it implicitly. */
-export function describeSceneIssue(document:DocumentResult,issue:Issue):ObjectReferenceIssue{
+export function describeSceneIssue(document:DocumentResult,issue:Issue,names:Record<string,string>={}):ObjectReferenceIssue{
+ if(/entry_scene/.test(issue.path??'')&&!document.document.project?.entry_scene)return {...issue,message:'Connect Egg entry to a Scene before Run or Build.',guidance:document.document.scenes.length?'In Scene flow, connect Egg entry to the Scene where the game should start.':'Place a Scene in Scene flow, then connect Egg entry to it.',packageEntry:true,technical:[issue]};
  const scene=sceneForIssue(document,issue);if(!scene)return issue;
+ if(issue.code==='AUTHORING_REFERENCE_UNRESOLVED'&&issue.path?.endsWith('.target_scene')){
+  const exits=(scene.scene_exits??[]) as {scene_exit_id:string;display_name:string;target_scene:string}[];
+  const token=issue.path.match(/\.scene_exits\[([^\]]+)\]/)?.[1];
+  const target=issueTarget(document,issue),route=scene.machine_logic?.routes.find(r=>r.route_id===target?.routeId);
+  const nodeToken=issue.path.match(/\.nodes\[([^\]]+)\]/)?.[1];
+  const node=route?.response?.nodes.find(n=>n.node_id===nodeToken)??(nodeToken&&/^\d+$/.test(nodeToken)?route?.response?.nodes[Number(nodeToken)]:undefined);
+  const exit=exits.find(e=>e.scene_exit_id===(token??node?.scene_exit_ref))??(token&&/^\d+$/.test(token)?exits[Number(token)]:undefined);
+  if(exit)return {...issue,message:`${scene.display_name} / ${names[scene.scene_id+':'+exit.scene_exit_id]??exit.display_name}: destination Scene “${exit.target_scene}” is missing.`,guidance:'Choose a destination on this Go to Scene node. Its incoming logic is preserved.',sceneExit:{sceneId:scene.scene_id,exitId:exit.scene_exit_id},technical:[issue]};
+ }
  if(issue.code==='AUTHORING_MACHINE_REQUIRED'||/Connect at least one machine initial State before Run/i.test(issue.message)){
   const machines=scene.machine_logic?.machines??[];
   const machine=machines.find(m=>m.states.some(id=>scene.states.some(s=>s.state_id===id)))??machines[0];
@@ -103,7 +116,7 @@ export function describeSceneIssue(document:DocumentResult,issue:Issue):ObjectRe
  }
  return {...issue,message:`${scene.display_name}: ${issue.message}`,technical:[issue]};
 }
-export function authoringFeedback(document: DocumentResult | null) {
+export function authoringFeedback(document: DocumentResult | null,names:Record<string,string>={},drafts:Record<string,Record<string,GoToDraft>>={},workspaces:Record<string,import('./logicWorkspace').LogicWorkspace>={}) {
   const unfinished: UnfinishedConnection[] = [];
   const errors: ObjectReferenceIssue[] = [];
   if (!document) return { unfinished, errors };
@@ -135,6 +148,12 @@ export function authoringFeedback(document: DocumentResult | null) {
         });
       }
     }
+  }
+  for(const [sceneId,rows]of Object.entries(drafts))for(const [id,draft]of Object.entries(rows))for(const wire of draft.connections??[]){
+    const scene=document.document.scenes.find(s=>s.scene_id===sceneId),route=scene?.machine_logic?.routes.find(r=>r.route_id===wire.routeId);if(!scene||!route)continue;
+    const existing=unfinished.find(u=>u.sceneId===sceneId&&u.routeId===wire.routeId&&!u.sceneExitId&&!u.title.endsWith('needs a variable')&&!u.title.endsWith('needs a checked cell'));
+    const item:UnfinishedConnection={sceneId,sceneExitId:id,routeId:wire.routeId,stateIds:route.from_states,trigger:triggerLabel(scene,route),location:scene.display_name+' / '+draft.name,title:'Choose a destination Scene',guidance:'The connections are preserved. Choose a destination when ready.',technical:existing?.technical??[]};
+    if(existing)Object.assign(existing,item);else unfinished.push(item);
   }
   const seen = new Set<string>();
   for (const issue of [
@@ -180,16 +199,28 @@ export function authoringFeedback(document: DocumentResult | null) {
     )
       item.technical.push(issue);
     else {
-      const explained=describeSceneIssue(document,issue);
-      const existing=explained.readiness&&errors.find(e=>e.readiness&&JSON.stringify(e.readiness)===JSON.stringify(explained.readiness));
+      const explained=describeSceneIssue(document,issue,names);
+      const existing=explained.sceneExit?errors.find(e=>e.sceneExit&&JSON.stringify(e.sceneExit)===JSON.stringify(explained.sceneExit)):explained.readiness&&errors.find(e=>e.readiness&&JSON.stringify(e.readiness)===JSON.stringify(explained.readiness));
       if(existing)existing.technical=[...(existing.technical??[]),...(explained.technical??[issue])];
       else errors.push(explained);
     }
   }
-  return { unfinished, errors };
+  for(const issue of errors.filter(i=>i.sceneExit)){
+    const ref=issue.sceneExit!,source=document.document.scenes.find(s=>s.scene_id===ref.sceneId)!;
+    const exit=(source.scene_exits as {scene_exit_id:string;display_name:string}[]).find(e=>e.scene_exit_id===ref.exitId)!;
+    unfinished.push({sceneId:ref.sceneId,sceneExitId:ref.exitId,routeId:'',stateIds:[],trigger:'Go to Scene',location:source.display_name+' / '+(names[ref.sceneId+':'+ref.exitId]??exit.display_name),title:'Choose a destination Scene',guidance:'The previous destination is unavailable. Choose another Scene or create one.',technical:issue.technical??[issue]});
+  }
+  const grouped:UnfinishedConnection[]=[];
+  for(const item of unfinished){const existing=item.sceneExitId&&grouped.find(u=>u.sceneId===item.sceneId&&u.sceneExitId===item.sceneExitId);if(existing)existing.technical.push(...item.technical);else grouped.push(item);}
+  const visibleErrors=errors.filter(i=>!i.sceneExit).map(issue=>{
+    const r=issue.readiness;if(r?.kind!=='state'||!workspaces[r.sceneId]?.states.length)return issue;
+    const scene=document.document.scenes.find(s=>s.scene_id===r.sceneId),machine=scene?.machine_logic?.machines.find(m=>m.machine_id===r.machineId);
+    return {...issue,message:`${scene?.display_name} / ${machine?.display_name}: connect an initial State before Run.`,guidance:'Connect this machine’s Start marker to a staged State on the workspace.',readiness:{...r,kind:'entry' as const}};
+  });
+  return { unfinished:grouped, errors:visibleErrors };
 }
 
-export type ObjectReferenceIssue = Issue & {guidance?:string;readiness?:{sceneId:string;machineId?:string;kind:'machine'|'state'|'entry'};collision?:{sceneId:string;routeId:string;flowId:string;entityId:string;destinationId:string};artwork?:{sceneId:string;objectId:string;entityId?:string;stateId?:string};technical?:Issue[];reference?:{sceneId:string;machineId:string;routeId?:string;nodeId?:string;index?:number;objectId:string;ownership:boolean}};
+export type ObjectReferenceIssue = Issue & {guidance?:string;packageEntry?:boolean;sceneExit?:{sceneId:string;exitId:string};readiness?:{sceneId:string;machineId?:string;kind:'machine'|'state'|'entry'};collision?:{sceneId:string;routeId:string;flowId:string;entityId:string;destinationId:string};artwork?:{sceneId:string;objectId:string;entityId?:string;stateId?:string};technical?:Issue[];reference?:{sceneId:string;machineId:string;routeId?:string;nodeId?:string;index?:number;objectId:string;ownership:boolean}};
 export function missingObjectReferences(document:DocumentResult):ObjectReferenceIssue[]{
  const issues:ObjectReferenceIssue[]=[];
  for(const scene of document.document.scenes){

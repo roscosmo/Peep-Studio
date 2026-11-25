@@ -1,6 +1,15 @@
 # PeepOS contract snapshot for Studio
 
 Read this file first, then the
+[API157 received values and callable bindings contract](../docs/03%20Engine%20API/Studio_API157_Received_Values_and_Callable_Bindings.md),
+which defines typed received comparisons/forwarding and ordinary/reusable
+visual/Facing bindings. Then read the
+[API156 targeted Scene thumbnail contract](../docs/03%20Engine%20API/Studio_API156_Targeted_Scene_Thumbnails.md),
+which defines dependency-scoped entry previews without resetting live gameplay.
+Then read the
+[API155 Scene lifecycle contract](../docs/03%20Engine%20API/Studio_API155_Scene_Lifecycle_Contract.md),
+which defines reversible Scene deletion, empty-project persistence and the
+preserved-reference diagnostic policy. Then read the
 [API154 objectless map contract](../docs/03%20Engine%20API/Studio_API154_Objectless_Map_Contract.md),
 which removes the artificial visual-object minimum from map Scenes while
 preserving the map, machine and entry-State requirements. Then read the
@@ -78,7 +87,13 @@ valid unfinished use of those supported semantics remains saveable; a semantic
 that the target cannot build must not be offered merely because host preview can
 run it. API153 implements that target-scoped integration plan. API154 removes
 the visual-object package minimum; Studio must not create an anchor object merely
-to make a map Scene buildable.
+to make a map Scene buildable. API155 adds Scene deletion as an authoring and
+persistence operation; it does not make an empty project runnable or buildable.
+API156 adds filtered authoring thumbnails; it does not change strict Run or
+package-build readiness. API157 admits received-value comparisons/forwarding and
+callable visual/Facing bindings through preview and the installed package path;
+bounded variable writes saturate to their declarations, while dynamic outgoing
+payload construction remains unsupported.
 
 ## Maintaining the list
 

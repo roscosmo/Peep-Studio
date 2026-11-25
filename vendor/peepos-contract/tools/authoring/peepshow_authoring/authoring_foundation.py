@@ -14,7 +14,13 @@ COMMANDS = ('scene.map.attach', 'scene.map.detach', 'scene.entity.add',
     'scene.machine.remove', 'scene.machine.set_entry')
 MAP_COMMANDS = ('map.create', 'map.paint', 'map.tilesets.set', 'map.update', 'map.base_colour.set')
 VISIBILITY_COMMANDS = ('scene.visibility.group.set', 'scene.visibility.group.remove')
+SCENE_LIFECYCLE_COMMANDS = ('scene.delete',)
 CAPABILITY = dict(version=1, create_parameter='authoring_mode', create_value=MODE,
+    scene_lifecycle=dict(commands=list(SCENE_LIFECYCLE_COMMANDS), delete_last_scene=True,
+        delete_entry_scene=True, entry_after_delete=None, replacement_policy='none',
+        owned_content='removed_with_scene', independent_assets='preserved',
+        incoming_references='preserved_with_authored_path_execution_issues',
+        save_incomplete=True, strict_run_and_build='blocked_until_repaired', undo_redo=True),
     state_editing=dict(commands=['state.set_entry','state.delete'], nullable_scene_entry=True,
         delete_last_state=True, delete_entry_state=True, replacement_policy='none',
         machine_membership_removed=True, affected_entries_cleared=True,
@@ -439,8 +445,37 @@ def execution_issues(bundle):
     from .project import _check_scene, _check_project, ValidationIssue
     from .instance_project import validate_bundle
     from .world_reference_project import check_project
+    source_scene_ids = {scene.get('scene_id') for scene in bundle.scenes}
+    source_reference_issues = []
+    def missing_scene_references(value, path):
+        if isinstance(value, dict):
+            target = value.get('target_scene')
+            if isinstance(target, str) and target not in source_scene_ids:
+                source_reference_issues.append(ValidationIssue(
+                    'AUTHORING_REFERENCE_UNRESOLVED', path + '.target_scene',
+                    f"Scene '{target}' does not exist"))
+            for key, child in value.items():
+                missing_scene_references(child, path + '.' + str(key))
+        elif isinstance(value, list):
+            for index, child in enumerate(value):
+                missing_scene_references(child, f'{path}[{index}]')
+    for scene in bundle.scenes:
+        missing_scene_references(scene, f"scenes[{scene.get('scene_id')}]")
+    editor = bundle.project.get('editor')
+    if isinstance(editor, dict):
+        missing_scene_references(editor, 'project.editor')
+    placements = bundle.project.get('actor_templates', {}).get('placements', [])
+    if isinstance(placements, list):
+        for index, placement in enumerate(placements):
+            scene_id = placement.get('scene_id') if isinstance(placement, dict) else None
+            if isinstance(scene_id, str) and scene_id not in source_scene_ids:
+                source_reference_issues.append(ValidationIssue(
+                    'AUTHORING_REFERENCE_UNRESOLVED',
+                    f'project.actor_templates.placements[{index}].scene_id',
+                    f"Scene '{scene_id}' does not exist"))
     projected = project_for_execution(bundle)
     issues = list(projected.issues)
+    issues.extend(source_reference_issues)
     retained_count = len(issues)
     from .draft_states import issues as state_issues
     from .machine_startup import enabled as startup_enabled

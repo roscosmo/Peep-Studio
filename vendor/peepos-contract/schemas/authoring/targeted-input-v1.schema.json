@@ -25,6 +25,74 @@
         "minLength": 1
       }
     },
+    "received_operand": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["received_argument_ref"],
+          "properties": {
+            "received_argument_ref": {"type": "string", "minLength": 1}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["value"],
+          "properties": {
+            "value": {"type": ["integer", "boolean"]}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["variable_scope", "variable_ref"],
+          "properties": {
+            "variable_scope": {"enum": ["scene", "package"]},
+            "variable_ref": {"type": "string", "minLength": 1}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["property_ref"],
+          "properties": {
+            "property_ref": {"type": "string", "minLength": 1}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["reference_ref"],
+          "properties": {
+            "reference_ref": {"type": "string", "minLength": 1}
+          }
+        }
+      ]
+    },
+    "compare": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["node_id", "kind", "left", "operator", "right", "when_true", "when_false"],
+      "properties": {
+        "node_id": {"type": "string", "minLength": 1},
+        "kind": {"const": "input.compare"},
+        "left": {"$ref": "#/$defs/received_operand"},
+        "operator": {"enum": ["eq", "ne", "lt", "le", "gt", "ge"]},
+        "right": {"$ref": "#/$defs/received_operand"},
+        "when_true": {"$ref": "#/$defs/edge"},
+        "when_false": {"$ref": "#/$defs/edge"}
+      }
+    },
+    "edge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "next"],
+      "properties": {
+        "label": {"type": "string", "minLength": 1},
+        "next": {"type": "string", "minLength": 1}
+      }
+    },
     "target": {
       "type": "object",
       "additionalProperties": false,
@@ -308,12 +376,22 @@
           "const": "input.apply"
         },
         "argument_ref": {
-          "type": "string",
-          "minLength": 1
+          "oneOf": [
+            {"type": "string", "minLength": 1},
+            {"type": "object", "additionalProperties": false, "required": ["parameter_ref"], "properties": {"parameter_ref": {"type": "string", "minLength": 1}}}
+          ]
         },
         "property_ref": {
-          "type": "string",
-          "minLength": 1
+          "oneOf": [
+            {"type": "string", "minLength": 1},
+            {"type": "object", "additionalProperties": false, "required": ["parameter_ref"], "properties": {"parameter_ref": {"type": "string", "minLength": 1}}}
+          ]
+        },
+        "binding": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["parameter_ref"],
+          "properties": {"parameter_ref": {"type": "string", "minLength": 1}}
         },
         "operation": {
           "enum": [
@@ -365,6 +443,16 @@
           "not": {
             "required": [
               "property_ref"
+            ]
+          }
+        },
+        {
+          "required": ["binding"],
+          "not": {
+            "anyOf": [
+              {"required": ["property_ref"]},
+              {"required": ["variable_ref"]},
+              {"required": ["variable_scope"]}
             ]
           }
         }

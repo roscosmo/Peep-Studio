@@ -316,7 +316,7 @@ test("rendered SVG never skips a duplicated corner into a diagonal",()=>{
  }
 });
 
-test("machine moves carry wired and unwired flow placements without changing source",()=>{
+test("machine moves carry wired flows; rectangle overlap never attaches an unwired flow",()=>{
  const s=structuredClone(scene);
  s.machine_logic.flowchart_links=[{flowchart_id:'wired'},{flowchart_id:'loose'},{flowchart_id:'outside'}];
  s.machine_logic.routes=[{route_id:'r',machine_ref:'main',from_states:[],response:{nodes:[{kind:'call',flowchart_ref:'wired'}]}}];
@@ -325,7 +325,8 @@ test("machine moves carry wired and unwired flow placements without changing sou
  layout.scenes.main.flows={wired:{x:frame.x+120,y:frame.y+100},loose:{x:frame.x+180,y:frame.y+120},outside:{x:5000,y:5000}};
  const before=JSON.stringify(doc);
  const moved=moveItem(layout,doc,s,'machine','main',{x:frame.x+100,y:frame.y+80},{x:frame.x,y:frame.y});
- for(const id of ['wired','loose'])assert.deepEqual(moved.scenes.main.flows[id],{x:layout.scenes.main.flows[id].x+100,y:layout.scenes.main.flows[id].y+80});
+ assert.deepEqual(moved.scenes.main.flows.wired,{x:layout.scenes.main.flows.wired.x+100,y:layout.scenes.main.flows.wired.y+80});
+ assert.deepEqual(moved.scenes.main.flows.loose,layout.scenes.main.flows.loose);
  assert.deepEqual(moved.scenes.main.flows.outside,layout.scenes.main.flows.outside);
  assert.equal(JSON.stringify(doc),before);
  const h=new EditHistory();h.reset(layout);h.record('layout',moved);h.finish('undo');assert.deepEqual(h.layout,layout);h.finish('redo');assert.deepEqual(h.layout,moved);

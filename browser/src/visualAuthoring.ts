@@ -1,4 +1,6 @@
 import {completeSend,targetRecipients} from './targetAuthoring';
+import {hasTransitionFields} from './actionKinds';
+import {isCompleteAction,claimFlowActionWrites,type FlowAction} from './flowActions';
 import {inputArguments,recipientArguments,propertyChoices,bindProperty} from "./objectProperties";
 import {facingChoices,facingWriteCommands} from "./facingAuthoring";
 import {gameplayGroups,groupInputs} from './gameplayGroups';
@@ -165,8 +167,8 @@ export type MoveAction = {
   reference_ref?:string;property_ref?:string;direction?:string;
   cue_ref?:string;
   effect?:"shake"|"invert";duration_ms?:number;step_ms?:number;amplitude?:number;animation_ref?:string;end_policy?:"restore"|"hold_last";
-  kind: "property.set" | "send_input" | "input.apply" | "object.play_effect" | "object.play_clip" | "object.cancel_clip" | "play_sfx" | "facing.set" | "studio.group" | "studio.unconfigured" | "object.move_by" | "object.set_position" | "destination.move" | "send_event";
-  instance_ref?:string; target_ref?:string; event_ref?:string;
+  kind: string;
+  instance_ref?:string; machine_ref?:string; target_ref?:string; event_ref?:string;
   object_ref?: string;
   destination_ref?: string;
   dx?: number;
@@ -282,14 +284,16 @@ export function updateMoveAction(
     throw Error("Action no longer exists.");
   if((node.actions[index] as Record<string,unknown>)._studioDraft===true||action._studioDraft===true){
     const selected=['send_event','send_input'].includes(action.kind)?behaviors(scene).instances.find(i=>i.instance_id===action.instance_ref):undefined;
-    const complete=action.kind==='property.set'?propertyChoices(scene,routeId).some(p=>p.name===action.property_ref&&!p.missing.length&&(p.type==='boolean'?typeof action.value==='boolean':Number.isInteger(action.value))):action.kind==='input.apply'?!!action.argument_ref&&!!propertyChoices(scene,routeId).find(p=>p.name===action.property_ref&&!p.missing.length&&p.type===inputArguments(scene,routeId)[action.argument_ref!])&&(['set','add','subtract'].includes(action.operation??'')&&(inputArguments(scene,routeId)[action.argument_ref!]==='int32'||action.operation==='set')):action.kind==='send_input'?completeSend(scene,route,action,nodeId): ['object.play_effect','object.play_clip','object.cancel_clip'].includes(action.kind)?!!action.object_ref&&(action.kind!=='object.play_clip'||!!action.animation_ref):action.kind==='play_sfx'?!!action.cue_ref:action.kind==='facing.set'?facingChoices(scene,routeId).some(c=>c.id===(action.property_ref??action.reference_ref))&&['left','right','up','down'].includes(action.direction??''):action.kind==='studio.group'?!!(scene.gameplay_groups as {groups:{group_id:string}[]}|undefined)?.groups.some(g=>g.group_id===action.group_ref):action.kind==="send_event"?!!selected&&!!behaviors(scene).behaviors.find(b=>b.behavior_id===selected.behavior_ref)?.interface.inputs.includes(action.event_ref??""):
+    const complete=action.kind==='property.set'?propertyChoices(scene,routeId).some(p=>p.name===action.property_ref&&!p.missing.length&&(p.type==='boolean'?typeof action.value==='boolean':Number.isInteger(action.value))):action.kind==='input.apply'?!!action.argument_ref&&!!propertyChoices(scene,routeId).find(p=>p.name===action.property_ref&&!p.missing.length&&p.type===inputArguments(scene,routeId)[action.argument_ref!])&&(['set','add','subtract'].includes(action.operation??'')&&(inputArguments(scene,routeId)[action.argument_ref!]==='int32'||action.operation==='set')):action.kind==='send_input'?completeSend(scene,route,action,nodeId): ['object.play_effect','object.play_clip','object.cancel_clip'].includes(action.kind)?!!action.object_ref&&(action.kind!=='object.play_clip'||!!action.animation_ref):action.kind==='play_sfx'?!!action.cue_ref:action.kind==='facing.set'?facingChoices(scene,routeId).some(c=>c.id===(action.property_ref??action.reference_ref))&&['left','right','up','down'].includes(action.direction??''):action.kind==='studio.group'?!!(scene.gameplay_groups as {groups:{group_id:string}[]}|undefined)?.groups.some(g=>g.group_id===action.group_ref):action.kind==="send_event"?action.machine_ref?isCompleteAction(action as FlowAction):!!selected&&!!behaviors(scene).behaviors.find(b=>b.behavior_id===selected.behavior_ref)?.interface.inputs.includes(action.event_ref??""):
       action.kind==="destination.move"?gridDestinations(scene).some(d=>d.destination_id===action.destination_ref)||!!behaviorSelection(scene,routeId)?.behavior.destinations?.some(d=>d.destination_id===action.destination_ref):
-      (action.kind==="object.move_by"||action.kind==="object.set_position")&&scene.objects.some(o=>o.object_id===action.object_ref);
+      (action.kind==="object.move_by"||action.kind==="object.set_position")?scene.objects.some(o=>o.object_id===action.object_ref):isCompleteAction(action as FlowAction);
     action={...action};if(complete)delete action._studioDraft;else action._studioDraft=true;
   }
   node.actions[index] = action;
+  if(route.machine_ref==='studio.workspace')return [{kind:'scene.response.set',scene_id:scene.scene_id,route:{...route,response}}];
   if(action._studioDraft)return [{kind:"scene.response.set",scene_id:scene.scene_id,route:{...route,response}}];
   const commands: Command[] = ['input.apply','property.set'].includes(action.kind)?bindProperty(scene,routeId,action.property_ref!):action.kind==='facing.set'?facingWriteCommands(scene,routeId,action):[];
+  if(!hasTransitionFields(action.kind)&&isCompleteAction(action as FlowAction))commands.push(...claimFlowActionWrites(scene,{flowchart_id:'studio_action_bindings',display_name:'Action',parameters:[],outputs:[],root:'action',nodes:[{node_id:'action',kind:'actions',actions:[action]}]},routeId));
   if(action.kind==="destination.move"){
     const destination=gridDestinations(scene).find(d=>d.destination_id===action.destination_ref);
     const entity=gridEntities(scene).find(e=>e.entity_id===destination?.entity_ref);
@@ -379,7 +383,7 @@ export function removeMoveAction(
   ];
 }
 export function moveLabel(action: Record<string, unknown>, scene: Scene) {
-  if(action._studioDraft)return "Unconfigured action";
+  if(action._studioDraft||action.kind==='unconfigured'||action.kind==='studio.unconfigured')return "Unconfigured action";
   if(action.kind==="object.play_effect")return action.effect==="invert"?"Invert":"Shake";
   if(action.kind==="object.play_clip")return "Play clip";
   if(action.kind==="object.cancel_clip")return "Cancel clip";

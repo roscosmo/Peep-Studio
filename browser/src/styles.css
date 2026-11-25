@@ -1927,3 +1927,24 @@ html body .wire-arrow-hit:focus-visible {background:transparent;border:0;box-sha
 .scene-exit-origin strong {display:block;}
 .scene-exit-origin button {margin:4px 6px 4px 0;}
 .scene-property-row {display:block;width:100%;text-align:left;margin-block:6px;}
+
+/* Destination navigation is screen UI; node faces, bounds and sockets stay unchanged. */
+.scene-destination-link {min-height:0;border:0;background:transparent;padding:0;color:inherit;font:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer;max-width:100%;overflow-wrap:anywhere;}
+.scene-destination-link:hover,.scene-destination-link:focus-visible {color:var(--graph-route);}
+.logic-destination-return {position:absolute;top:12px;left:128px;z-index:8;}
+.scene-empty-state {position:absolute;left:128px;top:100px;z-index:5;pointer-events:none;}
+
+/* One SVG action face, on paths and on the staging workspace. */
+.wire-action button {position:relative;transform:none;border:0;border-radius:0;background:transparent;outline:0;overflow:visible;display:flex;align-items:center;justify-content:center;}
+.wire-action button > .wire-action-symbol {transform:none;position:relative;pointer-events:none;}
+.wire-action button.chosen {outline:0;}
+.wire-action button:hover,[data-theme="dark"] .wire-action button,.wire-action.unconfigured-action button {background:transparent;border:0;}
+.action-diamond-face {position:absolute;left:-8px;top:-8px;width:46px;height:46px;overflow:visible;pointer-events:none;}
+.action-diamond-body {fill:#f5faf7;stroke:#5c8372;stroke-width:2;}
+.action-diamond-selection {fill:none;stroke:#2685c0;stroke-width:3;opacity:0;}
+.chosen .action-diamond-selection {opacity:1;}
+.unconfigured-action .action-diamond-body {fill:#ffe5e2;stroke:#d92d20;}
+[data-theme="dark"] .action-diamond-body {fill:#303d35;}
+[data-theme="dark"] .unconfigured-action .action-diamond-body {fill:#58302e;stroke:#eb8d86;}
+.workspace-action {position:relative;width:30px;height:30px;}
+.action-drop-preview {position:absolute;overflow:visible;pointer-events:none;z-index:20;}

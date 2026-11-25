@@ -8,15 +8,19 @@ CAPABILITY = dict(field='machine_logic.flowcharts', discriminator='parameters_an
     schema='schemas/authoring/callable-flow-v1.schema.json',
     commands=['scene.flowcharts.set', 'scene.machines.set', 'scene.response.set'],
     invocation='response_call_node', call_node_kind='call', call_fields=['flowchart_ref','arguments','continuations'],
-    types=['int32','boolean','direction','variable','object','actor','property','destination','event','selected_target','gameplay_group'],
-    value_arguments='literals_only', reference_access=['read','write'],
+    types=['int32','boolean','direction','variable','object','visual','actor','property','facing','destination','event','selected_target','gameplay_group'],
+    value_arguments=['literal','current_received_argument'], reference_access=['read','write'],
     actor_members=['x','y'], outputs='stable_identity_caller_continuation',
     maximum_depth=MAX_DEPTH, maximum_expanded_response_nodes=MAX_NODES,
     maximum_parameters=8, maximum_outputs=8, recursion=False, waits=False,
     writer_policy='caller_must_already_own_resolved_target',
     contexts=['ordinary_machine','shared_behavior'], project_definitions=True,
-    legacy_fixed_reference_flows='unchanged', host_preview=True, runtime=False, export=False,
+    legacy_fixed_reference_flows='unchanged', host_preview=True, runtime=True, export=True,
     runtime_encoded=False, build_projection='expand_bounded_calls_to_terminal_response_program', build_supported=True,
+    received_value_parameters=['int32','boolean'], received_value_actions=['input.apply'],
+    received_value_checks=['input.compare'], dynamic_event_payload_forwarding=False,
+    writable_bindings=dict(visual='ordinary object or reusable-behavior Self visual binding',
+                           facing='ordinary named Facing reference or reusable-behavior Facing property'),
     trace_field='machine_execution.trace[].terminal_response.node_path',
     call_path_format='<call-node>/<flowchart-id>/<helper-node>', trace_action_completion=False)
 
@@ -79,7 +83,19 @@ def expand(graph, scene, behavior, project, path, *, debug_calls=None):
             if 'member' in value:
                 fail(where, 'Only actor parameters have members')
             return deepcopy(actual)
-        result = {k:resolve(v,environment,where) for k,v in value.items() if k!='binding'}
+        result = {}
+        for key, child in value.items():
+            if key in ('binding', 'facing_ref'):
+                continue
+            result[key] = resolve(child, environment, where)
+        if 'facing_ref' in value:
+            expression = value['facing_ref']
+            if (not isinstance(expression, dict) or set(expression) != {'parameter_ref'} or
+                    expression['parameter_ref'] not in environment or
+                    environment[expression['parameter_ref']][0]['type'] != 'facing'):
+                fail(where, 'facing_ref requires a typed Facing parameter')
+            actual = environment[expression['parameter_ref']][1]
+            result['property_ref' if behavior is not None else 'reference_ref'] = deepcopy(actual)
         if 'binding' in value:
             binding = resolve(value['binding'], environment, where)
             if not isinstance(binding,dict) or set(binding) & set(result):
@@ -108,9 +124,11 @@ def expand(graph, scene, behavior, project, path, *, debug_calls=None):
         variables = {('package',v['variable_id']):v for v in project.get('package_variables',[])}
         variables.update({('scene',v['variable_id']):v for v in scene.get('variables',[])})
         properties = {v['name']:v for v in (behavior or {}).get('properties',[])}
+        references = {v['reference_id']:v for v in graph.get('world_references',[])}
         for declaration in declarations:
             name=declaration['parameter_id']; kind=declaration['type']; access=declaration.get('access','read')
             at=where+'.arguments['+name+']'; original=arguments[name]
+            owner=next((m for m in graph.get('machines',[]) if m['machine_id']==route['machine_ref']),{})
             if kind not in CAPABILITY['types'] or access not in ('read','write'):
                 fail(at, 'Unknown parameter type/access')
             if access=='write':
@@ -123,11 +141,14 @@ def expand(graph, scene, behavior, project, path, *, debug_calls=None):
                     fail(at, 'Nested parameter type mismatch')
             actual=resolve(original,parent,at)
             if kind in ('int32','boolean','direction'):
+                received=(isinstance(actual,dict) and set(actual)=={'received_argument_ref'}
+                          and type(actual['received_argument_ref']) is str and bool(actual['received_argument_ref']))
                 valid = ((kind=='int32' and type(actual) is int and -2147483648<=actual<=2147483647) or
                          (kind=='boolean' and type(actual) is bool) or
-                         (kind=='direction' and actual in ('up','down','left','right','up_left','up_right','down_left','down_right')))
+                         (kind=='direction' and actual in ('up','down','left','right','up_left','up_right','down_left','down_right')) or
+                         (kind in ('int32','boolean') and received))
                 if not valid or access!='read':
-                    fail(at, 'Value parameters require a typed read-only literal')
+                    fail(at, 'Value parameters require a typed read-only literal or current received argument')
             elif kind=='selected_target':
                 if access!='read' or type(actual) is not str :
                     fail(at, 'Selected target is a read-only response reference')
@@ -140,7 +161,6 @@ def expand(graph, scene, behavior, project, path, *, debug_calls=None):
                 target=variables.get((actual['variable_scope'],actual['variable_ref']))
                 if target is None or target['value_type']!=declaration.get('value_type'):
                     fail(at, 'Variable type/reference mismatch')
-                owner=next((m for m in graph.get('machines',[]) if m['machine_id']==route['machine_ref']),{})
                 if access=='write' and dict(scope=actual['variable_scope'],variable_ref=actual['variable_ref']) not in owner.get('variable_writes',[]):
                     fail(at, 'Caller does not own writable variable '+str(actual))
             elif kind=='event':
@@ -155,10 +175,42 @@ def expand(graph, scene, behavior, project, path, *, debug_calls=None):
                     receiver=next((b for b in instances.get('behaviors',[]) if instance and b['behavior_id']==instance['behavior_ref']),{})
                     if actual['event_ref'] not in receiver.get('interface',{}).get('inputs',[]):
                         fail(at, 'Unknown behavior instance input')
+            elif kind=='visual':
+                if type(actual) is not str or access!='write':
+                    fail(at, 'Visual parameters require a writable visual identity')
+                if behavior is not None:
+                    # Instance visuals are materialized after callable expansion.
+                    # The existing presentation binder validates Self/named bindings
+                    # against every concrete instance before preview or export.
+                    if not actual:
+                        fail(at, 'Reusable visual binding requires a nonempty identity')
+                else:
+                    if actual not in {v['object_id'] for v in scene.get('objects',[])}:
+                        fail(at, 'Unknown visual object')
+                    owns_effect=actual in owner.get('effect_writes',[])
+                    owns_clip=any(w['object_ref']==actual and 'visual_ref' in w.get('properties',[])
+                                  for w in owner.get('object_writes',[]))
+                    if not (owns_effect or owns_clip):
+                        fail(at, 'Caller does not own writable visual '+actual)
+            elif kind=='facing':
+                if type(actual) is not str:
+                    fail(at, 'Facing binding requires a named Facing identity')
+                if behavior is not None:
+                    target=properties.get(actual)
+                    if (target is None or target.get('semantic')!='facing' or
+                            target.get('value_type')!='int32'):
+                        fail(at, 'Behavior Facing binding requires a declared Facing property')
+                    if access=='write' and not target.get('writable',False):
+                        fail(at, 'Behavior Facing property is not writable: '+actual)
+                else:
+                    target=references.get(actual)
+                    if target is None or target.get('semantic')!='facing':
+                        fail(at, 'Ordinary Facing binding requires a declared Facing reference')
+                    if access=='write' and target.get('writer')!={'kind':'machine','id':route['machine_ref']}:
+                        fail(at, 'Caller does not own writable Facing reference '+actual)
             else:
                 if type(actual) is not str:
                     fail(at, 'Reference binding must be an identity')
-                owner=next((m for m in graph.get('machines',[]) if m['machine_id']==route['machine_ref']),{})
                 if kind=='object' and access=='write' and not any(w['object_ref']==actual and w['properties'] for w in owner.get('object_writes',[])):
                     fail(at, 'Caller does not own writable object '+actual)
                 if kind=='actor' and access=='write' and not any(e['entity_id']==actual and e.get('position_writer')==route['machine_ref'] for e in scene.get('world',{}).get('entities',[])):
@@ -178,7 +230,10 @@ def expand(graph, scene, behavior, project, path, *, debug_calls=None):
 
     def check_write(action, env, where):
         kind=action.get('kind','')
-        field = ('binding' if kind=='set_variable' else 'object_ref' if kind.startswith('object.') else
+        field = ('binding' if kind in ('set_variable','input.apply') and 'binding' in action else
+                 'property_ref' if kind=='input.apply' and 'property_ref' in action else
+                 'object_ref' if kind.startswith('object.') else
+                 'facing_ref' if kind.startswith('facing.') and 'facing_ref' in action else
                  ('property_ref' if 'property_ref' in action else 'reference_ref') if kind.startswith(('world.','facing.')) else
                  'property_ref' if kind.startswith('property.') else
                  'destination_ref' if kind=='destination.move' else None)
@@ -189,6 +244,10 @@ def expand(graph, scene, behavior, project, path, *, debug_calls=None):
             fail(where, 'Typed flow writes must use an explicit writable parameter')
         if any(ref not in env or env[ref][0].get('access','read')!='write' for ref in refs):
             fail(where, 'Cannot write through a read-only parameter')
+        if kind.startswith('object.'):
+            if any(env[ref][0]['type']=='visual' for ref in refs) and kind not in (
+                    'object.play_effect','object.play_clip','object.cancel_clip'):
+                fail(where, 'Visual parameters are limited to effects and clip playback')
 
     for route in graph.get('routes',[]):
         response=route.get('response')
@@ -231,11 +290,9 @@ def expand(graph, scene, behavior, project, path, *, debug_calls=None):
                 reached.add(current);node=local[current];kind=node['kind']
                 if kind=='group' and (behavior is not None or exits is not None):
                     fail(where, 'Group dispatch is supported only in ordinary response bodies')
-                if kind == 'input.apply' and exits is not None:
-                    fail(where, 'Input application requires a response body, not a callable definition')
                 if kind in ('actions','group','send_input','input.apply'): edges=[node['next']]
                 elif kind=='target':edges=[node[p]['next'] for p in ('when_found','when_missing')]
-                elif kind in ('decision','probability','group.aggregate'):edges=[node[p]['next'] for p in ('when_true','when_false')]
+                elif kind in ('decision','probability','group.aggregate','input.compare'):edges=[node[p]['next'] for p in ('when_true','when_false')]
                 elif kind=='call':edges=list(node['continuations'].values())
                 elif kind=='return':edges=[]
                 else:fail(where, 'Only actions, decisions, calls and returns are supported; no waits')
@@ -286,8 +343,29 @@ def expand(graph, scene, behavior, project, path, *, debug_calls=None):
                         if action.get('kind')=='run_flowchart':
                             fail(at, 'Use a typed call node for nested helpers')
                 result=resolve(node,env,at);result['node_id']=nid
+                if result.get('kind')=='input.compare':
+                    for side in ('left','right'):
+                        expression=result.get(side)
+                        if isinstance(expression,dict) and set(expression)=={'received_argument_ref'}:
+                            parameter=expression['received_argument_ref']
+                            binding=env.get(parameter)
+                            if binding and isinstance(binding[1],dict) and set(binding[1])=={'received_argument_ref'}:
+                                expression['received_argument_ref']=binding[1]['received_argument_ref']
+                if result.get('kind')=='input.apply' and isinstance(result.get('argument_ref'),dict):
+                    expression=result['argument_ref']
+                    if set(expression)!={'received_argument_ref'}:
+                        fail(at, 'Input application requires a current received argument')
+                    result['argument_ref']=expression['received_argument_ref']
+                if result.get('kind')=='input.apply' and 'binding' in result:
+                    binding=result.pop('binding')
+                    if isinstance(binding,dict) and set(binding)=={'variable_scope','variable_ref'}:
+                        result.update(binding)
+                    elif isinstance(binding,str):
+                        result['property_ref']=binding
+                    else:
+                        fail(at, 'Input application requires a writable variable or property binding')
                 if node['kind'] in ('actions','group','send_input','input.apply'):result['next']=ids.get(node['next'],node['next'])
-                if node['kind'] in ('decision','target','probability','group.aggregate'):
+                if node['kind'] in ('decision','target','probability','group.aggregate','input.compare'):
                     for port in (('when_found','when_missing') if node['kind']=='target' else ('when_true','when_false')):
                         result[port]['next']=ids.get(node[port]['next'],node[port]['next'])
                 append(result)

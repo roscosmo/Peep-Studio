@@ -454,6 +454,26 @@
       "additionalProperties": false,
       "required": [
         "kind",
+        "scene_id"
+      ],
+      "properties": {
+        "kind": {
+          "const": "scene.delete"
+        },
+        "scene_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        },
+        "command_id": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
         "scene_id",
         "group"
       ],

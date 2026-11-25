@@ -68,7 +68,7 @@ COMMON_SCENE_COMMANDS = (*GROUP_COMMANDS,
     "scene.flowcharts.set", "scene.flowcharts.clear",
     "scene.presentation_selectors.set", "scene.presentation_selectors.clear",
     "scene.entry_graph.set", "scene.entry_graph.clear",
-    "scene.rename", "project.set_entry_scene", *STATE_MANAGEMENT_COMMANDS,
+    "scene.rename", "scene.delete", "project.set_entry_scene", *STATE_MANAGEMENT_COMMANDS,
     *LOCAL_GRAPH_COMMANDS, *SCENE_CONNECTION_COMMANDS,
 )
 

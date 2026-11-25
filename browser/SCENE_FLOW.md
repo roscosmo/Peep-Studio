@@ -1,5 +1,7 @@
 # Scene flow reconstruction
 
+25 November staging correction: see [LOGIC_WORKSPACE.md](LOGIC_WORKSPACE.md). A detached Go to Scene may keep a configured destination as Studio metadata; configuration alone no longer creates its public declaration or machine ownership. An explicit machine connection publishes it. Last-link removal stages the configured node again. Older placement-based carry/publication statements below are historical. The updated 22-check Scene GUI journey preserves navigation, diagnostics, source, fractional-zoom, history, Run, Build and reopen coverage under this model.
+
 24 November 2026. Implemented and automated-tested; author verification and Android touch qualification remain separate.
 
 ## Author workflow
@@ -32,7 +34,7 @@ Routing uses the desktop obstacle-aware planner adapted to browser geometry, wit
 
 ## API boundary
 
-API153 advertises scene.add, scene.rename and project.set_entry_scene, plus Scene-exit operations. It advertises no Scene removal operation. editor.scene_flow.delete_reference deletes a reference, not a Scene. Studio therefore offers no fake Scene delete that rewrites source files or removes unrelated content. See OS_REQUESTS.md for the confirmed dependency.
+API157 supplies public scene.delete with revision checks, atomic batches, undo/redo and Save/reopen. Incoming Scene references remain unresolved and diagnosed; deleting package entry clears it; deleting the last Scene leaves a saveable empty project. The Studio delete control is now implemented and automated-tested, as described in the deletion section below. The former API154 rejection is historical. The exporter retention issue for previously saved deleted files is a separate open OS request. Do not substitute archive rewriting or merely hiding the card.
 
 ## Evidence
 
@@ -47,7 +49,7 @@ Refresh the browser after Save/download to load this frontend increment. No back
 
 ## Pending
 
-Author verification of current exit wiring, keyboard/touch interaction and revised card clearance; arbitrary named flow-output Scene wiring; broader compatibility source projections; Scene deletion public API; broader zero-Scene asset-mutation recovery; dense-route/manual-bend editing; general scale/touch/performance qualification. The full project/Scene/machine lifecycle milestone is not complete yet.
+Author verification of current exit wiring, keyboard/touch interaction and revised card clearance; arbitrary named flow-output Scene wiring; broader compatibility source projections; broader zero-Scene asset editing beyond the tested Scene creation/recovery journey; dense-route/manual-bend editing; general scale/touch/performance qualification. The full project/Scene/machine lifecycle milestone is not complete yet.
 
 ## Export evidence, separate from preview
 
@@ -135,7 +137,7 @@ git add -- browser/src/SceneExitNode.tsx browser/src/NewSceneExitProperties.tsx 
 
 ## Fresh-project Go to Scene placement correction — 24 November 2026
 
-Place Go to Scene directly in a machine before choosing a destination. A fresh project has only its starter Scene: do not require another Scene, silently choose Restart, or fabricate a target. The unconfigured node and its labelled overview exit are saved Studio draft metadata (goToDrafts), with local history and no semantic RPC. The published API requires a real destination for scene_exit.add, so the public declaration is created only when the author selects one. Keep the draft name, placement and machine ownership when configuring it. Wiring requires a selected destination; no response or trigger is invented. Pending nodes stay selectable, renameable, removable and saveable/reopenable. The shared Scene inspector lists pending exits too.
+Place Go to Scene directly in a machine before choosing a destination. A fresh project has only its starter Scene: do not require another Scene, silently choose Restart, or fabricate a target. The unconfigured node and its labelled overview exit are saved Studio draft metadata (goToDrafts), with local history and no semantic RPC. The published API requires a real destination for scene_exit.add, so the public declaration is created only when the author selects one. Keep the draft name, placement and machine ownership when configuring it. Wiring may precede destination selection. Explicit input wiring creates a genuine unfinished response and a saved editor connection to the pending Go to Scene; no destination or Stay is invented. Pending nodes stay selectable, renameable, removable and saveable/reopenable. The shared Scene inspector lists pending exits too.
 
 Configured nodes retain machine ownership in goToOwners. Both pending and configured nodes placed inside a machine are its children and contribute to frame containment. Machine movement carries their saved positions. Layout pruning must retain draft metadata and draft overview ports through Save/load and unrelated semantic changes. Do not lose unfinished nodes merely because there is not yet a backend exit identity.
 
@@ -169,3 +171,63 @@ git add -- browser/src/SceneDestinationField.tsx browser/src/GoToDraftProperties
 
 
 New Scene acceptance completed: browser build and regression suite pass; the final 18-check GUI journey passes creation from a pending node in Logic and from an existing overview exit, undo/redo, Run and fresh Save/reopen. Target assignment waits for the returned Scene identity to appear in the current document before invoking the consumer, preventing stale-document “destination no longer exists” refusals. Evidence: dist-test/browser/scene-workflow/00-new-scene-in-context.png and report.json. User projects were not changed; browser refresh only, no backend restart.
+
+## Destination Scene workflow — 25 November 2026
+
+Current increment: place Go to Scene first, then use its inspector's Destination Scene picker and New Scene option. Creation keeps the source node selected. The new Scene includes one machine, one initial Start State and its connected Start marker. No map, object or gameplay response is generated. Click the destination name on the configured Logic node, or double-click its face, to edit that Scene. Its socket remains a wiring target. The contextual return control names the source Scene and Go to Scene operation and selects/focuses that exact node on return. This reuses the existing node face and destination label; it adds no Open Scene footer or Scene-card redesign.
+
+The destination has a working starting foundation immediately; name/configure its machine and State as desired. Run problems identify the named Scene and missing foundation, with original technical codes and authored paths retained. Save works before that foundation is complete. Destination navigation is local view state: its return trail is bounded to 32 entries, resets on project change, and is not saved into the project.
+
+Automated-tested: `npm run test:browser:authoring` passes 22 checks starting through New Project and visible controls, without a prepared authoring fixture. The journey covers destination Save/reload/Open with its complete starting foundation; successful Run without setup repairs; diagnosis after deliberately disconnecting Start; exact source return; actual input-triggered transition; independently named exits to one Scene; retarget/history; complete Save/reopen; and the same project with explicitly attached painted maps and zero objects/actors. The objectless map variant builds and runs again after fresh reopen. Navigation while preview is running preserves it and adds zero semantic requests, builds, preview resets or thumbnail requests. Archive inspection confirms no fabricated destination content. Test typing selects the visible input before native text insertion and explicitly delivers focus-out in the offscreen window.
+
+Evidence: `dist-test/browser/scene-workflow/report.json` and captures `01-unfinished-destination.png`, `04-authored-scene-transition.png`, `06-objectless-map-destination.png`, plus light/dark and 75% browser captures. These are automated GUI checks; author verification of this increment is pending. Tablet gestures, dense routing/jump rendering, long-session responsiveness and the broader Scene lifecycle are not qualified by this run. No user project was opened or changed. API154 runtime/contracts remain unchanged.
+
+Verification completed: frontend build, the 22-check actual GUI journey and the full `npm run test:browser` regression suite pass. The regression suite requires localhost access for its watcher/worker harness; its sandbox-only attempt was refused with EACCES, then the local-socket run passed. Visual captures were inspected. Save existing browser work before refreshing to load this frontend; no backend process restart is required.
+
+## Working New Scene foundation — 25 November 2026
+
+The author rejected both missing-machine and missing-State errors immediately after creating a Scene. New Scene now includes one ordinary machine, one initial Start State and its connected Start marker, in both the Scene palette and destination picker. The public API allocates the Scene identity first; Studio then adds the State and machine in one public transaction before publishing the completed creation. Scene and foundation form one Studio undo/redo step. Initialization failure attempts to undo the Scene creation and reports the failure. Defaults apply only during creation; loaded or deliberately unfinished logic is not repaired automatically. Map attachment, objects, triggers and gameplay remain author-created.
+
+Verification passed: frontend build, 21 Scene model tests, the full browser regression suite and the 22-check fresh-project GUI journey. The journey checks both creation routes, one-step creation undo/redo, exactly one saved/reopened machine and initial State, immediate Run without setup repairs, diagnosis of a deliberately disconnected Start, explicit reconnection, actual transition and objectless-map Build/reopen/Run. The destination capture was inspected. Author verification of this correction remains pending.
+
+After author acceptance, checkpoint this browser increment only (includes destination navigation from the preceding increment):
+
+```powershell
+git add -- browser/src/App.tsx browser/src/LogicCanvas.tsx browser/src/SceneExitNode.tsx browser/src/styles.css browser/src/layout.ts browser/src/sceneAuthoring.ts tests/browser-scene-authoring-ui.cjs tests/browser-scene-authoring.test.cjs NEW_AGENT_ALIGNMENT.md BROWSER_VISUAL_SYSTEM.md browser/SCENE_FLOW.md
+git diff --cached --stat
+git commit -m "Complete destination Scene workflow with runnable starting foundation"
+```
+
+## Scene deletion GUI — 25 November 2026
+
+Select a Scene and choose Delete Scene in its shared inspector, available in Scene flow and Logic. The control is admitted by live lifecycle discovery. It issues one public scene.delete transaction, returns to Scene flow and resolves the visible editor context without changing package entry. It does not automatically open Problems. Undo restores the same Scene and selects it; redo removes it again. Owned local positions, port layout, pending Go to Scene drafts and object naming metadata are pruned on deletion and restored from the same history step. Independent asset metadata is retained. Existing card faces, sockets and connector rules are unchanged.
+
+Deleting a destination preserves the authored Go to Scene exit and its incoming responses. The surviving node and picker show Choose destination, while the toolbar counts it as unfinished rather than an editing error. Problems stays closed unless requested. On demand it names the source Scene and local exit label, retains every returned code/path, and offers Choose destination Scene to select the exact Go to Scene node. Numeric authored route/node indices are resolved to the actual current node. The inspector retains the missing destination until the author explicitly chooses or creates another Scene; no replacement is generated.
+
+Deleting package entry clears its connection. Deleting the last Scene leaves an empty, saveable canvas with its creation palette and retained assets. Run on an empty project displays readiness instead of dereferencing a missing Scene or issuing an invalid preview request. Recover by creating a Scene, choosing/connecting package entry and attaching the retained map explicitly. No entry is selected automatically.
+
+`npm run test:browser:scene-delete` builds the frontend and starts the actual interface from New Project in disposable browser storage. Eleven checks cover a Scene with machine, State, rectangle, map attachment, custom position and unfinished draft; deletion from both inspectors; exact undo/redo/layout restoration; one semantic request and zero thumbnail/build requests from deletion; independent asset preservation; missing-destination paths and repair; actual A transition and Build; entry/last deletion; fresh Save/reopen; empty Run/Build; and explicit recovery. Two successful Build downloads are intercepted. The Scene model suite passes 24 tests, including metadata pruning and numeric-path diagnostic mapping. Full browser regressions pass. Captures in dist-test/browser/scene-delete-workflow were inspected. User author verification, tablet and long-session qualification remain separate.
+
+Known backend export limitation: deleting a previously saved Scene removes its manifest reference and reopened public source, but API157 project.export retains the old unreferenced Scene file. The GUI suite reports those files separately and derives active Scenes from the manifest. A minimal public-only reproduction confirms this without Studio GUI code. See OS_REQUESTS.md; Studio does not privately remove those backend files.
+
+Evidence: scene-delete-workflow/report.json, 01-before-delete.png, 02-missing-destination.png, 03-empty-project.png and 04-recovered-project.png under dist-test/browser. Public export evidence is scene-delete-export.json and scene-delete-export.zip in dist-test/browser. No user project was opened or changed. The matching worker/contracts remain API157.
+
+
+## Deleted-destination interaction correction — 25 November 2026
+
+Deleting a destination is normal unfinished authoring. No automatic Problems panel, error modal or raw missing ID on the Go to Scene node/picker. The node's existing destination text becomes a Choose destination link that selects its inspector. Preserve incoming wiring and the missing authored reference until the author explicitly chooses another Scene or New Scene. The indicator is small and unfinished; Run/Build still require an executable destination. Detailed diagnostic paths remain available when requested.
+
+The user also exposed an editor-context crash after deletion. Rendering previously fell back to a remaining Scene while edit callbacks still looked up the cleared ID. A shared editor-only resolver now keeps the displayed Scene and edit context aligned; it never changes project entry. Independent asset/variable transactions can run with zero Scenes. The variable inspector can open directly from Scene flow. The revised actual GUI journey covers immediate Logic edits without reselection after deletion, direct quiet destination selection, and zero-Scene variable creation/history/Save. The inspected quiet-node capture is scene-delete-workflow/02-quiet-unfinished-node.png under dist-test/browser. Current reports distinguish the still-open backend export retention issue from the editor crash and unfinished presentation, which are Studio fixes.
+
+Verification completed for this correction: frontend build, 24 Scene model tests, the updated 11-check fresh-project GUI journey and the full browser regression suite pass. The GUI explicitly clicks the node's Choose destination link with Problems closed, edits a remaining State immediately after deletion without reselecting the Scene, preserves all incoming references through undo/redo and Save/reopen, and creates/undoes/redoes an independent variable with zero Scenes. Author verification remains pending. No user project was opened or changed.
+
+
+## Go to Scene wiring before configuration — 25 November 2026
+
+Place Go to Scene and connect inputs immediately; choosing its destination may come later. The same input socket and existing route renderer are used. A connected unfinished node remains selectable, movable, renameable and removable. Its small readiness indication points to destination configuration, rather than asking the author to draw the wire again. The destination text is a direct inspector link. A declared Go to Scene with a deleted destination also accepts additional ordinary input connections.
+
+The API requires a real destination to create an exit declaration. Pending connections therefore live in optional GoToDraft.connections sidecar metadata, with stable route IDs and optional callable placement/output IDs. The public response remains genuinely unconnected and blocks strict execution when required. No Scene ID, Stay, runtime opcode, relay or hidden variable is generated. When a destination is chosen, Studio creates the public declaration and binds the existing responses using the returned identity. These public operations form one Studio configuration undo/redo step; explicit creation of a destination Scene remains a separate step. Source actions and independent Out/Blocked continuations are retained. Saved manual wire/action layout transfers to the configured edges. Removing or rewiring the source prunes obsolete pending links.
+
+Verification: the new seven-check GUI journey starts from New Project and uses actual controls for A/B wiring before configuration, source archive inspection, unfinished Save/reopen, wiring history, layout-only movement, node removal/history, configuration history and actual A/B transitions. The eight-check public-worker journey covers callable Out/Blocked before configuration, unfinished metadata/source persistence, later atomic binding and both branch executions, plus new wiring to a preserved exit whose destination was deleted. The Scene model suite passes 26 tests, including source action preservation, both branch bindings in one transaction, metadata validation and pruning. The existing 22-check fresh-project non-map/map authoring journey and full browser regressions pass. Author verification of this correction remains pending.
+
+Repeat with `npm run test:browser:goto-unfinished` and `npm run test:browser:goto-unfinished-worker`. Evidence: dist-test/browser/goto-before-config/report.json, 01-wired-unconfigured.png, 02-configured-and-run.png and dist-test/browser/goto-unfinished-worker.json. The pending-wiring capture was inspected. These tests use disposable projects; the author's supplied archive was not read or changed for this code-level reproduction.

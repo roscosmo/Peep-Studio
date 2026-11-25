@@ -28,6 +28,9 @@
             "$ref": "targeted-input-v1.schema.json#/$defs/apply"
           },
           {
+            "$ref": "targeted-input-v1.schema.json#/$defs/compare"
+          },
+          {
             "$ref": "targeted-input-v1.schema.json#/$defs/target"
           },
           {

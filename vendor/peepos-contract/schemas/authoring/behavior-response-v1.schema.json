@@ -12,6 +12,7 @@
       {"$ref": "targeted-input-v1.schema.json#/$defs/target"},
       {"$ref": "targeted-input-v1.schema.json#/$defs/send"},
       {"$ref": "targeted-input-v1.schema.json#/$defs/apply"},
+      {"$ref": "targeted-input-v1.schema.json#/$defs/compare"},
       {"$ref": "callable-flow-v1.schema.json#/$defs/call"},
       {"$ref": "#/$defs/decision"}, {"$ref": "#/$defs/actions"}, {"$ref": "#/$defs/return"}
     ]}}

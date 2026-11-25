@@ -67,7 +67,7 @@ from .protocol import (
 from . import authoring_foundation, execution_semantics, target_authoring
 from .preview_debug import CAPABILITY as PREVIEW_DEBUG_CAPABILITY
 
-SERVICE_API_VERSION = 154
+SERVICE_API_VERSION = 157
 
 # Copy source/preview capabilities; do not broaden their grammars or mutate the
 # legacy guards used by non-map exports. Public builds negotiate a map subset.
@@ -246,8 +246,8 @@ def _scene_capabilities(bundle: ProjectBundle, _export_ready=None) -> dict[str, 
                 facilities['targeted_inputs'] = deepcopy(contract['targeted_inputs'])
                 facilities['instance_behaviors']['interfaces']['fields'].append('input_arguments')
                 facilities['instance_behaviors']['interfaces']['typed_inputs'] = deepcopy(contract['targeted_inputs'])
-                facilities['instance_behaviors']['event_responses']['node_kinds'].extend(['input.apply', 'send_input', 'probability', 'target'])
-                facilities['event_responses']['node_kinds'] = [*facilities['event_responses']['node_kinds'], 'group', 'target', 'send_input', 'input.apply', 'probability', 'group.aggregate']
+                facilities['instance_behaviors']['event_responses']['node_kinds'].extend(['input.apply', 'input.compare', 'send_input', 'probability', 'target'])
+                facilities['event_responses']['node_kinds'] = [*facilities['event_responses']['node_kinds'], 'group', 'target', 'send_input', 'input.apply', 'input.compare', 'probability', 'group.aggregate']
                 facilities['destination_before_actions'] = False
                 facilities['flowcharts'].update(destination_before_actions=False, runtime=False, export=False,
                     typed_calls=deepcopy(contract['callable_flows']))
@@ -613,10 +613,12 @@ class AuthoringService:
         _require_fields(params, set())
         from .asset_library import capability as asset_library_capability
         from .preview_edit import CAPABILITY as preview_editing
+        from .scene_thumbnails import CAPABILITY as scene_thumbnail_capability
         return {
             "service": SERVICE_NAME,
             "service_api_version": SERVICE_API_VERSION,
             "preview_editing": deepcopy(preview_editing),
+            "scene_thumbnails": deepcopy(scene_thumbnail_capability),
             "authoring_foundation": deepcopy(authoring_foundation.CAPABILITY),
             "target_authoring": target_authoring.capability(),
             "execution_semantics": execution_semantics.capability(),
@@ -875,7 +877,7 @@ class AuthoringService:
                 },
                 "command_batch_maximum": 64,
                 "target_scene_actions": ["play_sfx"],
-                "scene_commands": ["scene.add", "scene.rename", "project.set_entry_scene"],
+                "scene_commands": ["scene.add", "scene.rename", "scene.delete", "project.set_entry_scene"],
                 "scene_flow_commands": [
                     "editor.scene_flow.set_node_position",
                     "editor.scene_flow.set_package_entry_position",
@@ -1251,7 +1253,15 @@ class AuthoringService:
         }
 
     def _scene_thumbnails(self, params: dict[str, Any]) -> dict[str, Any]:
-        bundle = self._current_bundle(params)
+        filtered = "scene_id" in params
+        fields = {"scene_id"} if filtered else set()
+        scope_host = False
+        if "scope_host" in params:
+            from .scope_preview_host import negotiate
+            negotiate(params["scope_host"])
+            fields.add("scope_host")
+            scope_host = True
+        bundle = self._current_bundle(params, fields or None)
         if not bundle.valid:
             raise ProtocolError(
                 "PROJECT_INVALID",
@@ -1259,18 +1269,50 @@ class AuthoringService:
                 details={"issues": _issues(bundle)},
             )
         try:
-            package = build_preview_package(bundle)
+            if filtered:
+                scene_id = params["scene_id"]
+                if not isinstance(scene_id, str) or not scene_id:
+                    raise ProtocolError(
+                        "SCENE_THUMBNAIL_SCENE_INVALID",
+                        "scene_id must be non-empty text",
+                    )
+                if not any(str(scene["scene_id"]) == scene_id for scene in bundle.scenes):
+                    raise ProtocolError(
+                        "SCENE_THUMBNAIL_SCENE_UNKNOWN",
+                        f"unknown Scene '{scene_id}'",
+                    )
+                from .scene_thumbnails import build as build_scene_thumbnail
+                package, dependency = build_scene_thumbnail(bundle, scene_id, scope_host=scope_host)
+                scene_ids = [scene_id]
+                selection = {
+                    "mode": "single_scene_entry",
+                    "requested_scene_id": scene_id,
+                    "compiled_scene_ids": dependency["scene_ids"],
+                }
+            else:
+                package = build_preview_package(bundle, scope_host=scope_host)
+                scene_ids = [str(scene["scene_id"]) for scene in package.scenes]
+                dependency = None
+                selection = {
+                    "mode": "all_scene_entries",
+                    "requested_scene_id": None,
+                    "compiled_scene_ids": list(scene_ids),
+                }
             thumbnails = [
                 {
-                    "scene_id": str(scene["scene_id"]),
-                    "framebuffer": StateScenePreview(package, str(scene["scene_id"])).snapshot()["framebuffer"],
+                    "scene_id": scene_id,
+                    "framebuffer": StateScenePreview(package, scene_id).snapshot()["framebuffer"],
+                    **({"dependency": dependency} if dependency is not None else {}),
                 }
-                for scene in package.scenes
+                for scene_id in scene_ids
             ]
         except (EggCompileError, EggFormatError, PreviewError) as exc:
             raise ProtocolError("SCENE_THUMBNAILS_FAILED", str(exc)) from exc
         return {
             "project_revision": self._project_revision,
+            "preview_revision": self._preview_revision,
+            "live_preview_preserved": True,
+            "selection": selection,
             "thumbnails": thumbnails,
         }
 

@@ -7,7 +7,7 @@ module.exports=async function(win){
  const apply=async cs=>{commands.push(...structuredClone(cs));return doc=await r.rpc('project.apply_commands',{project_revision:doc.project_revision,commands:cs});};
  const scene=()=>doc.document.scenes[0];const fixed=()=>JSON.stringify({world:scene().world,logic:scene().machine_logic,states:scene().states,entry:doc.document.project.entry_scene,maps:doc.document.map_assets});
  try{
- const hello=await r.initialize();check(hello.service_api_version===154,'actual packaged API154 worker');check(hello.target_authoring.package_requirements.minimum_visual_objects_per_scene===0,'discovery allows zero visual objects');
+ const hello=await r.initialize();check(hello.service_api_version===${require('../browser/runtime-release.json').api},'actual packaged pinned worker');check(hello.target_authoring.package_requirements.minimum_visual_objects_per_scene===0,'discovery allows zero visual objects');
  ({root}=await r.transport('project.allocate'));doc=await r.rpc('project.create',{path:root,execution_semantics:'terminal_order_v1',create_initial_scene:false});
  await apply([{kind:'scene.add',display_name:'Empty map',scene_schema_version:2}]);const id=scene().scene_id;
  await apply([{kind:'project.set_entry_scene',scene_id:id},{kind:'map.create',asset_id:'world',width:8,height:6,tile_width:16,tile_height:16,base_colour:'white'}]);

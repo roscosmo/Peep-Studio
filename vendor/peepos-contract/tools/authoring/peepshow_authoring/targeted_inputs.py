@@ -4,19 +4,26 @@ from dataclasses import dataclass, replace
 
 from .directional_target import CAPABILITY as DIRECTIONAL_CAPABILITY
 
-CAPABILITY = dict(version=4, schema='schemas/authoring/targeted-input-v1.schema.json',
-    authoring_save=True, preview=True, device_export=False, browser_qualified=False,
+CAPABILITY = dict(version=6, schema='schemas/authoring/targeted-input-v1.schema.json',
+    authoring_save=True, preview=True, device_export=True, browser_qualified=False,
     execution_semantics='terminal_order_v1', query_node='target', send_node='send_input',
     receiver_node='input.apply', input_declarations='behavior.interface.input_arguments', ordinary_input_declarations='machine.input_arguments',
     query_contexts=['ordinary_response','ordinary_callable_flow','shared_behavior_response','shared_callable_flow'], send_contexts=['ordinary_response','ordinary_callable_flow','shared_behavior_response','shared_callable_flow'],
-    apply_contexts=['shared_behavior_response','ordinary_response'],
+    apply_contexts=['shared_behavior_response','ordinary_response','ordinary_callable_flow','shared_callable_flow'],
+    compare_node='input.compare', compare_contexts=['ordinary_response','ordinary_callable_flow','shared_behavior_response','shared_callable_flow'],
+    received_operand={'field':'received_argument_ref','lifetime':'current_receiver_response','other_operands':['literal','variable','self_property','world_reference']},
     types=['int32','boolean'], query='group_cell_ahead', ambiguity='reject_root_transaction',
     no_target='when_missing', selected_identity='response_local_captured_receiver',
     delivery='existing_fifo_after_sender_terminal', writes='receiver_owned_self_property_or_declared_variable',
     commands=['scene.response.set','scene.machines.set','scene.machine.set','scene.actor.set_bindings'], maximum_arguments=8,
     callable_target_parameters=True, ordinary_typed_receivers=True,
+    received_comparisons=dict(operators=['eq','ne','lt','le','gt','ge'],
+        operands=['literal','variable','self_property','world_reference'],
+        boolean_operators=['eq','ne'],response_program_revision=12,
+        bounded_variable_writes='saturate_to_declared_minimum_and_maximum'),
+    callable_received_forwarding=True, dynamic_outgoing_payloads=False,
     shared_sender=True, shared_target_receiver='ordinary_machine', target_binding='instance.target_machine_ref', literal_arguments=True, directional_search=deepcopy(DIRECTIONAL_CAPABILITY))
-KINDS = ('target','send_input','input.apply')
+KINDS = ('target','send_input','input.apply','input.compare')
 
 @dataclass(frozen=True)
 class InputDelivery:
@@ -32,6 +39,14 @@ class MachineInputDelivery:
 
 def valid_value(kind, value):
     return type(value) is bool if kind=='boolean' else type(value) is int and -2**31 <= value < 2**31
+
+
+def _received_operand(value):
+    return isinstance(value,dict) and set(value)=={'received_argument_ref'} and type(value['received_argument_ref']) is str and bool(value['received_argument_ref'])
+
+
+def _compare(a, operator, b):
+    return (a==b,a!=b,a<b,a<=b,a>b,a>=b)[('eq','ne','lt','le','gt','ge').index(operator)]
 
 
 def prepare(bundle, programs=None, *, installed=False):
@@ -98,7 +113,7 @@ def prepare(bundle, programs=None, *, installed=False):
                     n=byid[nid];seen=visited|{nid};kind=n['kind']
                     if kind=='target':
                         pending.extend([(n['when_found']['next'],bound|{n['target_id']},seen),(n['when_missing']['next'],bound-{n['target_id']},seen)])
-                    elif kind in ('decision','probability','group.aggregate'):pending.extend((n[p]['next'],bound,seen) for p in ('when_true','when_false'))
+                    elif kind in ('decision','probability','group.aggregate','input.compare'):pending.extend((n[p]['next'],bound,seen) for p in ('when_true','when_false'))
                     elif 'next' in n:
                         if kind=='send_input' and 'target_ref' in n and n['target_ref'] not in bound:fail(where+'.nodes['+nid+']','Selected target requires a dominating Found branch')
                         pending.append((n['next'],bound,seen))
@@ -196,6 +211,39 @@ def prepare(bundle, programs=None, *, installed=False):
                                     if inst['behavior_ref']==bid: source.setdefault('outgoing',[]).append(dict(instance_ref=iid,event_ref=event,machine_ref=mid,target_event_ref=event))
                                 actions=[dict(kind='emit_output',event_ref=event)]
                         n.clear();n.update(node_id=original['node_id'],kind='actions',actions=[] if installed else actions,next=original['next'])
+                    elif kind=='input.compare':
+                        if set(original)!={'node_id','kind','left','operator','right','when_true','when_false'} or original['operator'] not in ('eq','ne','lt','le','gt','ge'):
+                            fail(at,'Compare requires left, operator, right and two labelled branches');continue
+                        sides=[original['left'],original['right']]
+                        received=[i for i,v in enumerate(sides) if _received_operand(v)]
+                        if len(received)!=1:
+                            fail(at,'Exactly one comparison operand must be a received argument');continue
+                        received_side=received[0]; argument=sides[received_side]['received_argument_ref']; static=sides[1-received_side]
+                        signature=(machine_signatures.get(route['machine_ref'],{}) if bid is None else signatures.get(bid,{})).get(route['event_ref'],{})
+                        typ=signature.get(argument)
+                        if typ not in ('int32','boolean'):
+                            fail(at+'.'+('left' if received_side==0 else 'right'),'Received argument is not declared by this input');continue
+                        condition=None; static_type=None
+                        if isinstance(static,dict) and set(static)=={'value'}:
+                            static_type='boolean' if type(static['value']) is bool else 'int32' if type(static['value']) is int and -2**31<=static['value']<2**31 else None
+                            condition=dict(machine_ref=route['machine_ref'],state_ref=route['from_states'][0])
+                        elif isinstance(static,dict) and set(static)=={'variable_scope','variable_ref'} and bid is None:
+                            variable=variables.get((static['variable_scope'],static['variable_ref']))
+                            static_type='boolean' if (variable or {}).get('value_type')=='bool' else 'int32' if variable else None
+                            condition=dict(static,operator='eq',value=False if static_type=='boolean' else 0)
+                        elif isinstance(static,dict) and set(static)=={'property_ref'} and bid is not None:
+                            prop=next((p for p in behaviors[bid].get('properties',[]) if p['name']==static['property_ref']),None)
+                            static_type='boolean' if (prop or {}).get('value_type')=='bool' else 'int32' if prop else None
+                            condition=dict(kind='property.compare',property_ref=static['property_ref'],operator='eq',value=False if static_type=='boolean' else 0)
+                        elif isinstance(static,dict) and set(static)=={'reference_ref'} and bid is None:
+                            ref=refs.get(static['reference_ref'])
+                            static_type='boolean' if (ref or {}).get('value_type')=='bool' else 'int32' if ref else None
+                            condition=dict(kind='world.compare',reference_ref=static['reference_ref'],operator='eq',value=False if static_type=='boolean' else 0)
+                        if condition is None or static_type!=typ or typ=='boolean' and original['operator'] not in ('eq','ne'):
+                            fail(at,'Compare operands must exist, have the same type, and Boolean comparisons use eq/ne');continue
+                        literal=isinstance(static,dict) and set(static)=={'value'}
+                        n.clear();n.update(node_id=original['node_id'],kind='decision',label='Compare received value',condition=condition,when_true=original['when_true'],when_false=original['when_false'])
+                        if literal and installed:n['_received_literal_compare']=True
                     elif bid is None:
                         key=(n.get('variable_scope'),n.get('variable_ref'));variable=variables.get(key)
                         machine=machines.get(route['machine_ref'],{})
@@ -314,6 +362,36 @@ def iterate(player,node,trace,selected,sends):
     from .preview import PreviewError
     from .preview_steps import checkpoint
     location=dict(route_id=trace['route_id'],node_id=node['node_id'])
+    if node['kind']=='input.compare':
+        args=getattr(player,'_input_arguments',{})
+        def operand(value):
+            if _received_operand(value):
+                name=value['received_argument_ref']
+                if name not in args:raise PreviewError('typed_input_argument_missing')
+                return args[name]
+            if set(value)=={'value'}:return value['value']
+            if set(value)=={'variable_scope','variable_ref'}:
+                found=next(((i,player._scoped_variables[v['variable_id']]) for i,v in enumerate(player._graph['variables']) if player._scoped_variables.get(v['variable_id'],{}).get('variable_id')==value['variable_ref'] and player._scoped_variables[v['variable_id']]['scope']==value['variable_scope']),None)
+                if found is None:raise PreviewError('typed_input_variable_missing')
+                return player._variables[found[0]]
+            world=player._world_context
+            if set(value)=={'property_ref'}:
+                if world is None or value['property_ref'] not in world.debug_properties:raise PreviewError('typed_input_property_missing')
+                return world.read(world.debug_properties[value['property_ref']])
+            if set(value)=={'reference_ref'}:
+                spec=player._scene.get('_targeted_inputs',{});ref=spec.get('refs',{}).get(value['reference_ref'])
+                if world is None or ref is None:raise PreviewError('typed_input_reference_missing')
+                target=ref['target'];owner='object:'+str(spec['entities'][target['owner_id']]['local_id'])
+                slot=next((i for i,r in enumerate(world.sources) if r.owner_id==owner and r.field==target['field'] and r.property_id==target.get('property_id','')),None)
+                if slot is None:raise PreviewError('typed_input_reference_missing')
+                return world.read(slot)
+            raise PreviewError('typed_input_compare_operand_invalid')
+        left,right=operand(node['left']),operand(node['right'])
+        if type(left) is not type(right) or type(left) not in (int,bool) or type(left) is bool and node['operator'] not in ('eq','ne'):
+            raise PreviewError('typed_input_compare_type_mismatch')
+        passed=_compare(left,node['operator'],right);port='when_true' if passed else 'when_false'
+        yield checkpoint(player,'decision',**location,condition=deepcopy(node),left=left,right=right,result=passed,selected_port=port)
+        return node[port]['next']
     if node['kind']=='target':
         mark=checkpoint(player,'target',**location,operation='query',group_id=node['group_ref'])
         yield mark
@@ -351,7 +429,7 @@ def iterate(player,node,trace,selected,sends):
         if index is None:raise PreviewError('typed_input_variable_missing')
         value=args[node['argument_ref']]
         if node['operation']!='set':value=player._variables[index]+(value if node['operation']=='add' else -value)
-        if not definition.get('minimum',0)<=value<=definition.get('maximum',1):raise PreviewError('typed_input_variable_range')
+        value=max(definition.get('minimum',0),min(definition.get('maximum',1),value))
         mark=checkpoint(player,'target',**location,operation='apply',argument_ref=node['argument_ref'],value=args[node['argument_ref']],variable_ref=node['variable_ref'],variable_scope=node['variable_scope'],before=player._variables[index])
         yield mark
         player._variables[index]=int(value)

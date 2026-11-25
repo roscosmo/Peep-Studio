@@ -188,3 +188,51 @@ The deterministic consumer fixture is tests/browser-scene-exits-runtime.cjs. Run
 The three-Scene map admission issue above is resolved for the exact Studio consumer fixture under revision 2e1876bfc9571950ebfc09cd5253f29cbc455869. Both the Scene-ending package and Stay comparison build successfully. The test now requires those builds on API154 instead of accepting the historical metadata/work-bound refusal. Do not report that API153 fixture failure as an open API154 issue. This retest does not close the separate Scene-removal or targeted-thumbnail API requests.
 
 The new API154 zero-object consumer fixture passes strict preview, Build, last visual deletion, history and deterministic fresh-worker Save/reopen. The built GUI separately passes map painting and attachment without objects, deletion of the last screen visual and last Scene-owned map entity, preserved map/camera/machine/State/entry data, and four verified Build/download operations with download files intercepted. No preview-accepted/Build-rejected semantic was found in these tested workflows. Broader target completeness remains the OS's planned API155 gate, not a qualification claim for all Studio controls.
+
+## Scene deletion blocker reverified on API154 — 25 November 2026
+
+The author requires every implemented authorable item to be deletable and undoable. Scene creation is not a complete lifecycle without this capability. The bundled worker at revision 2e1876bfc9571950ebfc09cd5253f29cbc455869 still rejects both scene.delete and scene.remove through project.apply_commands:
+
+```json
+{"code":"COMMAND_EXECUTION_MODEL_MISMATCH","message":"'scene.delete' is not supported for scene-owned objects"}
+```
+
+The scene.remove attempt returns the same code and corresponding command name. Reproduction: allocate a disposable project; project.create with terminal_order_v1; scene.add with schema version 2; try each deletion using the returned Scene ID and current revision. A subsequent command using that same revision succeeds and source comparison confirms both refusals preserved the project. No user project or OS checkout was opened.
+
+Owner request: expose public revision-checked Scene deletion, discoverable for the browser's terminal-order V2 context, with undo/redo and Save/reopen. Cover an unreferenced Scene, package-entry Scene and last Scene. Retain independent assets and other Scenes. Specify incoming exit/response reference policy with exact authored-path diagnostics; reject atomically or preserve truthful unresolved references, never retarget or remove unrelated logic silently. Undo must restore the same Scene, owned machine/State/content identities and references. Studio will preserve its matching layout history and add the delete interaction after the public capability is published. This does not authorize implementation in PeepOS from Studio.
+
+Run the focused public-worker probe from this repository (requires existing browser test-host build):
+
+```powershell
+$env:STUDIO_TEST_SCENE_DELETE_PROBE = '1'
+Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue
+& node_modules/.bin/electron.cmd tests/browser-runtime-check.cjs
+Remove-Item Env:STUDIO_TEST_SCENE_DELETE_PROBE
+```
+
+Evidence: tests/browser-scene-delete-probe.cjs and generated dist-test/browser/scene-delete-probe.json. This is a verified API blocker, not an implemented or author-verified GUI deletion feature.
+
+## Current resolution: API157 integration — 25 November 2026
+
+The API154 Scene deletion blocker and targeted-thumbnail limitation above are historical. Runtime and contracts now pair at 7db10aa90b83b934d1858180afa9c9c457897a59. Actual Studio public-worker tests verify Scene deletion, preserved incoming references, exact undo/redo, entry clearing, last-Scene deletion, empty Save/reopen and dependency-scoped thumbnails preserving live preview. Their Studio controls remain next; do not confuse backend integration with completed GUI lifecycle.
+
+Fresh API157 discovery and the matching published worker acceptance report also address the earlier received-comparison/forwarding and callable Self visual/Facing requests. Studio-specific controls and their context-by-context tests remain outstanding. Dynamic construction of outgoing event payloads is explicitly unsupported. Bounded runtime input.apply writes saturate to declared bounds; literal authoring errors and ownership/type diagnostics remain errors. The OS report's received-value, visual/Facing and native/browser egg tests are OS evidence, not new Studio GUI or hardware qualification.
+
+See API157_INTEGRATION.md for current checksums, verification scope and exact checkpoint commands. No new OS target-contract defect was found in the API157 integration tests. This integration does not claim an exhaustive audit of every advertised action/context.
+
+## API157 deletion of previously saved Scenes retains their files in exported ZIPs — open
+
+Found during the actual fresh-project Scene-deletion GUI journey, then reproduced using only public worker operations at revision 7db10aa90b83b934d1858180afa9c9c457897a59. Logical deletion, undo/redo and fresh reopen work: the Scene is removed from the manifest and public document. However, project.save followed by project.export still includes the previously saved Scene source file, with its old bytes unchanged. An empty saved project can therefore contain unreferenced files for all deleted Scenes. The earlier backend integration deleted the target before its first Save, so it did not cover this case.
+
+Minimal public sequence:
+
+1. project.allocate; project.create with execution_semantics terminal_order_v1.
+2. project.apply_commands: scene.add, display_name Previously saved room, scene_schema_version 2.
+3. project.save, then project.export. Observe scenes/previously_saved_room.state.json in the ZIP.
+4. project.apply_commands: scene.delete, scene_id previously_saved_room.
+5. project.save, then project.export again.
+6. project.json.scene_sources correctly excludes the deleted Scene, and fresh project.import/project.load exposes only main, but the ZIP still contains scenes/previously_saved_room.state.json with the same bytes.
+
+Request: ensure explicit Save/export removes deleted Scene-owned source files while preserving independent maps, artwork, audio and unrelated source. Preserve atomicity, stable identities, undo/redo restoration and fresh reopen. Qualify deletion both before first Save and after Save/reopen, including entry and last Scenes, in the actual browser worker. Clarify the intended export cleanup contract if retention is deliberate. Studio is not filtering or rewriting backend Scene files in the archive.
+
+Reproduce inside Studio with `npm run test:browser:scene-delete-export`. Evidence: tests/browser-scene-delete-export.cjs; generated dist-test/browser/scene-delete-export.json and scene-delete-export.zip. The GUI test also records leftover paths separately in dist-test/browser/scene-delete-workflow/report.json. Its assertions read active Scenes from project.json.scene_sources rather than counting all JSON files under scenes/; this distinction must remain explicit in verification claims.

@@ -1,5 +1,14 @@
 # Browser Studio — first authoring slice
 
+Current action increment (25 November): [standalone actions](browser/STAGED_ACTIONS.md) can be placed/configured before path attachment, moved between transitions or staged again, with history and explicit Save/reopen. The fresh-project GUI journey passes 11 checks. Author verification remains pending.
+
+Current Logic increment (25 November): [workspace staging](browser/LOGIC_WORKSPACE.md) covers background State/flow/Go to Scene configuration, connection-based membership, last-link detachment, history and explicit Save/reopen. It supersedes the older placement-based ownership and immediate detached-exit publication descriptions below. The worker/contracts remain API157.
+
+## Current pin: API157 — 25 November 2026
+
+Worker and contracts both pin `7db10aa90b83b934d1858180afa9c9c457897a59`, API157/protocol 1. See [browser/API157_INTEGRATION.md](browser/API157_INTEGRATION.md) for artifact checksums, tested integration scope and checkpoint commands. Scene deletion and targeted thumbnails are now public backend capabilities. The Scene delete inspector control now passes its fresh-project GUI lifecycle (see browser/SCENE_FLOW.md); targeted thumbnail UI remains next; historical API154 blocker statements below are superseded. Typed received values and callable bindings are available through discovery, not yet through new Studio controls. Save/download existing work before refreshing, then reopen to start the new worker. No separate backend process restart is required.
+
+
 ## Scene flow reconstruction — 24 November 2026
 
 After the author's screenshot review, cards now follow the compact specimen and show full movable exit labels beside their paths. Run problems name the Scene/machine, explain the missing machine, State or Start wiring, and navigate directly to the repair. The actual New → Scene link → repair each Run issue → A transition → Save/reopen journey is now exercised by `npm run test:browser:authoring` (13 checks plus inspected screenshots). It also caught and fixed the first-machine edit crash on an empty Scene. See [browser/SCENE_FLOW.md](browser/SCENE_FLOW.md) for current evidence. Author visual acceptance and tablet qualification remain separate.

@@ -1,4 +1,7 @@
 import {SendValueFields} from './SendValueFields';
+import {ActionValueFields} from './ActionValueFields';
+import {hasTransitionFields} from './actionKinds';
+import {actionCatalog} from './flowActions';
 import {targetActionAllowed} from './targetCapabilities';
 import {inputArguments,propertyChoices} from "./objectProperties";
 import {objectName,type ObjectNameModes} from "./objectNames";
@@ -200,6 +203,7 @@ export function ActionInspector({
   selectAction,
   index,
   edit,
+  detached=false,
 }: {
   document: DocumentResult;
   scene: Scene;
@@ -208,6 +212,7 @@ export function ActionInspector({
   nodeId: string;
   index: number;
   edit: Edit;
+  detached?:boolean;
 }) {
   const found = moveActions(route).find(
     (a) => a.nodeId === nodeId && a.index === index,
@@ -220,14 +225,15 @@ export function ActionInspector({
     edit(s => {const result=reorderAction(s,route.route_id,nodeId,index,direction); target=result.target; return result.commands;},
       () => {if(target)selectAction(target.nodeId,target.index);});
   };
-  const orderControls = <div className="action-order-controls">
+  const orderControls = !detached&&<div className="action-order-controls">
     <button disabled={ordinal===0} onClick={()=>reorder(-1)}>↑ Earlier</button>
     <button disabled={ordinal===ordered.length-1} onClick={()=>reorder(1)}>↓ Later</button>
   </div>;
   const action = found.action as MoveAction;
   const cells=checkedCells(document,scene,route,nodeId);
   const unavailable=action.destination_ref&&action.destination_ref!=="choose_cell"&&!cells.some(c=>c.id===action.destination_ref);
-  if (!["property.set", "send_input", "input.apply", "object.play_effect", "object.play_clip", "object.cancel_clip", "play_sfx", "facing.set", "studio.group", "studio.unconfigured", "object.move_by", "object.set_position", "destination.move", "send_event"].includes(action.kind))
+  if ((!hasTransitionFields(action.kind)||action.kind==='send_event'&&action.machine_ref)&&actionCatalog.some(c=>c[0]===action.kind))return <><h2>{detached?'Action':'Transition action'}</h2>{orderControls}<ActionValueFields doc={document} scene={scene} id="studio_action_fields" value={action} change={value=>edit(s=>updateMoveAction(s,route.route_id,nodeId,index,value as MoveAction))}/><button className="danger" onClick={()=>edit(s=>removeMoveAction(s,route.route_id,nodeId,index))}>Delete action</button></>;
+  if (!hasTransitionFields(action.kind))
     return (
       <>{orderControls}<p>This action is preserved. Its editor is not part of this slice.</p></>
     );
@@ -248,7 +254,7 @@ export function ActionInspector({
   );
   return (
     <>
-      <h2>Transition action</h2>
+      <h2>{detached?'Action':'Transition action'}</h2>
       {orderControls}
       <button className="danger" onClick={()=>edit(s=>removeMoveAction(s,route.route_id,nodeId,index))}>Delete action</button>
       <label>
@@ -341,7 +347,7 @@ export function ActionInspector({
         </div>
       )}
 
-      {object ? (
+      {!detached&&(object ? (
         <p>
           {owner?.display_name} controls{" "}
           {object.display_name ?? object.object_id}’s position through this
@@ -349,7 +355,7 @@ export function ActionInspector({
         </p>
       ) : (
         <p>Object not assigned.</p>
-      )}
+      ))}
       </>}
     </>
   );

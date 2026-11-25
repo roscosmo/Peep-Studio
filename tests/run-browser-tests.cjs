@@ -65,6 +65,8 @@ function run(executable, args) {
     "tests/browser-facing.test.cjs",
     "tests/browser-animation.test.cjs",
     "tests/browser-model.test.cjs",
+    "tests/browser-logic-workspace.test.cjs",
+    "tests/browser-staged-actions.test.cjs",
     "tests/browser-artwork.test.cjs",
     "tests/browser-map-selection.test.cjs",
     "tests/browser-map.test.cjs",
