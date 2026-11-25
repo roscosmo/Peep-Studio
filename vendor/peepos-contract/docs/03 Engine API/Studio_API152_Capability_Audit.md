@@ -5,7 +5,10 @@ Status: current implementation audit, not a future design proposal.
 API153 now implements Phase 1 of the integration plan below. For current Studio
 palette and compatibility-source behavior, read
 [Studio API153 Target Authoring Contract](Studio_API153_Target_Authoring_Contract.md)
-first. The detailed API152 inventory remains the evidence baseline.
+first, followed by the
+[API154 Objectless Map Contract](Studio_API154_Objectless_Map_Contract.md).
+API154 removes the former installed visual-object minimum. The detailed API152
+inventory remains the evidence baseline.
 
 Audited source: PeepOS API152 at repository revision
 `8d7d775661e686019b92b19ed2de666a53cf3e4e`.
@@ -118,10 +121,10 @@ commands. Studio must not depend on private fixture builders.
 | Native map resize/data update | Yes | Yes | Yes | **Supported.** Whole update is atomic; row-major coordinates are preserved. Tile pixel dimensions are not editable. Empty-margin shrink only. |
 | Map base colour | Yes | Yes | Yes, hardware tested | **Supported.** Asset-owned `white`/`black`; new maps default white. Legacy attachment conflicts require explicit resolution. |
 | Attach/detach map | Yes | Yes when all preview Scenes are map-bound | Device profile requires every Scene map-bound | **Partial.** Mixed map and non-map Scenes are preview-only/unavailable to map export. |
-| Map with no visual objects | Yes | Yes | No | **Host only today.** `v2_export` and `installed_terminal.prepare` require at least one Scene visual object. This is a real PeepOS export restriction, not missing Studio wiring. Studio should show an unfinished/build issue; it must not silently create a gameplay object. A “playable map” wizard may explicitly add a chosen player actor. |
+| Map with no visual objects | Yes | Yes | Yes, hardware tested | **Supported by API154.** Public authoring, strict preview, package export and installed HW6 accept a canonical zero-object Scene. Studio must not create a hidden anchor or gameplay object. |
 | Map layers | Yes | Yes | Two artwork layers plus collision | **Supported subset.** Native layer IDs are background 1, details 2, collision 3; collision values are 0/1. |
 | Map dimensions | Yes | Yes | Yes | 1..65535 per axis, at most 1,048,576 combined cells in the public edit transaction; device budgets remain stricter and exact. |
-| Map base without entities | Yes | Yes | See objectless restriction | A map asset is independent of gameplay entities. Attaching a map must not fabricate gameplay logic. |
+| Map base without entities | Yes | Yes | Yes | A map asset is independent of gameplay entities. Attaching a map does not fabricate gameplay logic. |
 | Runtime map resizing/painting | No | No | No | **Unsupported.** These are desktop/browser authoring operations only. |
 
 All Scenes in the installed map profile use continuous interaction policy. A map
@@ -418,7 +421,8 @@ Current common restrictions:
 - map profile cannot mix map and non-map Scenes;
 - map profile cannot mix V2 menu and no-menu Scenes;
 - installed inventory requires V2 Menu in all Scenes;
-- installed map Scene currently needs at least one visual object;
+- installed map Scene required at least one visual object at API152; API154
+  removes that requirement without generating an anchor object;
 - public standalone binary inspection is unavailable;
 - edited projects still require hardware testing even when a reference fixture was qualified.
 
@@ -546,7 +550,7 @@ and browser-worker qualification exist.
 
 1. reusable behavior-local timers;
 2. first-class dialogue/page/choice component;
-3. objectless installed map Scene support;
+3. objectless installed map Scene support — delivered and hardware-qualified in API154;
 4. installed inventory predicates and remaining menu bindings;
 5. turn-based collision-aware pathfinding next-step query;
 6. offscreen Animated Move visual elision;
@@ -567,8 +571,7 @@ target-scoped contract above is the prerequisite integration correction:
 
 1. correct API152 discovery contradictions and add explicit build-projection
    fields;
-2. support objectless installed map Scenes, or clearly define the one required
-   presentation anchor without pretending it is gameplay;
+2. objectless installed map Scenes — delivered and hardware-qualified in API154;
 3. reusable behavior-local timers, needed for independently placed traps and
    similar actors;
 4. first-class dialogue/page/choice component with graphical presentation and

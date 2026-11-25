@@ -181,3 +181,10 @@ project.build_package returns PACKAGE_NOT_READY: SMG1: invalid instance metadata
 Owner dependency: identify the exact installed metadata/context/work admission bound for this otherwise previewable source, and expose an authored path/actionable readiness issue if the source is outside supported limits, or correct the public build projection if it is admitted. Studio must not bypass admission or inspect local OS source. No external repository was touched.
 
 The deterministic consumer fixture is tests/browser-scene-exits-runtime.cjs. Running the browser suite writes dist-test/browser/scene-exits-runtime.json (with and without Scene ending comparison) and dist-test/browser/scene-exits-map-fixture.zip. These generated files contain disposable source and can be supplied to the backend owner; they are not user projects and are not part of source staging.
+
+
+## API154 retest — 25 November 2026
+
+The three-Scene map admission issue above is resolved for the exact Studio consumer fixture under revision 2e1876bfc9571950ebfc09cd5253f29cbc455869. Both the Scene-ending package and Stay comparison build successfully. The test now requires those builds on API154 instead of accepting the historical metadata/work-bound refusal. Do not report that API153 fixture failure as an open API154 issue. This retest does not close the separate Scene-removal or targeted-thumbnail API requests.
+
+The new API154 zero-object consumer fixture passes strict preview, Build, last visual deletion, history and deterministic fresh-worker Save/reopen. The built GUI separately passes map painting and attachment without objects, deletion of the last screen visual and last Scene-owned map entity, preserved map/camera/machine/State/entry data, and four verified Build/download operations with download files intercepted. No preview-accepted/Build-rejected semantic was found in these tested workflows. Broader target completeness remains the OS's planned API155 gate, not a qualification claim for all Studio controls.

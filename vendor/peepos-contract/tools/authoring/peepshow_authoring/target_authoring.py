@@ -166,7 +166,7 @@ def capability() -> dict[str, Any]:
         "package_requirements": {
             "development_only": True,
             "all_scenes_map_bound": True,
-            "minimum_visual_objects_per_scene": 1,
+            "minimum_visual_objects_per_scene": 0,
             "menu_components": "all_scenes_or_no_scenes",
             "inventory_requires_v2_menu_in_every_scene": True,
             "exact_installed_admission_required": True,

@@ -110,6 +110,7 @@ app
       });
       return document;
     };
+    if(process.env.STUDIO_TEST_OBJECTLESS_ONLY){await require('./browser-api154-objectless.cjs')(win);win.destroy();server.close();app.exit(0);return;}
     if(process.env.STUDIO_TEST_SCENE_EXITS_ONLY){await require('./browser-scene-exits-runtime.cjs')(win);win.destroy();server.close();app.exit(0);return;}
     const scene = () => document.document.scenes[0];
     assert.equal(scene().machine_logic.machines[0].entry_state, "start");
@@ -955,6 +956,7 @@ app
       "PASS: blank/unwired flow, unfinished check Save, false blocks movement/State change, true moves pixels, shared definitions, independent preset, undo/redo and fresh-worker archive reopen.",
     );
     await require("./browser-scene-exits-runtime.cjs")(win);
+    await require("./browser-api154-objectless.cjs")(win);
     await require("./browser-map-check.cjs")(win);
     await require("./browser-grid-check.cjs")(win);
     await require("./browser-camera-check.cjs")(win);

@@ -1,7 +1,7 @@
 {
   "snapshot_format": 1,
   "source_repository": "https://github.com/roscosmo/PeepOS.git",
-  "resolved_commit": "3748b29f02d999437cc6648f979bc5a6b753b721",
+  "resolved_commit": "2e1876bfc9571950ebfc09cd5253f29cbc455869",
   "manifest_version": 1,
   "read_first": "contracts/README.md",
   "purpose": "Reference material only; not a backend distribution or capability grant.",
@@ -9,16 +9,16 @@
   "files": [
     {
       "path": "contracts/README.md",
-      "bytes": 7407,
-      "sha256": "793dcabbfb5cf57efa4bb65aca56bb42496d5eed2ec950e66e28bfa1096b678e",
-      "git_blob": "ac6ce969c0bef63e05517f68e1d270a68a4f87ae",
+      "bytes": 7831,
+      "sha256": "e2fb95204b81e2d598647fa16ab8a25956eb29f9c8f7d2540deaf0ab85b21773",
+      "git_blob": "d1c9cfc33f4312ce8fd7f998d689934393eb9a94",
       "git_mode": "100644"
     },
     {
       "path": "contracts/export-manifest.json",
-      "bytes": 27617,
-      "sha256": "03b992d51bdd0ea533824eda8b30bfcc8f6e3122f11b53ccc36f05a13465ebc8",
-      "git_blob": "9d1a4430b5167cba250e8115f95ce0cda16a386e",
+      "bytes": 27684,
+      "sha256": "606f12ad101b7279aa622d41154e8858f0e2e44316fedb230d23d04b69db0214",
+      "git_blob": "695780c6c920a7e071f1ff87b86ff3a892261564",
       "git_mode": "100644"
     },
     {
@@ -884,9 +884,9 @@
     },
     {
       "path": "docs/03 Engine API/Response_Program_Transport.md",
-      "bytes": 36392,
-      "sha256": "6cfeb550c529e01d0355ec4f62465e5ad6e0ca18c81b677841bf9e8bdeaa8311",
-      "git_blob": "d6525073af2d623bcd344bd0144675b174da5139",
+      "bytes": 36535,
+      "sha256": "ce8e0fca168e98dfe37a19ec54d2f02074148fd51fb2f2722ecf1018b30439b5",
+      "git_blob": "5fba0e895362c4cca5f2a332c1b58be5f53ef791",
       "git_mode": "100644"
     },
     {
@@ -1073,16 +1073,23 @@
     },
     {
       "path": "docs/03 Engine API/Studio_API152_Capability_Audit.md",
-      "bytes": 46323,
-      "sha256": "f7f77e943b0cc668ca1923945ee1ed956abbb710d48f7ad6be06a9d9440f75f6",
-      "git_blob": "eb4334e1d44c130722234dba6503c00af158733d",
+      "bytes": 46385,
+      "sha256": "b3d8b66bcda4667f7b77bbf9e29e836a73c8b03de748571f6cb1cd189d9d3a8e",
+      "git_blob": "89df15a5f9a875ca3b193bb69d2004a9c74a5bc1",
       "git_mode": "100644"
     },
     {
       "path": "docs/03 Engine API/Studio_API153_Target_Authoring_Contract.md",
-      "bytes": 6834,
-      "sha256": "8877f38ff3a93a7605455a1ad4f43d3f2bd50d505a2895da5eed66945584f8fc",
-      "git_blob": "c22c370de8703e377350e118f2659437b6af2a8e",
+      "bytes": 6991,
+      "sha256": "9dc9a4ea393ef97811d296385f0f2954083ae13140b9df884f152fa6bc8ad353",
+      "git_blob": "c94b16483eb245e1a293dd58531df3036c840050",
+      "git_mode": "100644"
+    },
+    {
+      "path": "docs/03 Engine API/Studio_API154_Objectless_Map_Contract.md",
+      "bytes": 3468,
+      "sha256": "bfb62c53087082c7be410319c178d88a7774acd5276c1486a86c76e1208c1963",
+      "git_blob": "6cbecb88ebb40a8cb90fa1c74f6f8cae9b5b0f5d",
       "git_mode": "100644"
     },
     {
@@ -1752,9 +1759,9 @@
     },
     {
       "path": "docs/11 Development Tools/Peep_Studio_Empty_Scene_Validation_Handoff.md",
-      "bytes": 11173,
-      "sha256": "3509e8b54f8bbf930689636771b7b0931347002b3c338c3fd7d7d46739e82866",
-      "git_blob": "d20b6548641cfdeb24101b88c2448276d805cf6d",
+      "bytes": 11469,
+      "sha256": "b8569ceb465af3ac3c7e67c27088a29ad90639c9cc632ae7b0746f166dafe70a",
+      "git_blob": "e6526b57059e239fceb46f0a59ab8c3820c0259d",
       "git_mode": "100644"
     },
     {
@@ -2767,9 +2774,9 @@
     },
     {
       "path": "tools/authoring/browser_runtime/README.md",
-      "bytes": 12382,
-      "sha256": "164096fe76816d68d53047973769509b3ec0175acebc184b923f0dfceb3ca051",
-      "git_blob": "6b2a8f554d45ba13ed9d13a195f9fb1f9fe00658",
+      "bytes": 13120,
+      "sha256": "b0aa59cf169901410ba41fe512fdc8fbc2f7091008a7fe10d5922d6aa8843c8c",
+      "git_blob": "b64f719b88de1175fafa19a28d2f1014c7215e65",
       "git_mode": "100644"
     },
     {
@@ -3132,8 +3139,8 @@
     {
       "path": "tools/authoring/peepshow_authoring/service.py",
       "bytes": 95359,
-      "sha256": "ccb8ddebcd1bc4c88d6f7085ace7b410a1605bc1a0acf8a9650841a435fa7a4b",
-      "git_blob": "6c9e2118e20b26e8c536bf9656f11109eb576c8f",
+      "sha256": "bdbd8ff9c74ead67bb1c551dd9f243b899b3e9696113533b55c766f258622afd",
+      "git_blob": "6040e674a44a26ef3b07ae82939e6b645778d724",
       "git_mode": "100644"
     },
     {
@@ -3146,8 +3153,8 @@
     {
       "path": "tools/authoring/peepshow_authoring/target_authoring.py",
       "bytes": 13821,
-      "sha256": "1681ba4ead9cccd36bd09bccfcf9ebdd8805e3fef5c55d667ad690c21d1460dd",
-      "git_blob": "69e9157779cebec7156aa31ff5d94bd955298ac1",
+      "sha256": "486e2fe6f645ef84d8b91cf9b6a6df051600b4a13ae13294fbc31f66b43ef871",
+      "git_blob": "22ac5d764a5c811311eac13d14b7db4dae3ea723",
       "git_mode": "100644"
     },
     {

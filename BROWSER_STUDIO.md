@@ -776,3 +776,10 @@ worker: sender-created Amount, target configuration, unfinished save/reopen, rec
 Health application, two hits to defeat, Nothing found, independent enemy Health,
 history, archive reopen and public egg build. Existing property-check acceptance is
 retained separately. These tests use disposable projects, not author projects.
+
+
+## Current pin: API154 — 25 November 2026
+
+The previous API153 baseline was committed as fda7324 before this integration. Runtime and contract snapshot now both pin 2e1876bfc9571950ebfc09cd5253f29cbc455869. Read browser/API154_INTEGRATION.md for checksums, tested scope and exact checkpoint commands. API154 admits zero-object map Scenes; no hidden Player, visual anchor or handler is created. Normal machine/entry and map-package readiness still applies. Target-scoped discovery continues to control normal HW6 authoring; API155 is not implemented or inferred from plans.
+
+Save or download work in the existing session, then refresh and reopen to load the new worker. No separate backend process restart is needed. A fresh checkout installs the runtime named in browser/runtime-release.json with npm run browser:runtime.

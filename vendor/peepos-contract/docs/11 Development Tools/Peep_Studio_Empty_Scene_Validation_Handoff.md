@@ -119,6 +119,11 @@ the preserved debugger evidence here is from the subsequent boot failure.
 
 ## GUI And Shared Tooling Work
 
+This section governs legacy non-map State scenes. API154 permits an installed map
+Scene with zero visual objects because its map layers and base colour provide the
+visual output. Studio must not apply the legacy `RENDER_MODEL_EMPTY` remedy to an
+API154 map Scene or synthesize an anchor object.
+
 1. Add a shared blocking readiness check for every state-resolved render model
    in every included STATE scene. Apply it after resolving placement and
    state overrides, so checking only the authored object list is insufficient.

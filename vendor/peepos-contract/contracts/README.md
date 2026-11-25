@@ -1,6 +1,9 @@
 # PeepOS contract snapshot for Studio
 
 Read this file first, then the
+[API154 objectless map contract](../docs/03%20Engine%20API/Studio_API154_Objectless_Map_Contract.md),
+which removes the artificial visual-object minimum from map Scenes while
+preserving the map, machine and entry-State requirements. Then read the
 [API153 target-scoped authoring contract](../docs/03%20Engine%20API/Studio_API153_Target_Authoring_Contract.md).
 It defines the creatable HW6 palette, compatibility-source behavior and the
 independent author/save, strict-preview, build, installed-runtime and hardware
@@ -63,7 +66,8 @@ capabilities, validation diagnostics and final package readiness together.
 Authoring/save, preview, device export and physical hardware qualification are
 separate claims. Plans (including Chapter 1), deferred sections and historical
 handoffs never enable features. API140's admitted combat export subset supersedes
-API139's lack of combat export. Use the API153 target contract for current
+API139's lack of combat export. Use the API154 objectless-map contract together
+with the API153 target contract for current
 palette decisions and the API152 audit for the detailed capability inventory.
 Keep the worker's API version consistent with the contract revision you consume.
 
@@ -72,7 +76,9 @@ normal palette must expose only semantics with a complete public author, preview
 package-build and installed-runtime path for the selected target. Structurally
 valid unfinished use of those supported semantics remains saveable; a semantic
 that the target cannot build must not be offered merely because host preview can
-run it. API153 implements that target-scoped integration plan.
+run it. API153 implements that target-scoped integration plan. API154 removes
+the visual-object package minimum; Studio must not create an anchor object merely
+to make a map Scene buildable.
 
 ## Maintaining the list
 

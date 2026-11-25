@@ -355,9 +355,11 @@ save/reopen, unchanged authored bytes, complete SEND budgets and stale proof ref
 This is not a public readiness grant or the complete combat export. Group/typed-target
 execution, remaining response primitives and menu integration still need their
 installed connections. Unconverted legacy action-plus-State routes in terminal
-source receive a source-path diagnostic rather than legacy execution. The installed
-object format still requires at least one visual object; empty authoring Scenes
-remain editable but are refused by this qualification entry. Existing public export
+source receive a source-path diagnostic rather than legacy execution. At this
+historical qualification point the installed object format still required at
+least one visual object. API154 supersedes that restriction for map Scenes by
+encoding canonical empty object, metadata and terrain-actor sections; legacy
+non-map State-scene export retains its render-model rule. Existing public export
 paths and the canonical dungeon are unchanged. No firmware flashing or hardware
 qualification is claimed by these native tests.
 

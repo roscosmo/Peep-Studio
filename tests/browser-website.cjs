@@ -22,6 +22,7 @@ app.whenReady().then(async()=>{try{
  const pin=require('../browser/runtime-release.json');
  const discovery=await js(`new Promise((resolve,reject)=>{const worker=new Worker(new URL('peepos/${pin.revision}/worker.js',location.href),{type:'module'});const timer=setTimeout(()=>{worker.terminate();reject(Error('Discovery timeout'));},30000);worker.onerror=e=>{clearTimeout(timer);worker.terminate();reject(Error(e.message));};worker.onmessage=({data})=>{clearTimeout(timer);worker.terminate();if(data.error)reject(Error(JSON.stringify(data.error)));else resolve(data.result);};worker.postMessage({id:1,kind:'init'});})`);
  assert.equal(discovery.hello.service_api_version,pin.api);assert.equal(discovery.hello.protocol_version,pin.protocol);assert.equal(discovery.manifest.backend_source_commit,pin.revision);assert.equal(discovery.manifest.contract_snapshot_revision,pin.revision);
+ if(pin.api>=154)assert.equal(discovery.hello.target_authoring.package_requirements.minimum_visual_objects_per_scene,0);
  if(pin.api>=153){
   const target=discovery.hello.target_authoring;
   assert.equal(target.version,1);
@@ -44,6 +45,7 @@ app.whenReady().then(async()=>{try{
  await wait(`document.querySelector('button[aria-label="New project"]')&&!document.querySelector('button[aria-label="New project"]').disabled`);
  await js(`document.querySelector('button[aria-label="New project"]').click()`);
  await wait(`document.querySelector('footer')?.textContent.includes('New project')`);
+ if(process.env.STUDIO_TEST_API154==='1'){await require('./browser-api154-ui.cjs')(w);assert.deepEqual(failures,[]);assert.deepEqual(external,[]);app.exit(0);return;}
  if(process.env.STUDIO_TEST_AUTHORING==='1'){
   await require('./browser-scene-authoring-ui.cjs')(w);
   assert.deepEqual(failures,[],'Missing app resources');assert.deepEqual(external,[],'External requests');app.exit(0);return;

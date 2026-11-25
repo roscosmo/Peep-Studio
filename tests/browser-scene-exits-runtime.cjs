@@ -79,6 +79,7 @@ module.exports=async function(win){
  await runtime.rpc('project.save',{project_revision:doc.project_revision});const flowArchive=await runtime.transport('project.export',{root});imported=await fresh.transport('project.import',{data_base64:flowArchive.data_base64});reopened=await fresh.rpc('project.load',{path:imported.root});check(reopened.execution_issues.length>0,'unfinished flow Scene ending saves and reopens');
  await apply(cleanFlowEndpointCommands([exits.bindFlowSceneExit(main(),trigger.id,placed.id,'out',flowExit.scene_exit_id)]));check(model.linearResponse(main().machine_logic.routes[0])?.terminal.scene_exit_ref===flowExit.scene_exit_id,'unfinished flow reconnects without an orphan ending');
  check(mapPreview.passed,'explicit map source previews');
+ if(hello.service_api_version>=154)check(mapBuild.passed&&mapBaseline.passed,'API154 advertised map Scene endings and Stay must both build');
  check(mapBuild.passed||(!mapBaseline.passed&&mapBaseline.message===mapBuild.message&&mapBuild.message==='PACKAGE_NOT_READY: SMG1: invalid instance metadata context/work bound'),'known map build restriction reproduces without Scene ending');
  return {passed:true,api:hello.service_api_version,checks,mapBuild,mapBaseline,mapPreview,fixtureBase64:archive.data_base64};
  }finally{runtime.close();fresh.close();}})()`);

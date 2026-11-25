@@ -4,6 +4,9 @@ Status: implemented host-service contract; browser-worker qualification must use
 the matching API153 artifact. This increment changes public authoring discovery
 and validation. It does not add firmware gameplay semantics.
 
+API154 supersedes only the visual-object package minimum below: map Scenes may
+contain zero visual objects. All other target-scoped policy remains current.
+
 ## Purpose
 
 Peep Studio must not offer a semantic for an HW6 project merely because the host

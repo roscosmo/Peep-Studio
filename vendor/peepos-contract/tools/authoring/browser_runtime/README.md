@@ -1,4 +1,4 @@
-# PeepOS API153 browser backend — transport version 1
+# PeepOS API154 browser backend — transport version 1
 
 This is a self-hosted browser runtime for public PeepOS authoring, preview and
 admitted egg compilation. It is not Studio or a new game executor. No Python,
@@ -201,3 +201,17 @@ The packaged-worker target-authoring qualification covers discovery, atomic
 host-only machine-State condition rejection, compatibility-source save/reopen,
 strict-Run refusal and Remove/undo/redo. It uses only public worker transport and service RPCs; the
 internal Python regression switch is not exposed by the worker.
+
+## API154 objectless map Scenes
+
+An installed map Scene may contain zero visual objects. It still requires a map,
+a participating machine and an entry State, but Studio must not synthesize a
+Player, marker or invisible anchor. `target_authoring.package_requirements`
+reports `minimum_visual_objects_per_scene: 0` and map export profile revision 10
+advertises `objectless_map_scenes`.
+
+The packaged-worker qualification creates this Scene from an empty project,
+paints a native map, previews and builds it, adds and deletes the only ordinary
+object with undo/redo, then saves/reopens and verifies deterministic package
+bytes. This qualifies browser authoring, preview and compilation; physical HW6
+installation remains a separate result.
