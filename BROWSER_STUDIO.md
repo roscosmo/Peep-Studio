@@ -1,8 +1,16 @@
 # Browser Studio — first authoring slice
 
+Current correction (27 November): panel collapse controls now live on each panel with corner reopen icons, and the toolbar uses spacing rather than a divider. Text boxes retain their authored size through font switches and expose Width/Height for both system and imported text. The Scene canvas **View background** is now editor metadata: no runtime edit, preview stop, compilation or thumbnail invalidation. Actual API159 **Game background** remains in Scene properties; existing saved mismatches get an explicit repair before audio preparation. [Updated author checks](browser/HOUSEKEEPING_CHECKLIST.md).
+
+Current housekeeping (27 November): launch/project toolbar positions are shared, icons restored to a larger size, workspaces ordered Scene flow → Scene → Logic → Map → Assets, and Scene-flow icons use Studio artwork. Scene placement now uses Sprite for static/animated assets and exposes Black/White painting choices. Assets → Fonts imports TTF/OTF sources; Text chooses the actual PeepOS system font or bakes an imported font to editable bitmap artwork. Font and text history, explicit Save/reopen, exact system-glyph/framebuffer equality, strict Run and an explicitly authored map-package Build pass. [Author checklist and test commands](browser/HOUSEKEEPING_CHECKLIST.md). Author verification remains pending.
+
+Current presentation increment: [Scene Background authoring](browser/SCENE_BACKGROUNDS.md) adds White/Black/Map Scene properties, White/Black canvas rendering, incomplete-source repair and selective cache invalidation. Eleven fresh-project GUI checks pass. The authored Map camera view now appears beneath separately editable artwork using the existing Map renderer, with no OS update. The earlier render-hook blocker was withdrawn; see browser/SCENE_BACKGROUNDS.md for twelve GUI checks and ten worker pixel/source comparisons.
+
+Current pin (26 November): **API159**, revision `06d9e76c4ad443f53ec41a0f9171406a65380c45`, protocol 1. [Integration evidence](browser/API159_INTEGRATION.md) supersedes older pin/status statements below; [bringup plan](browser/API159_BRINGUP.md) separates the new background/alignment/join controls from the completed worker integration. Non-map preview works, but this terminal-order target still requires map-bound Scenes for Build.
+
 Current action increment (25 November): [standalone actions](browser/STAGED_ACTIONS.md) can be placed/configured before path attachment, moved between transitions or staged again, with history and explicit Save/reopen. The fresh-project GUI journey passes 11 checks. Author verification remains pending.
 
-Current Logic increment (25 November): [workspace staging](browser/LOGIC_WORKSPACE.md) covers background State/flow/Go to Scene configuration, connection-based membership, last-link detachment, history and explicit Save/reopen. It supersedes the older placement-based ownership and immediate detached-exit publication descriptions below. The worker/contracts remain API157.
+Current Logic increment (25 November): [workspace staging](browser/LOGIC_WORKSPACE.md) covers background State/flow/Go to Scene configuration, connection-based membership, last-link detachment, history and explicit Save/reopen. It supersedes the older placement-based ownership and immediate detached-exit publication descriptions below. That increment originally used API157; the current pin is recorded above.
 
 ## Current pin: API157 — 25 November 2026
 
@@ -792,3 +800,18 @@ retained separately. These tests use disposable projects, not author projects.
 The previous API153 baseline was committed as fda7324 before this integration. Runtime and contract snapshot now both pin 2e1876bfc9571950ebfc09cd5253f29cbc455869. Read browser/API154_INTEGRATION.md for checksums, tested scope and exact checkpoint commands. API154 admits zero-object map Scenes; no hidden Player, visual anchor or handler is created. Normal machine/entry and map-package readiness still applies. Target-scoped discovery continues to control normal HW6 authoring; API155 is not implemented or inferred from plans.
 
 Save or download work in the existing session, then refresh and reopen to load the new worker. No separate backend process restart is needed. A fresh checkout installs the runtime named in browser/runtime-release.json with npm run browser:runtime.
+
+
+## Conditions and joins — API159, 26 November 2026
+
+Condition is available in the normal Logic palette through target-scoped discovery. Place/configure before connecting; inside an expanded flow it follows the same draft rule. Branches can share a later node and tail without cloning it. Select a line to disconnect it; the last incoming removal stages the configured fragment. Delete, undo/redo and explicit Save/reopen are covered by the fresh-project GUI checks. Internal lines use the shared dashed routed treatment and jump bridges. Editing starts at 200% zoom. See browser/CONDITIONS_AND_JOINS.md for commands, evidence and precise remaining scope. Author verification remains pending.
+
+
+## Direct flow wire editing — 26 November 2026
+
+Drag flow arrows directly to retarget or detach; drag to the boundary to create an exit. Move exit cores along the edge to reposition, or away to remove. Click for the exit name. The context Disconnect line button and Output palette item are removed. Creation/wiring share one history step; movement is layout-only. See browser/CONDITIONS_AND_JOINS.md and npm run test:browser:flow-wires for the fresh blank-flow GUI journey.
+
+
+## Conditions stay inside flowcharts; no stub arrows — author correction, 26 November 2026
+
+The separate outer Condition shortcut and persistent arrows on unconnected node exits were agent additions, not agreed design. Both are removed. Create/select a Flowchart, then place and configure Condition nodes inside it. Unconnected ports show sockets only; start a connection by dragging from a socket. Show a temporary wire only during that gesture. Actual authored connections retain draggable directional arrows and genuine joins. Do not add loose-end stubs as stand-ins for connections. Existing one-check flowcharts remain editable as flowcharts; do not migrate or rewrite author projects to remove the palette shortcut. This supersedes earlier descriptions of a normal outer Condition tool and stub-arrow gestures.

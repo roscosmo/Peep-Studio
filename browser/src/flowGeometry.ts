@@ -1,6 +1,9 @@
 import type {FlowDefinition,Point} from './model';
 import {flowPorts} from './flowGraph';
 export const FLOW_SCALE=.4;
+// Flow actions keep this drawing scale while staged outside the SVG.
+export const flowActionScale=(context?:string)=>context==='typed_callable_flow'?FLOW_SCALE:1;
+export const FLOW_ACTION_PREVIEW_SIZE=(28+2)*Math.SQRT2*FLOW_SCALE*54/51;
 export function flowNodePosition(positions:Record<string,Point>,id:string,index:number):Point {
  return positions[id]??{x:90+(index%2)*270,y:90+Math.floor(index/2)*110};
 }

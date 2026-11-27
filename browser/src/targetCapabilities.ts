@@ -18,3 +18,8 @@ export function targetActionAllowed(kind:string,context:string){
  const contexts=registry!.actions[family];
  return targetSupportAllowed(contexts?.[context]??contexts?.all_contexts);
 }
+
+export function targetConditionAllowed(){
+ const conditions=registry?.conditions as Record<string,Record<string,Support>>|undefined;
+ return targetContextAllowed('typed_callable_flow')&&targetSupportAllowed(conditions?.variable_world_facing_collision_distance_destination?.ordinary_response);
+}

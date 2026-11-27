@@ -1,3 +1,4 @@
+import {cloneLayout} from './layout';
 import {linearResponse,type Scene,type Command} from './model';
 import {bindSceneExit,bindFlowSceneExit,disconnectSceneEnding} from './sceneExits';
 import type {Layout,GoToDraft,PendingGoToWire} from './layout';
@@ -19,7 +20,7 @@ export function unfinishGoToSource(scene:Scene,wire:PendingGoToWire):Command[]{
  return [end?disconnectSceneEnding(scene,wire.routeId,end.node_id):{kind:'scene.response.set',scene_id:scene.scene_id,route:structuredClone(route)}];
 }
 export function connectPendingGoTo(layout:Layout,sceneId:string,draftId:string,wire:PendingGoToWire):Layout{
- const next=structuredClone(layout),rows=next.goToDrafts?.[sceneId];if(!rows?.[draftId])throw Error('The Go to Scene node no longer exists.');
+ const next=cloneLayout(layout),rows=next.goToDrafts?.[sceneId];if(!rows?.[draftId])throw Error('The Go to Scene node no longer exists.');
  for(const draft of Object.values(rows))if(draft.connections)draft.connections=draft.connections.filter(w=>!sameOutput(w,wire));
  (rows[draftId].connections??=[]).push(wire);return next;
 }

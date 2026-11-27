@@ -35,3 +35,28 @@ test('performance observation shares one observer and releases it after repeated
  global.PerformanceObserver=class {static supportedEntryTypes=['longtask'];constructor(){created++;}observe(){}disconnect(){disconnected++;}};
  try{for(let i=0;i<100;i++){const a=observePerformance(),b=observePerformance();a();a();assert.equal(diagnostics.snapshot().gauges['performance.observers'],1);b();}assert.equal(created,100);assert.equal(disconnected,100);assert.equal(diagnostics.snapshot().gauges['performance.observers'],0);}finally{global.PerformanceObserver=original;}
 });
+
+
+test('active operations identify queued and executing work without request payloads',()=>{
+ let time=0;const d=new Diagnostics(()=>time),a=d.begin('ui.edit'),b=d.begin('rpc.project.apply_commands',{parentId:a.id});
+ time=10;a.start();time=50;const snapshot=d.snapshot();assert.equal(snapshot.activeOperations[0].phase,'executing');assert.equal(snapshot.activeOperations[0].executionMs,40);assert.equal(snapshot.activeOperations[1].phase,'queued');assert.equal(snapshot.activeOperations[1].parentId,a.id);
+ a.finish();b.finish();assert.deepEqual(d.snapshot().activeOperations,[]);
+});
+test('visible-tab heartbeat distinguishes event-loop delay from hidden-tab throttling',()=>{
+ const {recordEventLoopDelay}=require('../browser/src/diagnostics.ts');const before=diagnostics.snapshot().counters['mainThread.delayedHeartbeats']??0;
+ recordEventLoopDelay(1000,32000,false);assert.equal(diagnostics.snapshot().counters['mainThread.delayedHeartbeats']??0,before);
+ recordEventLoopDelay(1000,32000,true);assert.equal(diagnostics.snapshot().gauges['mainThread.maxTimerDelayMs'],31000);assert.equal(diagnostics.snapshot().counters['mainThread.delayedHeartbeats'],before+1);
+});
+
+test('frontend faults retain bounded code locations without messages, URLs or project paths',()=>{
+ const {recordClientFault,clientFaults}=require('../browser/src/diagnostics.ts');const error=new TypeError('PRIVATE AUTHOR VALUE');error.stack='TypeError: PRIVATE AUTHOR VALUE\n at Panel (http://localhost:5174/peep-studio/src/DiagnosticsPanel.tsx?t=123:42:7)\n at private (file:///C:/private/project.json:2:3)';
+ for(let i=0;i<100;i++)recordClientFault('RENDER_FAILED',error);const faults=clientFaults();assert.equal(faults.length,10);assert.deepEqual(faults[0].frames,['src/DiagnosticsPanel.tsx:42:7']);assert.ok(!JSON.stringify(faults).includes('PRIVATE'));assert.ok(!JSON.stringify(faults).includes('localhost'));assert.ok(!JSON.stringify(faults).includes('C:/private'));
+});
+
+test('page input timing is shared, value-free and cancelled on hide or teardown',()=>{
+ const {observeInputFrames}=require('../browser/src/diagnostics.ts');const saved={window:global.window,document:global.document,performance:global.performance,raf:global.requestAnimationFrame,cancel:global.cancelAnimationFrame};
+ let time=100,sequence=0;const frames=new Map();global.window=new EventTarget();global.document=new EventTarget();document.hidden=false;global.performance={now:()=>time};global.requestAnimationFrame=fn=>{frames.set(++sequence,fn);return sequence;};global.cancelAnimationFrame=id=>frames.delete(id);
+ try{const release=observeInputFrames();const event=new Event('pointerdown');Object.defineProperty(event,'timeStamp',{value:80});window.dispatchEvent(event);window.dispatchEvent(new Event('keydown'));assert.equal(frames.size,1);time=150;const callback=[...frames.values()][0];frames.clear();callback();assert.equal(diagnostics.snapshot().gauges['input.lastFrameDelayMs'],70);assert.ok(!JSON.stringify(diagnostics.snapshot()).includes('PRIVATE KEY'));
+ window.dispatchEvent(new Event('keydown'));assert.equal(frames.size,1);document.hidden=true;document.dispatchEvent(new Event('visibilitychange'));assert.equal(frames.size,0);release();document.hidden=false;window.dispatchEvent(new Event('pointerdown'));assert.equal(frames.size,0);assert.equal(diagnostics.snapshot().gauges['performance.inputMonitors'],0);
+ }finally{global.window=saved.window;global.document=saved.document;global.performance=saved.performance;global.requestAnimationFrame=saved.raf;global.cancelAnimationFrame=saved.cancel;}
+});

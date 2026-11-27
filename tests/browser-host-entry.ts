@@ -47,3 +47,14 @@ export * as targetCapabilities from '../browser/src/targetCapabilities';
 export {sceneEditingView} from '../browser/src/sceneAuthoring';
 
 export {cleanFlowEndpointCommands} from '../browser/src/flowEndpoints';
+export * as mapPlacement from '../browser/src/mapPlacement';
+export * as flowGraph from '../browser/src/flowGraph';
+export * as flowWorkspace from '../browser/src/flowWorkspace';
+export * as flowActions from '../browser/src/flowActions';
+export * as flowWireGestures from '../browser/src/flowWireGestures';
+export * as flowConditions from '../browser/src/flowConditions';
+export * as flowData from '../browser/src/flowData';
+
+export * as facing from '../browser/src/facingAuthoring';
+
+export * as properties from '../browser/src/objectProperties';

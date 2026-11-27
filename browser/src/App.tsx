@@ -1,6 +1,10 @@
+import {SYSTEM_FONT,rasterizeText,releaseFonts,retainFonts,type TextSpec,type FontAsset} from "./fontAuthoring";
+import {replacePlacement,drawingBounds,setPlacementText} from "./placementAuthoring";
+import {cloneLayout,sameLayout} from './layout';
+import {flowActionScale} from './flowGeometry';
 import {stageDetachedGoTos,readyGoToDrafts,promoteGoToDraft,deriveGoToOwners} from './goToWorkspace';
 import {prepareWorkspaceBindings} from './logicWorkspaceBindings';
-import {placeStagedAction,insertStagedAction,type ActionOrigin,type ActionTarget} from './stagedActions';
+import {sameFlowActionSlot,placeStagedAction,insertStagedAction,type ActionOrigin,type ActionTarget} from './stagedActions';
 import {StagedActionInspector} from './StagedActionInspector';
 import {flowActions,resolveFlowAction} from './flowActions';
 import {removeFlowNode} from './flowGraph';
@@ -10,6 +14,7 @@ import {GoToDraftProperties} from './GoToDraftProperties';
 import {NewSceneExitProperties,type NewExitDraft} from './NewSceneExitProperties';
 import {SceneExitProperties} from './SceneExitProperties';
 import {sceneExits,createSceneExit,bindSceneExit,exitName,namedExit,exitUses,disconnectSceneEnding} from './sceneExits';
+import {backgroundAuthoringAllowed} from './sceneBackground';
 import {SceneProperties} from './SceneProperties';
 import {cleanFlowEndpointCommands} from './flowEndpoints';
 import {TargetFields} from './TargetFields';
@@ -102,7 +107,7 @@ import {
   reorderActionTo,
   moveLabel,
 } from "./visualAuthoring";
-import { nextId } from "./model";
+import { nextId,type SceneObject } from "./model";
 import {
   authoringFeedback,
   unfinishedConnection,
@@ -274,6 +279,9 @@ export default function App() {
     "select",
   );
   const [placementFrame, setPlacementFrame] = useState("");
+  const [textSpec,setTextSpec]=useState<TextSpec>({text:"Text",fontId:SYSTEM_FONT,size:1,alignment:"left"});
+  useEffect(()=>()=>releaseFonts(),[root]);
+  useEffect(()=>retainFonts(new Set(layout.fontAssets?.map(f=>f.path))),[layout.fontAssets]);
   const [focusConnection, setFocusConnection] = useState<{
     sceneId: string;
     routeId: string;
@@ -308,6 +316,7 @@ export default function App() {
   }
   const [destinationTrail,setDestinationTrail]=useState<{sceneId:string;exitId:string}[]>([]);
   const [sceneDeletionAllowed,setSceneDeletionAllowed]=useState(false);
+  const [backgroundAllowed,setBackgroundAllowed]=useState(false);
   useEffect(()=>setDestinationTrail([]),[root]);
   function openDestination(exitId:string){
     const source=current.current!.document.scenes.find(s=>s.scene_id===sceneId),exit=source&&sceneExits(source).find(e=>e.scene_exit_id===exitId);
@@ -349,6 +358,53 @@ export default function App() {
       journal.current.record("backend",journal.current.layout);adopt(result);imported();setStatus("Sound imported · not saved");
     });
   }
+  function fontLayout(change:(next:Layout)=>void){const next=cloneLayout(journal.current.layout);change(next);journal.current.record('layout',next);publishLayout();}
+  const readResource=async(path:string)=>(await runtime.current!.transport<{data_base64:string}>('file.read',{root,path})).data_base64;
+  async function importFont(file:File){
+    const document=current.current;if(!document)throw Error('Open a project before importing a font.');
+    const projectId=document.document.project.project_id;
+    if(!/\.(ttf|otf)$/i.test(file.name)||file.size>8*1024*1024)throw Error('Choose a TTF or OTF font smaller than 8 MiB.');
+    const format=file.name.toLowerCase().endsWith('.ttf')?'ttf':'otf',id='font_'+crypto.randomUUID().replaceAll('-',''),path='imports/'+crypto.randomUUID()+'.'+format;
+    const bytes=new Uint8Array(await file.arrayBuffer());
+    // Validate before registering any library entry. Fonts remain source assets, not runtime fonts.
+    await new FontFace('validate_'+id,bytes).load();
+    const font:FontAsset={id,path,format,name:file.name.replace(/\.(ttf|otf)$/i,'').slice(0,64)};
+    if(current.current?.document.project.project_id!==projectId)throw Error('Font import cancelled because a different project was opened.');
+    await runtime.current!.transport('file.write',{root,path,data_base64:toBase64(bytes)});
+    if(current.current?.document.project.project_id!==projectId)throw Error('Font import cancelled because a different project was opened.');
+    fontLayout(next=>{(next.fontAssets??=[]).push(font);});
+    setStatus('Font imported · not saved');
+  }
+  function commitText(spec:TextSpec,request?:import('./placementAuthoring').PlacementRequest,objectId?:string,boxSize?:{width:number;height:number}){
+    void perform(async()=>{
+      const before=current.current!,source=before.document.scenes.find(s=>s.scene_id===sceneId);if(!source)throw Error('Choose a Scene before placing text.');
+      const old=source.objects.find(o=>o.object_id===objectId),next=cloneLayout(journal.current.layout);
+      let object:SceneObject,commands:Command[]=[],assetId=next.bakedTexts?.[sceneId+':'+objectId]?.assetId;
+      const bounds=old?{x:old.defaults.x,y:old.defaults.y,width:old.width,height:old.height}:drawingBounds(request!.start,request!.end);
+      if(boxSize){bounds.width=boxSize.width;bounds.height=boxSize.height;}
+      if(spec.fontId===SYSTEM_FONT){
+        if(!/^[\x20-\x7e\n]+$/.test(spec.text)||!spec.text.trim())throw Error('PeepOS system text supports printable ASCII and new lines.');
+        const width=Math.max(8,...spec.text.split('\n').map(l=>l.length*8*spec.size)),height=spec.text.split('\n').length*8*spec.size;
+        if(width>168||height>144)throw Error('This text is too large for the 168 × 144 canvas.');
+        object={...(old??{object_id:nextId('text',source.objects.map(o=>o.object_id)),z_order:Math.min(255,source.objects.length),layer:'UI',defaults:{x:bounds.x,y:bounds.y,visible:true,inverted:request?.white??false}}),display_name:old?.display_name??'Text',kind:'text',text:spec.text,font_id:SYSTEM_FONT,scale:spec.size,alignment:spec.alignment,width:Math.max(width,bounds.width),height:Math.max(height,bounds.height)};
+        delete object.animation_ref;object.defaults={...object.defaults};delete object.defaults.visual_ref;
+        if(next.bakedTexts)delete next.bakedTexts[sceneId+':'+object.object_id];
+      }else{
+        const font=next.fontAssets?.find(f=>f.id===spec.fontId);if(!font)throw Error('Choose an available font from Assets → Fonts.');
+        const png=await rasterizeText(spec,font,readResource,bounds),path='imports/'+crypto.randomUUID()+'.png';
+        await runtime.current!.transport('file.write',{root,path,data_base64:png.data_base64});
+        assetId??='text_'+crypto.randomUUID().replaceAll('-','');
+        commands.push({kind:'asset.upsert',asset:{asset_id:assetId,display_name:spec.text.split('\n')[0].slice(0,64),asset_type:'masked_1bpp',source_format:'png',source_path:path,frames:[{frame_id:assetId+'.frame',source_rect:{x:0,y:0,width:png.width,height:png.height},pivot_x:0,pivot_y:0}]}});
+        object={object_id:old?.object_id??nextId('text',source.objects.map(o=>o.object_id)),display_name:old?.display_name??'Text',kind:'sprite',width:png.width,height:png.height,z_order:old?.z_order??Math.min(255,source.objects.length),layer:old?.layer??'UI',defaults:{...(old?.defaults??{x:bounds.x,y:bounds.y,visible:true,inverted:request?.white??false}),visual_ref:assetId+'.frame'}};
+        (next.bakedTexts??={})[sceneId+':'+object.object_id]={...spec,assetId};
+      }
+      object.defaults={...object.defaults,x:Math.max(0,Math.min(168-object.width,object.defaults.x)),y:Math.max(0,Math.min(144-object.height,object.defaults.y))};
+      if(old?.kind==='text'&&object.kind==='text'){commands.push(...setPlacementText(source,old.object_id,{text:object.text,font_id:object.font_id,scale:object.scale,alignment:object.alignment,width:object.width,height:object.height}));if(old.defaults.x!==object.defaults.x||old.defaults.y!==object.defaults.y)commands.push({kind:'object.set_defaults',scene_id:sceneId,object_id:old.object_id,properties:{x:object.defaults.x,y:object.defaults.y}});}else if(old){const replacement=replacePlacement(source,old.object_id,object);replacement.find(c=>c.kind==='object.add')!.object=object;commands.push(...replacement);}else commands.push({kind:'object.add',scene_id:sceneId,object});
+      await stop('Stopped because text artwork changed. Run starts the updated version.');
+      const result=await runtime.current!.rpc<DocumentResult>('project.apply_commands',{project_revision:before.project_revision,commands});
+      journal.current.record('backend',pruneLayout(next,result));adopt(result,false,commands);publishLayout();setPlacementTool('select');selected({kind:'object',id:object.object_id});setStatus('Text edited · not saved');
+    });
+  }
   function importSprite(file: File, slice: SheetSlice, imported: () => void, prepared:PreparedArtwork, existingId?:string) {
     void perform(async () => {
       if (
@@ -361,7 +417,7 @@ export default function App() {
       const assets = current.current.document.assets ?? [];
       // New imports never inherit the identity of a deleted spritesheet.
       const id = existingId ?? `sprite_${crypto.randomUUID().replaceAll("-", "")}`;
-      const nextLayout=structuredClone(journal.current.layout);
+      const nextLayout=cloneLayout(journal.current.layout);
       (nextLayout.artworkSources??={})[id]={source_base64,settings:prepared.settings,slice:Object.fromEntries(Object.entries(slice).map(([k,v])=>[k,v/prepared.settings.scale])) as SheetSlice};
       if(new TextEncoder().encode(JSON.stringify(nextLayout)).length>48*1024*1024)throw Error("Original artwork storage exceeds 48 MiB for this project.");
       const path = "imports/" + crypto.randomUUID() + ".png";
@@ -415,30 +471,31 @@ export default function App() {
     );
   }
   function changeWorkspaceAction(id:string,value?:Record<string,unknown>|null,position?:{x:number;y:number}){
-    const next=structuredClone(journal.current.layout),action=next.logicWorkspaces?.[sceneId]?.actions?.[id];if(!action)return;
+    const next=cloneLayout(journal.current.layout),action=next.logicWorkspaces?.[sceneId]?.actions?.[id];if(!action)return;
     if(value===null)delete next.logicWorkspaces![sceneId].actions![id];else{if(value)action.value=structuredClone(value);if(position)action.position={...position};}
-    if(JSON.stringify(next)===JSON.stringify(journal.current.layout)){publishLayout();return;}journal.current.record('layout',next);publishLayout();setStatus('Action edited · not saved');
+    if(sameLayout(next,journal.current.layout)){publishLayout();return;}journal.current.record('layout',next);publishLayout();setStatus('Action edited · not saved');
   }
   function placeWorkspaceAction(point:{x:number;y:number},context?:'typed_callable_flow'){
-    const placed=placeStagedAction(journal.current.layout,sceneId,{x:point.x-15,y:point.y-15},context?{kind:'unconfigured'}:undefined);if(context)placed.layout.logicWorkspaces![sceneId].actions![placed.id].context=context;journal.current.record('layout',placed.layout);publishLayout();selected({kind:'stagedAction',id:placed.id});
+    const placed=placeStagedAction(journal.current.layout,sceneId,{x:point.x-15*flowActionScale(context),y:point.y-15*flowActionScale(context)},context?{kind:'unconfigured'}:undefined);if(context)placed.layout.logicWorkspaces![sceneId].actions![placed.id].context=context;journal.current.record('layout',placed.layout);publishLayout();selected({kind:'stagedAction',id:placed.id});
   }
   async function dropWorkspaceAction(id:string,point:{x:number;y:number},target?:ActionTarget){
     if(!target){changeWorkspaceAction(id,undefined,point);return;}
     let insertion:ReturnType<typeof insertStagedAction>|undefined;
-    await edit((s,d)=>{const value=journal.current.layout.logicWorkspaces?.[sceneId]?.actions?.[id]?.value;if(!value)throw Error('This staged action no longer exists.');insertion=insertStagedAction(s,journal.current.layout,target,value,undefined,d);return insertion.commands;},()=>{if(insertion)selected(insertion.selection);},(l,result)=>{const next=structuredClone(l);delete next.logicWorkspaces?.[sceneId]?.actions?.[id];return insertion!.layout(next,result);});publishLayout();
+    await edit((s,d)=>{const value=journal.current.layout.logicWorkspaces?.[sceneId]?.actions?.[id]?.value;if(!value)throw Error('This staged action no longer exists.');insertion=insertStagedAction(s,journal.current.layout,target,value,undefined,d);return insertion.commands;},()=>{if(insertion)selected(insertion.selection);},(l,result)=>{const next=cloneLayout(l);delete next.logicWorkspaces?.[sceneId]?.actions?.[id];return insertion!.layout(next,result);});publishLayout();
   }
   async function dropAttachedAction(origin:ActionOrigin,point:{x:number;y:number},target?:ActionTarget){
     let insertion:ReturnType<typeof insertStagedAction>|undefined,draftId='';
     await edit((s,d)=>{const route=s.machine_logic.routes.find(r=>r.route_id===origin.routeId),action=route&&moveActions(route).find(a=>a.nodeId===origin.nodeId&&a.index===origin.index)?.action;if(!action)throw Error('This action no longer exists.');if(target){insertion=insertStagedAction(s,journal.current.layout,target,action,origin,d);return insertion.commands;}return removeMoveAction(s,origin.routeId,origin.nodeId,origin.index);},()=>{if(insertion)selected(insertion.selection);else selected({kind:'stagedAction',id:draftId});},(l,result)=>{if(insertion)return insertion.layout(l,result);const original=withActionDrafts(behaviorScene(workspaceScene(current.current!.document.scenes.find(s=>s.scene_id===sceneId)!,journal.current.layout.logicWorkspaces?.[sceneId])),journal.current.layout).machine_logic.routes.find(r=>r.route_id===origin.routeId)!;const value=moveActions(original).find(a=>a.nodeId===origin.nodeId&&a.index===origin.index)!.action;const placed=placeStagedAction(l,sceneId,{x:point.x-15,y:point.y-15},value);draftId=placed.id;return placed.layout;});publishLayout();
   }
   async function dropFlowAction(alias:string,nodeId:string,point:{x:number;y:number},target?:ActionTarget){
+    if(target?.flow?.alias===alias&&current.current){const source=current.current.document.scenes.find(s=>s.scene_id===sceneId),view=source&&behaviorScene(workspaceScene(source,journal.current.layout.logicWorkspaces?.[sceneId])),def=view&&definitionFor(current.current,view,alias);if(def&&sameFlowActionSlot(def,nodeId,target.flow.source,target.flow.port)){move('flow',alias+'.node.'+nodeId,{x:target.flow.point.x-20,y:target.flow.point.y-24});return;}}
     let insertion:ReturnType<typeof insertStagedAction>|undefined,draftId='',value:Record<string,unknown>={};
-    await edit((s,d)=>{const definition=definitionFor(d,s,alias);if(!definition)throw Error('This flowchart no longer exists.');const actions=flowActions(definition,nodeId,s);if(actions.length!==1)throw Error('This node contains several actions. Separate its actions before moving it to the workspace.');value=resolveFlowAction(actions[0],definition,s);delete value.node_id;delete value.next;const removed=updateFlowDefinition(s,alias,removeFlowNode(definition,nodeId)),view=editWorkspaceView(s,removed).scene;if(target){insertion=insertStagedAction(view,journal.current.layout,target,value,undefined,d);return [...removed,...insertion.commands];}return removed;},()=>{if(insertion)selected(insertion.selection);else selected({kind:'stagedAction',id:draftId});},(l,result)=>{if(insertion)return insertion.layout(l,result);const placed=placeStagedAction(l,sceneId,{x:point.x-15,y:point.y-15},value);placed.layout.logicWorkspaces![sceneId].actions![placed.id].context='typed_callable_flow';draftId=placed.id;return placed.layout;});publishLayout();
+    await edit((s,d)=>{const definition=definitionFor(d,s,alias);if(!definition)throw Error('This flowchart no longer exists.');const actions=flowActions(definition,nodeId,s);if(actions.length!==1)throw Error('This node contains several actions. Separate its actions before moving it to the workspace.');value=resolveFlowAction(actions[0],definition,s);delete value.node_id;delete value.next;const removed=updateFlowDefinition(s,alias,removeFlowNode(definition,nodeId)),view=editWorkspaceView(s,removed).scene;if(target){insertion=insertStagedAction(view,journal.current.layout,target,value,undefined,d);return [...removed,...insertion.commands];}return removed;},()=>{if(insertion)selected(insertion.selection);else selected({kind:'stagedAction',id:draftId});},(l,result)=>{if(insertion)return insertion.layout(l,result);const placed=placeStagedAction(l,sceneId,{x:point.x-15*flowActionScale('typed_callable_flow'),y:point.y-15*flowActionScale('typed_callable_flow')},value);placed.layout.logicWorkspaces![sceneId].actions![placed.id].context='typed_callable_flow';draftId=placed.id;return placed.layout;});publishLayout();
   }
 
   function adopt(result: DocumentResult, opened = false, commands?:Command[]) {
     if(opened){entryThumbnails.reset();overviewView.current=undefined;}
-    else if(result.project_revision!==current.current?.project_revision)entryThumbnails.changed(result.document.scenes.map(s=>s.scene_id),commands);
+    else if(result.project_revision!==current.current?.project_revision)entryThumbnails.changed(result.document.scenes.map(s=>s.scene_id),commands,result.document,current.current?.document);
     const trace=diagnostics.begin('ui.stateScheduled',{revision:result.project_revision});trace.start();
     sessionEvent({ type: opened ? "loaded" : "updated", document: result });
     setUnsaved(result.dirty || nameDirty.current || journal.current.dirty);
@@ -548,6 +605,7 @@ export default function App() {
         void session.preview.stop().catch(() => undefined);
       });
       const hello=await session.ready as {authoring_foundation?:{scene_lifecycle?:{commands?:string[];undo_redo?:boolean}}};
+      if(live)setBackgroundAllowed(backgroundAuthoringAllowed(hello));
       if(live)setSceneDeletionAllowed(hello.authoring_foundation?.scene_lifecycle?.commands?.includes('scene.delete')===true&&hello.authoring_foundation.scene_lifecycle.undo_redo===true);
     };
     initialize()
@@ -754,7 +812,7 @@ export default function App() {
     return success;
   };
   function configureFlowCheck(alias:string, draft:FlowCheckDraft) {
-    const change=(l:Layout)=>{const next=structuredClone(l);const target=next.scenes[sceneId]??={machines:{},states:{}};(target.flowChecks??={})[alias]=draft;return next;};
+    const change=(l:Layout)=>{const next=cloneLayout(l);const target=next.scenes[sceneId]??={machines:{},states:{}};(target.flowChecks??={})[alias]=draft;return next;};
     if(scene&&uses(scene,alias).length&&draft.entityId){
       edit(s=>bindGridCheck(s,alias,draft.entityId!,draft.direction,draft.includeObjects),undefined,change);
     }else{
@@ -767,9 +825,9 @@ export default function App() {
   }
   function updateGoToDraft(sceneId:string,id:string,name?:string,point?:{x:number;y:number},machineId?:string){
     if(name===undefined&&!point){
-      void edit(s=>{const staged=structuredClone(s),commands:Command[]=[];for(const route of staged.machine_logic.routes)for(const node of [...route.response?.nodes??[]])if(node.scene_exit_ref===id){const command=disconnectSceneEnding(staged,route.route_id,node.node_id);commands.push(command);staged.machine_logic.routes=staged.machine_logic.routes.map(r=>r.route_id===route.route_id?command.route as typeof r:r);}return commands;},undefined,l=>{const next=structuredClone(l);delete next.goToDrafts?.[sceneId]?.[id];return next;});return;
+      void edit(s=>{const staged=structuredClone(s),commands:Command[]=[];for(const route of staged.machine_logic.routes)for(const node of [...route.response?.nodes??[]])if(node.scene_exit_ref===id){const command=disconnectSceneEnding(staged,route.route_id,node.node_id);commands.push(command);staged.machine_logic.routes=staged.machine_logic.routes.map(r=>r.route_id===route.route_id?command.route as typeof r:r);}return commands;},undefined,l=>{const next=cloneLayout(l);delete next.goToDrafts?.[sceneId]?.[id];return next;});return;
     }
-    const next=structuredClone(journal.current.layout);const rows=(next.goToDrafts??={})[sceneId]??={};
+    const next=cloneLayout(journal.current.layout);const rows=(next.goToDrafts??={})[sceneId]??={};
     if(name===undefined&&!point)delete rows[id];else rows[id]={...rows[id],name:name??rows[id]?.name??'Go to Scene',position:point??rows[id]?.position??{x:0,y:0},...(machineId?{machineId}:{})};
     journal.current.record('layout',next);publishLayout();setStatus('Go to Scene edited · not saved');
   }
@@ -779,10 +837,10 @@ export default function App() {
   }
   function configureGoToDraft(source:string,id:string,target:string){
     if(source!==sceneId)return;
-    void edit(()=>[],undefined,l=>{const next=structuredClone(l),draft=next.goToDrafts?.[source]?.[id];if(draft)draft.target=target;return next;});
+    void edit(()=>[],undefined,l=>{const next=cloneLayout(l),draft=next.goToDrafts?.[source]?.[id];if(draft)draft.target=target;return next;});
   }
   function renameExit(sceneId:string,id:string,name:string){
-    const next=structuredClone(journal.current.layout);next.sceneExitNames=namedExit(next.sceneExitNames??{},sceneId,id,name);
+    const next=cloneLayout(journal.current.layout);next.sceneExitNames=namedExit(next.sceneExitNames??{},sceneId,id,name);
     journal.current.record('layout',next);publishLayout();setStatus('Exit renamed · not saved');
   }
   function selectSceneStart(sceneId:string,id:string){setSceneId(sceneId);switchWorkspace('logic');selected({kind:'entry',id});}
@@ -833,7 +891,7 @@ export default function App() {
   }
   function overviewLayout(field:'positions'|'ports',id:string,point:{x:number;y:number}){
     diagnostics.measure('layout.sceneOverview',()=>{
-      const next=structuredClone(journal.current.layout);next.sceneOverview??={positions:{},ports:{}};next.sceneOverview[field][id]=point;
+      const next=cloneLayout(journal.current.layout);next.sceneOverview??={positions:{},ports:{}};next.sceneOverview[field][id]=point;
       journal.current.record('layout',next);publishLayout();setStatus('Layout edited · not saved');
     });
   }
@@ -848,7 +906,7 @@ export default function App() {
     if(kind==='sceneExit'){
       if(journal.current.layout.goToDrafts?.[sceneId]?.[id]){updateGoToDraft(sceneId,id,undefined,point);return;}
       const scene=document.document.scenes.find(s=>s.scene_id===sceneId);if(!scene||!sceneExits(scene).some(e=>e.scene_exit_id===id))return;
-      const next=structuredClone(journal.current.layout);next.scenes[sceneId]??={machines:{},states:{}};(next.scenes[sceneId].exitNodes??={})[id]=point;journal.current.record('layout',next);publishLayout();setStatus('Layout edited · not saved');return;
+      const next=cloneLayout(journal.current.layout);next.scenes[sceneId]??={machines:{},states:{}};(next.scenes[sceneId].exitNodes??={})[id]=point;journal.current.record('layout',next);publishLayout();setStatus('Layout edited · not saved');return;
     }
     const source = document.document.scenes.find((s) => s.scene_id === sceneId);
     const target = source ? behaviorScene(workspaceScene(source,journal.current.layout.logicWorkspaces?.[source.scene_id])) : undefined;
@@ -858,7 +916,7 @@ export default function App() {
         ? !target.machine_logic.machines.some((m) => m.machine_id === id)
         : kind === "flow"
           ? !target.machine_logic.routes.some(r=>r.route_id===id&&!!behaviorSelection(target,id)) && !flowPlacements(target).some(
-              (l) => l.flowchart_id === id || id === l.flowchart_id + ".size" || id.startsWith(l.flowchart_id + ".node.") || id.startsWith(l.flowchart_id + ".socket."),
+              (l) => l.flowchart_id === id || id === l.flowchart_id + ".size" || id.startsWith(l.flowchart_id + ".node.") || id.startsWith(l.flowchart_id + ".socket.") || id.startsWith(l.flowchart_id + ".label."),
             )
           : !target.states.some((s) => s.state_id === id)
     )
@@ -1011,7 +1069,7 @@ export default function App() {
       const exported = await runtime.current!.transport("project.export", {
         root,
       });
-      const savedLayout = structuredClone(journal.current.layout);
+      const savedLayout = cloneLayout(journal.current.layout);
       const withLayout = saveArchive(
         fromBase64(exported.data_base64),
         savedLayout,
@@ -1090,6 +1148,10 @@ export default function App() {
     if(!scene){
       setError('');setShowProblems(true);setPreviewStatus({mode:'error',reason:'Add a Scene and connect Egg entry before Run.'});setStatus('Add a Scene and connect Egg entry before Run.');
       return;
+    }
+    if(current.current?.execution_issues?.some(issue=>issue.code==='AUTHORING_BACKGROUND_INCOMPLETE')){
+      setError('');setShowProblems(true);setRunning(false);running.current=false;
+      setPreviewStatus({mode:'error',reason:'Check the Scene game background in Scene properties.'});setStatus('Check the Scene game background before Run.');return;
     }
     const unlock = host.current!.unlock();
     // Attach a rejection handler immediately, while the serialized job waits.
@@ -1267,6 +1329,7 @@ export default function App() {
         className="app-bar"
         style={{ backgroundColor: chrome, color: chromeText(chrome) }}
       >
+        <div className="header-left">
         <div className="toolbar-project">
           <button
             className="toolbar-icon emulator-toggle"
@@ -1303,11 +1366,9 @@ export default function App() {
                 setUnsaved(true);
               }}
             />
-            {doc && (
-              <span className={unsaved ? "unsaved" : ""}>
-                {unsaved ? "Unsaved" : "Saved"}
-              </span>
-            )}
+            <span className={unsaved ? "unsaved" : ""} aria-hidden={!doc}>
+              {doc ? (unsaved ? "Unsaved" : "Saved") : " "}
+            </span>
           </div>
         </div>
         <div className="file-actions" aria-label="Project files">
@@ -1351,6 +1412,7 @@ export default function App() {
             <PackageCheck aria-hidden="true" /><span>{building ? "Building…" : "Build game"}</span>
           </button>
         </div>
+        </div>
         <div className="brand" aria-label="Peep Studio">
           <img
             className="brand-icon"
@@ -1363,50 +1425,28 @@ export default function App() {
             alt="Peep Studio"
           />
         </div>
-        {editingProject && (
-          <>
+        <div className="header-right">
             <nav className="workspace-tabs" aria-label="Workspace">
-              <button className={workspace==='scenes'?'chosen':''} aria-label="Scene flow" title="Scene flow" aria-pressed={workspace==='scenes'} onClick={()=>switchWorkspace('scenes')}><Workflow size={26}/><span className="sr-only">Scene flow</span></button>
-              <button
-                className={workspace === "scene" ? "chosen" : ""}
-                aria-label="Scene"
-                title="Scene"
-                aria-pressed={workspace === "scene"}
-                onClick={() => switchWorkspace("scene")}
-              >
-                <img src={studioIcon("placement")} alt="" />
-                <span className="sr-only">Scene</span>
-              </button>
-              <button
-                className={workspace === "logic" ? "chosen" : ""}
-                aria-label="Logic"
-                title="Logic"
-                aria-pressed={workspace === "logic"}
-                onClick={() => switchWorkspace("logic")}
-              >
-                <img src={studioIcon("local_logic")} alt="" />
-                <span className="sr-only">Logic</span>
-              </button>
-              <button
-                className={workspace === "assets" ? "chosen" : ""}
-                aria-label="Assets"
-                title="Assets"
-                aria-pressed={workspace === "assets"}
-                onClick={() => switchWorkspace("assets")}
-              >
-                <img src={studioIcon("assets")} alt="" />
-                <span className="sr-only">Assets</span>
-              </button>
-              <button className={workspace === "map" ? "chosen" : ""} aria-label="Map" title="Map" aria-pressed={workspace === "map"} onClick={()=>switchWorkspace("map")}>
-                <img src={studioIcon("maps")} alt=""/><span className="sr-only">Map</span>
-              </button>
+              {([
+                ["scenes", "Scene flow", "Scene_flow"],
+                ["scene", "Scene", "placement"],
+                ["logic", "Logic", "local_logic"],
+                ["map", "Map", "maps"],
+                ["assets", "Assets", "assets"],
+              ] as const).map(([id, label, icon]) => (
+                <button key={id} className={editingProject && workspace === id ? "chosen" : ""}
+                  aria-label={label} title={label} aria-pressed={editingProject && workspace === id}
+                  disabled={!editingProject} onClick={() => switchWorkspace(id)}>
+                  <img src={studioIcon(icon)} alt="" /><span className="sr-only">{label}</span>
+                </button>
+              ))}
             </nav>
-            <div className="system-actions">
+            <div className="system-actions" role="group" aria-label="System controls">
               <button
                 className="toolbar-icon"
                 aria-label="Undo"
                 title="Undo"
-                disabled={!journal.current.canUndo || busy}
+                disabled={!editingProject || !journal.current.canUndo || busy}
                 onClick={() => history("undo")}
               >
                 <img src={studioIcon("undo")} alt="" />
@@ -1415,55 +1455,27 @@ export default function App() {
                 className="toolbar-icon"
                 aria-label="Redo"
                 title="Redo"
-                disabled={!journal.current.canRedo || busy}
+                disabled={!editingProject || !journal.current.canRedo || busy}
                 onClick={() => history("redo")}
               >
                 <img src={studioIcon("redo")} alt="" />
               </button>
               <button
-                className={
+                aria-label="Project problems"
+                title={feedbackLabel}
+                className={"problems-toggle " + (
                   feedback.errors.length
                     ? "errors-button"
                     : feedback.unfinished.length
                       ? "issues-button"
                       : ""
-                }
+                )}
                 onClick={() => setShowProblems(!showProblems)}
                 disabled={!doc}
               >
                 <AlertCircle size={16} />
-                {feedbackLabel}
+                <span>{feedbackLabel}</span>
               </button>
-              <button
-                onClick={() => setInspector(!inspector)}
-                title="Toggle inspector"
-                aria-label="Toggle inspector"
-                aria-pressed={inspector}
-              >
-                {inspector ? (
-                  <PanelRightClose size={18} />
-                ) : (
-                  <PanelRightOpen size={18} />
-                )}
-              </button>
-              <button
-                title="Toggle project panel"
-                aria-label="Toggle project panel"
-                aria-pressed={projectPaneVisible}
-                onClick={() => {
-                  if (projectPaneVisible) releasePreviewInputs();
-                  setProjectPaneVisible(!projectPaneVisible);
-                }}
-              >
-                {projectPaneVisible ? (
-                  <PanelLeftClose size={18} />
-                ) : (
-                  <PanelLeftOpen size={18} />
-                )}
-              </button>
-            </div>
-          </>
-        )}
         <StudioSettings
           darkMode={darkMode}
           changeDarkMode={setDarkMode}
@@ -1477,9 +1489,11 @@ export default function App() {
             }
           }}
         />
+        </div>
+        </div>
       </header>
       {editingProject && projectPaneVisible && (
-        <ProjectPanel>
+        <ProjectPanel onToggle={()=>{releasePreviewInputs();setProjectPaneVisible(false);}}>
           {emulatorVisible && (
             <EmulatorDock
               liveMap={liveMap}
@@ -1682,7 +1696,7 @@ export default function App() {
             )}
           </div>
         ) : doc && workspace==='scenes' ? (
-          <SceneOverview removeScene={sceneDeletionAllowed?removeScene:undefined} createDestination={createDestinationScene} key={root} doc={doc} layout={layout.sceneOverview} selected={sceneId} busy={busy||!newModel} inspector={overviewInspector} cache={entryThumbnails} view={overviewView} names={layout.sceneExitNames} mapNames={layout.mapNames} drafts={layout.goToDrafts??{}} renameDraft={(s,id,name)=>updateGoToDraft(s,id,name)} removeDraft={(s,id)=>updateGoToDraft(s,id)} configureDraft={configureGoToDraft} renameExit={renameExit} showNode={showGoToScene} attachMap={attachSceneMap} selectStart={selectSceneStart} showUse={(sceneId,routeId,nodeId)=>showConnection(sceneId,routeId,undefined,nodeId)}
+          <SceneOverview backgroundAllowed={backgroundAllowed} removeScene={sceneDeletionAllowed?removeScene:undefined} createDestination={createDestinationScene} key={root} doc={doc} layout={layout.sceneOverview} selected={sceneId} busy={busy||!newModel} inspector={overviewInspector} cache={entryThumbnails} view={overviewView} names={layout.sceneExitNames} mapNames={layout.mapNames} drafts={layout.goToDrafts??{}} renameDraft={(s,id,name)=>updateGoToDraft(s,id,name)} removeDraft={(s,id)=>updateGoToDraft(s,id)} configureDraft={configureGoToDraft} renameExit={renameExit} showNode={showGoToScene} attachMap={attachSceneMap} selectStart={selectSceneStart} showUse={(sceneId,routeId,nodeId)=>showConnection(sceneId,routeId,undefined,nodeId)}
             choose={id=>{setSceneId(id);selected({kind:'scene',id});}} open={id=>{setSceneId(id);selected({kind:'scene',id});switchWorkspace('logic');}}
             create={createScene} move={(id,p)=>overviewLayout('positions',id,p)} port={(id,p)=>overviewLayout('ports',id,p)} edit={commands=>void editProject(commands)}
             thumbnails={()=>runtime.current!.rpc<{thumbnails:{scene_id:string;framebuffer:EntryFrame}[]}>('project.scene_thumbnails',{project_revision:current.current!.project_revision})}/>
@@ -1694,6 +1708,10 @@ export default function App() {
             writeImage={async data_base64=>{const path=`imports/map-sheet-${crypto.randomUUID()}.png`;await runtime.current!.transport("file.write",{root,path,data_base64});return path;}}/>
         ) : doc && workspace === "assets" ? (
           <AssetsWorkspace
+            fonts={layout.fontAssets??[]} importFont={importFont}
+            renameFont={(id,name)=>fontLayout(next=>{const f=next.fontAssets?.find(f=>f.id===id);if(f)f.name=name;})}
+            removeFont={id=>fontLayout(next=>{next.fontAssets=next.fontAssets?.filter(f=>f.id!==id);})}
+            placeText={fontId=>{setTextSpec({text:'Text',fontId,size:fontId===SYSTEM_FONT?1:12,alignment:'left'});switchWorkspace('scene');setPlacementTool('text');setInspector(true);}}
             animationId={selection.kind==="animation"?selection.id:""}
             selectAnimation={id=>selected(id?{kind:"animation",id}:{kind:"scene",id:scene?.scene_id??"main"})}
             edit={(commands,after)=>scene?edit(()=>commands,after):void editProject(commands,()=>after?.())}
@@ -1719,6 +1737,11 @@ export default function App() {
           />
         ) : doc && scene && workspace === "scene" ? (
           <PlacementWorkspace
+            fonts={layout.fontAssets??[]} textSpec={textSpec} setTextSpec={setTextSpec}
+            projectKey={root}
+            readImage={async path=>{const r=await runtime.current!.transport<{data_base64:string}>("file.read",{root,path});return `data:image/png;base64,${r.data_base64}`;}}
+            viewBackground={layout.placementBackgrounds?.[sceneId]}
+            changeViewBackground={mode=>{const next=cloneLayout(journal.current.layout);(next.placementBackgrounds??={})[sceneId]=mode;journal.current.record('layout',next);publishLayout();setStatus('View background changed · not saved');}}
             focusObject={artworkFocus}
             doc={doc}
             scene={scene}
@@ -1732,9 +1755,10 @@ export default function App() {
             tool={placementTool}
             setTool={(t) => {setPlacementTool(t);setInspector(true);}}
             frameId={placementFrame} setFrame={setPlacementFrame} inspector={placementInspector}
-            edit={edit} remove={deleteSelected} openAssets={()=>switchWorkspace("assets")}
+            remove={deleteSelected} openAssets={()=>switchWorkspace("assets")}
             busy={busy || !newModel}
             place={(request) => {
+              if(request.tool==='text'){commitText(request.textSpec??textSpec,request);return;}
               let id = "";
               edit(
                 (s, d) => {
@@ -1764,11 +1788,7 @@ export default function App() {
                   ? ([
                       { id: "select", label: "Select", Icon: MousePointer2 },
                       { id: "variable", label: "Condition", Icon: GitBranch },
-                      { id: "grid", label: "Cell clear", Icon: Square },
-                      { id: "property", label: "Property", Icon: Box },
-                      { id: "target", label: "Find object", Icon: Workflow },
                       { id: "action", label: "Action", Icon: Diamond },
-                      { id: "output", label: "Output", Icon: PanelRightOpen },
                     ] as const)
                   : ([
                       { id: "select", label: "Select", Icon: MousePointer2 },
@@ -2066,9 +2086,9 @@ export default function App() {
       </main>
       {editingProject && inspector && (
         <InspectorPanel
+          onToggle={()=>setInspector(false)}
           selectionKey={`${workspace}:${sceneId}:${JSON.stringify(selection)}`}
         >
-          <div className="section-title">INSPECTOR</div>
           {workspace==='scenes'&&selection.kind!=='variable'&&selection.kind!=='newVariable'?<div ref={setOverviewInspector}/>:workspace==='logic'&&tool==='exit'&&doc?<NewSceneExitProperties busy={busy} createScene={createDestinationScene} doc={doc} sceneId={sceneId} value={exitDraft} change={setExitDraft}/>:selection.kind==='group'&&scene?<GameplayGroupInspector scene={scene} id={selection.id} busy={busy} edit={edit} selectObject={id=>selected({kind:"mapObject",id})}/>:selection.kind==="camera"&&workspace!=="map"&&scene?<CameraInspector scene={scene} busy={busy} edit={make=>edit(make)} openMap={()=>{setSelectedMap(mapBinding(scene)?.asset_ref??"");switchWorkspace("map");}}/>:selection.kind==='variable'||selection.kind==='newVariable' ? (()=>{
             const variable=doc?.document.project.package_variables?.find(v=>v.variable_id===selection.id);
             return doc&&(selection.kind==='newVariable'||variable)?<VariableInspector key={selection.kind+JSON.stringify(variable)} doc={doc} variable={variable} busy={busy} edit={(make,after)=>scene?edit((_s,d)=>make(d),after):void editProject(make,()=>after?.())} created={id=>selected({kind:'variable',id})}/>:<p>Variable no longer exists.</p>;
@@ -2083,13 +2103,16 @@ export default function App() {
                   nodeId={selection.nodeId}
                   gridDraft={layout.scenes[sceneId]?.flowChecks?.[selection.id]}
                   configureGrid={draft=>configureFlowCheck(selection.id,draft)}
-                  busy={busy}
+                  busy={busy || updating > 0}
                   edit={edit}
                 />
               ) : selection.kind === "object" &&
                 scene.objects?.some((o) => o.object_id === selection.id) ? (
                 <>
                   <ObjectInspector nameModes={layout.objectNameModes} scene={scene}
+                    fonts={layout.fontAssets??[]} bakedText={layout.bakedTexts?.[scene.scene_id+':'+selection.id]}
+                    changeText={spec=>commitText(spec,undefined,selection.id)} busy={busy}
+                    resizeText={box=>{const o=scene.objects.find(o=>o.object_id===selection.id)!;const spec=layout.bakedTexts?.[scene.scene_id+':'+o.object_id]??{text:typeof o.text==='string'?o.text:'',fontId:SYSTEM_FONT,size:o.scale??1,alignment:o.alignment??'left'};commitText(spec,undefined,o.object_id,box);}}
                     doc={doc!}
                     object={
                       scene.objects.find((o) => o.object_id === selection.id)!
@@ -2149,7 +2172,7 @@ export default function App() {
                     className="primary"
                     disabled={busy}
                     onClick={() => {
-                      const next = structuredClone(journal.current.layout);
+                      const next = cloneLayout(journal.current.layout);
                       next.scenes[scene.scene_id] ??= {
                         machines: {},
                         states: {},
@@ -2363,7 +2386,7 @@ export default function App() {
                 </>
               ) : (
                 <>
-                  <SceneProperties remove={sceneDeletionAllowed?()=>removeScene(scene.scene_id):undefined} drafts={layout.goToDrafts?.[scene.scene_id]} scene={scene} doc={doc!} names={layout.sceneExitNames} mapNames={layout.mapNames} busy={busy} edit={commands=>edit(()=>commands)} attachMap={id=>attachSceneMap(scene.scene_id,id)} selectStart={id=>selectSceneStart(scene.scene_id,id)} selectExit={id=>selected({kind:"sceneExit",id})}/>
+                  <SceneProperties backgroundAllowed={backgroundAllowed} remove={sceneDeletionAllowed?()=>removeScene(scene.scene_id):undefined} drafts={layout.goToDrafts?.[scene.scene_id]} scene={scene} doc={doc!} names={layout.sceneExitNames} mapNames={layout.mapNames} busy={busy} edit={commands=>edit(()=>commands)} attachMap={id=>attachSceneMap(scene.scene_id,id)} selectStart={id=>selectSceneStart(scene.scene_id,id)} selectExit={id=>selected({kind:"sceneExit",id})}/>
                 </>
               )}
               {selection.kind !== "action" && !(selection.kind==='flow'&&selection.nodeId) && selection.kind !== "stagedAction" && selection.kind !== "sceneExit" && selection.kind !== "scene" && selection.kind !== "map" && !behaviorSelection(scene,selection.id) && !triggerState && (
@@ -2391,6 +2414,8 @@ export default function App() {
           ) : null}
         </InspectorPanel>
       )}
+      {editingProject&&!projectPaneVisible&&<button className="panel-reopen project-reopen" title="Open project panel" aria-label="Toggle project panel" aria-expanded="false" onClick={()=>setProjectPaneVisible(true)}><PanelLeftOpen size={22}/></button>}
+      {editingProject&&!inspector&&<button className="panel-reopen inspector-reopen" title="Open inspector" aria-label="Toggle inspector" aria-expanded="false" onClick={()=>setInspector(true)}><PanelRightOpen size={22}/></button>}
       <footer className="statusbar">
         <span className={error ? "error" : ""}>
           {busy || updating > 0 ? "Updating…" : status}

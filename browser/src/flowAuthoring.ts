@@ -260,9 +260,13 @@ export function checkFlow(def: FlowDefinition): FlowDefinition {
     ],
   };
 }
-export function placeFlow(_doc: DocumentResult, scene: Scene) {
+// Compatibility/test fixture for an existing one-check flowchart, not a palette tool.
+export function conditionFlow(def:FlowDefinition):FlowDefinition {
+ return {...def,display_name:'Condition',parameters:[],layout:{...(def.layout as object??{}),conditionComponent:true},outputs:[{output_id:'out',label:'True'},{output_id:'blocked',label:'False'}],root:'condition',nodes:[{node_id:'condition',kind:'decision',label:'Condition',condition:{binding:{variable_scope:'package',variable_ref:'unconfigured'},operator:'eq',value:0},when_true:{label:'True',next:'pass'},when_false:{label:'False',next:'blocked'}},{node_id:'pass',kind:'return',output_ref:'out'},{node_id:'blocked',kind:'return',output_ref:'blocked'}]};
+}
+export function placeFlow(_doc: DocumentResult, scene: Scene, empty=false) {
   const id=nextId("flow",flowPlacements(scene).map(f=>f.flowchart_id));
-  const definition=blankFlow(id);
+  const definition=empty?{...blankFlow(id),layout:{responseLocal:true},outputs:[],root:"unconnected",nodes:[]}:blankFlow(id);
   return {id,definition,commands:[{kind:"scene.machines.set",scene_id:scene.scene_id,machine_logic:{...scene.machine_logic,flowcharts:[...(scene.machine_logic.flowcharts??[]),definition]}}] as Command[]};
 }
 

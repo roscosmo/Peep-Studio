@@ -1,0 +1,22 @@
+const assert=require('node:assert/strict'),fs=require('node:fs');
+module.exports=async w=>{
+ const js=s=>w.webContents.executeJavaScript(s),tick=ms=>new Promise(r=>setTimeout(r,ms));
+ const wait=async s=>{for(let i=0;i<100;i++){if(await js(s))return;await tick(100);}throw Error('Timeout '+s);};
+ await js(`(()=>{const d=globalThis[Symbol.for('peep-studio.diagnostics.v1')];globalThis.savedSnapshot=d.snapshot;d.snapshot=function(){const report=savedSnapshot.call(this);delete report.activeOperations;return report;};document.querySelector('button[aria-label="Settings"]').click();})()`);
+ await wait(`document.body.textContent.includes('Session timings and operation IDs.')`);assert.equal(await js(`document.body.textContent.includes('Studio could not draw')`),false);
+ await js(`(()=>{globalThis[Symbol.for('peep-studio.diagnostics.v1')].snapshot=savedSnapshot;[...document.querySelectorAll('button')].find(b=>b.textContent==='Close').click();})()`);
+ await js(`(()=>{const d=globalThis[Symbol.for('peep-studio.diagnostics.v1')];d.count('test.crashMarker');const op=d.begin('rpc.project.preview_advance');op.start();})()`);
+ await tick(5500);const stored=await js(`JSON.parse(localStorage.getItem('peep-studio.diagnostic-checkpoints.v1'))`);assert.equal(stored.at(-1).measurements.counters['test.crashMarker'],1);assert.equal(stored.at(-1).measurements.activeOperations.at(-1).operation,'rpc.project.preview_advance');
+ const gone=new Promise(resolve=>w.webContents.once('render-process-gone',(_event,details)=>resolve(details)));w.webContents.forcefullyCrashRenderer();const details=await gone;await w.reload();
+ await wait(`!!document.querySelector('button[aria-label="Settings"]')`);await js(`document.querySelector('button[aria-label="Settings"]').click()`);await wait(`document.body.textContent.includes('Previous session diagnostics')`);
+ const recovered=await js(`JSON.parse(localStorage.getItem('peep-studio.diagnostic-checkpoints.v1'))`);assert.ok(recovered.some(r=>r.measurements.counters['test.crashMarker']===1));assert.equal(await js(`document.querySelectorAll('.scene-overview-card').length`),0,'diagnostic recovery must not open or recreate a project');
+ await js(`globalThis.capturedDiagnostic=null;URL.createObjectURL=blob=>{globalThis.capturedDiagnostic=blob;return 'blob:test';};HTMLAnchorElement.prototype.click=function(){};[...document.querySelectorAll('button')].find(b=>b.textContent==='Export previous session').click()`);
+ const exported=await js(`capturedDiagnostic.text().then(JSON.parse)`);assert.equal(exported.measurements.counters['test.crashMarker'],1);
+ w.webContents.invalidate();await tick(250);fs.writeFileSync('dist-test/browser/crash-recovery.png',(await w.webContents.capturePage()).toPNG());fs.writeFileSync('dist-test/browser/crash-recovery-report.json',JSON.stringify({passed:true,reason:details.reason,retainedOperations:exported.measurements.events.length,active:exported.measurements.activeOperations},null,2));await js(`[...document.querySelectorAll('button')].find(b=>b.textContent==='Close').click()`);await wait(`!document.querySelector('[aria-label="Diagnostics"]')`);
+ await js(`(()=>{const d=globalThis[Symbol.for('peep-studio.diagnostics.v1')];globalThis.goodSnapshot=d.snapshot;d.snapshot=function(){return {...goodSnapshot.call(this),gauges:null};};document.querySelector('button[aria-label="Settings"]').click();})()`);
+ await wait(`document.body.textContent.includes('Studio could not draw the editor')`);
+ await js(`globalThis[Symbol.for('peep-studio.diagnostics.v1')].snapshot=goodSnapshot;document.querySelector('main[role=alert] button').click()`);
+ const renderFault=await js(`capturedDiagnostic.text().then(JSON.parse)`);assert.ok(renderFault.measurements.clientFaults.some(f=>f.code==='RENDER_FAILED'&&f.frames.length));
+ const persisted=await js(`JSON.parse(localStorage.getItem('peep-studio.diagnostic-checkpoints.v1'))`);assert.ok(persisted.some(r=>r.measurements.clientFaults?.some(f=>f.code==='RENDER_FAILED')));w.webContents.invalidate();await tick(250);fs.writeFileSync('dist-test/browser/crash-fallback.png',(await w.webContents.capturePage()).toPNG());
+ console.log('PASS legacy hot-reload compatibility, renderer crash/reload/export, persistent render fault locations and fallback export without project autosave/replay');
+};

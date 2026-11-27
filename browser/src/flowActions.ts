@@ -1,3 +1,5 @@
+import {isOrdinaryFlow} from './ordinaryFlows';
+import {reachableFlowNodes} from './flowWorkspace';
 import type {Command,DocumentResult,FlowDefinition,Scene} from './model';
 import {targetActionAllowed} from './targetCapabilities';
 import {nextId} from './model';
@@ -28,7 +30,8 @@ export const actionCatalog=[
  ['visibility.world','Show / hide world','scene'],['visibility.layer','Show / hide map layer','scene'],['visibility.group','Show / hide visual group','scene'],
  ['interact_ahead','Interact ahead','scene'],['request_render','Redraw','scene'],
 ] as const;
-export const availableFlowActions=(s:Scene,d:FlowDefinition)=>actionCatalog.filter(x=>(x[2]==='both'||x[2]===(flowBehavior(s,d)?'behavior':'scene'))&&targetActionAllowed(x[0],'typed_callable_flow'));
+export const flowExecutionContext=(s:Scene,d:FlowDefinition)=>isOrdinaryFlow(d)?(flowBehavior(s,d)?'shared_behavior':'ordinary_response'):'typed_callable_flow';
+export const availableFlowActions=(s:Scene,d:FlowDefinition)=>actionCatalog.filter(x=>(x[2]==='both'||x[2]===(flowBehavior(s,d)?'behavior':'scene'))&&targetActionAllowed(x[0],flowExecutionContext(s,d)));
 export function newFlowAction(kind:string):FlowAction{
  const base:Record<string,object>={set_variable:{operation:'assign',value:0},'property.set':{value:0},'property.add':{value:1},'facing.set':{direction:'right'},'object.move_by':{dx:0,dy:0},'object.set_position':{x:0,y:0},'object.set_visibility':{visible:true},'object.set_inversion':{mode:'inverted'},'scene.set_inversion':{mode:'inverted'},'object.play_effect':{effect:'shake',duration_ms:250,step_ms:50,amplitude:2},'object.play_clip':{end_policy:'restore'},'camera.follow':{offset:{x:0,y:0}},'camera.look_at':{position:{x:0,y:0}},'visibility.world':{visible:true},'visibility.layer':{visible:true},'visibility.group':{visible:true},'send_event':{},'send_input':{target_ref:'unconfigured',event_ref:'unconfigured',arguments:{}}};
  return {kind,...base[kind],...(kind.startsWith('world.')?{value:0,axis:'x'}:{})};
@@ -77,6 +80,7 @@ export function setFlowAction(doc:DocumentResult,s:Scene,d:FlowDefinition,id:str
  const parameters=(a:FlowAction,i:number)=>{
   const out=structuredClone(a);
   const bind=(field:string,type:string,actual:unknown,valueType?:string,member?:string,access:'read'|'write'='write')=>{
+   if(isOrdinaryFlow(copy)){out[field]=member?String(actual)+'.'+member:structuredClone(actual);return;}
    const prefix=`action_${id}_${i}_${field}`.replace(/[^a-z0-9_.-]/g,'_').slice(0,52);
    const matches=(p:FlowDefinition['parameters'][number])=>p.type===type&&p.access===access&&p.value_type===valueType&&JSON.stringify(data.actionBindings![p.parameter_id])===JSON.stringify(actual);
    let p=copy.parameters.find(matches);
@@ -133,7 +137,8 @@ export function claimFlowActionWrites(s:Scene,d:FlowDefinition,routeId:string):C
  if(behaviorSelection(s,routeId))return []; // Behaviour properties are bound explicitly above.
  const graph=structuredClone(s.machine_logic),owner=graph.machines.find(m=>m.machine_id===route.machine_ref)!;const extra:Command[]=[];
  const objectProps:Record<string,string[]>={'object.set_position':['x','y'],'object.move_by':['x','y'],'object.set_visibility':['visible'],'object.set_inversion':['inverted'],'object.set_frame':['visual_ref'],'object.clear_frame':['visual_ref'],'object.play_clip':['visual_ref'],'object.cancel_clip':['visual_ref']};
- for(const n of d.nodes)for(const source of (n.actions??[]) as FlowAction[]){
+ const reachable=reachableFlowNodes(d);
+ for(const n of d.nodes.filter(n=>reachable.has(n.node_id)))for(const source of (n.actions??[]) as FlowAction[]){
   const a=resolveFlowAction(source,d,s);
   const conflict=(test:(m:typeof owner)=>boolean)=>{const other=graph.machines.find(m=>m.machine_id!==owner.machine_id&&test(m));if(other)throw Error(`${other.display_name} already controls this property. Its ownership has been preserved.`);};
   if(a.kind.startsWith('visibility.')&&!extra.some(c=>c.kind==='scene.map.attach')){const map=mapBinding(s);if(!map)throw Error('Attach a map before using map visibility.');if(!(map as any).visibility)extra.push({kind:'scene.map.attach',scene_id:s.scene_id,map:{...map,visibility:{}}});}

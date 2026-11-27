@@ -14,7 +14,7 @@ import {gridEntities,setGridPosition} from "./gridAuthoring";
 import {createMapObject,deleteMapObjects} from "./mapObjects";
 import {mapBinding} from "./mapAuthoring";
 import type {ArtworkSource} from "./artworkConversion";
-import {frameQueue,prepareMapCanvas,drawNativeMap} from "./mapViewport";
+import {frameQueue,prepareMapCanvas,drawNativeMap,paintMapTile} from "./mapViewport";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Camera, Eye, EyeOff, Layers, Shield, Grid2X2, ChevronDown, Minus, Plus, Trash2 } from "lucide-react";
@@ -225,7 +225,7 @@ export function MapWorkspace({propertyPreview,livePreview,openBehavior,focusCame
       }
     }
     if(!t){if(tile>=1000000&&asset){const url=frameImages[asset.frames[tile-1000000]?.frame_id];const im=brushImages.current[url];if(im)ctx.drawImage(im,x,y,s.tilewidth,s.tileheight);}return;}
-    const im=images[t.image],i=tile-t.firstgid;if(im)ctx.drawImage(im,(t.margin??0)+(i%t.columns)*(t.tilewidth+(t.spacing??0)),(t.margin??0)+Math.floor(i/t.columns)*(t.tileheight+(t.spacing??0)),t.tilewidth,t.tileheight,x,y,s.tilewidth,s.tileheight);
+    paintMapTile(ctx,s,images,tile,x,y);
   }
   const brushImages=useRef<Record<string,HTMLImageElement>>({});
   useEffect(()=>{let live=true;if(asset)void Promise.all(asset.frames.map(f=>image(frameImages[f.frame_id]).then(im=>{brushImages.current[frameImages[f.frame_id]]=im;}))).then(()=>{if(live)resize(n=>n+1);});return()=>{live=false;};},[asset?.asset_id,frameImages]);

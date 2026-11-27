@@ -1,0 +1,164 @@
+PeepOS API159 is ready for Studio integration.
+
+Pin everything to this PeepOS source and contract revision:
+
+06d9e76c4ad443f53ec41a0f9171406a65380c45
+
+Contract manifest:
+
+contracts/export-manifest.json
+
+Expected browser release:
+
+browser-api159-06d9e76c4ad4
+
+Expected worker archive:
+
+peepos-browser-api159-06d9e76c4ad4.zip
+
+Use the release’s .sha256 sidecar to verify the downloaded archive. Do not combine contracts from one revision with a worker from another revision.
+API158: converging response branches
+Response graphs can now contain genuine joins:
+- Ordinary machine responses
+- Reusable-behaviour responses
+- Actor-output responses
+- Callable-flow branches and outputs
+Multiple branches may connect to the same later node. The shared node and its tail execute once on whichever selected branch reaches it.
+
+Studio should display this as ordinary converging graph edges. It must not:
+- Duplicate the common actions into every branch
+- Generate relay events
+- Generate hidden States
+- Change the common node’s identity
+A typical movement graph can now be represented as:
+Left  → Move left  → Face left  ┐
+Right → Move right → Face right ├→ Play SFX → Send enemy turn → Stay
+Up    → Move up    → Face up    ┤
+Down  → Move down  → Face down  ┘
+The graphs remain bounded DAGs:
+- No cycles or recursion
+- Maximum 32 nodes
+- Maximum 32 expanded paths
+- Maximum eight decisions and eight actions on the selected path
+- Existing whole-chain event budgets still apply
+Execution remains terminal-order:
+1. Checks, actions and callable flows run in diagram order.
+2. The converged tail runs once.
+3. The terminal State destination runs after the tail.
+4. Queued recipients run after the sender finishes.
+5. A failure rolls back the complete root event chain.
+Discovery publishes branch_convergence, multiple_incoming_edges, graph shape and shared-tail semantics.
+
+Full contract:
+
+docs/03 Engine API/Studio_API158_Branch_Convergence.md
+API159: Scene background modes
+Every ordinary Scene now has an explicit effective background:
+- white
+- black
+- map
+Public command:
+{
+  "kind": "scene.background.set",
+  "scene_id": "main",
+  "mode": "black"
+}
+Persisted source:
+{
+  "background": {
+    "mode": "black"
+  }
+}
+Studio should expose this as a Scene-level Background control.
+
+Presentation guidance:
+- Offer White and Black for non-map placement canvases.
+- Offer Map when a map is attached.
+- In Map mode, show the real camera viewport in the placement editor so screen-space UI can be placed over it.
+- Do not generate a fill rectangle, map object, State, handler or Menu component.
+Compatibility defaults:
+- Existing Scene with a map attachment: effective mode is map.
+- Existing Scene without a map: effective mode is white.
+An unfinished mismatch remains saveable but cannot Run or build:
+- map without an attached map
+- white or black while a map remains attached
+Studio should show the authored-path diagnostic and let the author repair it.
+
+Map mode uses the map asset’s existing base_colour. That colour now covers the complete camera viewport, including pixels outside a smaller map and camera overscan. Off-map collision remains blocked.
+
+This is authored presentation data, not a runtime background-changing action.
+
+Discovery:
+
+service.hello.authoring_foundation.scene_background
+API159: semantic visual alignment
+Visuals belonging to map entities can now be aligned relative to the entity’s logical cell.
+
+Supported values:
+- Horizontal: left, center, right
+- Vertical: top, middle, bottom
+- Optional signed nudge_x
+- Optional signed nudge_y
+Example:
+{
+  "object_ref": "badge",
+  "horizontal": "center",
+  "vertical": "middle",
+  "nudge_x": 1,
+  "nudge_y": -2
+}
+Primary visual source:
+
+world.entities[].visual_alignment
+
+Additional visual source:
+
+world.entities[].visual_bindings[]
+
+Studio should expose alignment separately for every visual attached to an entity. A useful UI is a 3×3 anchor selector plus X/Y pixel nudge fields.
+
+A binding uses either:
+- semantic alignment fields; or
+- legacy numeric offset_x and offset_y
+It must not submit both representations on one binding.
+
+Important distinction:
+- Alignment places the complete visual within the entity’s cell.
+- Frame pivots register differently sized frames within an animation.
+- Do not merge these into one Studio control.
+Larger visuals are supported and can resolve to negative offsets.
+
+Semantic placement is lowered to existing runtime offsets during preview/export, so it adds no per-frame device cost and is not a runtime action.
+
+The source semantics are preserved through:
+- Actor duplication
+- Actor-template capture and placement
+- Independent copies
+- Undo/redo
+- Save/reopen
+- Preview
+- Package export
+Discovery:
+
+service.hello.authoring_foundation.actor_editing.visual_alignment
+
+Full contract:
+
+docs/03 Engine API/Studio_API159_Visual_Placement_and_Scene_Backgrounds.md
+Qualification
+The actual API159 packaged worker was tested for:
+- Discovery
+- Public editing transactions
+- Undo/redo
+- ZIP save/reopen
+- Strict preview
+- Full black non-map viewport
+- Black map base beyond map bounds
+- Semantic alignment lowering
+- Browser/native byte-identical egg compilation
+- API158 compatibility
+The installed firmware paths were also tested on hardware:
+- Packages installed and launched without PKG ERROR.
+- Black Scene and aligned map presentation reached the panel.
+- STOP2 remained functional.
+Studio should now sync the pinned contract snapshot, replace its bundled worker with the matching API159 release, and implement these controls directly against discovery and the public commands.

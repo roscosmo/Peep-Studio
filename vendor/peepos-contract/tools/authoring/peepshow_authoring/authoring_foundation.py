@@ -7,9 +7,11 @@ import json
 from pathlib import Path
 from .protocol import MAX_REQUEST_BYTES
 from .map_colour import CAPABILITY as MAP_COLOUR_CAPABILITY
+from .scene_background import CAPABILITY as SCENE_BACKGROUND_CAPABILITY
+from .visual_alignment import CAPABILITY as VISUAL_ALIGNMENT_CAPABILITY
 
 MODE = 'incremental_v1'
-COMMANDS = ('scene.map.attach', 'scene.map.detach', 'scene.entity.add',
+COMMANDS = ('scene.background.set', 'scene.map.attach', 'scene.map.detach', 'scene.entity.add',
     'scene.entity.set', 'scene.entity.remove', 'scene.machine.set',
     'scene.machine.remove', 'scene.machine.set_entry')
 MAP_COMMANDS = ('map.create', 'map.paint', 'map.tilesets.set', 'map.update', 'map.base_colour.set')
@@ -28,6 +30,7 @@ CAPABILITY = dict(version=1, create_parameter='authoring_mode', create_value=MOD
         execution_contract_overrides={'machine_startup_v1': dict(scene_entry_used=False,
             entry_command='scene.machine.set_entry', nullable_machine_entry=True)}),
     map_base_colour=MAP_COLOUR_CAPABILITY,
+    scene_background=SCENE_BACKGROUND_CAPABILITY,
     empty_project_parameter='create_initial_scene', commands=list(COMMANDS + MAP_COMMANDS),
     position_units='world_grid_cells', runtime_coordinate_units='pixels',
     generated_position_references='<entity_id>.x and <entity_id>.y',
@@ -50,7 +53,7 @@ CAPABILITY = dict(version=1, create_parameter='authoring_mode', create_value=MOD
     actor_editing=dict(entity_storage='world.entities', target_bindings='entity_id',
         commands='existing_actor_and_template_commands', complete_setup_required=True,
         incomplete_error='ACTOR_ASSEMBLY_INCOMPLETE', templates_require_explicit_bindings=True,
-        visual_bindings_field='world.entities[].visual_bindings',
+        visual_bindings_field='world.entities[].visual_bindings', visual_alignment=VISUAL_ALIGNMENT_CAPABILITY,
         group_membership_on_duplicate='explicit_edit_required',
         reference_schema='schemas/authoring/incremental-world-reference-v1.schema.json',
         declarations_schema='schemas/authoring/incremental-world-declarations-v1.schema.json',
@@ -193,6 +196,9 @@ def graph(scene):
 def apply(scenes, command, catalogs=()):
     from .project import _require_command_fields, _command_scene, ProjectCommandError
     kind = command['kind']
+    if kind == 'scene.background.set':
+        from .scene_background import apply as apply_background
+        return apply_background(scenes, command)
     if kind == 'scene.machine.set_entry':
         from .machine_startup import set_entry
         return set_entry(scenes, command)
@@ -228,7 +234,7 @@ def apply(scenes, command, catalogs=()):
             world['entities'].remove(entity)
         else:
             changes = command['changes']
-            if type(changes) is not dict or not changes or changes.keys() - {'display_name', 'position', 'visual_ref', 'position_writer', 'properties', 'local_id', 'visual_bindings'}:
+            if type(changes) is not dict or not changes or changes.keys() - {'display_name', 'position', 'visual_ref', 'visual_alignment', 'position_writer', 'properties', 'local_id', 'visual_bindings'}:
                 raise ProjectCommandError('COMMAND_SHAPE_INVALID', 'Unsupported entity change')
             entity.update(deepcopy(changes))
     elif kind == 'scene.machine.set':
@@ -304,6 +310,10 @@ def project_for_execution(bundle, *, _terminal=True, _debug_calls=None, _editing
     # Local placements are materialized per Scene; package map snapshots remain shared.
     for scene in scenes:
         path = f"scenes[{scene['scene_id']}]"
+        from .scene_background import execution_issue as background_issue
+        background_problem = background_issue(scene)
+        if background_problem:
+            problem('AUTHORING_BACKGROUND_INCOMPLETE', path + '.background.mode', background_problem)
         world = scene.pop('world', None)
         needs_machine = bool(world and world['map'] is not None) or 'machine_logic' in scene
         if needs_machine and not scene.get('machine_logic', {}).get('machines'):
@@ -382,11 +392,20 @@ def project_for_execution(bundle, *, _terminal=True, _debug_calls=None, _editing
                 if visual not in visuals:
                     problem('AUTHORING_REFERENCE_UNRESOLVED', ep + '.visual_ref', 'Visual object is missing')
                 else:
-                    positions.append(dict(object_ref=visual, asset_id=spec['asset_ref'], entity_ref=owner, offset_x=0, offset_y=0))
+                    from .visual_alignment import resolve as resolve_alignment
+                    alignment = dict(object_ref=visual, **entity.get('visual_alignment', {}))
+                    binding = resolve_alignment(alignment, spec['cell_width'], spec['cell_height'],
+                                                visuals[visual]['width'], visuals[visual]['height'])
+                    positions.append(dict(binding, asset_id=spec['asset_ref'], entity_ref=owner))
             for index, binding in enumerate(entity.get('visual_bindings', [])):
                 if binding['object_ref'] not in visuals:
                     problem('AUTHORING_REFERENCE_UNRESOLVED', ep+f'.visual_bindings[{index}].object_ref', 'Visual object is missing')
-                positions.append(dict(binding, asset_id=spec['asset_ref'], entity_ref=owner))
+                    continue
+                from .visual_alignment import resolve as resolve_alignment
+                resolved = resolve_alignment(binding, spec['cell_width'], spec['cell_height'],
+                                             visuals[binding['object_ref']]['width'],
+                                             visuals[binding['object_ref']]['height'])
+                positions.append(dict(resolved, asset_id=spec['asset_ref'], entity_ref=owner))
         entity_lookup = {e['entity_id']: e for e in world['entities']}
         source['occupancy'] = []
         for index, row in enumerate(spec['occupancy']):

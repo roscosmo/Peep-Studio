@@ -57,3 +57,136 @@ git add -- browser/src/diagnostics.ts browser/src/DiagnosticsPanel.tsx browser/s
 git diff --cached --stat
 git commit -m "Add bounded browser diagnostics and performance tracking"
 ```
+
+
+## Reported long-session lag — 27 November 2026
+
+Author reports persistent lag across all workspaces after more than 30 minutes
+of browser use, remaining slow after Stop. The roughly 10 GB observation was
+later attributed to the power profiler and is not evidence of Studio memory use. Root cause and author acceptance remain unresolved.
+
+Active telemetry now names queued/executing operations with bounded IDs, parent
+IDs and ages, without retaining payloads. A single reference-counted visible-tab
+heartbeat reports event-loop delay even without longtask support. Hidden tabs and
+visibility transitions are excluded. Logic content measurements, changed bounds,
+node rebuilds, flow renders and route-layout CPU time are also recorded. These
+are diagnostic changes, not evidence that the reported long-session lag is fixed.
+
+Six diagnostics model tests and production build pass. The fresh-project GUI
+journey passes 20 checks; after it settles, a 1.5-second idle sample reports zero
+flow renders, node rebuilds, bounds changes or content measurements.
+`tests/run-browser-api157-check.cjs --preview-soak` exercises 3,000 PreviewHost
+advances and 6,000 inputs, Stop and worker disposal. Renderer working set was
+roughly 260–320 MB in this Electron run; worker disposal released additional memory.
+`--preview-complex-soak` repeats 3,000 advances and 6,000 inputs through a map,
+ordinary Find/current-facing query, shared tail and captured typed receiver. Its
+49 worker checks pass; sampled renderer working set peaks around 388 MB.
+Reports are `dist-test/browser/preview-soak.json`,
+`preview-complex-soak-memory.json` and `flow-overhaul/idle-performance.json`.
+These accelerated Electron cases do not qualify Firefox, an author's project,
+wall-clock long-session use, or hardware. Capture timings from the affected live
+tab before refresh, then compare with the new active-operation/stall telemetry.
+
+
+## Crash recovery and Firefox investigation — 27 November 2026
+
+The previous in-memory-only diagnostics could not be exported once the page went
+blank. Studio now writes a bounded diagnostic checkpoint every five seconds and
+on uncaught/rejected/render errors and page exit. Two session records are retained,
+each at most 192 Ki characters, with 24 rolling samples, 60 recent events, 20 errors
+and 64 active-operation details. No source, assets, request values or project saves
+are written. Storage refusal/quota failure disables that recorder without breaking
+authoring. After reopening, Settings offers **Previous session diagnostics** and
+**Export previous session**, before any project is opened. A renderer OOM can only
+leave the last completed checkpoint; this is not recovery of unsaved project work.
+
+A root React error boundary also provides a diagnostic export when a render fails.
+A confirmed hot-reload compatibility bug was fixed: a retained diagnostics instance
+from before active-operation detail was added could make the updated Settings
+panel dereference a missing field and throw. A legacy-shaped instance is now handled
+without replacing the worker or the project. This does not establish the reason
+for the reported long-session lag.
+
+A Firefox test harness launches an isolated repository-contained profile and
+samples only that instance's process tree. It never attaches to the author's
+Firefox profile. Current runs:
+
+- Direct worker and PreviewHost: 10,000 advances each, without 10 GB growth.
+- Rendered editor: 5,000 input cycles, including actual UI scheduling and Stop.
+- Expanded Logic with the map/Find/typed receiver fixture: 2,000 input cycles and
+  Stop. The earlier baseline was bounded by a 180-second test ceiling, with samples
+  through at least 2,200 cycles. The corrected run finishes within that ceiling.
+- Mixed source work: 1,000 visual edits against a 256-frame spritesheet, with
+  periodic source undo/redo and preview restarts. No multi-gigabyte growth reproduced.
+
+These test profiles use roughly 1.0–1.2 GB across Firefox processes; the largest
+individual-process readings are test measurements only. The earlier roughly
+10.7 GB attribution was corrected to the power profiler.
+This is a measured negative reproduction, not long-session or project qualification.
+The reported failure is now understood to occur across workspaces after more than
+30 minutes. Short or accelerated tests do not establish its cause or resolution.
+
+## Confirmed client work and retention fixes
+
+At 1,200 expanded-flow input cycles, the baseline performed 7,314 flow renders/
+route layouts and 2,464 framebuffer paints. Stable FlowCanvas props and memoization
+reduce that to 11 flow renders and 12 paints. Framebuffer drawing now depends on
+pixel content/dimensions, does not reset unchanged canvas dimensions, and reuses
+one ImageData allocation. Unchanged snapshots no longer repaint the device.
+Decoded audio buffers now release on Stop or a restart-required invalidation;
+Pause/Resume retains them. Resource tests cover 100 Run/Stop cycles.
+
+The backend preview remains resumable after client Stop because the public API
+only supplies suspension. See [OS_PREVIEW_MEMORY_REQUEST.md](OS_PREVIEW_MEMORY_REQUEST.md)
+for the confirmed public-command evidence and the requested disposal operation.
+This is not proof of the cause of the age-dependent lag.
+
+Commands (all use disposable repository-contained profiles/projects):
+
+```powershell
+node --experimental-strip-types --test tests/browser-crash-diagnostics.test.cjs tests/browser-diagnostics.test.cjs
+node tests/run-browser-crash-recovery.cjs
+node tests/run-browser-preview-resource-tests.cjs
+node tests/run-firefox-preview-soak.cjs
+node tests/run-firefox-preview-soak.cjs --raw
+node tests/run-firefox-preview-soak.cjs --editor
+node tests/run-browser-api157-check.cjs --preview-complex-fixture
+node tests/run-firefox-preview-soak.cjs --editor --complex
+node tests/run-firefox-preview-soak.cjs --mixed
+```
+
+Production build and 12 diagnostic model tests pass. The actual UI test simulates
+an old diagnostics instance, deliberately crashes its renderer, reloads and exports
+the recovered report, with no automatic project save/replay. The 20-check flow GUI
+journey passes after the render changes. Firefox reports and memory samples live
+under `dist-test/firefox-preview/`; crash captures/reports and render comparisons
+are under `dist-test/browser/`. Author verification of long-session responsiveness remains open.
+
+
+Frontend faults retain at most 10 records with at most 12 sanitized frontend code
+locations each. Exception messages, origins, URL queries, filesystem paths and
+request values are excluded. The crash UI check also forces a React render failure,
+checks the export fallback and verifies that those code locations persist.
+
+
+## Updated session-wide scope and history finding
+
+The author's corrected report is lag across workspaces after more than 30 minutes;
+the 10 GB observation is not Studio evidence. See [SESSION_PERFORMANCE.md](SESSION_PERFORMANCE.md)
+for the measured original-artwork history-copy defect, its repair and the real-time
+window-aging test. A 1 MiB artwork payload previously added about 201 MiB of retained
+heap over 100 position changes. The corrected history adds about 0.2 MiB of metadata
+and preserves all undo steps and original artwork versions. Real PNG import, pointer
+movement, full undo/redo and fresh archive reopening pass.
+
+Window age and passive input-to-next-frame measurements now supplement backend
+operation and heartbeat timings. The listener/timer test verifies cancellation on
+hide and teardown. Reopening Settings must not be required before a stall for these
+measurements to enter the bounded crash checkpoint.
+
+
+The real-time session run completed at 36.15 minutes with 216 workspace switches.
+Its median switch time was 14 ms both early and after 30 minutes, with no sustained
+age-only slowdown reproduced. Read `dist-test/browser/aged-session-summary.json`
+for the phase/workspace breakdown and qualification limits. The original-artwork
+history defect was measured separately and fixed without truncating undo history.

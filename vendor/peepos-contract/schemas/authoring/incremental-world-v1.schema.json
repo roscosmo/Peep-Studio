@@ -67,6 +67,9 @@
               }
             ]
           },
+          "visual_alignment": {
+            "$ref": "#/$defs/visual_alignment"
+          },
           "position_writer": {
             "anyOf": [
               {
@@ -88,31 +91,7 @@
           "visual_bindings": {
             "type": "array",
             "maxItems": 64,
-            "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "object_ref",
-                "offset_x",
-                "offset_y"
-              ],
-              "properties": {
-                "object_ref": {
-                  "type": "string",
-                  "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
-                },
-                "offset_x": {
-                  "type": "integer",
-                  "minimum": -2147483648,
-                  "maximum": 2147483647
-                },
-                "offset_y": {
-                  "type": "integer",
-                  "minimum": -2147483648,
-                  "maximum": 2147483647
-                }
-              }
-            }
+            "items": {"$ref": "#/$defs/visual_binding"}
           }
         },
         "required": [
@@ -136,6 +115,41 @@
   "$id": "https://peepshow.dev/schema/authoring/incremental-world-v1.schema.json",
   "title": "Independent Scene world and placement source",
   "$defs": {
+    "visual_alignment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["horizontal", "vertical"],
+      "properties": {
+        "horizontal": {"enum": ["left", "center", "right"]},
+        "vertical": {"enum": ["top", "middle", "bottom"]},
+        "nudge_x": {"type": "integer", "minimum": -32768, "maximum": 32767, "default": 0},
+        "nudge_y": {"type": "integer", "minimum": -32768, "maximum": 32767, "default": 0}
+      }
+    },
+    "visual_binding": {
+      "oneOf": [
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["object_ref", "offset_x", "offset_y"],
+          "properties": {
+            "object_ref": {"type": "string", "pattern": "^[a-z][a-z0-9_.-]{0,63}$"},
+            "offset_x": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647},
+            "offset_y": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647}
+          }
+        },
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["object_ref", "horizontal", "vertical"],
+          "properties": {
+            "object_ref": {"type": "string", "pattern": "^[a-z][a-z0-9_.-]{0,63}$"},
+            "horizontal": {"enum": ["left", "center", "right"]},
+            "vertical": {"enum": ["top", "middle", "bottom"]},
+            "nudge_x": {"type": "integer", "minimum": -32768, "maximum": 32767, "default": 0},
+            "nudge_y": {"type": "integer", "minimum": -32768, "maximum": 32767, "default": 0}
+          }
+        }
+      ]
+    },
     "map": {
       "type": "object",
       "additionalProperties": false,

@@ -3,6 +3,17 @@
     {
       "type": "object",
       "additionalProperties": false,
+      "required": ["kind", "scene_id", "mode"],
+      "properties": {
+        "kind": {"const": "scene.background.set"},
+        "scene_id": {"type": "string", "pattern": "^[a-z][a-z0-9_.-]{0,63}$"},
+        "mode": {"enum": ["white", "black", "map"]},
+        "command_id": {"type": "string"}
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
       "properties": {
         "kind": {
           "const": "map.update"
@@ -201,6 +212,9 @@
                   "type": "null"
                 }
               ]
+            },
+            "visual_alignment": {
+              "$ref": "incremental-world-v1.schema.json#/$defs/visual_alignment"
             },
             "position_writer": {
               "anyOf": [

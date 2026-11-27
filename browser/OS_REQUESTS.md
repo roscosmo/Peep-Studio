@@ -236,3 +236,31 @@ Minimal public sequence:
 Request: ensure explicit Save/export removes deleted Scene-owned source files while preserving independent maps, artwork, audio and unrelated source. Preserve atomicity, stable identities, undo/redo restoration and fresh reopen. Qualify deletion both before first Save and after Save/reopen, including entry and last Scenes, in the actual browser worker. Clarify the intended export cleanup contract if retention is deliberate. Studio is not filtering or rewriting backend Scene files in the archive.
 
 Reproduce inside Studio with `npm run test:browser:scene-delete-export`. Evidence: tests/browser-scene-delete-export.cjs; generated dist-test/browser/scene-delete-export.json and scene-delete-export.zip. The GUI test also records leftover paths separately in dist-test/browser/scene-delete-workflow/report.json. Its assertions read active Scenes from project.json.scene_sources rather than counting all JSON files under scenes/; this distinction must remain explicit in verification claims.
+
+
+## API159 retest and non-map Build scope - 26 November 2026
+
+At revision 06d9e76c4ad443f53ec41a0f9171406a65380c45, the saved-deleted-Scene ZIP retention issue above still reproduces in the 11-check fresh-project GUI lifecycle. Public source and manifest exclude the deleted Scenes; old unreferenced files remain in the archive. See dist-test/browser/scene-delete-workflow/report.json.
+
+A separate target-scope clarification is needed before promising the agreed terminal-order non-map game's package delivery. Fresh API159 discovery advertises target_authoring.package_requirements.all_scenes_map_bound=true and terminal-order device export map_profile_subset_and_readiness. A public project.create(execution_semantics=terminal_order_v1), followed by scene.background.set(main,black), previews as a full black non-map viewport. Build returns PACKAGE_NOT_READY with MACHINE_STARTUP_DEVICE_UNAVAILABLE at project.execution_semantics: 'Device export for this startup contract requires a supported terminal-order map package'. An explicitly authored converging input response also previews correctly and receives the same Build restriction. This matches the advertised package readiness, so it is not reported as a new preview/build contract defect. Please clarify which public startup/target projection produced the handoff's black non-map hardware package, and whether terminal-order non-map Build is intended to be admitted for Studio's selected target.
+
+Reproduction/evidence: npm run test:browser:api159; tests/browser-api159-check.cjs; generated dist-test/browser/api159-integration.json retains returned paths and readiness policy. Its separate, explicitly map-bound fixture verifies convergence, black overscan and semantic alignment Build deterministically. Studio does not generate a map, no-op handler, hidden object or replacement destination to satisfy this restriction. No OS implementation/source was accessed.
+
+
+## Withdrawn: API159 map-only authoring camera render request - 26 November 2026
+
+The earlier report incorrectly treated the absence of an isolated backend framebuffer as a blocker for Studio's authored map camera view. Studio already has authoritative map/atlas source and an editor camera projection. Those existing components can be reused without executing gameplay or changing runtime semantics. The request for a new OS hook to complete this editor view is withdrawn; do not forward it as an active dependency.
+
+Scene placement now reuses the Map editor's native tile compositor and cameraViewport, with a cached camera-sized world image below separate editable screen artwork. Actual public-worker comparisons check fixed/follow cameras, sprites/nudges/inversion, negative origin and base-colour overscan pixel-for-pixel. GUI construction verifies terrain display, artwork movement without ghosts, zero map repaint on layout, Save/reopen and Map Build. See SCENE_BACKGROUNDS.md. A canonical isolated runtime layer could be a later optional backend convenience, but is not required by the delivered authored view.
+
+The separate non-map terminal-order Build restriction and deleted-Scene export retention requests above remain open; this withdrawal does not resolve them.
+
+
+## API159 callable Find current-facing execution — confirmed blocker
+
+See [API159_FIND_FACING_OS_REQUEST.md](API159_FIND_FACING_OS_REQUEST.md) for the actual packaged-worker reproduction. Literal Facing references fail callable expansion; typed Facing parameters expand to the wrong field for target-query admission, failing strict preview and Build. Fixed-direction strict preview is the passing control. Studio parameter conversion alone cannot complete this feature. The author checklist remains blocked pending an OS correction and full execution retest.
+
+
+## Ordinary-flow follow-through and Find Build limit — 26 November 2026
+
+Studio now publishes ordinary response-local charts directly as native response DAGs. The callable Facing expansion defect remains a real issue for explicit callable source, but no longer blocks ordinary Find current-facing preview. Actual A/turn/A and fresh-worker reopen pass. The ordinary Cell/shared-action package builds. The populated native Find-facing/shared-tail fixture rejects Build with RESPONSE_PROGRAM_UNSUPPORTED: typed: transport limits exceeded. See dist-test/browser/ordinary-flow-worker.json for the exact returned report. No package/hardware success is claimed for that query fixture and no limits are bypassed.

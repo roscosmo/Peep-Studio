@@ -5,11 +5,34 @@
 Read [BROWSER_AUTHORING_PLAN.md](BROWSER_AUTHORING_PLAN.md) before browser implementation. It consolidates the agreed model and API151 audit. For the browser, New supplies Main, one machine and one State; older incremental/desktop defaults below do not override this. Menus remains the name; Scene is the general presentation workspace. Targeting is general interaction tooling, not a combat-only editor. Follow the plan for current priorities and distinguish planned controls from verified capabilities.
 
 
-## Non-negotiable repository boundary
+## Browser housekeeping ownership — 27 November 2026
 
-NEVER WORK OUTSIDE `C:\Peepshow\Peep Studio`. This applies to reading, writing,
-patching, deleting, and running development work, including tests or helpers
-that target external files. PeepOS and all sibling repositories are OUT OF SCOPE.
+The Scene canvas **View background** is Studio-only viewing metadata. White,
+Black and Map must not send scene.background.set, change map attachment or
+readiness, stop preview, rebuild the project or invalidate entry thumbnails.
+It is independent of the API159 runtime **Game background** in Scene properties.
+Keep existing authored game backgrounds intact; a saved incompatible map/game
+background gets an explicit repair, not a silent source rewrite. Report that
+readiness issue before audio preparation so it is not disguised as an audition
+failure.
+
+Panel collapse controls belong on their panels. Collapsed panels have only a
+corner icon to reopen. Separate workspaces from system tools with a gap, not a
+hard divider. Text boxes retain their authored dimensions across system/imported
+font changes; both types expose the same Width/Height resize fields. Text may
+expand a box when needed to fit; changing fonts must not shrink it automatically.
+
+## Repository boundary and authorised Codex directory
+
+Studio development stays inside `C:\Peepshow\Peep Studio`. The author
+explicitly permits `C:\Users\Rosco\.codex` too (26 November 2026), including
+attachments, app-generated pasted-text files, skills and supporting files.
+Read supplied text/attachments there directly without asking for re-pasting,
+relocation or repeated permission. This standing exception overrides older
+repository-only wording for that directory throughout the Studio instructions.
+Outside those directories, the boundary applies to reading, writing, patching,
+deleting and development work, including tests/helpers targeting external files.
+PeepOS and all sibling repositories remain OUT OF SCOPE.
 Do not use temporary directories or external project copies as a workaround.
 Check command targets and side effects, not just the working directory.
 
@@ -916,3 +939,136 @@ The first implementation now covers ordinary States, embedded flowcharts, their 
 ## Standalone actions — author correction, 25 November 2026
 
 The author explicitly extended place/configure/attach to actions. Action placement on blank Logic or flow workspace now creates a saved staged diamond, configured through the existing inspector. Drag onto the desired real transition/flow path with an insertion-order preview; drag off to stage again or transfer between paths. Rectangle overlap does not publish it. Reuse the shared SVG action face, existing value controls and target discovery. Preserve deletion, one-step attach/detach history, explicit Save/reopen and Escape cancellation. No inspector position forms, fake runtime owners or generated parking responses. See browser/STAGED_ACTIONS.md for 11 fresh-project GUI checks, public-worker execution/Build evidence and remaining limits. Author verification is pending.
+
+
+## API159 integration and bringup - 26 November 2026
+
+Runtime and contracts now pair at 06d9e76c4ad443f53ec41a0f9171406a65380c45. See browser/API159_INTEGRATION.md for verified checksums, public-worker tests and existing fresh-project GUI regression evidence. API158 advertises genuine bounded-DAG convergence; preserve one shared node/tail rather than cloning actions, creating relays or hidden States. API159 adds Scene background presentation (white/black/map) and per-visual cell alignment/nudges, distinct from animation frame pivots. These new controls remain planned, not implemented by the worker upgrade. Continue to gate normal authoring on discovery in the exact context. Current HW6 terminal-order Build still requires map-bound Scenes even though non-map preview works. Do not infer non-map package delivery from general background hardware qualification or generate maps to bypass readiness. The API157 saved-deleted-Scene ZIP retention issue also reproduces on API159. Keep authored-path diagnostics and incomplete Save intact. No new Studio hardware/tablet/long-session qualification is claimed.
+
+
+## Scene Background controls - 26 November 2026
+
+White/Black/Map is a Scene property, discovered through authoring_foundation.scene_background and authored only through scene.background.set. Preserve effective compatibility defaults and explicit unfinished combinations; never auto-detach/attach maps or generate fill objects/gameplay. White/Black render on the placement canvas; controls, diagnostics, source preservation, deletion/history of ordinary artwork, Save/reopen and runtime Map Build pass the fresh-project GUI journey. Scene/background/map-colour/camera thumbnail invalidation is local/selective and never generates frames on layout edits. Map camera imagery beneath editable screen-space artwork remains blocked by API159's missing isolated-world render hook; complete entry frames already contain that artwork. Keep the map editor limitation explicit, and report the confirmed OS rendering dependency rather than claim the whole overlay slice complete. See browser/SCENE_BACKGROUNDS.md for evidence and browser/OS_REQUESTS.md for the requested public surface. Author/tablet/long-session qualification remains pending.
+
+
+## Background control discoverability - author correction, 26 November 2026
+
+The author saw only the Map-unavailable notice and no controls in the placement workspace. Background must remain directly accessible in the Scene canvas toolbar beside Grid/Snap, regardless of selected artwork or active tool. Reuse one shared field with Scene properties and the same public command/history; do not make the author select the Scene in the inspector first. Keep the Map rendering limitation a compact contextual status rather than a large standalone message. Verify the actual canvas control and preserve current artwork selection when changing it.
+
+
+## Map camera editor view - correction, 26 November 2026
+
+The author rejected a Map control that still showed a placeholder. The prior claim that an OS map-only framebuffer was required was an audit error: the existing Map editor tile compositor and cameraViewport can supply the authored presentation. That OS request is withdrawn and supersedes earlier blocked statements. Scene placement now reuses these components to draw a cached 168x144 authored camera/world image below separate editable screen artwork. No gameplay execution, backend compilation/reset, generated content or new runtime semantics are involved. Never regenerate it for pan/zoom/selection or screen-artwork movement. Preserve source diagnostics and bounded image ownership. Use the emulator for canonical running state; authored view uses authored camera/entity values and first animation frames. See browser/SCENE_BACKGROUNDS.md for the actual GUI and pixel/source comparisons.
+
+
+## Author checkpoint - 26 November 2026
+
+The author confirmed the corrected Map background works and requested a commit checkpoint. This confirms that reported authoring result, not blanket acceptance of all presentation/logic tools or hardware/performance qualification. Stage API159 integration, matching vendor snapshot, Background/map-camera implementation, tests and documentation together; exclude unrelated desktop, assets and authoring projects. Git commands remain the author's action under the recorded workflow.
+
+
+## Conditions and branch joins — 26 November 2026
+
+The author requested conditions and genuine joins with the existing staging and visual rules. The normal Condition tool reuses an embedded flow container with a variable check; it is configurable before machine attachment. Internal loose conditions/actions and their links remain saved editor drafts until structurally reachable from flow Entry. First-link removal preserves a shared tail; last-link removal stages it. Unused outputs and caller tails are preserved locally and restored on reconnection rather than silently rerouted. Shared paths use one node identity and one common approach arrow; crossings use bridges without a junction. Loop rejection is inline and atomic. Internal connectors now share line dimensions, dashes, arrows and bridge paint with Scene routes; ordinary outer Logic dashes use the same token. Internal editing begins at the agreed 200% threshold. See browser/CONDITIONS_AND_JOINS.md for implementation, automated evidence and remaining context/lifecycle qualification. Author verification remains pending.
+
+
+## Flowchart line scale — author correction, 26 November 2026
+
+The author found internal connectors too chunky at the zoom required to edit flows. Reuse the shared line grammar in local SVG units, letting stroke, dashes, arrows, bridges and join dots scale with the internal nodes. Do not counter-scale these decorations to outer workspace dimensions. Preserve the larger invisible hit areas for selection, wiring and staged-action drops. This correction supersedes the equal-workspace-size wording above.
+
+
+## Direct flow arrows and boundary exits — author correction, 26 November 2026
+
+The author rejected the contextual Disconnect line button and the Output palette tool. Flow arrows must be visible clear of sockets and directly draggable to another node or blank workspace. Dragging to the box boundary previews and creates a connected exit in one history step. Dragging an exit along the boundary moves its existing identity; dragging it away removes it. Click the exit for its existing name field. No inspector placement/connection form or replacement context button. Individual branch arrows have separate hit regions at joins; the common leg remains one shared node path. Exits do not reuse deleted identities or revive retired caller wiring. Preserve removed caller content in editor history/sidecar, with no ghost connections. Empty flow drafts remain saveable without fabricated outputs. Escape/cancel/focus loss restores the pre-gesture graph. Keep thin local-scale linework and useful invisible hit areas. See browser/CONDITIONS_AND_JOINS.md for actual evidence; author acceptance is separate.
+
+
+## Conditions stay inside flowcharts; no stub arrows — author correction, 26 November 2026
+
+The separate outer Condition shortcut and persistent arrows on unconnected node exits were agent additions, not agreed design. Both are removed. Create/select a Flowchart, then place and configure Condition nodes inside it. Unconnected ports show sockets only; start a connection by dragging from a socket. Show a temporary wire only during that gesture. Actual authored connections retain draggable directional arrows and genuine joins. Do not add loose-end stubs as stand-ins for connections. Existing one-check flowcharts remain editable as flowcharts; do not migrate or rewrite author projects to remove the palette shortcut. This supersedes earlier descriptions of a normal outer Condition tool and stub-arrow gestures.
+
+
+## Audit before further flowchart work — author instruction, 26 November 2026
+
+The author requires the remaining flowchart interactions to be checked against the prior agreement before implementation continues. Do not add controls or behaviours that were not discussed. Variable, Cell clear and Property checks should be treated as types of one internal Condition node, rather than distinct author-facing entities. An API node kind or capability does not automatically justify a new palette item. See browser/FLOWCHART_INTERACTION_AUDIT.md for the inspected API159/source inventory, tested versus missing coverage, staging/binding and nested-call gaps, and the proposed limited consolidation. This audit changes no application behaviour. Find object also captures an identity; any consolidation must preserve that result and dependent references. An unresolved question about unwired success branches is recorded in the audit; do not choose its execution behaviour without the author.
+
+
+## Reviewed flow overhaul — 26 November 2026
+
+The author approved trying the consolidated Condition model and a visual cue for available data. One internal Condition tool now selects Variable, Cell clear, Property or Find object in its existing inspector. Preserve node identity, branch wiring, placement, staged configuration and declaration ownership across type changes and history. New UI charts have no implicit Entry-to-Out connection. Cell/Property references remain staged until their checks are connected. Purple line accents and short typed source labels indicate available values alongside blue execution paths; they do not author variables, sends or automatic payload forwarding. Captured identities must not appear on Nothing found or on a join reached without them. Chart/node/text/cue colours use shared light/dark tokens. See browser/FLOW_OVERHAUL.md for the implementation, evidence and remaining abilities; author acceptance is pending. The unwired-success question retains existing semantics until answered.
+
+
+## Find current-facing execution — author failure, 26 November 2026
+
+The author disproved the inspector/history-only qualification of Find current facing. API159 literal facing_ref fails typed callable expansion; a correctly typed Facing parameter expands to reference_ref/property_ref while target admission expects facing_ref. The actual packaged-worker reproduction fails strict preview and Build; fixed-direction preview executes against the same valid populated group. See browser/API159_FIND_FACING_OS_REQUEST.md and browser/FLOW_AUTHOR_CHECKLIST.md. Studio also needs proper typed caller binding after the OS fix. Do not claim this feature works, substitute a fixed direction, modify the backend, or mark author verification complete. The attempted partial Studio conversion was removed.
+
+
+## Ordinary flowchart ownership — author correction, 26 November 2026
+
+The author requires ordinary flowcharts to organise one response; reuse is explicit. New UI charts are response-local editor containers and publish their reachable contents as ordinary response DAG nodes, with one shared identity per internal node. Do not force callable signatures/arguments or the callable parameter budget on ordinary logic. Preserve the box, sockets, staging and history in explicit saved Studio metadata. Existing callable/shared source is not migrated on load; an existing single-response box offers Use only in this response as an explicit undoable conversion. Shared definitions remain intact. See browser/ORDINARY_FLOWCHARTS.md for actual worker/GUI evidence and limits. Ordinary Find current-facing preview now executes through native target source and follows runtime turns; the populated-query Build fixture still returns the distinct transport-limit diagnostic. The callable expansion defect remains for explicit callable source. Do not conflate these results or claim package/hardware qualification.
+
+
+## Internal route editing and data colour — author correction, 26 November 2026
+
+The author rejected unreadable overlapping data labels and the single purple accent. Internal line bodies now reuse outer-transition section dragging and double-click bend insertion; arrows retain reconnection semantics. Persist routes in existing validated wire-layout metadata and keep route movement strictly layout-only, with history and explicit Save/reopen. Colour the complete data-carrying path, direction arrow, common-data join and crossing bridge purple; execution-only paths stay blue. Place typed read-only labels inside the chart clear of node faces and boundary labels. This supersedes the earlier short-accent rule, without adding inspector controls or data sockets. See browser/FLOW_LINE_LAYOUT.md for actual GUI/model evidence and pending author review.
+
+
+## Actions live on lines — author correction, 27 November 2026
+
+The author rejected internal actions as independently connected input/output nodes. Render each action sequence as diamonds carried by one routed transition, with no action sockets or separate per-action arrows. Keep a shared action tail once after its junction. Dragging along the same execution slot is layout-only and preserves identity; crossing another action changes order explicitly. Dragging onto blank workspace stages it, including inside the flowchart. Final-arrow reconnection retains the sequence; removing an action rejoins the line. Wire-to-line joins remain supported without action input controls. Preserve API action records, native response semantics, cancellation, history and explicit Save/reopen. See browser/ACTIONS_ON_LINES.md for evidence and author-review status.
+
+
+## Flow action scale — author correction, 27 November 2026
+
+Flow-palette actions retain the shared flow drawing scale while staged or undocked, including placement on blank Logic workspace. Use their existing saved editor context rather than inferring size solely from DOM containment. Preserve the drop centre when docking/undocking. Flow insertion rings use the flow diamond dimensions and inherit the same canvas zoom, with explicit SVG sizing. State action dimensions, State insertion preview and State palette behaviour remain unchanged. Verify physical rendered bounds through docking, undocking and Save/reopen; see browser/ACTIONS_ON_LINES.md and FLOW_AUTHOR_CHECKLIST.md.
+
+
+## Flow action reinsertion — 27 November 2026
+
+A staged action's Flow drawing provenance must not force callable execution.
+Validate insertion against the actual destination context, consistently with
+its palette. Keep undocked flow actions above chart panels. A rejected drop must
+preserve configuration and restore the visible staged position; retry, history
+and explicit Save/reopen must work. See browser/ACTIONS_ON_LINES.md for tested
+evidence and browser/FLOW_AUTHOR_CHECKLIST.md for pending author acceptance.
+
+
+## Passing-value labels — 27 November 2026
+
+Keep each value/type label visibly attached to its own route, never placed in
+unrelated free space beside another branch. Use the data theme and a short pointer.
+Authors can drag it along its route and choose either side. Fraction/side are
+Studio layout metadata with cancellation, undo/redo and explicit Save/reopen;
+label dragging must cause zero semantic, Build, preview-reset or thumbnail work.
+See browser/FLOW_LINE_LAYOUT.md and browser/FLOW_AUTHOR_CHECKLIST.md.
+
+
+## Crash diagnostics and memory investigation — 27 November 2026
+
+The author reports lag across all workspaces after the browser has been open for
+more than 30 minutes, persisting after preview stops. The later correction
+attributes the roughly 10 GB observation to the power profiler; Studio memory
+growth is unconfirmed. A blank page was also reported. This remains
+unresolved; smaller Electron/Firefox fixtures are not proof of a fix. Preserve
+bounded crash-surviving diagnostic checkpoints without saving/replaying projects.
+Retained diagnostics from older hot-reload code must remain readable. Avoid redundant
+flow rendering and identical framebuffer repainting; keep history and API semantics.
+API159 Stop currently suspends rather than disposes the backend preview. Do not
+restart the worker or discard undo history silently to free memory. See
+browser/DIAGNOSTICS.md and browser/OS_PREVIEW_MEMORY_REQUEST.md for evidence,
+limits and the explicit backend lifecycle request. The original failing project
+may help reproduce the slowdown, but investigation must cover the whole session
+and more than 30 minutes of actual elapsed time.
+
+
+## Session-wide lag and original-artwork history — 27 November 2026
+
+The author's corrected symptom is lag across workspaces after more than 30 minutes
+of window uptime, persisting after preview Stop. The 10 GB reading was likely the
+power profiler and must not be attributed to Studio. Original artwork was being
+deep-copied into both snapshots on every history step; 100 position changes with a
+1 MiB payload retained roughly 201 MiB of extra heap. History/layout cloning now
+shares immutable source image strings while cloning all mutable metadata. Exact
+byte-change dirty checks, undo/redo, deletion and explicit Save/reopen remain intact.
+Do not reintroduce full artwork serialization/cloning into ordinary layout edits.
+See browser/SESSION_PERFORMANCE.md for measured evidence and qualification limits.
+The original long-session author experience still needs verification; short or
+accelerated tests are not a substitute for more than 30 minutes of actual uptime.

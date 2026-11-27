@@ -106,10 +106,14 @@ app
       });
       return document;
     };
+    if(process.env.STUDIO_TEST_PREVIEW_SOAK){await require('./browser-preview-soak.cjs')(win);win.destroy();server.close();app.exit(0);return;}
     if(process.env.STUDIO_TEST_OBJECTLESS_ONLY){await require('./browser-api154-objectless.cjs')(win);win.destroy();server.close();app.exit(0);return;}
     if(process.env.STUDIO_TEST_LOGIC_WORKSPACE){await require('./browser-logic-workspace-worker.cjs')(win);win.destroy();server.close();app.exit(0);return;}
     if(process.env.STUDIO_TEST_PENDING_GOTO_ONLY){await require('./browser-goto-unfinished-worker.cjs')(win);win.destroy();server.close();app.exit(0);return;}
     if(process.env.STUDIO_TEST_SCENE_DELETE_EXPORT){await require('./browser-scene-delete-export.cjs')(win);win.destroy();server.close();app.exit(0);return;}
+    if(process.env.STUDIO_TEST_CONDITION_JOINS_ONLY){await require('./browser-condition-joins-worker.cjs')(win);win.destroy();server.close();app.exit(0);return;}
+    if(process.env.STUDIO_TEST_MAP_PLACEMENT_ONLY){await require('./browser-map-placement-check.cjs')(win);win.destroy();server.close();app.exit(0);return;}
+    if(process.env.STUDIO_TEST_API159_ONLY){await require('./browser-api159-check.cjs')(win);win.destroy();server.close();app.exit(0);return;}
     if(process.env.STUDIO_TEST_API157_ONLY){await require('./browser-api157-check.cjs')(win);win.destroy();server.close();app.exit(0);return;}
     if(process.env.STUDIO_TEST_SCENE_DELETE_PROBE){await require('./browser-scene-delete-probe.cjs')(win);win.destroy();server.close();app.exit(0);return;}
     if(process.env.STUDIO_TEST_SCENE_EXITS_ONLY){await require('./browser-scene-exits-runtime.cjs')(win);win.destroy();server.close();app.exit(0);return;}
@@ -961,6 +965,9 @@ app
     await require("./browser-scene-exits-runtime.cjs")(win);
     await require("./browser-api154-objectless.cjs")(win);
     await require("./browser-api157-check.cjs")(win);
+    await require("./browser-api159-check.cjs")(win);
+    await require("./browser-map-placement-check.cjs")(win);
+    await require("./browser-condition-joins-worker.cjs")(win);
     await require("./browser-goto-unfinished-worker.cjs")(win);
     await require("./browser-logic-workspace-worker.cjs")(win);
     await require("./browser-map-check.cjs")(win);

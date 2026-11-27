@@ -250,3 +250,30 @@ test('editor focus resolves a deleted or cleared selection to the visible Scene 
  assert.equal(a.editingSceneId(doc,'garden'),'garden');assert.equal(a.editingSceneId(doc,'deleted'),'main');assert.equal(a.editingSceneId(doc,''),'main');assert.equal(JSON.stringify(doc),before);
  assert.equal(a.editingSceneId({document:{project:{entry_scene:null},scenes:[]}},'deleted'),'');assert.equal(a.editingSceneId(null,'main'),'');
 });
+
+const backgrounds=require('../dist-test/browser-scene-model/sceneBackground.js');
+test('Scene backgrounds use discovery and preserve explicit unfinished source without generating content',()=>{
+ const plain={scene_id:'main'},mapped={...plain,world:{map:{asset_ref:'world'}}};
+ assert.equal(backgrounds.sceneBackground(plain),'white');assert.equal(backgrounds.sceneBackground(mapped),'map');
+ assert.equal(backgrounds.sceneBackground({...mapped,background:{mode:'black'}}),'black');
+ assert.deepEqual(backgrounds.setSceneBackground(plain,'black'),{kind:'scene.background.set',scene_id:'main',mode:'black'});
+ assert.match(backgrounds.backgroundGuidance({...plain,background:{mode:'map'}}),/Attach a map/);
+ assert.match(backgrounds.backgroundGuidance({...mapped,background:{mode:'white'}}),/Game background to Map/);
+ assert.equal(backgrounds.backgroundAuthoringAllowed({authoring_foundation:{scene_background:{command:'scene.background.set',modes:['white','black','map']}}}),true);
+ assert.equal(backgrounds.backgroundAuthoringAllowed({service_api_version:159}),false);
+ assert.equal(backgrounds.backgroundAuthoringAllowed({authoring_foundation:{scene_background:{command:'scene.background.set',modes:['white','black']}}}),false);
+ assert.deepEqual(plain,{scene_id:'main'});
+});
+test('background, camera and map-colour cache invalidation follows Scene dependencies and rejects stale results',()=>{
+ const cache=new EntryThumbnails(),ids=['title','play','other'],document={project:{},scenes:[{scene_id:'title',scene_exits:[{target_scene:'play'}]},{scene_id:'play',world:{map:{asset_ref:'world'}}},{scene_id:'other'}]};
+ const prime=()=>cache.accept(cache.capture(ids),ids.map(scene_id=>({scene_id,framebuffer:frame})));prime();
+ let ticket=cache.capture(ids);cache.changed(ids,[{kind:'scene.background.set',scene_id:'play',mode:'black'}],document);
+ assert.equal(cache.get('title').stale,true);assert.equal(cache.get('play').stale,true);assert.equal(cache.get('other').stale,false);
+ cache.accept(ticket,ids.map(scene_id=>({scene_id,framebuffer:frame})));assert.equal(cache.get('play').stale,true);
+ prime();cache.changed(ids,[{kind:'map.base_colour.set',asset_id:'world',base_colour:'black'}],document);assert.equal(cache.get('title').stale,true);assert.equal(cache.get('play').stale,true);assert.equal(cache.get('other').stale,false);
+ prime();cache.changed(ids,[{kind:'scene.map.attach',scene_id:'play',map:{camera:{mode:'manual',position:{x:20,y:20}}}}],document);assert.equal(cache.get('title').stale,true);assert.equal(cache.get('other').stale,false);
+ prime();cache.changed(ids,[{kind:'map.base_colour.set',asset_id:'unused'}],document);assert.ok(ids.every(id=>!cache.get(id).stale));
+ const black=structuredClone(document);black.scenes[1].background={mode:'black'};cache.changed(ids,undefined,document,black);assert.equal(cache.get('play').stale,true);assert.equal(cache.get('title').stale,true);assert.equal(cache.get('other').stale,false);
+ prime();const blackMap={...document,map_assets:[{asset_id:'world',base_colour:'black'}]},whiteMap={...document,map_assets:[{asset_id:'world',base_colour:'white'}]};cache.changed(ids,undefined,whiteMap,blackMap);assert.equal(cache.get('play').stale,true);assert.equal(cache.get('title').stale,true);assert.equal(cache.get('other').stale,false);
+ prime();cache.changed(ids,undefined,{...document,project:{entry_scene:'play'}},{...document,project:{entry_scene:'title'}});assert.ok(ids.every(id=>!cache.get(id).stale));
+});

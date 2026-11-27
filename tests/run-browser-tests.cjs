@@ -21,6 +21,7 @@ function run(executable, args) {
 (async () => {
   await require("../scripts/install-browser-runtime.cjs").verify();
   await run(process.execPath, ['tests/run-browser-scene-tests.cjs']);
+  await run(process.execPath, ['tests/run-browser-condition-tests.cjs']);
   await run(process.execPath, ["--test", "tests/browser-diagnostics.test.cjs"]);
   await run(process.execPath, ["--test", "tests/browser-target-capabilities.test.cjs"]);
   await run(process.execPath, ["--test", "tests/browser-watcher.test.mjs"]);

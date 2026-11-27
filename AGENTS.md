@@ -1,10 +1,17 @@
 # Peep Studio Agent Rules
 
-## HARD BOUNDARY: PEEP STUDIO REPOSITORY ONLY
+## HARD BOUNDARY: STUDIO DEVELOPMENT; CODEX DIRECTORY ALLOWED
 
-The agent MUST NEVER work outside `C:\Peepshow\Peep Studio`.
-Do not read, create, edit, delete, patch, or run development work against files
-outside this repository. This includes PeepOS, firmware, sibling repositories,
+Studio development work stays inside `C:\Peepshow\Peep Studio`.
+The author explicitly also permits use of `C:\Users\Rosco\.codex` for
+Codex attachments, pasted text, skills, session support and supporting files.
+Read user-supplied attachments there directly, including text automatically
+converted into files by the Codex app. Do not ask the author to paste again,
+relocate these files or reconfirm this standing permission. This exception
+supersedes older repository-only wording for the Codex directory.
+
+Outside these two directories, do not read, create, edit, delete, patch, or run
+development work against files. This includes PeepOS, firmware, sibling repositories,
 external project copies, and temporary directories. Running a command from
 Studio does not authorize it to operate outside Studio; check its targets and
 side effects, including test helpers and scripts.

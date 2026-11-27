@@ -161,6 +161,13 @@ If the root event chain fails, tentative writes, State changes, queued work and
 buffered effects from that transaction roll back together. Earlier committed
 transactions are unaffected. Ending successfully with Stay is not rollback.
 
+Response and callable graphs are bounded directed acyclic graphs, not trees.
+Two or more branch edges may target the same later node to share a common tail.
+Only the selected branch is traversed and the shared tail executes once before
+the terminal. Convergence does not merge transactions, start another handler or
+alter event ordering. Cycles remain invalid, all nodes must be reachable, and
+existing node, path, action, decision, queue and whole-chain budgets still apply.
+
 ## 6. Shared triggers and precedence
 
 For an event, first select the current State's explicit handler. If absent, select

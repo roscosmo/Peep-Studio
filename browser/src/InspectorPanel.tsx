@@ -1,3 +1,4 @@
+import {PanelLeftClose,PanelRightClose} from "lucide-react";
 import {
   useEffect,
   useLayoutEffect,
@@ -32,27 +33,29 @@ function clamp(width: number, side: Side) {
 export function InspectorPanel({
   children,
   selectionKey,
+  onToggle,
 }: {
   children: ReactNode;
-  selectionKey: string;
+  selectionKey: string;onToggle?:()=>void;
 }) {
   return (
-    <ResizablePanel side="inspector" selectionKey={selectionKey}>
+    <ResizablePanel side="inspector" selectionKey={selectionKey} onToggle={onToggle}>
       {children}
     </ResizablePanel>
   );
 }
-export function ProjectPanel({ children }: { children: ReactNode }) {
-  return <ResizablePanel side="project">{children}</ResizablePanel>;
+export function ProjectPanel({ children,onToggle }: { children: ReactNode;onToggle?:()=>void }) {
+  return <ResizablePanel side="project" onToggle={onToggle}>{children}</ResizablePanel>;
 }
 function ResizablePanel({
   children,
   selectionKey,
   side,
+  onToggle,
 }: {
   children: ReactNode;
   selectionKey?: string;
-  side: Side;
+  side: Side;onToggle?:()=>void;
 }) {
   const preferenceKey = `peep-studio.${side === "project" ? "project" : "inspector"}-width`;
   const defaultWidth = side === "project" ? 320 : 390;
@@ -107,7 +110,7 @@ function ResizablePanel({
   return (
     <aside
       ref={panel}
-      className={side === "project" ? "project-pane" : "inspector"}
+      className={(side === "project" ? "project-pane" : "inspector")+(onToggle?" with-panel-heading":"")}
       aria-label={side === "project" ? "Project and emulator" : "Inspector"}
     >
       <div
@@ -180,6 +183,7 @@ function ResizablePanel({
           remember(value);
         }}
       />
+      {onToggle&&<div className="panel-heading"><span>{side==='project'?'PROJECT':'INSPECTOR'}</span><button title={side==='project'?'Hide project panel':'Hide inspector'} aria-label={side==='project'?'Toggle project panel':'Toggle inspector'} aria-expanded="true" onClick={onToggle}>{side==='project'?<PanelLeftClose size={20}/>:<PanelRightClose size={20}/>}</button></div>}
       <div
         ref={scroll}
         className={side === "project" ? "project-scroll" : "inspector-scroll"}

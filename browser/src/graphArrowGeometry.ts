@@ -1,3 +1,4 @@
+import {GRAPH_ARROW_LENGTH,GRAPH_ARROW_HALF_WIDTH} from './graphVisuals';
 import type { Point as EditorNodePosition } from "./model";
 
 type Point = EditorNodePosition;
@@ -68,15 +69,15 @@ export function incomingArrow(socket: EntrySocket, side: ArrowSide, ids: string[
   const allTips = [...tips, ...otherTips.map((point) => ({ point }))];
   const outward = { x: Math.cos(angle), y: Math.sin(angle) };
   // Crowding changes the fan, never the arrowhead dimensions.
-  const halfWidth = 6;
-  const base = { x: tip.x + outward.x * 10, y: tip.y + outward.y * 10 };
+  const halfWidth = GRAPH_ARROW_HALF_WIDTH;
+  const base = { x: tip.x + outward.x * GRAPH_ARROW_LENGTH, y: tip.y + outward.y * GRAPH_ARROW_LENGTH };
   const arrowPath = `M ${tip.x} ${tip.y} L ${base.x - outward.y * halfWidth} ${base.y + outward.x * halfWidth} L ${base.x + outward.y * halfWidth} ${base.y - outward.x * halfWidth} Z`;
   const routeTarget = peers.length === 1 ? tip : { x: tip.x + outward.x * 28, y: tip.y + outward.y * 28 };
   const leadPath = peers.length === 1 ? "" : ` L ${tip.x} ${tip.y}`;
 
   // Give each arrow a generous approach-side hit area, clipped at its neighbours'
   // bisectors. Overlapping HTML rectangles must not steal another arrow's click.
-  const center = { x: tip.x + outward.x * 10, y: tip.y + outward.y * 10 };
+  const center = { x: tip.x + outward.x * GRAPH_ARROW_LENGTH, y: tip.y + outward.y * GRAPH_ARROW_LENGTH };
   const box = { x: center.x - 18, y: center.y - 18, width: 36, height: 36 };
   let hitPolygon = [
     { x: box.x, y: box.y }, { x: box.x + 36, y: box.y },

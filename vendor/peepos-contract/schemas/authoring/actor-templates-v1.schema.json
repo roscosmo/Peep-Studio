@@ -34,6 +34,7 @@
               "properties": {"width": {"type": "integer", "minimum": 0}, "height": {"type": "integer", "minimum": 0}}},
             "instance": {"type": "object"}, "properties": {"type": "array"}, "objects": {"type": "array", "minItems": 1},
             "references": {"type": "array"}, "positions": {"type": "array"}, "selectors": {"type": "array"},
+            "alignment": {"type": "array"},
             "occupancy": {"type": "array"}, "interactions": {"type": "array"}, "outputs": {"type": "array"},
             "output_responses": {"type": "array"}, "state_overrides": {"type": "array"}, "writers": {"type": "array"}
           }},

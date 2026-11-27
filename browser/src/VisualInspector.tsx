@@ -1,3 +1,5 @@
+import {TextFields,InkPicker} from "./TextFields";
+import {SYSTEM_FONT,type FontAsset,type BakedText,type TextSpec} from "./fontAuthoring";
 import {SendValueFields} from './SendValueFields';
 import {ActionValueFields} from './ActionValueFields';
 import {hasTransitionFields} from './actionKinds';
@@ -58,6 +60,7 @@ export function NumberField({
       {label}
       <input
         type="number"
+        aria-label={label}
         value={draft}
         min={min}
         max={max}
@@ -76,13 +79,14 @@ export function NumberField({
     </label>
   );
 }
-export function ObjectInspector({
+export function ObjectInspector({fonts=[],bakedText,changeText,resizeText,busy=false,
   nameModes,
   doc,
   object,
   scene,
   edit,
 }: {
+  fonts?:FontAsset[];bakedText?:BakedText;changeText?:(spec:TextSpec)=>void;resizeText?:(box:{width:number;height:number})=>void;busy?:boolean;
   nameModes?:ObjectNameModes;
   doc: DocumentResult;
   object: SceneObject;
@@ -93,11 +97,10 @@ export function ObjectInspector({
   const [name, setName] = useState(resolvedName);
   useEffect(() => setName(resolvedName), [object.object_id,resolvedName]);
   const frames = doc.document.compiled_asset_frames ?? [];
-  const [text,setText]=useState(typeof object.text==='string'?object.text:'');
-  useEffect(()=>setText(typeof object.text==='string'?object.text:''),[object]);
   const geometry=(changes:Partial<SceneObject>)=>edit(s=>replacePlacement(s,object.object_id,changes));
   const textChange=(changes:Partial<SceneObject>)=>edit(s=>setPlacementText(s,object.object_id,changes));
   const size=(width:number,height:number)=>{
+    if((bakedText||object.kind==='text'&&typeof object.text==='string')&&resizeText){resizeText({width,height});return;}
     if(object.kind==='text'){textChange({width,height});return;}
     const b=normalizePrimitiveBounds(object.kind as Parameters<typeof normalizePrimitiveBounds>[0],{x:object.defaults.x,y:object.defaults.y,width,height});
     geometry({width:b.width,height:b.height,defaults:{...object.defaults,x:b.x,y:b.y}});
@@ -106,7 +109,7 @@ export function ObjectInspector({
     edit((s) => [objectProperties(s, object.object_id, p)]);
   return (
     <>
-      <h2>{object.kind==='sprite'?(object.animation_ref?'Animation':'Sprite'):object.kind==='text'?'Text':object.kind.includes('rect')?'Rectangle':object.kind==='line'?'Line':'Oval'}</h2>
+      <h2>{bakedText?'Text':object.kind==='sprite'?(object.animation_ref?'Animation':'Sprite'):object.kind==='text'?'Text':object.kind.includes('rect')?'Rectangle':object.kind==='line'?'Line':'Oval'}</h2>
       <label>
         Name
         <input
@@ -129,7 +132,7 @@ export function ObjectInspector({
           }}
         />
       </label>
-      {object.kind==='sprite'&&<><label>
+      {object.kind==='sprite'&&!bakedText&&<><label>
         Sprite
         <select
           value={
@@ -160,12 +163,9 @@ export function ObjectInspector({
         </select>
       </label>
       <label>Animation<select value={object.animation_ref??''} onChange={e=>{const id=e.target.value;edit((s,d)=>{if(!id)return[{kind:'object.clear_animation',scene_id:s.scene_id,object_id:object.object_id}];const clip=d.document.animations?.find(a=>a.animation_id===id),frame=d.document.compiled_asset_frames?.find(f=>f.frame_id===clip?.frame_refs[0]);if(!frame)throw Error('Animation frame is missing.');return [...assignSprite(s,object.object_id,frame),{kind:'object.bind_animation',scene_id:s.scene_id,object_id:object.object_id,animation_ref:id}];});}}><option value="">None</option>{doc.document.animations?.map(c=><option key={c.animation_id} value={c.animation_id}>{c.display_name??c.animation_id}</option>)}</select></label></>}
-      {object.kind==='text'&&<>
-        {typeof object.text==='string'?<label>Text<textarea value={text} maxLength={256} onChange={e=>setText(e.target.value)} onBlur={()=>{if(text&&text!==object.text)textChange({text});}}/></label>:<p>Bound text</p>}
-        <NumberField label="Text scale" min={1} max={8} value={object.scale??1} change={scale=>textChange({scale})}/>
-        <label>Alignment<select value={object.alignment??'left'} onChange={e=>textChange({alignment:e.target.value as 'left'|'center'|'right'})}>{['left','center','right'].map(v=><option key={v}>{v}</option>)}</select></label>
-      </>}
-      {object.kind!=='sprite'&&<div className="field-pair"><NumberField label="Width" min={1} max={168} value={object.width} change={w=>size(w,object.height)}/><NumberField label="Height" min={1} max={144} value={object.height} change={h=>size(object.width,h)}/></div>}
+      {(object.kind==='text'&&typeof object.text==='string'||bakedText)&&changeText&&<TextFields busy={busy} value={bakedText??{text:typeof object.text==='string'?object.text:'',fontId:SYSTEM_FONT,size:object.scale??1,alignment:object.alignment??'left'}} fonts={fonts} change={changeText}/>}
+      {object.kind==='text'&&typeof object.text!=='string'&&<><p>Bound text · PeepOS system font</p><NumberField label="Text scale" min={1} max={8} value={object.scale??1} change={scale=>textChange({scale})}/><label>Alignment<select value={object.alignment??'left'} onChange={e=>textChange({alignment:e.target.value as 'left'|'center'|'right'})}>{['left','center','right'].map(v=><option key={v}>{v}</option>)}</select></label></>}
+      {(object.kind!=='sprite'||bakedText)&&<div className="field-pair"><NumberField label="Width" min={1} max={168} value={object.width} change={w=>size(w,object.height)}/><NumberField label="Height" min={1} max={144} value={object.height} change={h=>size(object.width,h)}/></div>}
       {shapeKindWithFill(object.kind,true)&&<label className="check-field"><input type="checkbox" checked={object.kind.startsWith('filled_')} onChange={e=>edit(s=>[{kind:'object.set_kind',scene_id:s.scene_id,object_id:object.object_id,object_kind:shapeKindWithFill(object.kind,e.target.checked)!}])}/>Filled</label>}
       {object.kind==='line'&&<label>Direction<select value={object.line_direction??'down_right'} onChange={e=>geometry({line_direction:e.target.value as 'up_right'|'down_right'})}><option value="down_right">↘</option><option value="up_right">↗</option></select></label>}
       <div className="field-pair">
@@ -188,7 +188,7 @@ export function ObjectInspector({
         />
         Visible
       </label>
-      <label className="check-field"><input type="checkbox" checked={object.defaults.inverted??false} onChange={e=>change({inverted:e.target.checked})}/>Inverted</label>
+      <InkPicker white={object.defaults.inverted??false} change={inverted=>change({inverted})}/>
       <label>Layer<select value={object.layer} onChange={e=>geometry({layer:e.target.value})}>{['BACKGROUND','SCENE','UI'].map(l=><option key={l}>{l}</option>)}</select></label>
       <NumberField label="Order" min={0} max={255} value={object.z_order} change={z_order=>geometry({z_order})}/>
       <button className="danger" onClick={()=>edit(s=>[{kind:'object.delete',scene_id:s.scene_id,object_id:object.object_id}])}>Delete artwork</button>

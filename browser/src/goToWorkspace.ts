@@ -1,3 +1,4 @@
+import {cloneLayout} from './layout';
 import type {Command,Scene,DocumentResult,Route} from './model';
 import type {Layout,GoToDraft} from './layout';
 import {connectedResponseNodes,WORKSPACE_MACHINE,workspaceScene} from './logicWorkspace';
@@ -7,7 +8,7 @@ export function exitMachines(scene:Scene,id:string){return [...new Set(scene.mac
 /** Snapshot a now detached declaration before using its public deletion command.
  * Routes within a staged group keep their exact response nodes and actions. */
 export function stageDetachedGoTos(before:Scene,after:Scene,layout:Layout):{layout:Layout;commands:Command[]}{
- const next=structuredClone(layout),commands:Command[]=[],rewrites=new Map<string,Route>();
+ const next=cloneLayout(layout),commands:Command[]=[],rewrites=new Map<string,Route>();
  for(const exit of sceneExits(before))if(exitMachines(before,exit.scene_exit_id).length&&!exitMachines(after,exit.scene_exit_id).length){
   const id=exit.scene_exit_id;
   ((next.goToDrafts??={})[before.scene_id]??={})[id]={name:exitName(before,exit,next.sceneExitNames),target:exit.target_scene,position:next.scenes[before.scene_id]?.exitNodes?.[id]??{x:850,y:100}};
@@ -24,7 +25,7 @@ export function readyGoToDrafts(scene:Scene,layout:Layout){
  return Object.entries(layout.goToDrafts?.[scene.scene_id]??{}).filter(([id,draft])=>draft.target&&((draft.connections??[]).some(w=>pendingGoToActive(scene,w)&&scene.machine_logic.routes.some(r=>r.route_id===w.routeId&&r.machine_ref!==WORKSPACE_MACHINE))||exitMachines(scene,id).length>0));
 }
 export function promoteGoToDraft(scene:Scene,layout:Layout,id:string,draft:GoToDraft,publicId:string){
- const next=structuredClone(layout),commands=finishPendingGoTo(scene,draft,publicId),byRoute=new Map(commands.map(c=>[(c.route as {route_id:string}).route_id,c]));
+ const next=cloneLayout(layout),commands=finishPendingGoTo(scene,draft,publicId),byRoute=new Map(commands.map(c=>[(c.route as {route_id:string}).route_id,c]));
  // A previously attached group preserves exact branch identities while staged.
  for(const route of scene.machine_logic.routes){const rewritten=structuredClone((byRoute.get(route.route_id)?.route??route) as typeof route);let changed=false;
   for(const node of rewritten.response?.nodes??[])if(node.scene_exit_ref===id){node.scene_exit_ref=publicId;node.target_scene=draft.target;changed=true;}
@@ -38,7 +39,7 @@ export function promoteGoToDraft(scene:Scene,layout:Layout,id:string,draft:GoToD
  return {commands:[...byRoute.values()],layout:next};
 }
 export function deriveGoToOwners(doc:DocumentResult,layout:Layout){
- const next=structuredClone(layout);
+ const next=cloneLayout(layout);
  for(const source of doc.document.scenes){const scene=workspaceScene(source,next.logicWorkspaces?.[source.scene_id]),owners:Record<string,string>={};
   for(const exit of sceneExits(scene)){const machines=exitMachines(scene,exit.scene_exit_id);if(machines.length===1)owners[exit.scene_exit_id]=machines[0];}
   ((next.goToOwners??={})[scene.scene_id])=owners;

@@ -1,0 +1,17 @@
+"use strict";
+const fs=require('node:fs'),assert=require('node:assert/strict'),{app}=require('electron');
+module.exports=async function(win){
+ const js=s=>win.webContents.executeJavaScript(s),samples=[];
+ const sample=async(label)=>{const metric=app.getAppMetrics().find(m=>m.pid===win.webContents.getOSProcessId());const data=await js(`({heap:performance.memory?{used:performance.memory.usedJSHeapSize,total:performance.memory.totalJSHeapSize}:null,diagnostics:globalThis[Symbol.for('peep-studio.diagnostics.v1')].snapshot()})`);samples.push({label,memory:metric?.memory,...data});fs.writeFileSync('dist-test/browser/preview-soak.json',JSON.stringify(samples,null,2));console.log('SOAK '+label+' '+JSON.stringify(metric?.memory));};
+ await js(`(async()=>{const {BrowserRuntime,PreviewHost,placement,model}=await import('/test-host.mjs');const runtime=new BrowserRuntime();await runtime.initialize();const root=(await runtime.transport('project.allocate')).root;let doc=await runtime.rpc('project.create',{path:root,execution_semantics:'terminal_order_v1'});const made=placement.createPlacement(doc.document.scenes[0],doc,{tool:'rectangle',start:{x:20,y:20},end:{x:28,y:28}});doc=await runtime.rpc('project.apply_commands',{project_revision:doc.project_revision,commands:made.commands});const trigger=model.addTrigger(doc.document.scenes[0],'start','BUTTON_A','press');doc=await runtime.rpc('project.apply_commands',{project_revision:doc.project_revision,commands:trigger.commands});doc=await runtime.rpc('project.apply_commands',{project_revision:doc.project_revision,commands:[model.connectRoute(doc.document.scenes[0],trigger.id,'start')]});const host=new PreviewHost(runtime);await host.unlock();globalThis.soak={runtime,host,doc};await host.start(doc,'main');})()`);
+ await sample('started');
+ for(let batch=0;batch<30;batch++){
+  await js(`(async()=>{for(let i=0;i<100;i++){const generation=soak.host.capture('BUTTON_A',true);await soak.host.input('BUTTON_A',true,generation);soak.host.capture('BUTTON_A',false);await soak.host.input('BUTTON_A',false,generation);await soak.host.advance(250);}})()`);await sample('ticks_'+(batch+1)*100);
+ }
+ await js(`(()=>{const rpc=soak.runtime.rpc.bind(soak.runtime);soak.savedRpc=rpc;soak.runtime.rpc=async(...args)=>{const result=await rpc(...args);if(args[0].startsWith('project.preview_'))soak.lastPreview=result;return result;};soak.resetsBeforeStop=globalThis[Symbol.for('peep-studio.diagnostics.v1')].snapshot().counters['preview.resets'];})()`);
+ await js('soak.host.stop()');await sample('stopped');
+ const retained=await js(`(async()=>{if(soak.host.snapshot!==null)throw Error('Client snapshot was not cleared');soak.host.snapshot=soak.lastPreview;soak.host.paused=true;const resumed=await soak.host.resume();const resets=globalThis[Symbol.for('peep-studio.diagnostics.v1')].snapshot().counters['preview.resets'];if(resets!==soak.resetsBeforeStop)throw Error('Unexpected reset');await soak.host.stop();return !!resumed.objects?.length;})()`);assert.equal(retained,true);await sample('backend_preview_resumed_after_studio_stop_without_reset');
+ await js('soak.runtime.close();delete globalThis.soak');await new Promise(r=>setTimeout(r,1000));await sample('worker_closed');
+ assert.equal(samples.at(-1).diagnostics.gauges['worker.instances'],0);
+ console.log('PASS preview soak: 3000 PreviewHost advances and 6000 input operations, stop and worker disposal');
+};

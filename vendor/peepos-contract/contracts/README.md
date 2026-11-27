@@ -1,6 +1,11 @@
 # PeepOS contract snapshot for Studio
 
 Read this file first, then the
+[API159 visual placement and Scene background contract](../docs/03%20Engine%20API/Studio_API159_Visual_Placement_and_Scene_Backgrounds.md),
+which defines semantic cell alignment, white/black non-map canvases and
+full-viewport map base colour. Then read the
+[API158 branch convergence contract](../docs/03%20Engine%20API/Studio_API158_Branch_Convergence.md),
+which defines bounded graph joins and shared-tail execution. Then read the
 [API157 received values and callable bindings contract](../docs/03%20Engine%20API/Studio_API157_Received_Values_and_Callable_Bindings.md),
 which defines typed received comparisons/forwarding and ordinary/reusable
 visual/Facing bindings. Then read the

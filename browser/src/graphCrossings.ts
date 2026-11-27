@@ -15,4 +15,4 @@ export function graphCrossings(id:string,points:Point[],peers:{id:string;points:
   }
  }return hits;
 }
-export function jumpPath(p:Point,horizontal:boolean){return horizontal?`M${p.x-8} ${p.y} A8 8 0 0 1 ${p.x+8} ${p.y}`:`M${p.x} ${p.y-8} A8 8 0 0 1 ${p.x} ${p.y+8}`;}
+export function jumpPath(p:Point,horizontal:boolean,radius=8){return horizontal?`M${p.x-radius} ${p.y} A${radius} ${radius} 0 0 1 ${p.x+radius} ${p.y}`:`M${p.x} ${p.y-radius} A${radius} ${radius} 0 0 1 ${p.x} ${p.y+radius}`;}

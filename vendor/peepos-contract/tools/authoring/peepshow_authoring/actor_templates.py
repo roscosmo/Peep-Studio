@@ -72,10 +72,22 @@ def capture(scene, catalogs, identity):
         {f'@visual{i}': o['object_id'] for i, o in enumerate(objects)},
         {f'@ref{i}': r['reference_id'] for i, r in enumerate(a['refs'])},
         {f'@selector{i}': r['selector_id'] for i, r in enumerate(a['selectors'])}, a['config']['asset_ref'])
+    entity = next((e for e in scene.get('world', {}).get('entities', [])
+                   if e.get('entity_id') == identity), {})
+    alignment = []
+    if entity.get('visual_alignment'):
+        alignment.append(dict(primary=True, object_ref=entity['visual_ref'],
+                              **entity['visual_alignment']))
+    for binding in entity.get('visual_bindings', []):
+        semantic = {k:v for k,v in binding.items()
+                    if k in ('horizontal', 'vertical', 'nudge_x', 'nudge_y')}
+        if semantic:
+            alignment.append(dict(primary=False, object_ref=binding['object_ref'],
+                                  **semantic))
     body = dict(properties=property_defaults(a),
         geometry={k: a['placement'].get(k, 0) for k in ('width', 'height')},
         instance=deepcopy(a['instance']), objects=objects, references=a['refs'],
-        positions=a['positions'], selectors=a['selectors'],
+        positions=a['positions'], alignment=alignment, selectors=a['selectors'],
         occupancy=[r for r in a['config']['occupancy'] if r['entity_ref'] == a['instance']['entity']['owner_id']],
         interactions=[r for r in g.get('interactables', []) if r['instance_ref'] == identity],
         outputs=[r for r in s.get('outgoing', []) if r['instance_ref'] == identity],
@@ -303,7 +315,9 @@ def validate(project, scenes, catalogs, *, frames=None, animations=None, audio=N
         require(type(t['template_id']) is str and STABLE_ID.fullmatch(t['template_id']) and t['template_id'] not in ids, 'Duplicate/invalid template identity')
         ids.add(t['template_id'])
         require(type(t['display_name']) is str and 0 < len(t['display_name']) <= 96, 'Invalid template display name')
-        require(type(t['components']) is dict and set(t['components']) == set(FIELDS), 'Malformed template components')
+        require(type(t['components']) is dict and
+                set(t['components']) in (set(FIELDS), set(FIELDS) | {'alignment'}),
+                'Malformed template components')
         body = t['components']
         require(type(t['grid']) is dict and set(t['grid']) == {'width','height'} and
                 all(type(v) is int and v > 0 for v in t['grid'].values()), 'Invalid template grid')
@@ -311,6 +325,8 @@ def validate(project, scenes, catalogs, *, frames=None, animations=None, audio=N
                 all(type(v) is int and v >= 0 for v in body['geometry'].values()), 'Invalid actor geometry')
         require(all(type(body[k]) is list for k in FIELDS if k not in ('geometry','instance')),
                 'Actor component groups must be arrays')
+        require('alignment' not in body or type(body['alignment']) is list,
+                'Actor alignment must be an array')
         require(body['objects'] and body['positions'] and type(body['instance']) is dict and
                 body['instance']['instance_id'] == '@self', 'Missing actor members')
         require(type(t['behavior']) is dict and t['behavior']['behavior_id'] == body['instance']['behavior_ref'],
@@ -358,6 +374,10 @@ def validate(project, scenes, catalogs, *, frames=None, animations=None, audio=N
         expected = resolved(definition(project, p['template_ref']), p)
         actual, _, _, actual_grid = capture(by_scene[p['scene_id']], catalogs, p['instance_ref'])
         require(actual_grid == definition(project,p['template_ref'])['grid'], 'Linked template grid differs from its Scene')
+        # Alignment is retained authoring source. Its lowered world positions are
+        # already compared below as part of the executable actor assembly.
+        actual.pop('alignment', None)
+        expected.pop('alignment', None)
         require(actual == expected, f'{p["scene_id"]}/{p["instance_ref"]}: linked setup changed; use an explicit override or Make independent')
 
 

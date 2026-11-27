@@ -1,3 +1,4 @@
+import {cloneLayout} from './layout';
 import {nextId,type Scene,type Route,type Point,type Command,type DocumentResult} from './model';
 import {addMoveAction,updateMoveAction,removeMoveAction,moveActions,actionPhaseForEdge,type MoveAction} from './visualAuthoring';
 import {actionFractions,actionInsertion,type Layout,placeInsertedAction,actionEdgeForSource,setActionPositions} from './layout';
@@ -6,12 +7,17 @@ import {behaviorSelection} from './behaviorAuthoring';
 import {targetActionAllowed} from './targetCapabilities';
 import {definitionFor,updateFlowDefinition} from './flowAuthoring';
 import {flowPorts,wireFlow} from './flowGraph';
-import {setFlowAction,type FlowAction} from './flowActions';
+import {flowExecutionContext,setFlowAction,type FlowAction} from './flowActions';
 export type StagedAction={position:Point;value:Record<string,unknown>;context?:'typed_callable_flow'};
 export type ActionOrigin={routeId:string;nodeId:string;index:number;edgeId?:string};
 export type ActionTarget={edgeId:string;fraction:number;flow?:{alias:string;source:string;port:string;point:Point}};
+export function sameFlowActionSlot(def:import('./model').FlowDefinition,nodeId:string,source:string,port:string){
+ if(source==='join'&&port===nodeId)return true;
+ const incoming=[...(def.root===nodeId?[{source:'entry',port:'next'}]:[]),...def.nodes.flatMap(n=>flowPorts(n).filter(p=>p.next===nodeId).map(p=>({source:n.node_id,port:p.id})))];
+ return incoming.length===1&&incoming[0].source===source&&incoming[0].port===port;
+}
 export function placeStagedAction(layout:Layout,sceneId:string,point:Point,value:Record<string,unknown>={kind:'studio.unconfigured',_studioDraft:true}){
- const next=structuredClone(layout),workspace=(next.logicWorkspaces??={})[sceneId]??=emptyWorkspace();
+ const next=cloneLayout(layout),workspace=(next.logicWorkspaces??={})[sceneId]??=emptyWorkspace();
  const actions=workspace.actions??={},id=nextId('draft_action',Object.keys(actions));actions[id]={position:{...point},value:structuredClone(value)};return {id,layout:next};
 }
 export function actionEditingScene(scene:Scene,id:string,draft:StagedAction){
@@ -27,13 +33,13 @@ export function editedStagedAction(scene:Scene,id:string,commands:Command[]):Rec
 export function insertStagedAction(scene:Scene,layout:Layout,target:ActionTarget,value:Record<string,unknown>,origin?:ActionOrigin,doc?:DocumentResult){
  if(target.flow){
   if(!doc)throw Error('The flowchart context is unavailable.');
-  if(!['studio.unconfigured','unconfigured'].includes(String(value.kind))&&!targetActionAllowed(String(value.kind),'typed_callable_flow'))throw Error('This action is not supported inside a callable flow. Its configuration is preserved.');
   const {alias,source,port,point}=target.flow,definition=definitionFor(doc,scene,alias);if(!definition)throw Error('This flowchart no longer exists.');
-  const copy=structuredClone(definition),next=source==='entry'?copy.root:flowPorts(copy.nodes.find(n=>n.node_id===source)!).find(p=>p.id===port)?.next;if(!next)throw Error('This flow path no longer exists.');
+  if(!['studio.unconfigured','unconfigured'].includes(String(value.kind))&&!targetActionAllowed(String(value.kind),flowExecutionContext(scene,definition)))throw Error('This action is not supported in this flowchart’s execution context. It remains staged with its configuration preserved.');
+  const copy=structuredClone(definition),next=source==='join'?port:source==='entry'?copy.root:flowPorts(copy.nodes.find(n=>n.node_id===source)!).find(p=>p.id===port)?.next;if(!next)throw Error('This flow path no longer exists.');
   const id=nextId('action',copy.nodes.map(n=>n.node_id));copy.nodes.push({node_id:id,kind:'actions',actions:[],next});const wired=wireFlow(copy,source,port,id);
   let staged=structuredClone(scene);const before:Command[]=[];if(origin){before.push(...removeMoveAction(staged,origin.routeId,origin.nodeId,origin.index));for(const c of before)if(c.kind==='scene.response.set'){const r=c.route as Route;staged.machine_logic.routes=staged.machine_logic.routes.map(old=>old.route_id===r.route_id?r:old);}}
   const commands=updateFlowDefinition(staged,alias,wired);for(const c of commands)if(c.kind==='scene.machines.set')staged.machine_logic=c.machine_logic as Scene['machine_logic'];
-  return {commands:[...before,...commands,...setFlowAction(doc,staged,wired,id,0,(()=>{const action={...value} as FlowAction;delete action._studioDraft;if(action.kind==='studio.unconfigured')action.kind='unconfigured';return action;})())],selection:{kind:'flow' as const,id:alias,nodeId:id},layout:(current:Layout,_result:DocumentResult)=>{const next=structuredClone(current);next.scenes[scene.scene_id]??={machines:{},states:{}};(next.scenes[scene.scene_id].flows??={})[alias+'.node.'+id]={x:Math.max(0,point.x-20),y:Math.max(40,point.y-24)};return next;}};
+  return {commands:[...before,...commands,...setFlowAction(doc,staged,wired,id,0,(()=>{const action={...value} as FlowAction;delete action._studioDraft;if(action.kind==='studio.unconfigured')action.kind='unconfigured';return action;})())],selection:{kind:'flow' as const,id:alias,nodeId:id},layout:(current:Layout,_result:DocumentResult)=>{const next=cloneLayout(current);next.scenes[scene.scene_id]??={machines:{},states:{}};(next.scenes[scene.scene_id].flows??={})[alias+'.node.'+id]={x:Math.max(0,point.x-20),y:Math.max(40,point.y-24)};return next;}};
  }
  if(value.kind==='unconfigured')value={...value,kind:'studio.unconfigured',_studioDraft:true};
  const routeId=target.edgeId.split(':')[1],phase=actionPhaseForEdge(target.edgeId),route=scene.machine_logic.routes.find(r=>r.route_id===routeId);

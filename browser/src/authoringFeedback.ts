@@ -1,3 +1,4 @@
+import {backgroundGuidance} from './sceneBackground';
 import {collisionOccupancyCount,gridDestinations,gridEntities} from "./gridAuthoring";
 import type {GoToDraft} from './layout';
 import {
@@ -98,6 +99,7 @@ export function sceneForIssue(document:DocumentResult,issue:Issue){
 export function describeSceneIssue(document:DocumentResult,issue:Issue,names:Record<string,string>={}):ObjectReferenceIssue{
  if(/entry_scene/.test(issue.path??'')&&!document.document.project?.entry_scene)return {...issue,message:'Connect Egg entry to a Scene before Run or Build.',guidance:document.document.scenes.length?'In Scene flow, connect Egg entry to the Scene where the game should start.':'Place a Scene in Scene flow, then connect Egg entry to it.',packageEntry:true,technical:[issue]};
  const scene=sceneForIssue(document,issue);if(!scene)return issue;
+ if(issue.code==='AUTHORING_BACKGROUND_INCOMPLETE')return {...issue,message:`${scene.display_name}: check the game background before Run or Build.`,guidance:backgroundGuidance(scene),technical:[issue]};
  if(issue.code==='AUTHORING_REFERENCE_UNRESOLVED'&&issue.path?.endsWith('.target_scene')){
   const exits=(scene.scene_exits??[]) as {scene_exit_id:string;display_name:string;target_scene:string}[];
   const token=issue.path.match(/\.scene_exits\[([^\]]+)\]/)?.[1];

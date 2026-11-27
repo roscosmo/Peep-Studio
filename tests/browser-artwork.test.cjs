@@ -97,3 +97,13 @@ test("explicit extra-colour assignments override legacy nearest-colour recipes",
  assert.equal(convertArtwork(raw,1,1,settings).data[0],255);
  assert.equal(convertArtwork(raw,1,1,{...settings,colourTones:{"081b20":0}}).data[0],0);
 });
+
+test("history isolates mutable artwork settings while preserving image versions through undo and reopen",async()=>{
+ const {cloneLayout}=require('../dist-test/browser-model/layout.js');
+ const initial=emptyLayout();initial.artworkSources={sprite:{source_base64:'iVBORw0KGgo'+'A'.repeat(1024),settings:{...defaultConversion(),palette:[[1,2,3]],tones:[0]},slice:{width:16,height:16,marginX:0,marginY:0,spacingX:0,spacingY:0}}};
+ const h=new EditHistory();h.reset(initial);const changed=cloneLayout(h.layout);changed.artworkSources.sprite.settings.threshold=200;changed.artworkSources.sprite.settings.palette[0][0]=100;h.record('backend',changed);changed.artworkSources.sprite.settings.threshold=1;
+ assert.equal(h.layout.artworkSources.sprite.settings.threshold,200);assert.equal(initial.artworkSources.sprite.settings.threshold,128);h.finish('undo');assert.equal(h.layout.artworkSources.sprite.settings.threshold,128);assert.deepEqual(h.layout.artworkSources.sprite.settings.palette,[[1,2,3]]);h.finish('redo');assert.equal(h.layout.artworkSources.sprite.settings.threshold,200);h.layout.artworkSources.sprite.settings.threshold=42;assert.equal(h.peek('undo').after.artworkSources.sprite.settings.threshold,200);h.finish('undo');
+ const pixels=cloneLayout(h.layout);pixels.artworkSources.sprite.source_base64+='A';h.markSaved();h.record('layout',pixels);assert.equal(h.dirty,true);h.markSaved();assert.equal(h.dirty,false);h.finish('undo');assert.equal(h.dirty,true);assert.equal(h.layout.artworkSources.sprite.source_base64,initial.artworkSources.sprite.source_base64);h.finish('redo');assert.equal(h.dirty,false);
+ const removed=cloneLayout(h.layout);delete removed.artworkSources.sprite;h.record('backend',removed);h.finish('undo');assert.equal(h.layout.artworkSources.sprite.source_base64,pixels.artworkSources.sprite.source_base64);h.finish('redo');assert.equal(h.layout.artworkSources.sprite,undefined);h.finish('undo');const branch=cloneLayout(h.layout);branch.artworkSources.sprite.settings.gamma=1.5;h.record('backend',branch);assert.equal(h.canRedo,false);
+ const zip=new Uint8Array(22);new DataView(zip.buffer).setUint32(0,0x06054b50,true);const reopened=await openArchive(saveArchive(zip,h.layout));assert.deepEqual(reopened.layout,h.layout);
+});

@@ -23,6 +23,12 @@ app.whenReady().then(async()=>{try{
  const discovery=await js(`new Promise((resolve,reject)=>{const worker=new Worker(new URL('peepos/${pin.revision}/worker.js',location.href),{type:'module'});const timer=setTimeout(()=>{worker.terminate();reject(Error('Discovery timeout'));},30000);worker.onerror=e=>{clearTimeout(timer);worker.terminate();reject(Error(e.message));};worker.onmessage=({data})=>{clearTimeout(timer);worker.terminate();if(data.error)reject(Error(JSON.stringify(data.error)));else resolve(data.result);};worker.postMessage({id:1,kind:'init'});})`);
  assert.equal(discovery.hello.service_api_version,pin.api);assert.equal(discovery.hello.protocol_version,pin.protocol);assert.equal(discovery.manifest.backend_source_commit,pin.revision);assert.equal(discovery.manifest.contract_snapshot_revision,pin.revision);
  if(pin.api>=154)assert.equal(discovery.hello.target_authoring.package_requirements.minimum_visual_objects_per_scene,0);
+ if(pin.api>=159){
+  assert.equal(discovery.hello.authoring_foundation.scene_background.command,'scene.background.set');
+  assert.equal(discovery.hello.authoring_foundation.actor_editing.visual_alignment.primary_field,'world.entities[].visual_alignment');
+  assert.equal(discovery.hello.scene_machines.event_responses.branch_convergence,true);
+  assert.equal(discovery.hello.execution_semantics.contracts.terminal_order_v1.callable_flows.multiple_incoming_edges,true);
+ }
  if(pin.api>=157){
   assert.ok(discovery.hello.authoring_foundation.scene_lifecycle.commands.includes('scene.delete'));
   assert.equal(discovery.hello.scene_thumbnails.scene_filter.field,'scene_id');
@@ -50,10 +56,20 @@ app.whenReady().then(async()=>{try{
  fs.mkdirSync('dist-test/browser',{recursive:true});fs.writeFileSync('dist-test/browser/website-discovery.json',JSON.stringify(discovery.hello,null,2));
 
  await wait(`document.querySelector('button[aria-label="New project"]')&&!document.querySelector('button[aria-label="New project"]').disabled`);
+ if(process.env.STUDIO_TEST_HEADER==='1'){await require('./browser-header-ui.cjs')(w);assert.deepEqual(failures,[]);assert.deepEqual(external,[]);app.exit(0);return;}
+ if(process.env.STUDIO_GENERATE_FONT==='1'){await require('./browser-system-font-resource.cjs')(w);app.exit(0);return;}
  await js(`document.querySelector('button[aria-label="New project"]').click()`);
  await wait(`document.querySelector('footer')?.textContent.includes('New project')`);
+ if(process.env.STUDIO_TEST_FONTS==='1'){await require('./browser-fonts-ui.cjs')(w);assert.deepEqual(failures,[]);assert.deepEqual(external,[]);app.exit(0);return;}
+ if(process.env.STUDIO_TEST_ARTWORK_HISTORY==='1'){await require('./browser-artwork-history-ui.cjs')(w);app.exit(0);return;}
+ if(process.env.STUDIO_TEST_SESSION_LIFECYCLE==='1'){await require('./browser-session-lifecycle-ui.cjs')(w);app.exit(0);return;}
+ if(process.env.STUDIO_TEST_CRASH_RECOVERY==='1'){await require('./browser-crash-recovery-ui.cjs')(w);app.exit(0);return;}
+ if(process.env.STUDIO_TEST_BACKGROUND_UI==='1'){await require('./browser-background-ui.cjs')(w);assert.deepEqual(failures,[]);assert.deepEqual(external,[]);app.exit(0);return;}
  if(process.env.STUDIO_TEST_API154==='1'){await require('./browser-api154-ui.cjs')(w);assert.deepEqual(failures,[]);assert.deepEqual(external,[]);app.exit(0);return;}
  if(process.env.STUDIO_TEST_SCENE_DELETE_UI==='1'){await require('./browser-scene-delete-ui.cjs')(w);assert.deepEqual(failures,[]);assert.deepEqual(external,[]);app.exit(0);return;}
+ if(process.env.STUDIO_TEST_FLOW_WIRES_UI==='1'){await require('./browser-flow-wire-gestures-ui.cjs')(w);assert.deepEqual(failures,[]);assert.deepEqual(external,[]);app.exit(0);return;}
+ if(process.env.STUDIO_TEST_FLOW_OVERHAUL_UI==='1'){await require('./browser-condition-joins-ui.cjs')(w);await require('./browser-flow-overhaul-ui.cjs')(w);assert.deepEqual(failures,[]);assert.deepEqual(external,[]);app.exit(0);return;}
+ if(process.env.STUDIO_TEST_CONDITION_JOINS_UI==='1'){await require('./browser-condition-joins-ui.cjs')(w);assert.deepEqual(failures,[]);assert.deepEqual(external,[]);app.exit(0);return;}
  if(process.env.STUDIO_TEST_STAGED_ACTIONS_UI==='1'){await require('./browser-staged-actions-ui.cjs')(w);assert.deepEqual(failures,[]);assert.deepEqual(external,[]);app.exit(0);return;}
  if(process.env.STUDIO_TEST_LOGIC_WORKSPACE_UI==='1'){await require('./browser-logic-workspace-ui.cjs')(w);assert.deepEqual(failures,[]);assert.deepEqual(external,[]);app.exit(0);return;}
  if(process.env.STUDIO_TEST_GOTO_UNFINISHED_UI==='1'){await require('./browser-goto-before-config-ui.cjs')(w);assert.deepEqual(failures,[]);assert.deepEqual(external,[]);app.exit(0);return;}

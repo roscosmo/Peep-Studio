@@ -124,3 +124,65 @@ Reuse the configured Go to Scene node's destination text as its link into destin
 ## Action staging and insertion — 25 November 2026
 
 Staged and transition actions share ActionDiamond's SVG face, icon, selected outline and unfinished treatment. Canvas placement and dragging use that same diamond; do not introduce an inspector-based placement control or a separate staged-node design. Labels retain the existing selection/hover policy. Dragging near an executable path shows the existing insertion circle plus its execution number before release. An uncommitted preview does not author a connection. Escape/cancel restores the original position. Expanded flow paths can receive the same configured diamond; the preview does not resize the flow or change its saved internal layout. Inspected captures: dist-test/browser/staged-actions/01-insertion-preview.png, 02-ordered-on-transition.png and 06-place-first-inside-flow.png. These are automated desktop-browser evidence, not new author visual approval or tablet qualification.
+
+
+## Condition/join implementation evidence — 26 November 2026
+
+Flow internals now use the shared routed connector painter and shared arrow dimensions: blue 2.5 workspace-pixel lines, 8/5 dashes, 3.5 selected width, a filled 10-by-12 arrow and rounded bends. Internal SVG drawing-scale compensation preserves the same size as outer routes. Ordinary outer Logic dash values now use the shared token. A real join has a filled dot, separate incoming branches and one common directional approach. Unconnected intersections use the shared cleared jump bridge; no dot is inferred from proximity. Node/socket layout stays authored, with no automatic rearrangement. Selection permits internal editing at 200%; below it, internal content remains an overview without hidden interactive controls.
+
+Inspected fresh-project captures: dist-test/browser/condition-joins/02-real-join.png and 04-dark-boolean-condition.png. Node movement, zoom, cancellation and first/last disconnection have automated coverage. These are implementation evidence, not author visual approval. Inner per-section bend manipulation and broader context/tablet qualification remain separate; see browser/CONDITIONS_AND_JOINS.md.
+
+
+## Flowchart line scale — author correction, 26 November 2026
+
+The author found internal connectors too chunky at the zoom required to edit flows. Reuse the shared line grammar in local SVG units, letting stroke, dashes, arrows, bridges and join dots scale with the internal nodes. Do not counter-scale these decorations to outer workspace dimensions. Preserve the larger invisible hit areas for selection, wiring and staged-action drops. This correction supersedes the equal-workspace-size wording above.
+
+
+## Direct flow arrows and boundary exits — author correction, 26 November 2026
+
+The author rejected the contextual Disconnect line button and the Output palette tool. Flow arrows must be visible clear of sockets and directly draggable to another node or blank workspace. Dragging to the box boundary previews and creates a connected exit in one history step. Dragging an exit along the boundary moves its existing identity; dragging it away removes it. Click the exit for its existing name field. No inspector placement/connection form or replacement context button. Individual branch arrows have separate hit regions at joins; the common leg remains one shared node path. Exits do not reuse deleted identities or revive retired caller wiring. Preserve removed caller content in editor history/sidecar, with no ghost connections. Empty flow drafts remain saveable without fabricated outputs. Escape/cancel/focus loss restores the pre-gesture graph. Keep thin local-scale linework and useful invisible hit areas. See browser/CONDITIONS_AND_JOINS.md for actual evidence; author acceptance is separate.
+
+
+## Conditions stay inside flowcharts; no stub arrows — author correction, 26 November 2026
+
+The separate outer Condition shortcut and persistent arrows on unconnected node exits were agent additions, not agreed design. Both are removed. Create/select a Flowchart, then place and configure Condition nodes inside it. Unconnected ports show sockets only; start a connection by dragging from a socket. Show a temporary wire only during that gesture. Actual authored connections retain draggable directional arrows and genuine joins. Do not add loose-end stubs as stand-ins for connections. Existing one-check flowcharts remain editable as flowcharts; do not migrate or rewrite author projects to remove the palette shortcut. This supersedes earlier descriptions of a normal outer Condition tool and stub-arrow gestures.
+
+
+## Flow theme and available-data cues — 26 November 2026
+
+Flow surfaces, nodes, labels and unfinished states use the shared flow theme tokens in both light and dark modes. Execution paths remain blue with the established local-scale dashes, arrows and jump bridges. A purple accent on the same path signals an available value; a short read-only label names its origin and type, for example Found Enemies / Object. Continue with small line accents, showing the full label on selected lines; do not add data sockets or repeated button-like markers. Use type text as well as colour. Data scope follows actual typed bindings and branch/join availability; these cues do not synthesize runtime forwarding. Boundary labels remain inside the chart, with movable sockets and no permanent unwired arrow stubs. Inspected dark/light captures: dist-test/browser/flow-overhaul/02-found-object-data-dark.png and 03-found-object-data-light.png. Author review remains pending.
+
+
+## Internal route editing and data colour — author correction, 26 November 2026
+
+The author rejected unreadable overlapping data labels and the single purple accent. Internal line bodies now reuse outer-transition section dragging and double-click bend insertion; arrows retain reconnection semantics. Persist routes in existing validated wire-layout metadata and keep route movement strictly layout-only, with history and explicit Save/reopen. Colour the complete data-carrying path, direction arrow, common-data join and crossing bridge purple; execution-only paths stay blue. Place typed read-only labels inside the chart clear of node faces and boundary labels. This supersedes the earlier short-accent rule, without adding inspector controls or data sockets. See browser/FLOW_LINE_LAYOUT.md for actual GUI/model evidence and pending author review.
+
+
+## Action attachment to lines — 27 November 2026
+
+Actions are diamonds on a continuous routed line, not independently wired graph boxes. Do not draw action input/output sockets or an arrow for each action. Draw the final line arrow, retain execution ordering, and carry the diamonds when the line moves. Shared tails appear once after a junction. Staged actions retain the same diamond face and configuration; dropping on blank space detaches and rejoins the original path. This supersedes earlier endpoint-based internal action rendering. See browser/ACTIONS_ON_LINES.md and the inspected staged-actions/07-actions-on-one-line.png capture.
+
+
+## Flow action scale — author correction, 27 November 2026
+
+Flow-palette actions retain the shared flow drawing scale while staged or undocked, including placement on blank Logic workspace. Use their existing saved editor context rather than inferring size solely from DOM containment. Preserve the drop centre when docking/undocking. Flow insertion rings use the flow diamond dimensions and inherit the same canvas zoom, with explicit SVG sizing. State action dimensions, State insertion preview and State palette behaviour remain unchanged. Verify physical rendered bounds through docking, undocking and Save/reopen; see browser/ACTIONS_ON_LINES.md and FLOW_AUTHOR_CHECKLIST.md.
+
+
+## Flow action reinsertion — 27 November 2026
+
+A staged action's Flow drawing provenance must not force callable execution.
+Validate insertion against the actual destination context, consistently with
+its palette. Keep undocked flow actions above chart panels. A rejected drop must
+preserve configuration and restore the visible staged position; retry, history
+and explicit Save/reopen must work. See browser/ACTIONS_ON_LINES.md for tested
+evidence and browser/FLOW_AUTHOR_CHECKLIST.md for pending author acceptance.
+
+
+## Passing-value labels — 27 November 2026
+
+Keep each value/type label visibly attached to its own route, never placed in
+unrelated free space beside another branch. Use the data theme and a short pointer.
+Authors can drag it along its route and choose either side. Fraction/side are
+Studio layout metadata with cancellation, undo/redo and explicit Save/reopen;
+label dragging must cause zero semantic, Build, preview-reset or thumbnail work.
+See browser/FLOW_LINE_LAYOUT.md and browser/FLOW_AUTHOR_CHECKLIST.md.

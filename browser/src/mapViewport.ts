@@ -1,3 +1,4 @@
+import type {MapAsset} from './mapAuthoring';
 // Coalesce view/render work without dropping the latest pointer position.
 export function frameQueue(request:(callback:()=>void)=>number,cancel:(id:number)=>void) {
   let handle:number|null=null,latest:(()=>void)|null=null;
@@ -48,4 +49,11 @@ export function drawNativeMap(
     target.drawImage(scratch,offsetX+l*tileWidth*scale,offsetY+t*tileHeight*scale,scratch.width*scale,scratch.height*scale);
     target.restore();
   }
+}
+
+export function paintMapTile(ctx:CanvasRenderingContext2D,s:MapAsset['snapshot'],images:Record<string,CanvasImageSource>,tile:number,x:number,y:number){
+ if(!tile)return;
+ const sheet=s.tilesets.find(t=>tile>=t.firstgid&&tile<t.firstgid+t.tilecount);if(!sheet)return;
+ const image=images[sheet.image],index=tile-sheet.firstgid;if(!image)return;
+ ctx.drawImage(image,(sheet.margin??0)+(index%sheet.columns)*(sheet.tilewidth+(sheet.spacing??0)),(sheet.margin??0)+Math.floor(index/sheet.columns)*(sheet.tileheight+(sheet.spacing??0)),sheet.tilewidth,sheet.tileheight,x,y,s.tilewidth,s.tileheight);
 }

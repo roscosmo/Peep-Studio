@@ -1,3 +1,4 @@
+import {conditionBindings} from './flowConditions';
 import {actionData} from './flowActions';
 import type {FlowDefinition,Scene} from './model';
 import type {FlowNode} from './flowGraph';
@@ -20,10 +21,14 @@ export function flowNodeLabel(node:FlowNode,definition:FlowDefinition,scene?:Sce
  };
  const n=resolve(node) as FlowNode;
  if(n.kind==='decision'){
+  const check=n.condition as any,binding=conditionBindings(definition)[n.node_id];
+  if(check?.kind==='destination.clear'&&binding?.destination){const dest=binding.destination as any;return `${scene?gridEntities(scene).find(e=>e.entity_id===dest.entity_ref)?.display_name??'Self':'Cell'} / ${dest.cell.direction} / clear`;}
+  if(check?.kind==='world.compare'){const ref=binding?.worldReference??((scene?.machine_logic.world_references??[]) as any[]).find(r=>r.reference_id===check.reference_ref),target=(ref as any)?.target;return `${target?`${scene?gridEntities(scene).find(e=>e.entity_id===target.owner_id)?.display_name??target.owner_id:target.owner_id} / ${target.property_id}`:'Choose property'} ${check.operator} ${String(check.value)}`;}
   const c=n.condition as Record<string,unknown>;
   const text=conditionLabel({...definition,parameters:[],root:n.node_id,nodes:[n]},undefined,scene);
   return text.includes('unconfigured')?'Configure check':text;
  }
+ if(n.kind==='call')return 'Call '+String(n.flowchart_ref);
  if(n.kind==='target'){
   const actor=scene?gridEntities(scene).find(e=>e.entity_id===n.actor_ref):undefined;
   const group=scene?gameplayGroups(scene).find(g=>g.group_id===n.group_ref):undefined;

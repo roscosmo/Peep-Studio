@@ -2,6 +2,8 @@
 
 Updated 24 November 2026. Implementation is underway following the author's approval. Each delivered increment records its actual evidence; the remaining slices are plans. BROWSER_AUTHORING_PLAN.md remains historical API151 evidence. BROWSER_VISUAL_SYSTEM.md defines the shared visual grammar. Repository-only boundaries in AGENTS.md apply throughout.
 
+Current next gate (26 November 2026): [API159 bringup](browser/API159_BRINGUP.md) precedes further reconstruction. Integrate the matching contracts/worker at 06d9e76c4ad443f53ec41a0f9171406a65380c45, then deliver Scene backgrounds, conditions with genuine branch joins, and per-visual alignment in the map-core slice. The API159 pair is now installed; see browser/API159_INTEGRATION.md for verified scope. Scene backgrounds and the ordinary embedded-flow condition/join increment now have automated implementation evidence; see browser/SCENE_BACKGROUNDS.md and browser/CONDITIONS_AND_JOINS.md. Author acceptance and the remaining contexts are separate. Per-visual alignment remains planned. Non-map terminal-order Build still requires an OS target projection: current discovery requires map-bound Scenes, while non-map preview works. The handoff includes API158 convergence and API159 presentation changes, not new runtime background/alignment actions. Historical API153 restrictions and missing-operation statements below must not override newer discovered contracts.
+
 Current increment: Scene exit declaration/retarget/removal, ordinary response binding and local endpoint layout are implemented. SCENE_FLOW.md now records the screenshot-driven repair and actual built-GUI authoring test, alongside model/markup/public-worker checks and independent pending author acceptance. The empty-Scene first-machine edit pipeline and endpoint gesture lifecycle were repaired from actual UI failures. Non-map and map-to-map preview work; the three-Scene map fixture's public export admission fails identically with Scene ending or Stay. This is recorded with a reproduction in browser/OS_REQUESTS.md. Lifecycle delivery is not complete and export qualification is not inferred from preview.
 
 ## Purpose and agreed decisions
@@ -186,3 +188,23 @@ When a reference requires another authorable item, offer New in its inspector pi
 ## Action staging increment — 25 November 2026
 
 The author's action correction is implemented: blank placement/configuration precedes attachment, both on Logic background and inside expanded flows. Existing diamonds/inspectors are shared; explicit path drops preview execution order. Detachment, direct transition transfer, deletion, cancellation, one-step history and fresh Save/reopen pass the 11-check New Project GUI journey. Actual framebuffer order and general variable assignment/condition/Build pass against API157. See browser/STAGED_ACTIONS.md for precise evidence and context/composite-node limits. No user project or backend source was changed. Author, tablet and long-session qualification remain pending.
+
+
+## Scene Background increment - 26 November 2026
+
+Discovery-admitted Background inspector, White/Black canvas clear, exact unfinished-source guidance, history/Save/reopen and selective/transitive thumbnail invalidation are implemented and automated-tested. Eleven fresh-project GUI checks include actual artwork drawing/deletion/history over Black and explicit Map-mode preview/Build with no generated content. See browser/SCENE_BACKGROUNDS.md. API159 supplies composite entry images but no isolated map/world camera view; Map imagery beneath separately editable screen artwork remains a confirmed OS presentation-render dependency. It is not completed by the current labelled neutral editor backdrop. Author/tablet/long-session qualification remains pending.
+
+
+## Map background correction - 26 November 2026
+
+The claimed OS dependency for the authored map camera backdrop was incorrect. Reuse of Studio's existing map compositor/camera helper supplies this editing view without a new runtime or public operation. Scene placement now displays terrain and authored world visuals behind independently editable screen artwork. The old placeholder is removed. Twelve fresh-project GUI checks include movement without ghosting/repainting; ten public-worker comparisons verify camera/world pixels and source separation. The earlier blocked status is superseded and the OS render request is withdrawn. See browser/SCENE_BACKGROUNDS.md; author/tablet/long-session qualification remains separate.
+
+
+### Flow overhaul review gate — 26 November 2026
+
+The approved Condition consolidation, staged Cell/Property configuration, typed available-data cues and themed flow surface are implemented for author review. Current evidence and limits are in browser/FLOW_OVERHAUL.md. Complete the author's real authoring check before adding the broader API abilities still listed by the flowchart audit. Preserve the unanswered unwired-success policy and do not claim full flowchart API coverage.
+
+
+### Ordinary response-local flowcharts — 26 November 2026
+
+New charts now publish ordinary DAG response source; callable reuse is no longer forced. Existing single-response charts have an explicit conversion and shared source is preserved. See browser/ORDINARY_FLOWCHARTS.md and browser/FLOW_AUTHOR_CHECKLIST.md. The current author gate is native ordinary preview/configuration/history. Populated Find-facing Build remains a separate transport-limit qualification gap.

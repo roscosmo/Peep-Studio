@@ -65,6 +65,7 @@ export type Logic = {
   [key: string]: unknown;
 };
 export type Scene = {
+  background?: {mode:import("./sceneBackground").BackgroundMode};
   objects: SceneObject[];
   scene_id: string;
   display_name: string;

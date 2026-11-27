@@ -1,0 +1,1 @@
+const {spawnSync}=require('node:child_process');const env={...process.env,STUDIO_TEST_CRASH_RECOVERY:'1'};delete env.ELECTRON_RUN_AS_NODE;const result=spawnSync(require('electron'),['tests/browser-website.cjs'],{cwd:process.cwd(),env,stdio:'inherit',windowsHide:true});process.exitCode=result.status??1;

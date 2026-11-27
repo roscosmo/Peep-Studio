@@ -67,7 +67,8 @@ export function FlowInspector({ document, scene, alias, busy, edit,gridDraft,con
     0,
   );
   const allowed = editableFlow(def);
-  if(def&&(!nodeId||!def.parameters.length||def.nodes.find(n=>n.node_id===nodeId)?.kind!=="decision"))return <FlowNodeProperties definition={def} nodeId={nodeId} scene={scene} document={document} edit={edit} remove={()=>edit(s=>removePlacement(s,alias))} change={value=>edit(s=>updateFlowDefinition(s,alias,value))}/>;
+  const selectedCondition=def?.nodes.find(n=>n.node_id===nodeId);
+  if(def&&(!nodeId||!def.parameters.length||selectedCondition?.kind!=="decision"||!JSON.stringify(selectedCondition.condition).includes('"parameter_ref"')))return <fieldset className="flow-properties-fields" disabled={busy}><FlowNodeProperties definition={def} nodeId={nodeId} scene={scene} document={document} edit={edit} remove={()=>edit(s=>removePlacement(s,alias))} change={value=>edit(s=>updateFlowDefinition(s,alias,value))}/></fieldset>;
   const sourcePicker = (
     <details className="flow-secondary" open={!check}>
       <summary>Flowchart source &amp; presets</summary>

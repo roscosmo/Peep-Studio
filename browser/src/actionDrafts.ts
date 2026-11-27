@@ -1,3 +1,4 @@
+import {cloneLayout} from './layout';
 import {projectGroupActions,serializeGroupActions} from './gameplayGroups';
 import {nextId,type Scene,type Route,type Command} from './model';
 import type {Layout} from './layout';
@@ -13,7 +14,7 @@ export function withActionDrafts(scene:Scene,layout:Layout):Scene{
  })}:undefined}))}};
 }
 export function extractActionDrafts(scene:Scene,commands:Command[],layout:Layout){
- const next=structuredClone(layout),entries=next.scenes[scene.scene_id]??={machines:{},states:{}};
+ const next=cloneLayout(layout),entries=next.scenes[scene.scene_id]??={machines:{},states:{}};
  const drafts=entries.actionDrafts??={};
  const actionRemap:Record<string,{nodeId:string;index:number}>={};
  const strip=(r:Route,replace:boolean)=>{

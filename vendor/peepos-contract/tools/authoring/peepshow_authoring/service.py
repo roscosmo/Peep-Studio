@@ -67,7 +67,7 @@ from .protocol import (
 from . import authoring_foundation, execution_semantics, target_authoring
 from .preview_debug import CAPABILITY as PREVIEW_DEBUG_CAPABILITY
 
-SERVICE_API_VERSION = 157
+SERVICE_API_VERSION = 159
 
 # Copy source/preview capabilities; do not broaden their grammars or mutate the
 # legacy guards used by non-map exports. Public builds negotiate a map subset.

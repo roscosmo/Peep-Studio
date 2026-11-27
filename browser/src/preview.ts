@@ -1,6 +1,6 @@
 import { BrowserRuntime, PublicError, fromBase64 } from "./runtime";
 import type { DocumentResult } from "./model";
-import type {TraceMeta} from './diagnostics';
+import {diagnostics,type TraceMeta} from './diagnostics';
 type SoundEvent={cue_id:string;volume:number};
 export type Preview = {
   world?: {camera:{x:number;y:number}};
@@ -44,6 +44,8 @@ export class PreviewHost {
     AudioBufferSourceNode,
     { scope: string; ended: Promise<void>; stopping?: boolean }
   >();
+  private bufferBytes=0;
+  private clearBuffers(){this.buffers.clear();diagnostics.adjustGauge('audio.cachedBufferBytes',-this.bufferBytes);this.bufferBytes=0;}
   private sequence = 0;
   private legacyAudioRevision = -1;
   private operationSequence = 0;
@@ -145,18 +147,18 @@ export class PreviewHost {
       source.connect(gain).connect(this.audio!.destination);
       const ended = new Promise<void>((resolve) => {
         source.onended = () => {
-          this.voices.delete(source);
+          if(this.voices.delete(source))diagnostics.adjustGauge('audio.liveVoices',-1);
           source.disconnect();
           gain.disconnect();
           resolve();
         };
       });
-      this.voices.set(source, { scope, ended });
+      this.voices.set(source, { scope, ended });diagnostics.adjustGauge('audio.liveVoices',1);
       source.start();
   }
   async start(document: DocumentResult, sceneId: string) {
     await this.stop();
-    this.buffers.clear();
+    this.clearBuffers();
     this.sequence = 0;
     this.legacyAudioRevision = -1;
     for (const cue of document.document.audio_cues ?? []) {
@@ -170,12 +172,9 @@ export class PreviewHost {
         if(error instanceof PublicError && error.code === "AUDIO_CUE_NOT_FOUND")continue;
         throw error;
       }
-      this.buffers.set(
-        cue.cue_id,
-        await this.audio!.decodeAudioData(
-          fromBase64(r.audio.wav_base64).buffer,
-        ),
-      );
+      const buffer=await this.audio!.decodeAudioData(fromBase64(r.audio.wav_base64).buffer);
+      this.buffers.set(cue.cue_id,buffer);const bytes=buffer.length*buffer.numberOfChannels*4;
+      this.bufferBytes+=bytes;diagnostics.adjustGauge('audio.cachedBufferBytes',bytes);
     }
     this.snapshot = await this.runtime.rpc("project.preview_reset", {
       project_revision: document.project_revision,
@@ -196,7 +195,7 @@ export class PreviewHost {
       result=await this.runtime.rpc<DocumentResult>(operation,params,trace);
     }
     if(result.preview_update==='restart_required'){
-      await this.stopAudio();this.snapshot=null;this.paused=false;this.held.clear();
+      await this.stopAudio();this.clearBuffers();this.snapshot=null;this.paused=false;this.held.clear();
     } else if(this.snapshot)this.acceptEdit(result);
     return result;
   }
@@ -269,6 +268,7 @@ export class PreviewHost {
       try {
         await this.stopAudio();
       } finally {
+        this.clearBuffers();
         this.snapshot = null;
         this.paused = false;
         this.held.clear();

@@ -120,8 +120,8 @@ commands. Studio must not depend on private fixture builders.
 | Standalone native map asset | Yes | Asset/editor preview | Yes once attached to a ready map Scene | **Supported.** Map identity, layer identities and metadata persist. |
 | Native map resize/data update | Yes | Yes | Yes | **Supported.** Whole update is atomic; row-major coordinates are preserved. Tile pixel dimensions are not editable. Empty-margin shrink only. |
 | Map base colour | Yes | Yes | Yes, hardware tested | **Supported.** Asset-owned `white`/`black`; new maps default white. Legacy attachment conflicts require explicit resolution. |
-| Non-map Scene canvas colour | No first-class field | Defaults white | Defaults white | **Authoring/runtime extension planned.** Every gameplay Scene should own an effective white/black canvas without requiring a map, Menu, full-screen rectangle or startup logic. `scene.set_inversion` remains a separate dynamic effect applied after composition. |
-| Base colour beyond map bounds | Yes | Host renderer fills its output | Device currently exposes white outside the composed map area | **API155 parity correction planned.** A map asset supplies the Scene canvas colour when attached; that colour must clear the complete gameplay viewport before map layers are drawn, including camera overscan and maps smaller than the viewport. Off-map collision remains blocked; Menu, shell and hidden-world presentation keep their own clear policy. |
+| Non-map Scene canvas colour | Yes | Yes | Native/device path implemented; physical check pending | **Supported by API159.** `scene.background.set` selects white/black without a map, Menu, fill object or startup logic. `scene.set_inversion` remains a separate dynamic effect applied after composition. |
+| Base colour beyond map bounds | Yes | Yes | Native/device path implemented; physical check pending | **Supported by API159.** A map asset supplies the Scene canvas colour when attached; it clears the complete gameplay viewport, including camera overscan and maps smaller than the viewport. Off-map collision remains blocked; Menu, shell and hidden-world presentation keep their own clear policy. |
 | Attach/detach map | Yes | Yes when all preview Scenes are map-bound | Device profile requires every Scene map-bound | **Partial.** Mixed map and non-map Scenes are preview-only/unavailable to map export. |
 | Map with no visual objects | Yes | Yes | Yes, hardware tested | **Supported by API154.** Public authoring, strict preview, package export and installed HW6 accept a canonical zero-object Scene. Studio must not create a hidden anchor or gameplay object. |
 | Map layers | Yes | Yes | Two artwork layers plus collision | **Supported subset.** Native layer IDs are background 1, details 2, collision 3; collision values are 0/1. |
@@ -129,7 +129,7 @@ commands. Studio must not depend on private fixture builders.
 | Map base without entities | Yes | Yes | Yes | A map asset is independent of gameplay entities. Attaching a map does not fabricate gameplay logic. |
 | Runtime map resizing/painting | No | No | No | **Unsupported.** These are desktop/browser authoring operations only. |
 
-### Planned Scene background authoring model
+### Scene background authoring model (implemented in API159)
 
 Studio should present one explicit **Background** choice for an ordinary
 gameplay Scene:
@@ -169,7 +169,7 @@ presentation:
 | Independent entity without actor assembly | Yes | Only if execution references are complete | Depends on use | **Draft capable.** Entity editing must not force behavior or artwork. |
 | Visual object without entity | Yes | Yes | Yes | **Supported.** Useful for decoration, UI, projectiles and presentation attachments. |
 | Per-binding visual pixel offset | Yes | Yes | Yes | **Supported.** `world.entities[].visual_bindings[]` carries signed `offset_x`/`offset_y`; ordinary projection and Animated Move use the same offsets. An 8x8 visual in a 16x16 cell can be centred with `(4,4)`. |
-| Semantic visual alignment | Planned | Planned | Resolves to existing offsets | **Authoring extension.** Horizontal left/centre/right and vertical top/middle/bottom are relative to the entity's logical cell, with an optional signed pixel nudge. Frame pivots continue to register animation frames and do not replace the binding alignment. |
+| Semantic visual alignment | Yes | Yes | Yes; lowers to existing offsets | **Supported by API159.** Horizontal left/centre/right and vertical top/middle/bottom are relative to the entity's logical cell, with an optional signed pixel nudge. Duplication and actor templates preserve the semantic source. Frame pivots continue to register animation frames and do not replace binding alignment. |
 | Complete actor assembly | Yes | Yes | Yes in map subset | **Supported.** Inspection requires complete bindings; incomplete source stays editable and reports `ACTOR_ASSEMBLY_INCOMPLETE`. |
 | Duplicate configured actor | Yes | Yes | Yes when its resolved components are supported | **Supported.** New instance state/properties are independent; assets and shared behavior definition remain shared. Shared typed-flow links are preserved. Runtime state is never copied. |
 | Copy connections | Explicit flag | Yes | Subset | Incoming/outgoing connections copy only when requested; unsupported connection shapes reject rather than disappear. |
@@ -590,9 +590,9 @@ Implement one bounded vertical slice at a time and hand each to Studio only afte
 public editing, save/reopen, strict preview, package build, installed execution
 and browser-worker qualification exist.
 
-1. target-complete semantic visual alignment over existing visual-binding offsets;
+1. target-complete semantic visual alignment over existing visual-binding offsets — delivered in API159;
 2. general white/black gameplay Scene canvas, with map colour inheritance and
-   full-viewport camera overscan coverage;
+   full-viewport camera overscan coverage — delivered in API159;
 3. reusable behavior-local timers;
 4. first-class dialogue/page/choice component;
 5. objectless installed map Scene support — delivered and hardware-qualified in API154;
@@ -618,10 +618,10 @@ target-scoped contract above is the prerequisite integration correction:
    fields;
 2. objectless installed map Scenes — delivered and hardware-qualified in API154;
 3. semantic visual alignment and pixel nudge over the existing target-complete
-   per-binding offsets;
+   per-binding offsets — delivered in API159;
 4. general gameplay Scene canvas colour so non-map Scenes can be white-on-black
    without a fill object, and map overscan/small maps do not expose the
-   Platform's default white clear;
+   Platform's default white clear — delivered in API159;
 5. reusable behavior-local timers, needed for independently placed traps and
    similar actors;
 6. first-class dialogue/page/choice component with graphical presentation and

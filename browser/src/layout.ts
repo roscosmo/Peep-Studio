@@ -1,3 +1,4 @@
+import {readBakedTexts} from "./fontAuthoring";
 import type {ObjectNameModes} from "./objectNames";
 import {diagnostics} from './diagnostics';
 import {readSceneOverview,maintainScenePorts,type SceneOverview} from './sceneAuthoring';
@@ -24,6 +25,9 @@ export type FlowCheckDraft = {entityId?:string;direction:string;includeObjects:b
 export type PendingGoToWire={routeId:string;flowId?:string;output?:'out'|'blocked'};
 export type GoToDraft={name:string;position:Point;target?:string;machineId?:string;connections?:PendingGoToWire[]};
 export type Layout = {
+  placementBackgrounds?:Record<string,import("./sceneBackground").BackgroundMode>;
+  fontAssets?:import("./fontAuthoring").FontAsset[];
+  bakedTexts?:Record<string,import("./fontAuthoring").BakedText>;
   logicWorkspaces?:Record<string,LogicWorkspace>;
   goToDrafts?:Record<string,Record<string,GoToDraft>>;
   goToOwners?:Record<string,Record<string,string>>;
@@ -53,6 +57,20 @@ export type Layout = {
   >;
 };
 export const emptyLayout = (): Layout => ({ version: 1, scenes: {} });
+/** Original image strings are immutable payloads, not diagram state. Clone
+ * editable metadata independently while sharing unchanged bytes across history. */
+function cloneArtworkSources(sources:NonNullable<Layout['artworkSources']>,reuse?:Layout['artworkSources']){
+ return Object.fromEntries(Object.entries(sources).map(([id,source])=>{const {source_base64,...metadata}=source,previous=reuse?.[id]?.source_base64;return [id,{source_base64:previous===source_base64?previous:source_base64,...structuredClone(metadata)}];}));
+}
+export function cloneLayout(layout:Layout,reuse?:Layout):Layout{
+ const {artworkSources,...metadata}=layout,copy=structuredClone(metadata) as Layout;
+ if(artworkSources)copy.artworkSources=cloneArtworkSources(artworkSources,reuse?.artworkSources);
+ return copy;
+}
+function layoutMetadata(layout:Layout){const {artworkSources,...metadata}=layout;return JSON.stringify({...metadata,...(artworkSources?{artworkSources:Object.fromEntries(Object.entries(artworkSources).map(([id,{source_base64,...settings}])=>[id,settings]))}:{})});}
+function artworkBytes(layout:Layout){return Object.fromEntries(Object.entries(layout.artworkSources??{}).map(([id,source])=>[id,source.source_base64]));}
+function sameArtwork(layout:Layout,bytes:Record<string,string>){const sources=layout.artworkSources??{};return Object.keys(sources).length===Object.keys(bytes).length&&Object.entries(sources).every(([id,source])=>Object.hasOwn(bytes,id)&&source.source_base64===bytes[id]);}
+export function sameLayout(a:Layout,b:Layout){return layoutMetadata(a)===layoutMetadata(b)&&sameArtwork(a,artworkBytes(b));}
 export function readLayout(value: unknown): Layout {
   const source = value as Layout;
   if (
@@ -226,7 +244,7 @@ export function readLayout(value: unknown): Layout {
     if(!/^[a-z][a-z0-9_.-]{0,63}$/.test(id)||id==="__proto__"||!entry||typeof entry.source_base64!=="string"||entry.source_base64.length>24*1024*1024||!/^iVBORw0KGgo[A-Za-z0-9+/=]*$/.test(entry.source_base64))throw Error("Invalid original artwork.");
     validateConversion(entry.settings);
     if(!entry.slice||Object.values(entry.slice).some(v=>!Number.isInteger(v)||v<0))throw Error("Invalid artwork slicing.");
-    artworkSources[id]=structuredClone(entry);
+    artworkSources[id]=cloneArtworkSources({[id]:entry})[id];
   }
   const objectNameModes:ObjectNameModes={};
   if(source.objectNameModes)for(const [scene,entries] of Object.entries(source.objectNameModes)){
@@ -253,7 +271,10 @@ export function readLayout(value: unknown): Layout {
   }
   const logicWorkspaces:NonNullable<Layout['logicWorkspaces']>={};
   for(const [scene,w]of Object.entries(source.logicWorkspaces??{})){if(!validId(scene))throw Error('Invalid Logic workspace Scene.');logicWorkspaces[scene]=readLogicWorkspace(w);}
-  return { version: 1, scenes, ...(source.logicWorkspaces?{logicWorkspaces}:{}),...(source.goToDrafts?{goToDrafts}:{}),...(source.goToOwners?{goToOwners}:{}), ...(source.sceneExitNames?{sceneExitNames}:{}), ...(source.sceneOverview?{sceneOverview:readSceneOverview(source.sceneOverview)}:{}), ...(source.objectNameModes?{objectNameModes}:{}), ...(source.mapNames?{mapNames}:{}),...(source.artworkSources?{artworkSources}:{}) };
+  const fontAssets=source.fontAssets?.map(f=>{if(!f||!/^font_[a-f0-9]+$/.test(f.id)||typeof f.name!=="string"||f.name.length>64||!/^imports\/[a-f0-9-]+\.(ttf|otf)$/.test(f.path)||!["ttf","otf"].includes(f.format))throw Error("Invalid font asset.");return {...f};});
+  const bakedTexts=readBakedTexts(source.bakedTexts);
+  const placementBackgrounds=source.placementBackgrounds?Object.fromEntries(Object.entries(source.placementBackgrounds).filter(([id,mode])=>/^[a-z][a-z0-9_.-]{0,63}$/.test(id)&&["white","black","map"].includes(mode))):undefined;
+  return { version: 1, scenes,...(placementBackgrounds?{placementBackgrounds}:{}),...(fontAssets?{fontAssets}:{}),...(bakedTexts?{bakedTexts}:{}), ...(source.logicWorkspaces?{logicWorkspaces}:{}),...(source.goToDrafts?{goToDrafts}:{}),...(source.goToOwners?{goToOwners}:{}), ...(source.sceneExitNames?{sceneExitNames}:{}), ...(source.sceneOverview?{sceneOverview:readSceneOverview(source.sceneOverview)}:{}), ...(source.objectNameModes?{objectNameModes}:{}), ...(source.mapNames?{mapNames}:{}),...(source.artworkSources?{artworkSources}:{}) };
 }
 export function statePositions(
   document: DocumentResult,
@@ -347,7 +368,7 @@ export function resizeMachine(
   id: string,
   frame: Bounds,
 ): Layout {
-  const copy = structuredClone(layout);
+  const copy = cloneLayout(layout);
   copy.scenes[scene.scene_id] ??= { machines: {}, states: {} };
   const target = copy.scenes[scene.scene_id];
   const positions = statePositions(document, scene, layout);
@@ -370,7 +391,7 @@ export function placeMachine(
   id: string,
   point: Point,
 ): Layout {
-  const copy = structuredClone(layout);
+  const copy = cloneLayout(layout);
   copy.scenes[sceneId] ??= { machines: {}, states: {} };
   copy.scenes[sceneId].machines[id] = {
     x: Math.round(point.x),
@@ -387,7 +408,7 @@ export function moveItem(
   point: Point,
   origin?: Point,
 ): Layout {
-  const copy = structuredClone(layout);
+  const copy = cloneLayout(layout);
   copy.scenes[scene.scene_id] ??= { machines: {}, states: {} };
   const result = copy.scenes[scene.scene_id];
   const next = kind === "flow" && id.includes(".socket.") ? {...point} : { x: Math.round(point.x), y: Math.round(point.y) };
@@ -434,6 +455,9 @@ export function moveItem(
 export function pruneLayout(layout: Layout, document: DocumentResult, before?:DocumentResult): Layout {
   document=behaviorDocument(workspaceDocument(document,layout.logicWorkspaces));
   const copy = emptyLayout();
+  if(layout.placementBackgrounds)copy.placementBackgrounds=Object.fromEntries(Object.entries(layout.placementBackgrounds).filter(([id])=>document.document.scenes.some(s=>s.scene_id===id)));
+  if(layout.fontAssets)copy.fontAssets=structuredClone(layout.fontAssets);
+  if(layout.bakedTexts)copy.bakedTexts=Object.fromEntries(Object.entries(layout.bakedTexts).filter(([key])=>document.document.scenes.some(s=>s.objects.some(o=>s.scene_id+':'+o.object_id===key))).map(([key,value])=>[key,{...value}]));
   if(layout.logicWorkspaces)copy.logicWorkspaces=Object.fromEntries(Object.entries(layout.logicWorkspaces).filter(([id])=>document.document.scenes.some(s=>s.scene_id===id)).map(([id,w])=>[id,structuredClone(w)]));
   const overview=before?maintainScenePorts(layout.sceneOverview,before,document):layout.sceneOverview;
   const sceneIds=new Set(document.document.scenes.map(s=>s.scene_id));
@@ -444,7 +468,7 @@ export function pruneLayout(layout: Layout, document: DocumentResult, before?:Do
   if(copy.sceneOverview)for(const [scene,rows]of Object.entries(copy.goToDrafts??{}))for(const id of Object.keys(rows)){const key=scene+':exit:'+scene+':'+id;if(layout.sceneOverview?.ports[key])copy.sceneOverview.ports[key]={...layout.sceneOverview.ports[key]};}
   if(layout.objectNameModes)copy.objectNameModes=Object.fromEntries(Object.entries(layout.objectNameModes).filter(([id])=>sceneIds.has(id)).map(([id,rows])=>[id,structuredClone(rows)]));
   if(layout.mapNames) copy.mapNames = {...layout.mapNames};
-  if(layout.artworkSources) copy.artworkSources = structuredClone(layout.artworkSources);
+  if(layout.artworkSources) copy.artworkSources = cloneArtworkSources(layout.artworkSources);
   for (const scene of document.document.scenes) {
     const old = layout.scenes[scene.scene_id];
     if (!old) continue;
@@ -506,7 +530,7 @@ export function pruneLayout(layout: Layout, document: DocumentResult, before?:Do
             flows: Object.fromEntries(
               Object.entries(old.flows).filter(([id]) =>
                 scene.machine_logic.routes.some(r=>r.route_id===id&&id.startsWith("behavior.")) || flowPlacements(scene).some(
-                  (l) => l.flowchart_id === id || (id === l.flowchart_id + ".size" || id.startsWith(l.flowchart_id + ".node.") || id.startsWith(l.flowchart_id + ".socket.")),
+                  (l) => l.flowchart_id === id || (id === l.flowchart_id + ".size" || id.startsWith(l.flowchart_id + ".node.") || id.startsWith(l.flowchart_id + ".socket.") || id.startsWith(l.flowchart_id + ".label.")),
                 ),
               ),
             ),
@@ -549,19 +573,20 @@ export class EditHistory {
   layout = emptyLayout();
   private steps: Step[] = [];
   private cursor = 0;
-  private saved = JSON.stringify(this.layout);
+  private saved = layoutMetadata(this.layout);
+  private savedArtwork:Record<string,string>={};
   reset(layout: Layout) {
-    this.layout = structuredClone(layout);
+    this.layout = cloneLayout(layout);
     this.steps = [];
     this.cursor = 0;
     this.markSaved();
-    diagnostics.gauge('history.entries',0);
+    diagnostics.gauge('history.entries',0);diagnostics.gauge('history.artworkSharing',1);diagnostics.gauge('history.originalArtworkChars',Object.values(this.layout.artworkSources??{}).reduce((n,s)=>n+s.source_base64.length,0));
   }
   markSaved(layout = this.layout) {
-    this.saved = JSON.stringify(layout);
+    this.saved = layoutMetadata(layout);this.savedArtwork=artworkBytes(layout);
   }
   get dirty() {
-    return JSON.stringify(this.layout) !== this.saved;
+    return layoutMetadata(this.layout)!==this.saved||!sameArtwork(this.layout,this.savedArtwork);
   }
   get canUndo() {
     return this.cursor > 0;
@@ -575,26 +600,28 @@ export class EditHistory {
   record(kind: Step["kind"], after: Layout, visual = false, backendSteps=1, deletedScene?:string) {
     if (
       kind === "layout" &&
-      JSON.stringify(after) === JSON.stringify(this.layout)
+      sameLayout(after,this.layout)
     )
       return;
     diagnostics.measure(`history.${kind}`,()=>{
     this.steps.splice(this.cursor);
+    const snapshot=cloneLayout(after,this.layout);
     this.steps.push({
       kind, visual, backendSteps, deletedScene,
-      before: structuredClone(this.layout),
-      after: structuredClone(after),
+      before: cloneLayout(this.layout),
+      after: snapshot,
     });
     this.cursor++;
-    this.layout = structuredClone(after);
-    diagnostics.gauge('history.entries',this.steps.length);
+    this.layout = cloneLayout(snapshot);
+    diagnostics.gauge('history.entries',this.steps.length);diagnostics.gauge('history.artworkSharing',1);
+    diagnostics.gauge('history.originalArtworkChars',Object.values(this.layout.artworkSources??{}).reduce((n,s)=>n+s.source_base64.length,0));
     diagnostics.count(kind==='layout'?'layout.commits':'semantic.historyCommits');
     });
   }
   finish(direction: "undo" | "redo") {
     const step = this.peek(direction);
     if (!step) return;
-    this.layout = structuredClone(
+    this.layout = cloneLayout(
       direction === "undo" ? step.before : step.after,
     );
     this.cursor += direction === "undo" ? -1 : 1;
@@ -608,14 +635,14 @@ export function setConnectionPort(
   target: string,
   port: StatePort,
 ): Layout {
-  const copy = structuredClone(layout);
+  const copy = cloneLayout(layout);
   copy.scenes[sceneId] ??= { machines: {}, states: {} };
   (copy.scenes[sceneId].connections ??= {})[edgeId] = { target, port };
   return copy;
 }
 
 export function setActionPositions(layout: Layout, sceneId: string, edgeId: string, fractions: number[]): Layout {
-  const copy = structuredClone(layout);
+  const copy = cloneLayout(layout);
   copy.scenes[sceneId] ??= { machines: {}, states: {} };
   (copy.scenes[sceneId].actionPositions ??= {})[edgeId] = [...fractions];
   return copy;
@@ -630,7 +657,7 @@ export function clampActionFraction(fractions: number[], index: number, value: n
 }
 
 export function setWireRoute(layout:Layout,sceneId:string,edgeId:string,route:WireLayout|null):Layout{
- const copy=structuredClone(layout);copy.scenes[sceneId]??={machines:{},states:{}};
+ const copy=cloneLayout(layout);copy.scenes[sceneId]??={machines:{},states:{}};
  const routes=copy.scenes[sceneId].wireRoutes??={};
  if(route)routes[edgeId]=structuredClone(route);else delete routes[edgeId];
  return copy;

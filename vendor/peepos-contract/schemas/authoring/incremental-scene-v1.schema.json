@@ -23,6 +23,12 @@
     "gameplay_groups": {
       "$ref": "gameplay-groups-v1.schema.json"
     },
+    "background": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode"],
+      "properties": {"mode": {"enum": ["white", "black", "map"]}}
+    },
     "pickups": {
       "$ref": "state-scene-v2.schema.json#/properties/pickups"
     },

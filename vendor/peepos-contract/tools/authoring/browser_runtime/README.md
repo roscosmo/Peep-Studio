@@ -1,4 +1,4 @@
-# PeepOS API157 browser backend — transport version 1
+# PeepOS API159 browser backend — transport version 1
 
 This is a self-hosted browser runtime for public PeepOS authoring, preview and
 admitted egg compilation. It is not Studio or a new game executor. No Python,
@@ -266,3 +266,38 @@ save/reopen, repeated-at-bound preview execution, ordinary and reusable bindings
 native/browser egg compilation in the actual packaged worker. Read
 `Studio_API157_Received_Values_and_Callable_Bindings.md` from the pinned contract
 snapshot for exact source forms and limitations.
+
+## API158 bounded branch convergence
+
+Ordinary, reusable-behavior and actor-output response graphs may connect two or
+more branches to one later node. Discovery reports `branch_convergence: true`,
+`multiple_incoming_edges: true` and the shared-tail execution rule. The selected
+branch reaches that tail once; diagram order, terminal State changes, queued
+event ordering and root-transaction rollback are unchanged.
+
+Studio should draw a real graph join and retain the shared node identity. It
+must not clone common actions, insert relay events or generate a hidden State.
+The API158 release qualifier exercises public editing, both branch outcomes,
+undo/redo, ZIP save/reopen and byte-identical browser/native egg compilation.
+Read `Studio_API158_Branch_Convergence.md` from the pinned contract snapshot.
+
+## API159 visual placement and Scene backgrounds
+
+`scene.background.set` authors an ordinary Scene as White, Black or Map. White
+and Black do not require a generated fill object. Map uses the attached map
+asset's base colour across the complete camera viewport, including pixels beyond
+the map bounds. Invalid map/background combinations remain saveable unfinished
+source but block strict preview and build.
+
+Map entities may retain semantic visual placement with horizontal
+left/center/right, vertical top/middle/bottom and optional signed pixel nudges.
+Preview and export lower that source to existing world-position offsets; no new
+runtime action is generated. Duplication and actor templates retain the semantic
+source and independent visual identities.
+
+The API159 release qualifier uses only public worker operations. It checks
+discovery, atomic edits, undo/redo, ZIP save/reopen, a full black preview canvas,
+semantic alignment lowering and byte-identical browser/native egg compilation.
+Physical HW6 appearance is not implied by browser qualification. Read
+`Studio_API159_Visual_Placement_and_Scene_Backgrounds.md` from the pinned
+contract snapshot.

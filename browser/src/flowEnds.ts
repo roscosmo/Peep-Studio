@@ -1,5 +1,5 @@
 import type {FlowDefinition, Logic} from './model';
-import {flowPorts} from './flowGraph';
+import {flowPorts,setFlowPort} from './flowGraph';
 
 type Finish = {output:string;node:string};
 const marker=(def:FlowDefinition)=>(def.layout as {disconnectedFinish?:Finish}|undefined)?.disconnectedFinish;
@@ -9,7 +9,7 @@ export function editableFlowEnds(def:FlowDefinition):FlowDefinition {
  const copy=structuredClone(def);
  copy.outputs=copy.outputs.filter(o=>o.output_id!==end.output);
  copy.nodes=copy.nodes.filter(n=>n.node_id!==end.node);
- for(const n of copy.nodes)for(const p of flowPorts(n))if(p.next===end.node){if(p.id==='next')n.next='unconnected';else(n[p.id] as {next:string}).next='unconnected';}
+ for(const n of copy.nodes)for(const p of flowPorts(n))if(p.next===end.node){setFlowPort(n,p.id,'unconnected');}
  return copy;
 }
 export function finishFlowEnds(def:FlowDefinition):FlowDefinition {
@@ -25,7 +25,7 @@ export function finishFlowEnds(def:FlowDefinition):FlowDefinition {
  copy.layout={...(copy.layout as object??{}),disconnectedFinish:end};
  copy.outputs.push({output_id:end.output,label:'Finish'});
  copy.nodes.push({node_id:end.node,kind:'return',output_ref:end.output});
- for(const e of ends){if(e.port==='next')e.node.next=end.node;else(e.node[e.port] as {next:string}).next=end.node;}
+ for(const e of ends){setFlowPort(e.node,e.port,end.node);}
  return copy;
 }
 export function finishGraphFlowEnds(graph:Logic):void {

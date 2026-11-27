@@ -43,16 +43,18 @@ type Props = {
 
 function Frame({ preview }: { preview: Preview | null }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const image=useRef<ImageData|null>(null);
+  const f=preview?.framebuffer;
   useEffect(() => {
-    const f = preview?.framebuffer;
     if (!f || !canvas.current) return;
     diagnostics.measure('ui.framebuffer.decodeAndDraw',()=>{
     if(!canvas.current)return;
     const context = canvas.current.getContext("2d")!;
-    canvas.current.width = f.width;
-    canvas.current.height = f.height;
+    if(canvas.current.width!==f.width)canvas.current.width=f.width;
+    if(canvas.current.height!==f.height)canvas.current.height=f.height;
     const bytes = fromBase64(f.data_base64);
-    const pixels = context.createImageData(f.width, f.height);
+    if(!image.current||image.current.width!==f.width||image.current.height!==f.height){image.current=context.createImageData(f.width,f.height);diagnostics.count('framebuffer.pixelAllocations');}
+    const pixels=image.current;
     for (let y = 0; y < f.height; y++)
       for (let x = 0; x < f.width; x++) {
         const n = (y * f.width + x) * 4;
@@ -66,7 +68,7 @@ function Frame({ preview }: { preview: Preview | null }) {
     context.putImageData(pixels, 0, 0);
     diagnostics.count('framebuffer.devicePaints');
     });
-  }, [preview]);
+  }, [f?.data_base64,f?.width,f?.height,f?.row_stride_bytes]);
   return (
     <canvas ref={canvas} className="device-frame" aria-label="Device preview" />
   );

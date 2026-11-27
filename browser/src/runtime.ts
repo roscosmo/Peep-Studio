@@ -32,7 +32,7 @@ export class BrowserRuntime {
     this.worker.onmessage = ({ data }) => {
       const pending = this.pending.get(data.id);
       if (!pending) return;
-      this.pending.delete(data.id);
+      this.pending.delete(data.id);diagnostics.adjustGauge('worker.pendingRequests',-1);
       data.error
         ? pending.reject(new PublicError(data.error.code, data.error.message))
         : pending.resolve(data.result);
@@ -57,7 +57,7 @@ export class BrowserRuntime {
     this.failure = error;
     if(!this.closed)diagnostics.count('worker.failures');
     for (const p of this.pending.values()) p.reject(error);
-    this.pending.clear();
+    diagnostics.adjustGauge('worker.pendingRequests',-this.pending.size);this.pending.clear();
     for (const listener of this.failureListeners) listener(error);
   }
   onFailure(listener: (error: Error) => void): () => void {
@@ -86,8 +86,8 @@ export class BrowserRuntime {
           if(operation==='project.preview_reset')diagnostics.count('preview.resets');
           if(operation==='project.scene_thumbnails')diagnostics.count('thumbnail.requests');
           if(/^project\.render/.test(operation))diagnostics.count('framebuffer.renderRequests');
-          this.pending.set(id, { resolve, reject });
-          try{this.worker.postMessage({ id, kind, request });}catch(error){this.pending.delete(id);reject(error);}
+          this.pending.set(id, { resolve, reject });diagnostics.adjustGauge('worker.pendingRequests',1);
+          try{this.worker.postMessage({ id, kind, request });}catch(error){if(this.pending.delete(id))diagnostics.adjustGauge('worker.pendingRequests',-1);reject(error);}
         }),
     );
     const measured=job.then((result:any)=>{
