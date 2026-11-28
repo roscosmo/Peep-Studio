@@ -5,12 +5,28 @@
 Read [BROWSER_AUTHORING_PLAN.md](BROWSER_AUTHORING_PLAN.md) before browser implementation. It consolidates the agreed model and API151 audit. For the browser, New supplies Main, one machine and one State; older incremental/desktop defaults below do not override this. Menus remains the name; Scene is the general presentation workspace. Targeting is general interaction tooling, not a combat-only editor. Follow the plan for current priorities and distinguish planned controls from verified capabilities.
 
 
-## Browser housekeeping ownership — 27 November 2026
+## Browser housekeeping ownership — 27–28 November 2026
 
 The Scene canvas **View background** is Studio-only viewing metadata. White,
 Black and Map must not send scene.background.set, change map attachment or
 readiness, stop preview, rebuild the project or invalidate entry thumbnails.
 It is independent of the API159 runtime **Game background** in Scene properties.
+
+Scene placement Snap 8 px is an application preference, remembered across
+workspaces, Scenes and page reload/reopen. It never rounds or moves existing
+source on selection, preference changes or workspace entry. Apply it only to
+new placement or deliberately dragged axes. Clicks, small pointer jitter,
+cancellation and a drag returned to its origin must not create an edit. Preserve
+coordinates on untouched axes. Once a drag starts, support a final one-pixel
+movement even at 100% zoom, with normal one-step Undo/Redo.
+
+Scene artwork must hold its drop position until its own authoring response is
+acknowledged and adopted. Releasing pointer capture must not expose old source
+coordinates. Pending previews are scoped to the project/Scene; a newer gesture
+starts from the displayed position and cannot be overwritten by older replies.
+Returning to old coordinates still requires acknowledgement, not just a position
+match. Rejected moves clear their provisional preview and use normal diagnostics.
+Transient previews must not enter project source or add history steps.
 Keep existing authored game backgrounds intact; a saved incompatible map/game
 background gets an explicit repair, not a silent source rewrite. Report that
 readiness issue before audio preparation so it is not disguised as an audition
@@ -21,6 +37,51 @@ corner icon to reopen. Separate workspaces from system tools with a gap, not a
 hard divider. Text boxes retain their authored dimensions across system/imported
 font changes; both types expose the same Width/Height resize fields. Text may
 expand a box when needed to fit; changing fonts must not shrink it automatically.
+
+Scene inspector is split horizontally: properties above, Layers below, both
+visible with independent scrolling. The divider is resizable and remembered as
+a Studio preference; resizing must not send project or preview work. All primary
+panel boundaries share one 6 px divider token and the active application colour,
+including the Properties/Layers split, sidebar edges, Settings and docked/floating
+emulator boundaries. No panel-specific thickness, grey handle or colour override.
+Light and dark modes have independent colour preferences in Settings; the toolbar
+and footer follow the active preference too. Preserve the old colour for light
+mode; dark starts from the existing dark toolbar colour. Placement properties show only the active
+artwork tool or selected screen-space artwork. With no artwork selected, leave
+that area clear; never fall through to Scene, machine, entry, exit, map or
+variable management, including Delete Scene. No tab
+switching or introductory instructions. Layers is one front-to-back artwork
+stack. Do not expose Foreground/Scene/Background runtime bands or a Layer
+dropdown. Visibility is edited through the row eye icon; remove the duplicate
+Visible property control. Drag and forward/backward controls work across the
+whole stack. Existing projects retain their composition on load; translate an
+authored reorder through the existing runtime bands without migrating source
+merely on opening. New artwork of every kind joins the front of the stack. Selection in the layer
+list must not reset its scroll position. Preserve object identities, State
+overrides, logic and one-step user history through bounded public transactions.
+Sprite is a stamping tool: clicking over existing artwork places another sprite;
+Select owns selecting/moving existing artwork. Capture shape fill checkbox values
+at the input event, before queued edits; never read the later restored DOM value.
+
+Scene painting tools and selected artwork share their inspector controls. Sprite
+uses the existing grouped artwork picker (search, thumbnails, sheet groups,
+Static/Animated filters and sorting) in both contexts, not separate raw Sprite
+and Animation dropdowns. Always show the current artwork in a separate preview
+with its full resolved asset/animation name above the browser controls. This
+value must remain visible while browsing and when search, filtering, collapsed
+groups or library scrolling hide the selected tile; do not rely on a highlight.
+The object name is separate from its chosen artwork. Its current-artwork row
+is the disclosure for the whole browser, including search, filters, results
+and Open Assets. Placed objects start collapsed; the Sprite placement tool
+starts expanded. Keep the current preview/name visible while collapsed. Opening
+or closing is UI state only; selecting another placed object starts collapsed.
+Clicking the already selected library content must not edit or restart it.
+Use consistent compact paint/fill controls and paired geometry; Text shares its
+font/content fields before and after placement; Line directions have readable
+labels. Keep existing toolbar colours and typography rather than inventing a
+new visual system for each inspector. Reuse unchanged thumbnail pixels across
+property edits and animation preview ticks; caches retain only current frames.
+
 
 ## Repository boundary and authorised Codex directory
 

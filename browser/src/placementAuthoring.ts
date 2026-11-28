@@ -1,3 +1,4 @@
+import {frontArtworkPosition} from "./artworkStack";
 import {spriteName} from "./spriteNames";
 import {nextId,type Scene,type SceneObject,type DocumentResult,type Point,type Command} from "./model";
 import {placeObject} from "./visualAuthoring";
@@ -17,6 +18,7 @@ export function createPlacement(scene:Scene,doc:DocumentResult,request:Placement
   const asset=doc.document.assets?.find(a=>a.frames.some(f=>f.frame_id===frame.frame_id));
   object.display_name=clip?.display_name??(asset?spriteName(asset,asset.frames.findIndex(f=>f.frame_id===frame.frame_id)):"Sprite");
   object.defaults.inverted=request.white??false;
+  Object.assign(object,frontArtworkPosition(scene));
   if(clip)placed.commands.push({kind:"object.bind_animation",scene_id:scene.scene_id,object_id:placed.id,animation_ref:clip.animation_id});
   return placed;
  }
@@ -25,7 +27,7 @@ export function createPlacement(scene:Scene,doc:DocumentResult,request:Placement
  let kind=tool==="rectangle"?"outline_rect":tool==="circle"?(bounds.width===bounds.height?"circle":"ellipse"):tool;
  if(request.filled)kind=shapeKindWithFill(kind,true)??kind;
  const b=kind==="text"?{...bounds,width:Math.max(32,bounds.width),height:Math.max(8,bounds.height)}:normalizePrimitiveBounds(kind as Parameters<typeof normalizePrimitiveBounds>[0],bounds);
- const object:SceneObject={object_id:id,display_name:tool==="circle"?"Oval":tool[0].toUpperCase()+tool.slice(1),kind,width:Math.min(168,b.width),height:Math.min(144,b.height),z_order:Math.min(255,Math.max(-1,...scene.objects.map(o=>o.z_order))+1),layer:kind==="text"?"UI":"SCENE",defaults:{x:Math.min(b.x,168-b.width),y:Math.min(b.y,144-b.height),visible:true,inverted:request.white??false},
+ const object:SceneObject={object_id:id,display_name:tool==="circle"?"Oval":tool[0].toUpperCase()+tool.slice(1),kind,width:Math.min(168,b.width),height:Math.min(144,b.height),...frontArtworkPosition(scene),defaults:{x:Math.min(b.x,168-b.width),y:Math.min(b.y,144-b.height),visible:true,inverted:request.white??false},
  ...(kind==="text"?{text:request.textSpec?.text??"Text",font_id:"peepshow.system.8x8.basic.v1",scale:request.textSpec?.size??1,alignment:request.textSpec?.alignment??"left" as const}:{}),
  ...(kind==="line"?{line_direction:((end.x-start.x)*(end.y-start.y)<0?"up_right":"down_right") as "up_right"|"down_right"}:{})};
  return {id,commands:[{kind:"object.add",scene_id:scene.scene_id,object}] as Command[]};

@@ -58,3 +58,5 @@ export * as flowData from '../browser/src/flowData';
 export * as facing from '../browser/src/facingAuthoring';
 
 export * as properties from '../browser/src/objectProperties';
+
+export * as sceneLayers from "../browser/src/sceneLayers";

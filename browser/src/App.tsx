@@ -1,3 +1,5 @@
+import {SceneLayers} from "./SceneLayersPanel";
+import {reorderArtwork,layerCommandBatches,frontArtworkPosition} from "./sceneLayers";
 import {SYSTEM_FONT,rasterizeText,releaseFonts,retainFonts,type TextSpec,type FontAsset} from "./fontAuthoring";
 import {replacePlacement,drawingBounds,setPlacementText} from "./placementAuthoring";
 import {cloneLayout,sameLayout} from './layout';
@@ -58,7 +60,6 @@ import {
   useEffect,
   useRef,
   useState,
-  type CSSProperties,
 } from "react";
 import { ReactFlowProvider } from "@xyflow/react";
 import {
@@ -251,18 +252,26 @@ export default function App() {
   const [darkMode,setDarkMode]=useState(()=>{
     try{return localStorage.getItem('peep-studio.theme')==='dark';}catch{return false;}
   });
+  const [chromeColours, setChromeColours] = useState(() => {
+    const defaults = {light:"#2ca000", dark:"#202e25"};
+    try {
+      const colour = (key:string, fallback:string) => {
+        const saved=localStorage.getItem(key);
+        return saved&&/^#[0-9a-f]{6}$/i.test(saved)?saved:fallback;
+      };
+      return {
+        light:colour("peep-studio.chrome-colour.light",colour("peep-studio.chrome-colour",defaults.light)),
+        dark:colour("peep-studio.chrome-colour.dark",defaults.dark),
+      };
+    } catch { return defaults; }
+  });
+  const chrome=chromeColours[darkMode?'dark':'light'];
   useEffect(()=>{
     document.documentElement.dataset.theme=darkMode?'dark':'light';
+    document.documentElement.style.setProperty('--studio-chrome',chrome);
+    document.documentElement.style.setProperty('--chrome-text',chromeText(chrome));
     try{localStorage.setItem('peep-studio.theme',darkMode?'dark':'light');}catch{/* Preference remains usable without storage. */}
-  },[darkMode]);
-  const [chrome, setChrome] = useState(() => {
-    try {
-      const saved = localStorage.getItem("peep-studio.chrome-colour");
-      return saved && /^#[0-9a-f]{6}$/i.test(saved) ? saved : "#2ca000";
-    } catch {
-      return "#2ca000";
-    }
-  });
+  },[darkMode,chrome]);
   const [previewStatus, setPreviewStatus] = useState<{
     mode: "idle" | "running" | "paused" | "stopped" | "error";
     reason: string;
@@ -278,6 +287,12 @@ export default function App() {
   const [placementTool, setPlacementTool] = useState<PlacementTool>(
     "select",
   );
+  const [placementSnap,setPlacementSnap]=useState(()=>{
+    try{return localStorage.getItem('peep-studio.placement-snap')!=='false';}catch{return true;}
+  });
+  useEffect(()=>{
+    try{localStorage.setItem('peep-studio.placement-snap',String(placementSnap));}catch{/* Keep the preference for this session when storage is unavailable. */}
+  },[placementSnap]);
   const [placementFrame, setPlacementFrame] = useState("");
   const [textSpec,setTextSpec]=useState<TextSpec>({text:"Text",fontId:SYSTEM_FONT,size:1,alignment:"left"});
   useEffect(()=>()=>releaseFonts(),[root]);
@@ -358,6 +373,21 @@ export default function App() {
       journal.current.record("backend",journal.current.layout);adopt(result);imported();setStatus("Sound imported · not saved");
     });
   }
+  function reorderSceneArtwork(id:string,beforeId?:string){
+    void perform(async()=>{
+      const before=current.current!,source=before.document.scenes.find(s=>s.scene_id===sceneId);if(!source)throw Error('Choose a Scene before reordering artwork.');
+      if(before.document.project.execution_semantics!=='terminal_order_v1')throw Error('This older project is preserved in read-only mode.');
+      const groups=reorderArtwork(source,id,beforeId);if(!groups.length)return;
+      await stop('Stopped because Scene artwork stacking changed. Run starts the updated version.');
+      let result=before,steps=0;
+      try{for(const commands of layerCommandBatches(groups)){result=await runtime.current!.rpc<DocumentResult>('project.apply_commands',{project_revision:result.project_revision,commands});steps++;}}
+      catch(cause){
+        if(steps){try{for(let i=0;i<steps;i++)result=await runtime.current!.rpc<DocumentResult>('project.undo',{project_revision:result.project_revision});adopt(result);publishLayout();}catch(rollback){journal.current.record('backend',pruneLayout(journal.current.layout,result),false,steps);adopt(result);publishLayout();throw Error('Layer ordering failed and could not be restored: '+(rollback as Error).message);}}
+        throw cause;
+      }
+      journal.current.record('backend',pruneLayout(journal.current.layout,result,before),false,steps);adopt(result,false,groups.flat());publishLayout();setStatus('Layer order changed · not saved');
+    });
+  }
   function fontLayout(change:(next:Layout)=>void){const next=cloneLayout(journal.current.layout);change(next);journal.current.record('layout',next);publishLayout();}
   const readResource=async(path:string)=>(await runtime.current!.transport<{data_base64:string}>('file.read',{root,path})).data_base64;
   async function importFont(file:File){
@@ -386,7 +416,7 @@ export default function App() {
         if(!/^[\x20-\x7e\n]+$/.test(spec.text)||!spec.text.trim())throw Error('PeepOS system text supports printable ASCII and new lines.');
         const width=Math.max(8,...spec.text.split('\n').map(l=>l.length*8*spec.size)),height=spec.text.split('\n').length*8*spec.size;
         if(width>168||height>144)throw Error('This text is too large for the 168 × 144 canvas.');
-        object={...(old??{object_id:nextId('text',source.objects.map(o=>o.object_id)),z_order:Math.min(255,source.objects.length),layer:'UI',defaults:{x:bounds.x,y:bounds.y,visible:true,inverted:request?.white??false}}),display_name:old?.display_name??'Text',kind:'text',text:spec.text,font_id:SYSTEM_FONT,scale:spec.size,alignment:spec.alignment,width:Math.max(width,bounds.width),height:Math.max(height,bounds.height)};
+        object={...(old??{object_id:nextId('text',source.objects.map(o=>o.object_id)),...frontArtworkPosition(source),defaults:{x:bounds.x,y:bounds.y,visible:true,inverted:request?.white??false}}),display_name:old?.display_name??'Text',kind:'text',text:spec.text,font_id:SYSTEM_FONT,scale:spec.size,alignment:spec.alignment,width:Math.max(width,bounds.width),height:Math.max(height,bounds.height)};
         delete object.animation_ref;object.defaults={...object.defaults};delete object.defaults.visual_ref;
         if(next.bakedTexts)delete next.bakedTexts[sceneId+':'+object.object_id];
       }else{
@@ -395,7 +425,7 @@ export default function App() {
         await runtime.current!.transport('file.write',{root,path,data_base64:png.data_base64});
         assetId??='text_'+crypto.randomUUID().replaceAll('-','');
         commands.push({kind:'asset.upsert',asset:{asset_id:assetId,display_name:spec.text.split('\n')[0].slice(0,64),asset_type:'masked_1bpp',source_format:'png',source_path:path,frames:[{frame_id:assetId+'.frame',source_rect:{x:0,y:0,width:png.width,height:png.height},pivot_x:0,pivot_y:0}]}});
-        object={object_id:old?.object_id??nextId('text',source.objects.map(o=>o.object_id)),display_name:old?.display_name??'Text',kind:'sprite',width:png.width,height:png.height,z_order:old?.z_order??Math.min(255,source.objects.length),layer:old?.layer??'UI',defaults:{...(old?.defaults??{x:bounds.x,y:bounds.y,visible:true,inverted:request?.white??false}),visual_ref:assetId+'.frame'}};
+        object={object_id:old?.object_id??nextId('text',source.objects.map(o=>o.object_id)),display_name:old?.display_name??'Text',kind:'sprite',width:png.width,height:png.height,...(old?{z_order:old.z_order,layer:old.layer}:frontArtworkPosition(source)),defaults:{...(old?.defaults??{x:bounds.x,y:bounds.y,visible:true,inverted:request?.white??false}),visual_ref:assetId+'.frame'}};
         (next.bakedTexts??={})[sceneId+':'+object.object_id]={...spec,assetId};
       }
       object.defaults={...object.defaults,x:Math.max(0,Math.min(168-object.width,object.defaults.x)),y:Math.max(0,Math.min(144-object.height,object.defaults.y))};
@@ -736,7 +766,7 @@ export default function App() {
   }
   function edit(
     build: (scene: Scene, document: DocumentResult) => Command[],
-    after?: () => void,
+    after?: (result:DocumentResult) => void,
     layoutChange?: (layout: Layout, result: DocumentResult) => Layout,
   ) {
     return perform(async (trace) => {
@@ -789,7 +819,7 @@ export default function App() {
       journal.current.record(steps?'backend':'layout',nextLayout,visual,steps||1);
       if(steps)adopt(result,false,allCommands);
       publishLayout();
-      after?.();
+      after?.(result);
       setSelection(previous=>previous.kind==='sceneExit'&&promoted[previous.id]?{...previous,id:promoted[previous.id]}:previous);
       setSelection(previous=>{if(previous.kind!=='action')return previous;const moved=drafted.actionRemap[previous.id+':'+previous.nodeId+':'+previous.index];return moved?{...previous,...moved}:previous;});
       setStatus("Edited · not saved");
@@ -1314,20 +1344,24 @@ export default function App() {
   const previewScene =
     doc?.document.scenes.find((s) => s.scene_id === preview?.scene?.scene_id) ??
     scene;
+  const selectedArtwork = selection.kind==='object' ? scene?.objects.find(o=>o.object_id===selection.id) : undefined;
+  const placementArtwork = scene&&selectedArtwork&&!objectEntity(scene,selectedArtwork.object_id) ? selectedArtwork : undefined;
+  const artworkInspector = scene&&doc&&selectedArtwork ? (
+    <ObjectInspector openAssets={()=>switchWorkspace("assets")} nameModes={layout.objectNameModes} scene={scene} doc={doc} object={selectedArtwork} busy={busy}
+      fonts={layout.fontAssets??[]} bakedText={layout.bakedTexts?.[scene.scene_id+':'+selectedArtwork.object_id]}
+      changeText={spec=>commitText(spec,undefined,selectedArtwork.object_id)}
+      resizeText={box=>{
+        const spec=layout.bakedTexts?.[scene.scene_id+':'+selectedArtwork.object_id]??{text:typeof selectedArtwork.text==='string'?selectedArtwork.text:'',fontId:SYSTEM_FONT,size:selectedArtwork.scale??1,alignment:selectedArtwork.alignment??'left'};
+        commitText(spec,undefined,selectedArtwork.object_id,box);
+      }} edit={edit}/>
+  ) : null;
   return (
     <div
       className={`studio ${inspector ? "" : "inspector-closed"} ${editingProject ? "" : "project-screen"} ${projectPaneVisible ? "" : "project-closed"}`}
-      style={
-        {
-          "--studio-chrome": chrome,
-          "--chrome-text": chromeText(chrome),
-        } as CSSProperties
-      }
     >
       <PerformanceTracking/>
       <header
         className="app-bar"
-        style={{ backgroundColor: chrome, color: chromeText(chrome) }}
       >
         <div className="header-left">
         <div className="toolbar-project">
@@ -1479,11 +1513,11 @@ export default function App() {
         <StudioSettings
           darkMode={darkMode}
           changeDarkMode={setDarkMode}
-          colour={chrome}
-          changeColour={(value) => {
-            setChrome(value);
+          colours={chromeColours}
+          changeColour={(mode,value) => {
+            setChromeColours(previous=>({...previous,[mode]:value}));
             try {
-              localStorage.setItem("peep-studio.chrome-colour", value);
+              localStorage.setItem(`peep-studio.chrome-colour.${mode}`, value);
             } catch {
               /* UI preference only. */
             }
@@ -1745,17 +1779,18 @@ export default function App() {
             focusObject={artworkFocus}
             doc={doc}
             scene={scene}
-            selected={selection.kind === "object" ? selection.id : ""}
+            selected={placementArtwork?.object_id??""}
             select={(id) =>
               selected({
                 kind: id ? "object" : "scene",
                 id: id || scene.scene_id,
               })
             }
+            snap={placementSnap} setSnap={setPlacementSnap}
             tool={placementTool}
             setTool={(t) => {setPlacementTool(t);setInspector(true);}}
             frameId={placementFrame} setFrame={setPlacementFrame} inspector={placementInspector}
-            remove={deleteSelected} openAssets={()=>switchWorkspace("assets")}
+            remove={()=>{if(placementArtwork)deleteSelected();}} openAssets={()=>switchWorkspace("assets")}
             busy={busy || !newModel}
             place={(request) => {
               if(request.tool==='text'){commitText(request.textSpec??textSpec,request);return;}
@@ -1766,10 +1801,14 @@ export default function App() {
                   id = placed.id;
                   return placed.commands;
                 },
-                () => selected({ kind: "object", id }),
+                () => {selected({ kind: "object", id });if(request.tool==='sprite'||request.tool==='animation')setPlacementTool('sprite');},
               );
             }}
-            move={(id, p) => edit((s) => movePlacedObject(s, id, p))}
+            move={async(id,p)=>{
+              let committed:number|undefined;
+              await edit(s=>movePlacedObject(s,id,p),result=>{committed=result.project_revision;});
+              return committed;
+            }}
           />
         ) : doc && scene?.machine_logic ? (
           <ReactFlowProvider>
@@ -2088,11 +2127,17 @@ export default function App() {
         <InspectorPanel
           onToggle={()=>setInspector(false)}
           selectionKey={`${workspace}:${sceneId}:${JSON.stringify(selection)}`}
+          lowerPanel={workspace==='scene'&&scene?<SceneLayers key={scene.scene_id} scene={scene} doc={doc!} busy={busy||!newModel} selected={selection.kind==='object'?selection.id:''} textIds={Object.keys(layout.bakedTexts??{}).filter(key=>key.startsWith(scene.scene_id+':')).map(key=>key.slice(scene.scene_id.length+1))}
+            choose={id=>{setPlacementTool('select');selected({kind:'object',id});}} reorder={reorderSceneArtwork}
+            visible={(id,visible)=>edit(s=>[{kind:'object.set_defaults',scene_id:s.scene_id,object_id:id,properties:{visible}}])}
+            remove={id=>edit(s=>[{kind:'object.delete',scene_id:s.scene_id,object_id:id}],()=>selected({kind:'scene',id:scene.scene_id}))}/>:undefined}
         >
-          {workspace==='scenes'&&selection.kind!=='variable'&&selection.kind!=='newVariable'?<div ref={setOverviewInspector}/>:workspace==='logic'&&tool==='exit'&&doc?<NewSceneExitProperties busy={busy} createScene={createDestinationScene} doc={doc} sceneId={sceneId} value={exitDraft} change={setExitDraft}/>:selection.kind==='group'&&scene?<GameplayGroupInspector scene={scene} id={selection.id} busy={busy} edit={edit} selectObject={id=>selected({kind:"mapObject",id})}/>:selection.kind==="camera"&&workspace!=="map"&&scene?<CameraInspector scene={scene} busy={busy} edit={make=>edit(make)} openMap={()=>{setSelectedMap(mapBinding(scene)?.asset_ref??"");switchWorkspace("map");}}/>:selection.kind==='variable'||selection.kind==='newVariable' ? (()=>{
+          {workspace==='scene' ? (
+            placementTool!=='select' ? <div ref={setPlacementInspector} className="placement-inspector-content"/> : placementArtwork ? artworkInspector : null
+          ) : workspace==='scenes'&&selection.kind!=='variable'&&selection.kind!=='newVariable'?<div ref={setOverviewInspector}/>:workspace==='logic'&&tool==='exit'&&doc?<NewSceneExitProperties busy={busy} createScene={createDestinationScene} doc={doc} sceneId={sceneId} value={exitDraft} change={setExitDraft}/>:selection.kind==='group'&&scene?<GameplayGroupInspector scene={scene} id={selection.id} busy={busy} edit={edit} selectObject={id=>selected({kind:"mapObject",id})}/>:selection.kind==="camera"&&workspace!=="map"&&scene?<CameraInspector scene={scene} busy={busy} edit={make=>edit(make)} openMap={()=>{setSelectedMap(mapBinding(scene)?.asset_ref??"");switchWorkspace("map");}}/>:selection.kind==='variable'||selection.kind==='newVariable' ? (()=>{
             const variable=doc?.document.project.package_variables?.find(v=>v.variable_id===selection.id);
             return doc&&(selection.kind==='newVariable'||variable)?<VariableInspector key={selection.kind+JSON.stringify(variable)} doc={doc} variable={variable} busy={busy} edit={(make,after)=>scene?edit((_s,d)=>make(d),after):void editProject(make,()=>after?.())} created={id=>selected({kind:'variable',id})}/>:<p>Variable no longer exists.</p>;
-          })() : workspace === "scene" && placementTool!=="select" ? <div ref={setPlacementInspector} className="placement-inspector-content"/> : workspace === "map" ? <div ref={setMapInspector} className="map-inspector-content"/> : workspace === "assets" && newModel ? <div ref={setAssetInspector} className="asset-inspector-content"/> : scene && newModel ? (
+          })() : workspace === "map" ? <div ref={setMapInspector} className="map-inspector-content"/> : workspace === "assets" && newModel ? <div ref={setAssetInspector} className="asset-inspector-content"/> : scene && newModel ? (
             <>
               {selection.kind!=="action"&&behaviorSelection(scene,selection.id)?<BehaviorInspector key={selection.id} scene={scene} selection={selection} triggerState={triggerState} busy={busy} edit={edit} select={selected} addTrigger={()=>setTriggerState(selection.id)} closeTrigger={()=>setTriggerState(null)}/> : selection.kind==="mapObject"&&gridEntities(scene).some(o=>o.entity_id===selection.id)?<><MapObjectInspector preview={preview} doc={doc} scene={scene} object={gridEntities(scene).find(o=>o.entity_id===selection.id)!} busy={busy} edit={make=>edit(make)} openBehavior={id=>{switchWorkspace("logic");selected({kind:"machine",id:behaviorKey(id,behaviors(scene).behaviors.find(b=>b.behavior_id===id)!.machine_logic.machines[0].machine_id)});}}/><button onClick={()=>{setSelectedMap(mapBinding(scene)?.asset_ref??'');switchWorkspace('map');}}>Open in Map editor</button></>:selection.kind === "map" ? <><h2>{layout.mapNames?.[selection.id]??selection.id}</h2><button onClick={()=>switchWorkspace("map")}>Open in Map editor</button></> : selection.kind === "flow" ? (
                 <FlowInspector
@@ -2109,21 +2154,10 @@ export default function App() {
               ) : selection.kind === "object" &&
                 scene.objects?.some((o) => o.object_id === selection.id) ? (
                 <>
-                  <ObjectInspector nameModes={layout.objectNameModes} scene={scene}
-                    fonts={layout.fontAssets??[]} bakedText={layout.bakedTexts?.[scene.scene_id+':'+selection.id]}
-                    changeText={spec=>commitText(spec,undefined,selection.id)} busy={busy}
-                    resizeText={box=>{const o=scene.objects.find(o=>o.object_id===selection.id)!;const spec=layout.bakedTexts?.[scene.scene_id+':'+o.object_id]??{text:typeof o.text==='string'?o.text:'',fontId:SYSTEM_FONT,size:o.scale??1,alignment:o.alignment??'left'};commitText(spec,undefined,o.object_id,box);}}
-                    doc={doc!}
-                    object={
-                      scene.objects.find((o) => o.object_id === selection.id)!
-                    }
-                    edit={edit}
-                  />
-                  {workspace !== "scene" && (
-                    <button onClick={() => switchWorkspace("scene")}>
-                      Open in Scene
-                    </button>
-                  )}
+                  {artworkInspector}
+                  <button onClick={() => switchWorkspace("scene")}>
+                    Open in Scene
+                  </button>
                 </>
               ) : selection.kind === "asset" ? (
                 <>

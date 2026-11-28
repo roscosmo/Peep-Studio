@@ -47,7 +47,7 @@ module.exports=async win=>{
   const markup=workspaceMarkup(doc);
   runtime.close();fresh.close();return {markup,noLogic,initialKinds,retained,undone,redone,separation,deletion,reopened,rendered:snapshot.framebuffer.data_base64!==blank.framebuffer.data_base64,commands:hello.scene_object_authoring.commands};
  })().catch(e=>{throw Error(e.stack)})`);
- for(const label of ['Select','Sprite','Animation','Text','Rectangle','Oval','Line'])assert.ok(result.markup.scene.includes('aria-label="'+label+'"'),label);
+ for(const label of ['Select','Sprite','Text','Rectangle','Oval','Line'])assert.ok(result.markup.scene.includes('aria-label="'+label+'"'),label);
  assert.ok(!result.markup.scene.includes('tool-icons/object.png'));
  for(const scope of ['map','standalone'])assert.ok(result.markup[scope].includes('aria-label="Objects"'),scope);
  for(const key of ['noLogic','retained','undone','redone','separation','deletion','reopened','rendered'])assert.ok(result[key],key);

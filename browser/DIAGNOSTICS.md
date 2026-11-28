@@ -190,3 +190,14 @@ Its median switch time was 14 ms both early and after 30 minutes, with no sustai
 age-only slowdown reproduced. Read `dist-test/browser/aged-session-summary.json`
 for the phase/workspace breakdown and qualification limits. The original-artwork
 history defect was measured separately and fixed without truncating undo history.
+
+## Scene artwork thumbnails
+
+`artwork.thumbnailRenders` counts actual thumbnail PNG encodes in the Scene
+canvas, layer list, selected-artwork picker and animation previews. It should
+stay unchanged during ordinary property edits, selector search/sort and preview
+ticks when their pixels are unchanged. Each consumer drops removed frames from
+its cache and releases the cache on unmount. Collapsing the artwork browser
+drops hidden library previews; reopening may encode those thumbnails again.
+This is separate from runtime
+framebuffer drawing and does not add a telemetry timer.

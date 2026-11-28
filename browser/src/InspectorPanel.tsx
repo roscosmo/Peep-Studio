@@ -34,12 +34,14 @@ export function InspectorPanel({
   children,
   selectionKey,
   onToggle,
+  lowerPanel,
 }: {
   children: ReactNode;
   selectionKey: string;onToggle?:()=>void;
+  lowerPanel?: ReactNode;
 }) {
   return (
-    <ResizablePanel side="inspector" selectionKey={selectionKey} onToggle={onToggle}>
+    <ResizablePanel side="inspector" selectionKey={selectionKey} onToggle={onToggle} lowerPanel={lowerPanel}>
       {children}
     </ResizablePanel>
   );
@@ -52,10 +54,12 @@ function ResizablePanel({
   selectionKey,
   side,
   onToggle,
+  lowerPanel,
 }: {
   children: ReactNode;
   selectionKey?: string;
   side: Side;onToggle?:()=>void;
+  lowerPanel?: ReactNode;
 }) {
   const preferenceKey = `peep-studio.${side === "project" ? "project" : "inspector"}-width`;
   const defaultWidth = side === "project" ? 320 : 390;
@@ -184,12 +188,91 @@ function ResizablePanel({
         }}
       />
       {onToggle&&<div className="panel-heading"><span>{side==='project'?'PROJECT':'INSPECTOR'}</span><button title={side==='project'?'Hide project panel':'Hide inspector'} aria-label={side==='project'?'Toggle project panel':'Toggle inspector'} aria-expanded="true" onClick={onToggle}>{side==='project'?<PanelLeftClose size={20}/>:<PanelRightClose size={20}/>}</button></div>}
-      <div
+      {lowerPanel ? <InspectorSplit selectionKey={selectionKey} lowerPanel={lowerPanel}>{children}</InspectorSplit> : <div
         ref={scroll}
         className={side === "project" ? "project-scroll" : "inspector-scroll"}
       >
         {children}
-      </div>
+      </div>}
     </aside>
   );
+}
+
+const splitPreference = "peep-studio.scene-inspector-split";
+function InspectorSplit({children, lowerPanel, selectionKey}: {children: ReactNode; lowerPanel: ReactNode; selectionKey?: string}) {
+  const container = useRef<HTMLDivElement>(null);
+  const properties = useRef<HTMLDivElement>(null);
+  const drag = useRef<{pointer: number; y: number; ratio: number} | null>(null);
+  const [ratio, setRatio] = useState(() => {
+    try {
+      const saved = Number(localStorage.getItem(splitPreference));
+      return saved > 0 && saved < 1 ? saved : .56;
+    } catch { return .56; }
+  });
+  function contentHeight() {
+    const element=container.current;
+    const divider=element?parseFloat(getComputedStyle(element).getPropertyValue('--panel-divider-width')):6;
+    return Math.max(1,(element?.clientHeight??600)-(divider||6));
+  }
+  function bounded(value: number) {
+    const available = contentHeight();
+    const minimum = Math.min(144, available / 3) / available;
+    return Math.max(minimum, Math.min(1 - minimum, value));
+  }
+  function remember(value: number) {
+    try { localStorage.setItem(splitPreference, String(value)); } catch { /* Optional preference. */ }
+  }
+  useLayoutEffect(() => { if (properties.current) properties.current.scrollTop = 0; }, [selectionKey]);
+  useEffect(() => {
+    const observer = new ResizeObserver(() => setRatio(value => bounded(value)));
+    if (container.current) observer.observe(container.current);
+    function valueAt(y: number) {
+      const start = drag.current!;
+      return bounded(start.ratio + (y - start.y) / contentHeight());
+    }
+    const move = (event: PointerEvent) => {
+      if (drag.current?.pointer === event.pointerId) setRatio(valueAt(event.clientY));
+    };
+    const up = (event: PointerEvent) => {
+      if (drag.current?.pointer !== event.pointerId) return;
+      const value = valueAt(event.clientY);
+      drag.current = null;
+      setRatio(value); remember(value);
+    };
+    const cancel = () => {
+      if (drag.current) { setRatio(bounded(drag.current.ratio)); drag.current = null; }
+    };
+    const key = (event: KeyboardEvent) => { if (event.key === "Escape" && drag.current) { event.preventDefault(); cancel(); } };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
+    window.addEventListener("blur", cancel);
+    window.addEventListener("keydown", key);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("blur", cancel);
+      window.removeEventListener("keydown", key);
+    };
+  }, []);
+  return <div ref={container} className="inspector-split" style={{gridTemplateRows: `minmax(0, ${ratio}fr) var(--panel-divider-width) minmax(0, ${1-ratio}fr)`}}>
+    <div ref={properties} className="inspector-scroll inspector-properties" role="region" aria-label="Properties">{children}</div>
+    <div className="inspector-splitter" role="separator" aria-label="Resize properties and layers" aria-orientation="horizontal" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(ratio*100)} aria-valuetext={`${Math.round(ratio*100)} percent properties`} tabIndex={0}
+      onPointerDown={event => {
+        if (event.button !== 0) return;
+        event.preventDefault(); event.currentTarget.focus();
+        event.currentTarget.setPointerCapture(event.pointerId);
+        drag.current = {pointer: event.pointerId, y: event.clientY, ratio};
+      }}
+      onLostPointerCapture={() => { if (drag.current) { setRatio(bounded(drag.current.ratio)); drag.current = null; } }}
+      onKeyDown={event => {
+        const step = 24 / contentHeight();
+        const next = event.key === "ArrowUp" ? ratio-step : event.key === "ArrowDown" ? ratio+step : event.key === "Home" ? 0 : event.key === "End" ? 1 : null;
+        if (next === null) return;
+        event.preventDefault(); event.stopPropagation(); const value=bounded(next); setRatio(value); remember(value);
+      }}/>
+    <section className="inspector-layers" aria-label="Layers"><div className="layers-heading">Layers</div><div className="inspector-scroll scene-layer-scroll">{lowerPanel}</div></section>
+  </div>;
 }

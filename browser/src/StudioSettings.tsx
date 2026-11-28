@@ -6,13 +6,13 @@ import {DiagnosticsPanel} from './DiagnosticsPanel';
 export function StudioSettings({
   darkMode,
   changeDarkMode,
-  colour,
+  colours,
   changeColour,
 }: {
   darkMode: boolean;
   changeDarkMode: (value:boolean)=>void;
-  colour: string;
-  changeColour: (value: string) => void;
+  colours: {light:string;dark:string};
+  changeColour: (mode:"light"|"dark", value: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -54,14 +54,10 @@ export function StudioSettings({
               <span>Dark mode</span>
               <input type="checkbox" role="switch" checked={darkMode} onChange={e=>changeDarkMode(e.target.checked)}/>
             </label>
-            <label className="settings-colour">
-              Application colour
-              <input
-                type="color"
-                value={colour}
-                onChange={(event) => changeColour(event.target.value)}
-              />
-            </label>
+            {(['light','dark'] as const).map(mode=><label className="settings-colour" key={mode}>
+              {mode==='light'?'Light mode colour':'Dark mode colour'}
+              <input type="color" aria-label={mode==='light'?'Light mode colour':'Dark mode colour'} value={colours[mode]} onChange={event=>changeColour(mode,event.target.value)}/>
+            </label>)}
             <DiagnosticsPanel/>
           </aside>,
           document.body,
