@@ -8,6 +8,7 @@ unchecked boxes mean the author has not confirmed the interaction yet.
 - [ ] Scene flow and its palette use the existing Studio artwork.
 - [ ] Collapse each panel from its own header and reopen it from the corner icon. No panel toggles remain in the toolbar.
 - [ ] Workspace/system controls are separated by a gap, with no hard divider.
+- [ ] Header Build and Problems are icon-only. Problems is grey/disabled when clear, activates for a reported issue and returns to grey when resolved.
 - [ ] System/imported font changes preserve the text box. Both expose Width/Height and support resize undo/redo.
 - [ ] Scene View background changes only the editor; a map game still Runs/Builds while the author views White or Black.
 - [ ] An older saved map/background conflict names Game background and can be repaired explicitly, without an AUDIO_AUDITION_FAILED banner.
@@ -60,6 +61,9 @@ Current per-tool inspector review: [Scene placement inspector checks](PLACEMENT_
   authoring/build/preview work.
 - Toolbar GUI: launch/project geometry, disabled launch controls, centred brand,
   no overlap and navigation at 1920, 1280, 1024 and 760 pixels; light/dark Settings.
+  Build/Problems are icon-only; a fresh-project deletion produces a real issue,
+  activates Problems and opens its diagnostics. Undo restores the Scene and
+  returns Problems to its disabled greyscale state.
 - Font GUI: fresh-project placement/import/rename/history, text regeneration,
   font switching, consistent box dimensions/resizing/history, deletion, Save/reopen
   and placing more text after reopening.

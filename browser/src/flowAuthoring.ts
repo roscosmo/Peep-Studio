@@ -1,6 +1,7 @@
 import {actionData,bindFlowActionCalls,claimFlowActionWrites} from './flowActions';
 import {cleanFlowEndpoints,cleanFlowGraphEndpoints} from './flowEndpoints';
 import {editableFlowEnds} from './flowEnds';
+import {reattachResponse} from './stateTransitions';
 import {flowPlacements} from "./flowPlacements";
 import {behaviors, behaviorSelection, changeBehavior} from "./behaviorAuthoring";
 import type {FlowCheckDraft} from "./layout";
@@ -284,7 +285,9 @@ export function attachFlow(
   draft?: FlowCheckDraft,
 ): Command[] {
 
-  if (uses(scene, alias).length)
+  const existing=uses(scene,alias);
+  if(existing.length===1&&!existing[0].route.from_states.length)return reattachResponse(scene,routeId,existing[0].route.route_id);
+  if (existing.length)
     throw Error(
       "This flowchart placement already has an input. Place another and choose the existing definition to share its logic.",
     );
@@ -607,7 +610,8 @@ export function connectBlockedOutput(scene: Scene, alias: string, target?: strin
   if (!instances.length) throw Error("Connect the flowchart input first.");
   return instances.map(({route,call}) => {
     const owner = scene.machine_logic.machines.find(m => m.machine_id === route.machine_ref);
-    if (target && !owner?.states.includes(target)) throw Error("Choose a State in the same machine.");
+    const targetOwner=scene.machine_logic.machines.find(m=>m.states.includes(target??''));
+    if(target&&(!scene.states.some(s=>s.state_id===target)||targetOwner&&owner&&targetOwner!==owner))throw Error('Choose a State in the same machine or a staged State.');
     const response = structuredClone(route.response!);
     const id = linearResponse(route)?.blockedTerminal?.node_id;
     const end = response.nodes.find(n => n.node_id === id);
@@ -621,7 +625,8 @@ export function connectBlockedOutput(scene: Scene, alias: string, target?: strin
 }
 export function connectFlowOutput(scene:Scene,alias:string,output:string,target:string):Command[]{
  return uses(scene,alias).map(({route,call})=>{
-  if(!scene.machine_logic.machines.find(m=>m.machine_id===route.machine_ref)?.states.includes(target))throw Error('Choose a State in this machine.');
+  const owner=scene.machine_logic.machines.find(m=>m.machine_id===route.machine_ref),targetOwner=scene.machine_logic.machines.find(m=>m.states.includes(target));
+  if(!scene.states.some(s=>s.state_id===target)||owner&&targetOwner&&owner!==targetOwner)throw Error('Choose a State in this machine or a staged State.');
   const response=structuredClone(route.response!),c=response.nodes.find(n=>n.node_id===call.node_id)!,exits=c.continuations as Record<string,string>;
   let node=response.nodes.find(n=>n.node_id===exits[output]);const seen=new Set<string>();
   while(node&&typeof node.next==='string'&&!seen.has(node.node_id)){seen.add(node.node_id);node=response.nodes.find(n=>n.node_id===node!.next);}

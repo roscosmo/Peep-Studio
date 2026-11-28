@@ -31,9 +31,18 @@ checks pass. Reported defects stay open until the author confirms the correction
   stage, then reinsert it. Check deletion, undo/redo and Save/reopen. Moving a
   line should carry its actions; its final arrow should retain the sequence.
 
-- [ ] **Passing-value label** — the Found value label stays beside its purple
-  route, with a short pointer to that line. Drag the label along the route or
-  to its other side. Check Escape cancellation, undo/redo and Save/reopen.
+- [x] **Patrol return moves upward — author confirmed 28 November** — Right
+  clear? / Blocked → Moving left now moves beyond the surrounding States and
+  flows. The exact archive test also passes one-step Undo/Redo and fresh
+  Save/reopen without gameplay changes. This confirms the reported directional
+  barrier; other arrangements, attached-action editing and touch retain their
+  separate author checks. [Evidence](ACTIONS_ON_LINES.md#directional-patrol-route-barrier--28-november-2026).
+
+- [ ] **Passing-value label** — a compact label appears only for the selected
+  transition; selecting a node, another line or blank canvas hides it. Purple
+  data routing remains visible. Drag the label along the route, to either side
+  and farther away; its pointer stays attached. Check Escape cancellation,
+  undo/redo and Save/reopen, including older saved label positions.
 
 - [ ] **Internal line layout and data visibility** — drag line sections to
   reposition them; verify labels stay clear of nodes. Data-carrying paths and
@@ -51,6 +60,16 @@ checks pass. Reported defects stay open until the author confirms the correction
 - [ ] Changing check type preserves position and existing branch connections.
 - [ ] Place/configure actions, then drag them onto a line.
 - [ ] Drag arrows to connect, retarget and disconnect.
+- [ ] **Individual transition selection/deletion** — select each branch by its
+  line or arrow. The inspector identifies that connection and offers Delete
+  transition, without whole-flow deletion controls. Delete/Backspace on the
+  canvas targets the selected connection too. Check separate Found/Nothing
+  found exits, shared tails, last-link staging, undo/redo and Save/reopen.
+- [ ] **State transition selection/deletion** — select individual State lines
+  and arrows; Delete transition/Delete/Backspace must preserve the trigger and
+  sibling outputs, including two outputs connected to the same State. Check
+  plain State connections, last-link staging, flow input reattachment, unfinished
+  Go to Scene links, history and Save/reopen. [Evidence](STATE_TRANSITIONS.md).
 - [ ] Drag to the boundary to create an exit; move, rename and remove it.
 - [ ] Join branches into one shared action and verify it executes once.
 - [ ] Found paths show data cues; Nothing found and uncaptured joins do not.

@@ -7,6 +7,20 @@ import {planSceneFlowRoutes} from './sceneFlowRouting';
 import type {Side} from './stateConnections';
 export type FlowRoute={id:string;source:string;port:string;target:string;wireTarget:string;wireSource:string;wirePort:string;points:Point[];path:string;arrow:boolean;join?:boolean;actions:{nodeId:string;fraction:number;point:Point}[]};
 export const isLineAction=(n?:FlowDefinition['nodes'][number])=>n?.kind==='actions'||n?.kind==='send_input';
+/** Resolve one displayed transition without running layout or changing source. */
+export function flowTransition(def:FlowDefinition,id:string){
+ const split=id.indexOf(':');if(split<0)return null;
+ const source=id.slice(0,split),port=id.slice(split+1),nodes=new Map(def.nodes.map(n=>[n.node_id,n]));
+ const incoming=new Map<string,number>();for(const next of [def.root,...def.nodes.flatMap(n=>flowPorts(n).map(p=>p.next))])incoming.set(next,(incoming.get(next)??0)+1);
+ const from=nodes.get(source);
+ const head=source==='entry'&&port==='next'?def.root:source==='join'&&(incoming.get(port)??0)>1?port:from&&!isLineAction(from)?flowPorts(from).find(p=>p.id===port)?.next:undefined;
+ if(!head||!nodes.has(head))return null;
+ let target=head;const actions:string[]=[],seen=new Set<string>();
+ while(isLineAction(nodes.get(target))&&((incoming.get(target)??0)<=1||source==='join'&&target===port)){
+  if(seen.has(target))return null;seen.add(target);actions.push(target);target=String(nodes.get(target)!.next??'unconnected');
+ }
+ return nodes.has(target)?{id,source,port,target,actions}:null;
+}
 const opposite:Record<Side,Side>={left:'right',right:'left',top:'bottom',bottom:'top'};
 function pointOn(points:Point[],fraction:number){const lengths=points.slice(1).map((b,i)=>Math.hypot(b.x-points[i].x,b.y-points[i].y)),total=lengths.reduce((a,b)=>a+b,0);let distance=total*fraction;for(let i=0;i<lengths.length;i++){if(distance<=lengths[i]||i===lengths.length-1){const a=points[i],b=points[i+1],t=lengths[i]?distance/lengths[i]:0;return {x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t};}distance-=lengths[i];}return points[0];}
 export function flowRouteFraction(points:Point[],p:Point){let best=Infinity,fraction=.5,walked=0;const total=points.slice(1).reduce((s,b,i)=>s+Math.hypot(b.x-points[i].x,b.y-points[i].y),0);for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],dx=b.x-a.x,dy=b.y-a.y,length=Math.hypot(dx,dy),t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/(length*length||1))),distance=Math.hypot(p.x-a.x-dx*t,p.y-a.y-dy*t);if(distance<best){best=distance;fraction=(walked+t*length)/(total||1);}walked+=length;}return fraction;}

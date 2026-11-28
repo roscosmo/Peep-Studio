@@ -3,6 +3,9 @@ import {renderToStaticMarkup} from 'react-dom/server';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {GraphRoutePaint} from '../browser/src/GraphRoutePaint';
+import {FlowCanvas} from '../browser/src/FlowCanvas';
+import {FlowDataCue} from '../browser/src/FlowDataCue';
+import {FlowTransitionProperties} from '../browser/src/FlowTransitionProperties';
 
 test('flow linework scales naturally with its contents and crossings never become joins',()=>{
  for(const scale of [1,.4])for(const theme of ['light','dark']){
@@ -23,4 +26,20 @@ test('data colour covers the full route, arrow and crossing bridge',()=>{
  const html=renderToStaticMarkup(<svg><GraphRoutePaint id="b" color="var(--graph-data)" path="M0 100H200" points={[{x:0,y:100},{x:200,y:100}]} peers={[{id:'a',points:[{x:100,y:0},{x:100,y:200}]}]}/></svg>);
  assert.equal((html.match(/stroke:var\(--graph-data\)/g)??[]).length,2);
  assert.ok(html.includes('fill="var(--graph-data)"'));assert.ok(!html.includes('var(--graph-route)'));
+});
+
+test('unselected flow lines retain purple data routing without displaying value labels',()=>{
+ const data=[{id:'found',label:'Found Enemies',type:'Object',origin:'Find'}];
+ const html=renderToStaticMarkup(<FlowCanvas definition={{flowchart_id:'flow',display_name:'Flow',root:'end',outputs:[{output_id:'out',label:'Out'}],nodes:[{node_id:'end',kind:'return',output_ref:'out'}]}} positions={{}} dataValues={{'entry:next':data}} select={()=>{}} change={()=>{}} place={()=>{}} move={()=>{}}/>);
+ assert.ok(html.includes('var(--graph-data)'));
+ assert.ok(!html.includes('data-flow-data-label'));
+ const cue=renderToStaticMarkup(<svg><FlowDataCue data={data} x={400} y={60} anchor={{x:400,y:180}}/></svg>);
+ assert.ok(cue.includes('height="16"'));
+ assert.ok(cue.includes('flow-data-leader'));
+});
+
+test('selecting a branch shows that transition in the inspector without whole-flow deletion controls',()=>{
+ const definition={flowchart_id:'flow',display_name:'Interact ahead',parameters:[],root:'find',outputs:[{output_id:'out',label:'Out'}],nodes:[{node_id:'find',kind:'target',actor_ref:'unconfigured',when_found:{label:'Found',next:'end'},when_missing:{label:'Nothing found',next:'end'}},{node_id:'end',kind:'return',output_ref:'out'}]};
+ const html=renderToStaticMarkup(<FlowTransitionProperties definition={definition} scene={{} as any} edgeId="find:when_missing" remove={()=>{}}/>);
+ assert.ok(html.includes('Nothing found'));assert.ok(html.includes('→ Out'));assert.ok(html.includes('Delete transition'));assert.ok(!html.includes('Delete flowchart')&&!html.includes('Delete placement'));
 });

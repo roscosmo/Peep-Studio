@@ -21,6 +21,11 @@ Current delivery and evidence baseline: [BROWSER_REBUILD_PLAN.md](BROWSER_REBUIL
 
 ## Geometry and zoom
 
+- Flow value/type labels are compact and visible only for the selected transition.
+  Purple routing remains visible without selection. Drag labels along their own
+  route, to either side and farther away, with an attached leader that follows
+  the authored distance. Selecting a node, another line or blank canvas hides
+  the label. Position, cancellation, history and Save/reopen are editor-only.
 - Keep text, border, arrow and socket proportions legible at all supported zoom levels. Never scale text differently from its node or make ports tiny at low zoom.
 - A graph container may be resized only while keeping all authored contents reachable inside it. Dragging a machine carries its local flows/actions/routes. A flow can shrink to a useful overview size; title dominates when internal detail is too small to read. Zooming must not cause layout jumps.
 - Keep ports movable around a node or flow border where supported. Click to select; drag intentionally to move; starting a wire must not trap the user. Panning uses the background; touch targets need tablet-sized hit areas without huge visual dots.
@@ -32,6 +37,15 @@ Current delivery and evidence baseline: [BROWSER_REBUILD_PLAN.md](BROWSER_REBUIL
 - Place once, then return to Select unless the tool is explicitly a continuous paint tool. Click an existing item to select/move it, including after creation. Moving an item must never create wiring.
 - Drag output to input to connect. Click an action path to insert at that point. Reorder actions with a visible threshold/preview without pushing unrelated diamonds around. Deleting an action rejoins its path.
 - Palette offers creation tools; inspector edits the selected thing. The same action must not appear in an unexplained popup or a second unrelated palette. A context switch changes the existing palette.
+- Internal transitions select individually by line or arrow, including each
+  incoming branch and the joined continuation. The contextual inspector shows
+  that connection and its Delete transition action; it must not retain whole-flow
+  deletion controls. Delete/Backspace deletes the selected connection on canvas.
+  Selection is view-only; deletion preserves other branches and shared content.
+- State transitions use the same selection and Delete transition interaction.
+  Deleting a line must not delete its whole trigger or sibling outputs. The
+  inspector distinguishes connection selection from trigger selection. Last-link
+  detachment preserves configured work in staging, with normal history and Save.
 - Pointer, touch and keyboard workflows must produce the same authored result. Hover-only information needs a selectable/touch equivalent. Esc cancels the current wire or drag without silently deselecting the Map paint tool.
 - During an edit, no global grey flash or preview restart for pure layout changes. Errors point to the actual item on canvas and use author-facing language.
 

@@ -61,6 +61,9 @@ app.whenReady().then(async()=>{try{
  if(process.env.STUDIO_GENERATE_FONT==='1'){await require('./browser-system-font-resource.cjs')(w);app.exit(0);return;}
  await js(`document.querySelector('button[aria-label="New project"]').click()`);
  await wait(`document.querySelector('footer')?.textContent.includes('New project')`);
+ if(process.env.STUDIO_TEST_PATROL_ROUTE_UI==='1'){await require('./browser-patrol-route-ui.cjs')(w);assert.deepEqual(failures,[]);assert.deepEqual(external,[]);app.exit(0);return;}
+ if(process.env.STUDIO_TEST_ROUTE_DRAG_UI==='1'){await require('./browser-route-drag-ui.cjs')(w);assert.deepEqual(failures,[]);assert.deepEqual(external,[]);app.exit(0);return;}
+ if(process.env.STUDIO_TEST_STATE_TRANSITIONS_UI==='1'){await require('./browser-state-transitions-ui.cjs')(w);assert.deepEqual(failures,[]);assert.deepEqual(external,[]);app.exit(0);return;}
  if(process.env.STUDIO_TEST_PLACEMENT_LAYERS==='1'){await require('./browser-placement-layers-ui.cjs')(w);assert.deepEqual(failures,[]);assert.deepEqual(external,[]);app.exit(0);return;}
  if(process.env.STUDIO_TEST_PLACEMENT_INSPECTORS==='1'){await require('./browser-placement-inspectors-ui.cjs')(w);assert.deepEqual(failures,[]);assert.deepEqual(external,[]);app.exit(0);return;}
  if(process.env.STUDIO_TEST_PLACEMENT_SNAP==='1'){await require('./browser-placement-snap-ui.cjs')(w);assert.deepEqual(failures,[]);assert.deepEqual(external,[]);app.exit(0);return;}

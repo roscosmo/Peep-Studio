@@ -1,5 +1,58 @@
 # Internal line layout and data visibility
 
+## Individual transition selection and deletion — 28 November 2026
+
+Internal line and arrow selection now reaches the application inspector. It
+identifies that specific source, branch and destination and offers Delete
+transition. Whole-flow and placement deletion controls are absent for a selected
+transition. Delete/Backspace works on the selected canvas connection, including
+after clicking its arrow; boundary socket clicks still edit the exit.
+There is no new canvas button or connection-position form.
+
+Deletion uses the existing public graph projection. It removes that connection,
+preserves sibling branches and keeps a shared action tail while another incoming
+branch uses it. Its last disconnection stages configured work. The joined
+continuation can also be selected independently. History and explicit archive
+Save/reopen retain the authored graph. Selection sends no semantic, Build,
+preview-reset or thumbnail work. Author acceptance remains pending in
+FLOW_AUTHOR_CHECKLIST.md.
+
+Verified: production build, 37 model/SVG checks and 33 fresh-project GUI checks
+(10 direct-wire, 11 condition/join and 12 overhaul checks) pass. GUI construction
+covers separate True/False exits, the actual map Find Object Nothing found path,
+each incoming branch and the common action continuation, inspector and keyboard
+deletion, staged last-link content, execution, exact history and fresh reopen.
+Captures: `dist-test/browser/condition-joins/02-selected-false-transition.png`
+and `dist-test/browser/flow-overhaul/04-selected-nothing-found-transition.png`.
+The separate API159 exception when changing a connected condition to Find Object
+in a Scene with no map is recorded in OS_REQUESTS.md; no content is generated to
+work around it. This is not a hardware or long-session qualification.
+
+## Selected transition labels — 28 November 2026
+
+The author's latest correction supersedes the always-visible Found/Entry labels
+and fixed-distance side positioning below. Only the selected internal transition
+shows its value/type label. Selecting a node, another line, blank canvas, another
+workspace or overview detail hides it; the full data-carrying route stays purple.
+The label uses the existing data theme at a smaller flow-local size. Dragging
+changes both its route fraction and signed distance, so it can be placed farther
+from the line. Its leader follows that distance. Existing side-only saved values
+retain their automatic side placement until explicitly moved. Everything remains
+layout-only, with cancellation, history and explicit Save/reopen.
+
+Verified: production build, 34 model/SVG checks and 21 fresh-project GUI checks
+(10 condition/join plus 11 overhaul checks) pass. Pointer tests select the actual
+line, drag its label another 110 screen pixels away and compare the released
+position, cancellation, history and fresh archive reopen. Selecting a node,
+another line or blank canvas hides it. Source and semantic/Build/preview-reset/
+thumbnail counters stay unchanged; selection also leaves framebuffer requests
+unchanged. Models cover both sides of horizontal/vertical/diagonal lines and
+legacy side-only metadata. The condition GUI setup now waits for the current
+Delete artwork control instead of its retired Scene inspector CSS selector.
+Captures: `dist-test/browser/flow-overhaul/06-draggable-attached-data-label.png`
+and `07-selected-transition-label.png`. Author verification remains pending in
+FLOW_AUTHOR_CHECKLIST.md; this does not qualify long-session performance.
+
 Author correction, 26 November 2026: the small purple accent was too easy to
 miss, labels could sit underneath node faces, and inner routes lacked the
 outer graph's direct section editing.

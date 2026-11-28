@@ -1,4 +1,5 @@
 import {FlowNodeProperties} from "./FlowNodeProperties";
+import {FlowTransitionProperties} from './FlowTransitionProperties';
 import {PropertyCheckFields} from "./PropertyCheckFields";
 import {isPropertyFlow} from "./flowAuthoring";
 import {behaviors,behaviorSelection} from "./behaviorAuthoring";
@@ -32,6 +33,8 @@ type Props = {
   scene: Scene;
   alias: string;
   nodeId?:string;
+  edgeId?:string;
+  removeTransition?:()=>void;
   gridDraft?: FlowCheckDraft;
   configureGrid?: (draft:FlowCheckDraft)=>void;
   busy: boolean;
@@ -40,7 +43,7 @@ type Props = {
     after?: () => void,
   ) => void;
 };
-export function FlowInspector({ document, scene, alias, busy, edit,gridDraft,configureGrid,nodeId }: Props) {
+export function FlowInspector({ document, scene, alias, busy, edit,gridDraft,configureGrid,nodeId,edgeId,removeTransition }: Props) {
   const [newVariable, setNewVariable] = useState(false);
   const [showUnused,setShowUnused]=useState(false);
   const def = definitionFor(document, scene, alias);
@@ -68,6 +71,7 @@ export function FlowInspector({ document, scene, alias, busy, edit,gridDraft,con
   );
   const allowed = editableFlow(def);
   const selectedCondition=def?.nodes.find(n=>n.node_id===nodeId);
+  if(def&&edgeId)return <fieldset className="flow-properties-fields" disabled={busy}><FlowTransitionProperties definition={def} scene={scene} edgeId={edgeId} remove={removeTransition}/></fieldset>;
   if(def&&(!nodeId||!def.parameters.length||selectedCondition?.kind!=="decision"||!JSON.stringify(selectedCondition.condition).includes('"parameter_ref"')))return <fieldset className="flow-properties-fields" disabled={busy}><FlowNodeProperties definition={def} nodeId={nodeId} scene={scene} document={document} edit={edit} remove={()=>edit(s=>removePlacement(s,alias))} change={value=>edit(s=>updateFlowDefinition(s,alias,value))}/></fieldset>;
   const sourcePicker = (
     <details className="flow-secondary" open={!check}>

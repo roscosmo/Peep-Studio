@@ -112,8 +112,8 @@ test('data label attachment tracks its own route and persists through layout pru
  const data=[{id:'found',label:'Found Enemies',type:'Object',origin:'Find'}],points=[{x:300,y:100},{x:680,y:100}],size={width:720,height:300};
  const label=placeFlowDataLabel(points,data,size,[{x:100,y:75,width:200,height:60},{x:320,y:160,width:300,height:5}]);
  assert.ok(label);assert.equal(label.anchor.y,100);assert.ok(Math.abs(label.rect.y-100)<30);
- const saved=flowLabelAttachment(points,{x:580,y:125});assert.equal(saved.y,1);
- const moved=attachedFlowDataLabel(points,data,saved);assert.ok(Math.abs(moved.anchor.x-580)<1);assert.equal(moved.rect.y,108);
+ const saved=flowLabelAttachment(points,{x:580,y:190});assert.equal(saved.y,90);
+ const moved=attachedFlowDataLabel(points,data,saved);assert.ok(Math.abs(moved.anchor.x-580)<1);assert.equal(moved.y,190);
  const rerouted=attachedFlowDataLabel([{x:300,y:170},{x:680,y:170}],data,saved);assert.equal(rerouted.rect.y-moved.rect.y,70);
  const vertical=attachedFlowDataLabel([{x:500,y:60},{x:500,y:260}],data,{x:500,y:-1});assert.equal(vertical.rect.x,508);
  const layout=require('../dist-test/condition-model/layout.js'),source=scene();source.machine_logic.flow_links=[{flowchart_id:'flow',machine_ref:'main'}];
@@ -121,4 +121,39 @@ test('data label attachment tracks its own route and persists through layout pru
  // The standard point metadata is enough to round-trip fractional route attachment.
  const original={version:1,scenes:{main:{machines:{},states:{},flows:{'flow.label.entry.next':saved}}}};
  assert.deepEqual(layout.pruneLayout(layout.readLayout(original),doc).scenes.main.flows['flow.label.entry.next'],saved);
+});
+
+test('labels preserve freely dragged distance on either side of horizontal, vertical and diagonal routes',()=>{
+ const {attachedFlowDataLabel:place,flowLabelAttachment:attach}=require('../dist-test/condition-model/flowDataLabels.js');
+ const data=[{id:'found',label:'Found Enemies',type:'Object',origin:'Find'}];
+ for(const [points,center] of [
+  [[{x:100,y:180},{x:700,y:180}],{x:400,y:60}],
+  [[{x:100,y:180},{x:700,y:180}],{x:400,y:300}],
+  [[{x:400,y:0},{x:400,y:400}],{x:220,y:200}],
+  [[{x:400,y:0},{x:400,y:400}],{x:580,y:200}],
+  [[{x:0,y:0},{x:400,y:400}],{x:100,y:300}],
+ ]){
+  const saved=attach(points,center),label=place(points,data,saved);
+  assert.ok(Math.abs(label.x-center.x)<1&&Math.abs(label.y-center.y)<1);
+  assert.ok(Math.abs(saved.y)>100,'distance must not collapse to a side flag');
+ }
+ const points=[{x:100,y:180},{x:700,y:180}];
+ for(const side of [-1,1]){const label=place(points,data,{x:500,y:side});assert.equal(label.y,180+side*16);}
+});
+
+test('individual Find branches resolve and disconnect without deleting their sibling or configured actions',()=>{
+ const {flowTransition,internalFlowRoutes}=require('../dist-test/condition-model/flowRoutes.js'),{reconnectFlowWire}=require('../dist-test/condition-model/flowWireGestures.js');
+ const d={...f.blankFlow('flow'),root:'find',outputs:[{output_id:'found',label:'Out'},{output_id:'missing',label:'Nothing'}],nodes:[{node_id:'find',kind:'target',when_found:{label:'Found',next:'hit'},when_missing:{label:'Nothing found',next:'miss'}},{node_id:'hit',kind:'actions',actions:[{kind:'set_variable',operation:'add',variable_ref:'score',value:1}],next:'pass'},{node_id:'pass',kind:'return',output_ref:'found'},{node_id:'miss',kind:'return',output_ref:'missing'}]},before=JSON.stringify(d);
+ for(const line of internalFlowRoutes(d,{}, {},{width:720,height:420}).routes){const selected=flowTransition(d,line.id);assert.ok(selected,line.id);assert.equal(selected.target,line.target);assert.deepEqual(selected.actions,line.actions.map(a=>a.nodeId));}
+ const edge=flowTransition(d,'find:when_missing'),next=reconnectFlowWire(d,edge.source,edge.port,null);
+ assert.equal(next.nodes.find(n=>n.node_id==='find').when_found.next,'hit');assert.equal(next.nodes.find(n=>n.node_id==='find').when_missing.next,'unconnected');assert.deepEqual(next.nodes.find(n=>n.node_id==='hit'),d.nodes.find(n=>n.node_id==='hit'));assert.deepEqual(next.outputs,[d.outputs[0]]);assert.equal(JSON.stringify(d),before);assert.equal(flowTransition(next,'find:when_missing'),null);
+});
+
+test('shared-tail incoming branches and their common continuation remain distinct selections',()=>{
+ const {flowTransition,internalFlowRoutes}=require('../dist-test/condition-model/flowRoutes.js'),{reconnectFlowWire}=require('../dist-test/condition-model/flowWireGestures.js');
+ const d={...f.blankFlow('flow'),root:'check',nodes:[{...check(),when_true:{label:'True',next:'tail'},when_false:{label:'False',next:'tail'}},{node_id:'tail',kind:'actions',actions:[{kind:'request_render'}],next:'pass'},{node_id:'pass',kind:'return',output_ref:'out'}]};
+ for(const line of internalFlowRoutes(d,{}, {},{width:720,height:420}).routes){const selected=flowTransition(d,line.id);assert.ok(selected,line.id);assert.equal(selected.target,line.target);}
+ const edge=flowTransition(d,'check:when_false'),next=reconnectFlowWire(d,edge.source,edge.port,null);
+ assert.equal(next.nodes[0].when_true.next,'tail');assert.equal(next.nodes[0].when_false.next,'unconnected');assert.deepEqual(next.nodes[1],d.nodes[1]);assert.equal(flowTransition(next,'join:tail'),null);
+ const common=flowTransition(d,'join:tail'),removed=reconnectFlowWire(d,common.source,common.port,null);assert.equal(removed.nodes[0].when_true.next,'unconnected');assert.equal(removed.nodes[0].when_false.next,'unconnected');assert.deepEqual(removed.nodes[1],d.nodes[1]);
 });

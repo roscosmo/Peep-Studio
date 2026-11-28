@@ -1230,6 +1230,8 @@ small {
   position: absolute;
   pointer-events: all;
 }
+.react-flow[data-route-drag] .wire-action,
+.react-flow[data-route-drag] .wire-action button {pointer-events:none;}
 .wire-action button {
   touch-action: none;
   cursor: grab;
@@ -1897,7 +1899,7 @@ html body .wire-arrow-hit:focus-visible {background:transparent;border:0;box-sha
 /* Names stay readable at overview scale without changing graph geometry. */
 .flow-stable .flow-internal>svg {opacity:var(--flow-detail,1);}
 .flow-stable .flow-canvas-title {visibility:hidden;}
-.flow-name-overview,.flow-name-header {position:absolute;pointer-events:none;z-index:2;font-weight:700;color:var(--text,#20372f);overflow:hidden;overflow-wrap:anywhere;}
+.flow-name-overview,.flow-name-header {position:absolute;pointer-events:none;z-index:2;font-weight:700;color:var(--flow-text);overflow:hidden;overflow-wrap:anywhere;}
 .flow-name-overview {inset:12px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:18px;line-height:1.15;}
 .flow-name-header {left:12px;right:12px;top:8px;font-size:12px;line-height:1.2;white-space:nowrap;text-overflow:ellipsis;}
 
@@ -1976,8 +1978,8 @@ html body .wire-arrow-hit:focus-visible {background:transparent;border:0;box-sha
 .flow-expanded {--flow-canvas-fill:var(--flow-surface);background:var(--flow-canvas-fill);color:var(--flow-text);border-color:var(--flow-node-border);}
 .flow-expanded .flow-canvas-title {fill:var(--flow-text);}
 .flow-data-cue rect {fill:var(--graph-data-bg);stroke:var(--graph-data);stroke-width:1;}
-.flow-data-cue text {fill:var(--graph-data-text);font-size:11px;}
-.flow-data-cue path {stroke:var(--graph-data);stroke-width:2.5;}
+.flow-data-cue text {fill:var(--graph-data-text);font-size:9px;}
+.flow-data-cue path {stroke:var(--graph-data);stroke-width:2;}
 .flow-data-cue .flow-data-leader {fill:none;stroke-width:1;}
 .graph-data-label {position:absolute;pointer-events:none;white-space:nowrap;padding:3px 7px;border:1px solid var(--graph-data);border-radius:5px;background:var(--graph-data-bg);color:var(--graph-data-text);font-size:11px;}
 .graph-data-label::before {content:"";display:inline-block;width:10px;margin-right:5px;border-top:2px solid var(--graph-data);vertical-align:middle;}
@@ -1994,8 +1996,7 @@ html body .wire-arrow-hit:focus-visible {background:transparent;border:0;box-sha
 .app-bar .system-actions>.toolbar-icon {width:50px;}
 .app-bar .emulator-toggle {width:54px;height:68px;}
 .app-bar .system-actions {border-left:0;padding-left:0;margin-left:24px;gap:2px;}
-.app-bar .problems-toggle {width:104px;display:flex;align-items:center;gap:4px;white-space:nowrap;}
-.app-bar .problems-toggle span {overflow:hidden;text-overflow:ellipsis;}
+.app-bar .problems-toggle:disabled img {filter:grayscale(1);}
 @media (max-width:1800px) {
   :root {--app-bar-height:142px;}
   .app-bar {grid-template-rows:74px 68px;column-gap:8px;row-gap:0;}
@@ -2013,12 +2014,8 @@ html body .wire-arrow-hit:focus-visible {background:transparent;border:0;box-sha
   .brand {gap:2px;}
   .app-bar .system-actions {padding-left:0;margin-left:16px;gap:0;}
   .app-bar .system-actions>.toolbar-icon {width:44px;padding:2px;}
-  .app-bar .problems-toggle {width:32px;}
-  .app-bar .problems-toggle span,.app-bar .build-game span {display:none;}
   .app-bar .toolbar-icon,.app-bar .workspace-tabs button {width:50px;}
 }
-
-.app-bar .toolbar-icon.build-game {width:auto;white-space:nowrap;}
 
 .text-fields {padding:0;border:0;margin:0;min-width:0;}
 .ink-picker {display:flex;gap:8px;margin:12px 0;}

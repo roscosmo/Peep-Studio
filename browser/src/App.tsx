@@ -10,6 +10,10 @@ import {sameFlowActionSlot,placeStagedAction,insertStagedAction,type ActionOrigi
 import {StagedActionInspector} from './StagedActionInspector';
 import {flowActions,resolveFlowAction} from './flowActions';
 import {removeFlowNode} from './flowGraph';
+import {flowTransition} from './flowRoutes';
+import {disconnectStateTransition,stateTransition} from './stateTransitions';
+import {StateTransitionProperties} from './StateTransitionProperties';
+import {reconnectFlowWire} from './flowWireGestures';
 import {updateFlowDefinition} from './flowAuthoring';
 import {editWorkspaceView} from './logicWorkspace';
 import {GoToDraftProperties} from './GoToDraftProperties';
@@ -63,7 +67,6 @@ import {
 } from "react";
 import { ReactFlowProvider } from "@xyflow/react";
 import {
-  PackageCheck,
   MousePointer2,
   Workflow,
   Square,
@@ -72,7 +75,6 @@ import {
   Trash2,
   PanelRightClose,
   PanelRightOpen,
-  AlertCircle,
   Box,
   Diamond,
   GitBranch,
@@ -1241,7 +1243,9 @@ export default function App() {
     }
     if (!scene) return;
     if(selection.kind==='stagedAction'){changeWorkspaceAction(selection.id,null);selected({kind:'scene',id:scene.scene_id});return;}
-    if (selection.kind === "flow")
+    if (selection.kind === "flow" && selection.edgeId)
+      edit((s,d)=>{const definition=definitionFor(d,s,selection.id),edge=definition&&flowTransition(definition,selection.edgeId!);if(!definition||!edge)throw Error('This transition is no longer connected.');return updateFlowDefinition(s,selection.id,reconnectFlowWire(definition,edge.source,edge.port,null));},()=>selected({kind:'flow',id:selection.id}));
+    else if (selection.kind === "flow")
       edit(
         (s,d) => {const definition=definitionFor(d,s,selection.id);return selection.nodeId&&definition?.nodes.some(n=>n.node_id===selection.nodeId)?updateFlowDefinition(s,selection.id,removeFlowNode(definition,selection.nodeId)):removePlacement(s, selection.id);},
         () => selected({ kind: "scene", id: scene!.scene_id }),
@@ -1291,6 +1295,10 @@ export default function App() {
         ],
         () => selected({ kind: "scene", id: scene.scene_id }),
       );
+    else if (selection.kind === 'route' && selection.edgeId){
+      let pending:ReturnType<typeof stateTransition>;
+      edit(s=>{pending=stateTransition(s,selection.edgeId!);return disconnectStateTransition(s,selection.edgeId!);},()=>selected({kind:'route',id:selection.id}),l=>{if(pending?.kind!=='pending'||!pending.source.startsWith('f:')&&pending.route.from_states.length>1)return l;const next=cloneLayout(l),draft=next.goToDrafts?.[scene.scene_id]?.[pending.target.node_id];if(draft)draft.connections=draft.connections?.filter(w=>w.routeId!==pending!.route.route_id||(w.output??'out')!==pending!.output);return next;});
+    }
     else if (selection.kind === "route")
       edit(
         (s) => [
@@ -1326,6 +1334,7 @@ export default function App() {
   );
   const [artworkFocus,setArtworkFocus]=useState<{id:string;token:number}|null>(null);
   const feedback = authoringFeedback(doc,layout.sceneExitNames,layout.goToDrafts,layout.logicWorkspaces);
+  const problemCount = feedback.errors.length + feedback.unfinished.length;
   const connectionNotice =
     scene && route ? unfinishedConnection(scene, route) : null;
   const feedbackLabel =
@@ -1442,8 +1451,8 @@ export default function App() {
           >
             <img src={studioIcon("save_as")} alt="" />
           </button>
-          <button className="toolbar-icon build-game" title="Build game (.egg)" aria-label="Build game" onClick={exportGame} disabled={!editingProject || busy || building}>
-            <PackageCheck aria-hidden="true" /><span>{building ? "Building…" : "Build game"}</span>
+          <button className="toolbar-icon build-game" title={building ? "Building…" : "Build game (.egg)"} aria-label="Build game" aria-busy={building} onClick={exportGame} disabled={!editingProject || busy || building}>
+            <img src={studioIcon("build")} alt="" />
           </button>
         </div>
         </div>
@@ -1496,8 +1505,8 @@ export default function App() {
               </button>
               <button
                 aria-label="Project problems"
-                title={feedbackLabel}
-                className={"problems-toggle " + (
+                title={problemCount ? feedbackLabel : "No project problems"}
+                className={"toolbar-icon problems-toggle " + (
                   feedback.errors.length
                     ? "errors-button"
                     : feedback.unfinished.length
@@ -1505,10 +1514,9 @@ export default function App() {
                       : ""
                 )}
                 onClick={() => setShowProblems(!showProblems)}
-                disabled={!doc}
+                disabled={!editingProject || !problemCount}
               >
-                <AlertCircle size={16} />
-                <span>{feedbackLabel}</span>
+                <img src={studioIcon("problems")} alt="" />
               </button>
         <StudioSettings
           darkMode={darkMode}
@@ -1534,7 +1542,7 @@ export default function App() {
               toggleLiveMap={()=>{setLiveMap(v=>!v);if(!liveMap)switchWorkspace("map");}}
               preview={preview}
               status={previewStatus}
-              problemCount={feedback.errors.length+feedback.unfinished.length}
+              problemCount={problemCount}
               showProblems={()=>setShowProblems(true)}
               running={isRunning}
               busy={busy}
@@ -1886,6 +1894,7 @@ export default function App() {
                 dropWorkspaceAction={dropWorkspaceAction}
                 dropAttachedAction={dropAttachedAction}
                 dropFlowAction={dropFlowAction}
+                deleteTransition={deleteSelected}
                 layout={layout}
                 move={move}
                 resize={(id, frame) => {
@@ -2139,13 +2148,15 @@ export default function App() {
             return doc&&(selection.kind==='newVariable'||variable)?<VariableInspector key={selection.kind+JSON.stringify(variable)} doc={doc} variable={variable} busy={busy} edit={(make,after)=>scene?edit((_s,d)=>make(d),after):void editProject(make,()=>after?.())} created={id=>selected({kind:'variable',id})}/>:<p>Variable no longer exists.</p>;
           })() : workspace === "map" ? <div ref={setMapInspector} className="map-inspector-content"/> : workspace === "assets" && newModel ? <div ref={setAssetInspector} className="asset-inspector-content"/> : scene && newModel ? (
             <>
-              {selection.kind!=="action"&&behaviorSelection(scene,selection.id)?<BehaviorInspector key={selection.id} scene={scene} selection={selection} triggerState={triggerState} busy={busy} edit={edit} select={selected} addTrigger={()=>setTriggerState(selection.id)} closeTrigger={()=>setTriggerState(null)}/> : selection.kind==="mapObject"&&gridEntities(scene).some(o=>o.entity_id===selection.id)?<><MapObjectInspector preview={preview} doc={doc} scene={scene} object={gridEntities(scene).find(o=>o.entity_id===selection.id)!} busy={busy} edit={make=>edit(make)} openBehavior={id=>{switchWorkspace("logic");selected({kind:"machine",id:behaviorKey(id,behaviors(scene).behaviors.find(b=>b.behavior_id===id)!.machine_logic.machines[0].machine_id)});}}/><button onClick={()=>{setSelectedMap(mapBinding(scene)?.asset_ref??'');switchWorkspace('map');}}>Open in Map editor</button></>:selection.kind === "map" ? <><h2>{layout.mapNames?.[selection.id]??selection.id}</h2><button onClick={()=>switchWorkspace("map")}>Open in Map editor</button></> : selection.kind === "flow" ? (
+              {selection.kind==="route"&&selection.edgeId?<StateTransitionProperties scene={scene} document={doc!} layout={layout} edgeId={selection.edgeId} busy={busy||updating>0} remove={deleteSelected}/>:selection.kind!=="action"&&behaviorSelection(scene,selection.id)?<BehaviorInspector key={selection.id} scene={scene} selection={selection} triggerState={triggerState} busy={busy} edit={edit} select={selected} addTrigger={()=>setTriggerState(selection.id)} closeTrigger={()=>setTriggerState(null)}/> : selection.kind==="mapObject"&&gridEntities(scene).some(o=>o.entity_id===selection.id)?<><MapObjectInspector preview={preview} doc={doc} scene={scene} object={gridEntities(scene).find(o=>o.entity_id===selection.id)!} busy={busy} edit={make=>edit(make)} openBehavior={id=>{switchWorkspace("logic");selected({kind:"machine",id:behaviorKey(id,behaviors(scene).behaviors.find(b=>b.behavior_id===id)!.machine_logic.machines[0].machine_id)});}}/><button onClick={()=>{setSelectedMap(mapBinding(scene)?.asset_ref??'');switchWorkspace('map');}}>Open in Map editor</button></>:selection.kind === "map" ? <><h2>{layout.mapNames?.[selection.id]??selection.id}</h2><button onClick={()=>switchWorkspace("map")}>Open in Map editor</button></> : selection.kind === "flow" ? (
                 <FlowInspector
                   key={selection.id}
                   document={doc}
                   scene={scene}
                   alias={selection.id}
                   nodeId={selection.nodeId}
+                  edgeId={selection.edgeId}
+                  removeTransition={deleteSelected}
                   gridDraft={layout.scenes[sceneId]?.flowChecks?.[selection.id]}
                   configureGrid={draft=>configureFlowCheck(selection.id,draft)}
                   busy={busy || updating > 0}
@@ -2423,7 +2434,7 @@ export default function App() {
                   <SceneProperties backgroundAllowed={backgroundAllowed} remove={sceneDeletionAllowed?()=>removeScene(scene.scene_id):undefined} drafts={layout.goToDrafts?.[scene.scene_id]} scene={scene} doc={doc!} names={layout.sceneExitNames} mapNames={layout.mapNames} busy={busy} edit={commands=>edit(()=>commands)} attachMap={id=>attachSceneMap(scene.scene_id,id)} selectStart={id=>selectSceneStart(scene.scene_id,id)} selectExit={id=>selected({kind:"sceneExit",id})}/>
                 </>
               )}
-              {selection.kind !== "action" && !(selection.kind==='flow'&&selection.nodeId) && selection.kind !== "stagedAction" && selection.kind !== "sceneExit" && selection.kind !== "scene" && selection.kind !== "map" && !behaviorSelection(scene,selection.id) && !triggerState && (
+              {selection.kind !== "action" && !(selection.kind==='route'&&selection.edgeId) && !(selection.kind==='flow'&&(selection.nodeId||selection.edgeId)) && selection.kind !== "stagedAction" && selection.kind !== "sceneExit" && selection.kind !== "scene" && selection.kind !== "map" && !behaviorSelection(scene,selection.id) && !triggerState && (
                 <button
                   className="delete-button"
                   disabled={busy}

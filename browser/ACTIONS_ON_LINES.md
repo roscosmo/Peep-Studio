@@ -83,3 +83,91 @@ The current ordinary Find/join/send fixture also builds. This supersedes its
 previous recorded transport-limit result for this fixture; it does not qualify
 all projects or installed hardware. Author acceptance remains pending in
 FLOW_AUTHOR_CHECKLIST.md.
+
+## Outer State line dragging — 28 November 2026
+
+The invisible SVG path used to position action diamonds inherited the edge's
+stroke hit testing. It intercepted clicks on the visible rail centre, covering
+the section-drag target. That geometry-only path now ignores pointer input.
+The baseline hit trace records this obstruction; moving slightly off centre
+could already start a held drag through the test's State block. This does not
+establish a physical node-collision rule or fully reproduce the author's layout.
+The baseline also confirms that Escape incorrectly committed a moved rail.
+
+A section drag now owns its pointer on the stable canvas after the movement
+threshold, with capture-phase listeners as a fallback. Passing over States and
+action overlays cannot take over the gesture. Escape, pointer cancellation,
+focus loss and lost capture restore the original route without history. Capture
+starts only after movement so ordinary clicks and double-click bend insertion
+retain their existing targets. Action overlays ignore pointer input during the
+owned rail gesture; their normal editing returns when it ends. Machine-content
+measurement waits until release instead of rebuilding bounds for each preview.
+No routing policy, action order, wiring, visual controls or runtime API changes.
+
+The disposable GUI regression starts with New, places a Rectangle, authors an A
+self-transition and configures two actions through their normal inspectors. It
+places two other States, starts at the actual visible rail centre, verifies a
+carried action crosses a State face, and continues beyond the block. Assertions
+cover fixed node positions, retained action configuration/order, one layout edit,
+zero semantic/Build/preview-reset/thumbnail requests, no bounds changes during
+the held drag, history, all four cancellation paths, a subsequent gesture,
+double-click bend insertion and fresh-worker archive reopen.
+The same journey is exercised with both blockers staged and with both explicitly
+connected into the same machine.
+
+```powershell
+npm run browser:build
+node tests/run-browser-route-drag-ui.cjs
+$env:STUDIO_TEST_ROUTE_DRAG_CONNECTED = '1'
+node tests/run-browser-route-drag-ui.cjs
+$env:STUDIO_TEST_ROUTE_DRAG_CONNECTED = $null
+```
+
+Evidence: `dist-test/browser/route-drag/baseline/`, `current/` and `connected/`, including hit
+targets, pointer/capture traces and held-crossing screenshots. Author verification
+of the reported crowded layout, Firefox/touch and long-session performance remain
+pending; this targeted correction does not close those issues.
+
+Passing checks: browser production build, 43 model/SVG checks, six dedicated GUI
+checks in each of the two fresh-project variants, and eight existing State
+transition GUI regressions. No user project was opened or edited.
+
+## Directional patrol-route barrier — 28 November 2026
+
+The author removed the actions and supplied Dungeon.peepproj.zip for diagnosis. The
+repository copy reproduces the exact Right clear? / Blocked → Moving left
+return in Left-right patrol: its long horizontal section stops at y = −57,
+24 px below the bottom output, although the pointer requests about y = −382.
+The surrounding States/flows are not collision barriers. Manual reconstruction
+was replacing an authored rail to enforce the socket's departure direction.
+The previous pointer-handling correction did not resolve this cause.
+
+Manual routes now retain the section's requested coordinate. Endpoint direction
+is maintained by inserting short leads and bends outside the measured endpoint
+face, rather than clamping the moved section. Manual rendering and Save/reopen
+also preserve authored sections instead of deleting them at a self-intersection.
+Automatic routing keeps its existing lane choices. Styling, sockets, action
+order and gameplay source are unchanged; movement remains one layout history edit.
+
+The exact-project GUI regression first fails against the old production build,
+then verifies the upward move above both patrol States/flows, stationary nodes,
+unchanged gameplay and other saved routes, zero semantic/Build/preview-reset/
+thumbnail work, one-step Undo/Redo and fresh-worker Save/reopen. Seven additional
+model tests cover endpoint crossings, reflections/rotations, repeated rendering,
+bend editing and persistence. The author confirmed that the reported patrol
+transition works on 28 November. This confirms that correction, not every route
+arrangement or broader touch/long-session qualification.
+
+Evidence: `dist-test/browser/patrol-route/baseline/` and `fixed/`. The authorized
+ZIP copy stays at `dist-test/browser/patrol-route/input-Dungeon.zip`; the original
+external archive is never edited. The diagnostic runner requires that local copy:
+
+```powershell
+node tests/run-browser-patrol-route-ui.cjs
+npm run test:browser:conditions-model
+```
+
+Passing verification: production browser build, 50 model/SVG checks, three
+exact-project GUI checks, six fresh-project outer-drag checks and the existing
+23-check condition/flow GUI regression. The original and repository-copy ZIP
+SHA-256 values remain `80c73f34bf582fbdd118217ce31de99f2dea7ac40844fe62874b35c94d8b465b`.

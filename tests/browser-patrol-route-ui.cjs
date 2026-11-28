@@ -1,0 +1,48 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),crypto=require('node:crypto');
+const unpack=require('./read-browser-authoring-archive.cjs');
+// The author explicitly supplied this archive for diagnosis. Read only its copy
+// inside Studio; never open, save over or edit the original external project.
+module.exports=async function(w){
+ const input='dist-test/browser/patrol-route/input-Dungeon.zip',bytes=fs.readFileSync(input),inputHash=crypto.createHash('sha256').update(bytes).digest('hex');
+ const baseline=process.env.STUDIO_TEST_PATROL_BASELINE==='1',out='dist-test/browser/patrol-route/'+(baseline?'baseline':'fixed');fs.mkdirSync(out,{recursive:true});
+ for(const file of ['report.json','failure.txt','failure.png'])fs.rmSync(out+'/'+file,{force:true});
+ w.setSize(1920,1080);let stage='import supplied archive';const checks=[];
+ const edgeId='blocked:behavior.behavior_1.response_2:behavior.behavior_1.state_2',edge='[data-id="'+edgeId+'"]';
+ const js=s=>w.webContents.executeJavaScript(s),tick=(ms=120)=>new Promise(r=>setTimeout(r,ms));
+ const wait=async s=>{for(let i=0;i<180;i++){if(await js(s))return;await tick();}throw Error(stage+': timeout '+s);};
+ const point=(selector,fx=.5,fy=.5)=>js(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e)throw Error('Missing '+${JSON.stringify(selector)});const r=e.getBoundingClientRect();return {x:Math.round(r.x+r.width*${fx}),y:Math.round(r.y+r.height*${fy})};})()`);
+ const click=async selector=>{const p=await point(selector);w.webContents.sendInputEvent({type:'mouseMove',...p});for(const type of ['mouseDown','mouseUp'])w.webContents.sendInputEvent({type,...p,button:'left',clickCount:1});await tick();};
+ const held=async(from,to,button='left',steps=35)=>{for(let i=1;i<=steps;i++){w.webContents.sendInputEvent({type:'mouseMove',x:Math.round(from.x+(to.x-from.x)*i/steps),y:Math.round(from.y+(to.y-from.y)*i/steps),modifiers:[button==='middle'?'middleButtonDown':'leftButtonDown']});await tick(15);}};
+ const drag=async(from,to,button='left')=>{w.webContents.sendInputEvent({type:'mouseMove',...from});w.webContents.sendInputEvent({type:'mouseDown',...from,button,clickCount:1});await held(from,to,button);w.webContents.sendInputEvent({type:'mouseUp',...to,button,clickCount:1});await tick(300);};
+ const shot=async name=>{w.webContents.invalidate();await tick();fs.writeFileSync(out+'/'+name+'.png',(await w.webContents.capturePage()).toPNG());};
+ const count=()=>js(`globalThis[Symbol.for('peep-studio.diagnostics.v1')].snapshot().counters`);
+ const record=s=>{checks.push(s);console.log('UI PASS '+s);};
+ const importArchive=async archive=>{await w.reload();await wait(`!!document.querySelector('input[type=file][accept=".zip"]')`);await js(`(()=>{const dt=new DataTransfer();dt.items.add(new File([Uint8Array.from(atob(${JSON.stringify(archive)}),c=>c.charCodeAt(0))],'patrol-diagnosis.zip'));const e=document.querySelector('input[type=file][accept=".zip"]');e.files=dt.files;e.dispatchEvent(new Event('change',{bubbles:true}));})()`);await wait(`document.querySelectorAll('.scene-overview-card').length===1`);};
+ const openLogic=async()=>{const p=await point('[data-id="main"] .scene-overview-title');w.webContents.sendInputEvent({type:'mouseMove',...p});for(const clickCount of [1,2]){for(const type of ['mouseDown','mouseUp'])w.webContents.sendInputEvent({type,...p,button:'left',clickCount});await tick(70);}await wait(`!!document.querySelector(${JSON.stringify(edge+' .wire-section-hit')})`);await tick(500);};
+ const focusPatrol=async()=>{const machine='[data-id="m:behavior.behavior_1.self"]';await drag(await point(machine),await point('.react-flow__pane'),'middle');while(await js(`new DOMMatrix(getComputedStyle(document.querySelector('.react-flow__viewport')).transform).a<.5`))await click('button[aria-label="Zoom in"]');await tick(400);};
+ const save=async()=>{await click('button[title="Save"]');await wait(`document.querySelector('footer').textContent.includes('Saved')&&!document.querySelector('button[title="Save"]').disabled`);const saved=await js(`new Promise((resolve,reject)=>{const q=indexedDB.open('peep-studio-browser',1);q.onsuccess=()=>{const db=q.result,r=db.transaction('projects').objectStore('projects').getAll();r.onsuccess=()=>{db.close();resolve(r.result.sort((a,b)=>b.savedAt-a.savedAt)[0]);};r.onerror=()=>reject(r.error);};})`);return {...unpack(saved),archive:saved.archive};};
+ const geometry=()=>js(`(()=>{const g=document.querySelector(${JSON.stringify(edge)}),matrix=g.querySelector('.wire-section-hit').getScreenCTM();return {matrix:{a:matrix.a,b:matrix.b,c:matrix.c,d:matrix.d,e:matrix.e,f:matrix.f},path:g.querySelector('.react-flow__edge-path').getAttribute('d'),segments:[...g.querySelectorAll('.wire-section-hit')].map((p,index)=>{const a=p.getPointAtLength(0),b=p.getPointAtLength(p.getTotalLength());return {index,a:{x:a.x,y:a.y},b:{x:b.x,y:b.y},length:Math.hypot(b.x-a.x,b.y-a.y),horizontal:Math.abs(a.y-b.y)<.01};}),nodes:[...document.querySelectorAll('.react-flow__node-state,.react-flow__node-flow')].map(e=>{const r=e.getBoundingClientRect();return {id:e.dataset.id,x:(r.x-matrix.e)/matrix.a,y:(r.y-matrix.f)/matrix.d,width:r.width/matrix.a,height:r.height/matrix.d};})};})()`);
+ const noRuntimeWork=(a,b)=>{for(const key of ['semantic.requests','build.requests','preview.resets','thumbnail.requests'])assert.equal(b[key]??0,a[key]??0,key);};
+ const sourceEqual=(a,b)=>{assert.deepEqual(b.nativeScenes,a.nativeScenes);assert.deepEqual(b.project,a.project);assert.deepEqual(b.layout.logicWorkspaces,a.layout.logicWorkspaces);};
+ try{
+  await importArchive(bytes.toString('base64'));await openLogic();await focusPatrol();await shot('00-patrol-before');
+  const before=await save(),initial=await geometry(),beforeCount=await count();fs.writeFileSync(out+'/before-geometry.json',JSON.stringify(initial,null,2));
+  const rail=initial.segments.filter(s=>s.horizontal).sort((a,b)=>b.length-a.length)[0];assert.ok(rail.length>600,'exercise the long return rail from right clear to Moving left');
+  const blockers=initial.nodes.filter(n=>['f:flow_5','f:flow_6','s:behavior.behavior_1.state_2','s:behavior.behavior_1.state_1'].includes(n.id));assert.equal(blockers.length,4);
+  const wantedY=Math.min(...blockers.map(n=>n.y))-100,m=initial.matrix;
+  const start={x:Math.round(((rail.a.x+rail.b.x)/2)*m.a+m.e),y:Math.round(rail.a.y*m.d+m.f)},end={x:start.x,y:Math.round(wantedY*m.d+m.f)};
+  const actualWanted=(end.y-m.f)/m.d;assert.ok(end.y>90,'requested upward position remains inside the canvas');
+  assert.equal(await js(`document.elementFromPoint(${start.x},${start.y})?.closest('[data-id]')?.getAttribute('data-id')`),edgeId,'start on this exact patrol branch');
+  stage='drag right-clear blocked return upward past the patrol States/flows';
+  w.webContents.sendInputEvent({type:'mouseMove',...start});w.webContents.sendInputEvent({type:'mouseDown',...start,button:'left',clickCount:1});await held(start,end);const preview=await geometry();await shot('01-held-upward');w.webContents.sendInputEvent({type:'mouseUp',...end,button:'left',clickCount:1});await tick(400);const afterGeometry=await geometry(),afterCount=await count(),after=await save();
+  fs.writeFileSync(out+'/upward-trace.json',JSON.stringify({edgeId,inputHash,start,end,wantedY:actualWanted,before:initial,preview,after:afterGeometry},null,2));
+  const moved=afterGeometry.segments.find(s=>s.horizontal&&s.length>rail.length*.5&&Math.abs(s.a.y-actualWanted)<2);assert.ok(moved,'the long return rail must follow the pointer above both States and flows; requested y='+actualWanted+'; actual '+JSON.stringify(afterGeometry.segments));
+  for(const n of initial.nodes){const q=afterGeometry.nodes.find(q=>q.id===n.id);assert.ok(q&&Math.abs(q.x-n.x)<1&&Math.abs(q.y-n.y)<1,'moving the line must not move '+n.id);}
+  sourceEqual(before,after);noRuntimeWork(beforeCount,afterCount);assert.equal((afterCount['layout.commits']??0)-(beforeCount['layout.commits']??0),1);for(const [id,wire]of Object.entries(before.layout.scenes.main.wireRoutes))if(id!==edgeId)assert.deepEqual(after.layout.scenes.main.wireRoutes[id],wire);
+  record('the exact right clear → Moving left patrol return moves upward beyond the surrounding States/flows without gameplay edits or node movement');
+  stage='history';await click('button[aria-label="Undo"]');const undone=await save();assert.deepEqual(undone.layout,before.layout);sourceEqual(before,undone);await click('button[aria-label="Redo"]');const redone=await save();assert.deepEqual(redone.layout,after.layout);sourceEqual(after,redone);record('one-step Undo/Redo preserves the original and edited patrol layouts');
+  stage='fresh-worker archive reopen';await importArchive(redone.archive);await openLogic();const reopened=await save(),reopenedGeometry=await geometry();assert.deepEqual(reopened.layout,redone.layout);sourceEqual(redone,reopened);assert.ok(reopenedGeometry.segments.some(s=>s.horizontal&&s.length>rail.length*.5&&Math.abs(s.a.y-actualWanted)<2),'reopen must not clamp the moved return rail again');assert.equal(await js(`!!document.querySelector('.operation-error')`),false);record('explicit Save/reopen retains the upward route and original gameplay');
+  assert.equal(crypto.createHash('sha256').update(fs.readFileSync(input)).digest('hex'),inputHash);await shot('02-reopened');fs.writeFileSync(out+'/report.json',JSON.stringify({passed:true,inputHash,checks},null,2));console.log('PASS exact patrol route GUI ('+checks.length+' checks)');
+ }catch(error){await shot('failure');fs.writeFileSync(out+'/failure.txt',stage+'\n'+error.stack+'\n'+await js('document.body.innerText'));throw error;}
+};

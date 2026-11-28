@@ -34,7 +34,10 @@ failure.
 
 Panel collapse controls belong on their panels. Collapsed panels have only a
 corner icon to reopen. Separate workspaces from system tools with a gap, not a
-hard divider. Text boxes retain their authored dimensions across system/imported
+hard divider. Header Build and Problems use the supplied artwork as icon-only
+buttons, with accessible names and tooltips. Problems is disabled and greyscale
+when there are no reported authoring issues; colour/highlighting is reserved for
+actual issues. Text boxes retain their authored dimensions across system/imported
 font changes; both types expose the same Width/Height resize fields. Text may
 expand a box when needed to fit; changing fonts must not shrink it automatically.
 
@@ -1039,6 +1042,28 @@ The author found internal connectors too chunky at the zoom required to edit flo
 
 ## Direct flow arrows and boundary exits — author correction, 26 November 2026
 
+28 November correction: every individual internal transition has its own
+selection in the contextual inspector. Entry, each condition/Find branch and
+the joined continuation must not leave the inspector on whole-flow properties.
+Show its source/branch/destination and the normal Delete transition action;
+Delete/Backspace on the selected canvas connection deletes that connection.
+Do not expose whole-flow/placement deletion for a selected transition. Selecting
+is view-only. Deleting one incoming branch preserves any shared tail still in
+use; the last disconnection stages configured work. Preserve normal history
+and explicit Save/reopen. Keep direct arrow reconnection and boundary gestures;
+do not restore the rejected Disconnect line button on the canvas.
+
+The same individual selection/deletion applies to outer State transitions.
+Selecting a line or arrow identifies the specific connection in the inspector;
+Delete transition and canvas Delete/Backspace remove that connection, rather
+than the complete trigger response. Trigger deletion remains an explicit action
+when the trigger itself is selected. Preserve sibling outputs, shared paths,
+configured actions, history and explicit Save/reopen. The last input connection
+to a flow stages its configured response and flow; an explicit State input wire
+reattaches that response. Last-link States return to staging. Unfinished Go to
+Scene links remove only their own saved connection, preserving trigger and draft.
+See browser/STATE_TRANSITIONS.md for implemented and automated evidence.
+
 The author rejected the contextual Disconnect line button and the Output palette tool. Flow arrows must be visible clear of sockets and directly draggable to another node or blank workspace. Dragging to the box boundary previews and creates a connected exit in one history step. Dragging an exit along the boundary moves its existing identity; dragging it away removes it. Click the exit for its existing name field. No inspector placement/connection form or replacement context button. Individual branch arrows have separate hit regions at joins; the common leg remains one shared node path. Exits do not reuse deleted identities or revive retired caller wiring. Preserve removed caller content in editor history/sidecar, with no ghost connections. Empty flow drafts remain saveable without fabricated outputs. Escape/cancel/focus loss restores the pre-gesture graph. Keep thin local-scale linework and useful invisible hit areas. See browser/CONDITIONS_AND_JOINS.md for actual evidence; author acceptance is separate.
 
 
@@ -1095,11 +1120,27 @@ evidence and browser/FLOW_AUTHOR_CHECKLIST.md for pending author acceptance.
 ## Passing-value labels — 27 November 2026
 
 Keep each value/type label visibly attached to its own route, never placed in
-unrelated free space beside another branch. Use the data theme and a short pointer.
-Authors can drag it along its route and choose either side. Fraction/side are
-Studio layout metadata with cancellation, undo/redo and explicit Save/reopen;
+unrelated free space beside another branch. The 28 November author correction
+requires a compact label shown only while that transition is selected. Selecting
+a node, another line or blank canvas hides it; data-carrying lines stay purple.
+Authors can drag the label along its route, to either side and farther away;
+the pointer follows it rather than imposing a fixed distance. Route fraction
+and signed distance are Studio layout metadata with cancellation, undo/redo and
+explicit Save/reopen. Preserve older side-only saved positions;
 label dragging must cause zero semantic, Build, preview-reset or thumbnail work.
 See browser/FLOW_LINE_LAYOUT.md and browser/FLOW_AUTHOR_CHECKLIST.md.
+
+## Directional manual-route correction — 28 November 2026
+
+The supplied Dungeon archive reproduced a bottom-output patrol return that
+could not move upward. A fixed socket stem must not clamp or erase the rail
+being dragged. Manual editing, rendering and Save/reopen now preserve authored
+sections and add endpoint bends outside measured faces when necessary. Automatic
+route choices and runtime source remain separate. The prior pointer-capture
+patch did not solve this directional barrier. The author confirmed the corrected
+patrol transition works on 28 November. Exact-project GUI evidence and the
+remaining separate author checks are recorded in browser/ACTIONS_ON_LINES.md
+and browser/FLOW_AUTHOR_CHECKLIST.md.
 
 
 ## Crash diagnostics and memory investigation — 27 November 2026

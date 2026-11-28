@@ -105,7 +105,7 @@ export function planWorkspaceEdit(source:Scene,workspace:LogicWorkspace|undefine
  const attachedRoutes:Route[]=[],stagedRoutes:Route[]=[];
  for(const r of scene.machine_logic.routes){
   if(r.machine_ref.startsWith('behavior.')){attachedRoutes.push(r);continue;}
-  if((r.trigger_scope==='any'||(base.machine_logic.routes.some(b=>b.route_id===r.route_id)&&!r.from_states.some(id=>managed.has(id))))&&scene.machine_logic.machines.some(m=>m.machine_id===r.machine_ref)){attachedRoutes.push(r);continue;}
+  if((r.trigger_scope==='any'||(base.machine_logic.routes.some(b=>b.route_id===r.route_id)&&(r.from_states.length>0||!before.machine_logic.routes.find(b=>b.route_id===r.route_id)?.from_states.length)&&!r.from_states.some(id=>managed.has(id))))&&scene.machine_logic.machines.some(m=>m.machine_id===r.machine_ref)){attachedRoutes.push(r);continue;}
   const found=[...new Set(r.from_states.map(s=>owners[s]).filter(Boolean))];
   if(found.length>1)throw Error('This response spans different machines. Disconnect it before changing ownership.');
   if(!found.length){stagedRoutes.push({...r,machine_ref:WORKSPACE_MACHINE});continue;}

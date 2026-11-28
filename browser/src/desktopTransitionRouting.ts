@@ -6,6 +6,8 @@ export type StateGraphExitSide=Side;
 export type StateGraphEntrySide=Side;
 export type EditorRouteRail={axis:"x"|"y";value:number};
 export type StateTransitionRoute={path:string;points:Point[];controlPoints:Point[];rails:EditorRouteRail[]};
+type RouteEndpointBounds={x:number;y:number;width:number;height:number};
+export type StateTransitionEndpointBounds={source?:RouteEndpointBounds;target?:RouteEndpointBounds};
 type StateTransitionRouteSection={controlSegmentIndex:number;orientation:"horizontal"|"vertical";start:Point;end:Point;center:Point;length:number};
 const STATE_CARD_ROUTE_CLEARANCE=72;
 const STATE_CARD_ROUTE_LANE_STEP=36;
@@ -172,10 +174,10 @@ function simplifyRoutePoints(points: StateTransitionRoutePoint[]): StateTransiti
   return simplified;
 }
 
-function canonicalRails(rails: EditorRouteRail[]): EditorRouteRail[] {
+function canonicalRails(rails: EditorRouteRail[], roundValues = true): EditorRouteRail[] {
   const result: EditorRouteRail[] = [];
   rails.forEach((rail) => {
-    const rounded: EditorRouteRail = { axis: rail.axis, value: Math.round(rail.value) };
+    const rounded: EditorRouteRail = { axis: rail.axis, value: roundValues ? Math.round(rail.value) : rail.value };
     if (result[result.length - 1]?.axis === rounded.axis) {
       result[result.length - 1] = rounded;
     } else {
@@ -188,8 +190,9 @@ function canonicalRails(rails: EditorRouteRail[]): EditorRouteRail[] {
 export function routeRailsFromPoints(
   points: StateTransitionRoutePoint[],
   targetSide: StateGraphEntrySide,
+  preserveSections = false,
 ): EditorRouteRail[] {
-  const simplified = simplifyRoutePoints(points);
+  const simplified = preserveSections ? compactRoutePoints(points) : simplifyRoutePoints(points);
   const target = simplified[simplified.length - 1];
   const targetAxis = targetSide === "left" || targetSide === "right" ? "x" : "y";
   const rails: EditorRouteRail[] = [];
@@ -209,20 +212,94 @@ export function routeRailsFromPoints(
       rails.push({ axis: "y", value: point.y });
     }
   }
-  return canonicalRails(rails);
+  return canonicalRails(rails, !preserveSections);
 }
 
 export function buildOrthogonalTransitionRoute(
   points: StateTransitionRoutePoint[],
   targetSide: StateGraphEntrySide,
+  preserveSections = false,
 ): StateTransitionRoute {
-  const controlPoints = simplifyRoutePoints(points);
+  const controlPoints = preserveSections ? compactRoutePoints(points) : simplifyRoutePoints(points);
   return {
     path: roundedPolylinePath(controlPoints, 14),
     points: controlPoints,
     controlPoints,
-    rails: routeRailsFromPoints(controlPoints, targetSide),
+    rails: routeRailsFromPoints(controlPoints, targetSide, preserveSections),
   };
+}
+
+function manualEndpointDeparture(
+  points: StateTransitionRoutePoint[],
+  side: StateGraphExitSide,
+  clearance: number,
+  bounds?: RouteEndpointBounds,
+): StateTransitionRoutePoint[] {
+  if (points.length < 2) return points;
+  const start = points[0], next = points[1];
+  const axis = side === "left" || side === "right" ? "x" : "y";
+  const cross = axis === "x" ? "y" : "x";
+  const direction = side === "left" || side === "top" ? -1 : 1;
+  const aligned = next[cross] === start[cross];
+  if (aligned && (next[axis] - start[axis]) * direction > 0) return points;
+
+  // Keep the authored rail where it was dragged. A short outward lead and a
+  // perpendicular dogleg repair the socket direction without clamping that rail.
+  const lead = { ...start, [axis]: start[axis] + direction * clearance };
+  if (bounds) {
+    const edge = axis === "x"
+      ? direction < 0 ? bounds.x : bounds.x + bounds.width
+      : direction < 0 ? bounds.y : bounds.y + bounds.height;
+    lead[axis] = direction < 0
+      ? Math.min(lead[axis], edge - clearance)
+      : Math.max(lead[axis], edge + clearance);
+  }
+  const continuation = aligned ? points[2] : next;
+  const crossDirection = continuation && continuation[cross] !== start[cross]
+    ? continuation[cross] < start[cross] ? 1 : -1
+    : -1;
+  let crossValue = start[cross] + crossDirection * 24;
+  if (bounds) {
+    const edge = cross === "x"
+      ? crossDirection < 0 ? bounds.x : bounds.x + bounds.width
+      : crossDirection < 0 ? bounds.y : bounds.y + bounds.height;
+    crossValue = crossDirection < 0
+      ? Math.min(crossValue, edge - 24)
+      : Math.max(crossValue, edge + 24);
+  }
+  return compactRoutePoints([
+    start,
+    lead,
+    { ...lead, [cross]: crossValue },
+    { ...next, [cross]: crossValue },
+    ...points.slice(aligned ? 2 : 1),
+  ]);
+}
+
+function preservedManualRoutePoints(
+  source: StateTransitionRoutePoint,
+  target: StateTransitionRoutePoint,
+  sourceSide: StateGraphExitSide,
+  targetSide: StateGraphEntrySide,
+  rails: EditorRouteRail[],
+  bounds?: StateTransitionEndpointBounds,
+): StateTransitionRoutePoint[] {
+  const points = [{ ...source }];
+  canonicalRails(rails, false).forEach((rail) => {
+    const current = points[points.length - 1];
+    points.push(rail.axis === "x"
+      ? { x: rail.value, y: current.y }
+      : { x: current.x, y: rail.value });
+  });
+  const current = points[points.length - 1];
+  const targetHorizontal = targetSide === "left" || targetSide === "right";
+  points.push(targetHorizontal ? { x: current.x, y: target.y } : { x: target.x, y: current.y });
+  points.push({ ...target });
+  let result = manualEndpointDeparture(compactRoutePoints(points), sourceSide, 24, bounds?.source);
+  result = manualEndpointDeparture(result.slice().reverse(), targetSide, 48, bounds?.target).reverse();
+  // A two-point route may need both endpoint leads; repairing its arrival can
+  // expose a perpendicular departure that must retain its own outward lead.
+  return manualEndpointDeparture(result, sourceSide, 24, bounds?.source);
 }
 
 function manualRoutePoints(
@@ -307,6 +384,8 @@ export function buildStateTransitionRoute({
   targetSide,
   laneX,
   rails,
+  preserveManual = false,
+  endpointBounds,
 }: {
   sourceX: number;
   sourceY: number;
@@ -316,22 +395,25 @@ export function buildStateTransitionRoute({
   targetSide: StateGraphEntrySide;
   laneX?: number;
   rails?: EditorRouteRail[];
+  preserveManual?: boolean;
+  endpointBounds?: StateTransitionEndpointBounds;
 }): StateTransitionRoute {
   const horizontalExit = sourceSide === "left" || sourceSide === "right";
   const resolvedLane = laneX ?? defaultStateLane(sourceX, sourceY, targetX, targetY, sourceSide);
   if (rails !== undefined && rails.length > 0) {
-    const controlPoints = manualRoutePoints(
+    const controlPoints = (preserveManual ? preservedManualRoutePoints : manualRoutePoints)(
       { x: sourceX, y: sourceY },
       { x: targetX, y: targetY },
       sourceSide,
       targetSide,
       rails,
+      endpointBounds,
     );
     return {
       path: roundedPolylinePath(controlPoints, 14),
       points: controlPoints,
       controlPoints,
-      rails: routeRailsFromPoints(controlPoints, targetSide),
+      rails: routeRailsFromPoints(controlPoints, targetSide, preserveManual),
     };
   }
   const targetHorizontal = targetSide === "left" || targetSide === "right";
@@ -485,6 +567,7 @@ export function moveStateTransitionRouteSection(
   sourceSide: StateGraphExitSide,
   targetSide: StateGraphEntrySide,
   maximumRails = 8,
+  preserveSections = false,
 ): EditorRouteRail[] | null {
   if (controlSegmentIndex < 0 || controlSegmentIndex >= controlPoints.length - 1) {
     return null;
@@ -530,7 +613,7 @@ export function moveStateTransitionRouteSection(
   } else {
     return null;
   }
-  const rails = routeRailsFromPoints(next, targetSide);
+  const rails = routeRailsFromPoints(next, targetSide, preserveSections);
   return rails.length <= maximumRails ? rails : null;
 }
 
@@ -540,6 +623,7 @@ export function insertStateTransitionRouteSection(
   position: StateTransitionRoutePoint,
   targetSide: StateGraphEntrySide,
   maximumRails = 8,
+  preserveSections = false,
 ): EditorRouteRail[] | null {
   if (segmentIndex < 0 || segmentIndex >= controlPoints.length - 1) {
     return null;
@@ -577,7 +661,7 @@ export function insertStateTransitionRouteSection(
     : { x: second.x, y: second.y + offset };
   const next = controlPoints.map((point) => ({ ...point }));
   next.splice(segmentIndex + 1, 0, first, offsetFirst, offsetSecond, second);
-  const rails = routeRailsFromPoints(next, targetSide);
+  const rails = routeRailsFromPoints(next, targetSide, preserveSections);
   return rails.length <= maximumRails ? rails : null;
 }
 
@@ -586,6 +670,7 @@ export function removeStateTransitionRouteSection(
   segmentIndex: number,
   targetSide: StateGraphEntrySide,
   maximumRails = 8,
+  preserveSections = false,
 ): EditorRouteRail[] | null {
   if (segmentIndex <= 0 || segmentIndex >= controlPoints.length - 2) {
     return null;
@@ -603,7 +688,7 @@ export function removeStateTransitionRouteSection(
     ...bridge,
     ...controlPoints.slice(segmentIndex + 2),
   ];
-  const rails = routeRailsFromPoints(next, targetSide);
+  const rails = routeRailsFromPoints(next, targetSide, preserveSections);
   return rails.length <= maximumRails ? rails : null;
 }
 

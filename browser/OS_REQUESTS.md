@@ -264,3 +264,28 @@ See [API159_FIND_FACING_OS_REQUEST.md](API159_FIND_FACING_OS_REQUEST.md) for the
 ## Ordinary-flow follow-through and Find Build limit — 26 November 2026
 
 Studio now publishes ordinary response-local charts directly as native response DAGs. The callable Facing expansion defect remains a real issue for explicit callable source, but no longer blocks ordinary Find current-facing preview. Actual A/turn/A and fresh-worker reopen pass. The ordinary Cell/shared-action package builds. The populated native Find-facing/shared-tail fixture rejects Build with RESPONSE_PROGRAM_UNSUPPORTED: typed: transport limits exceeded. See dist-test/browser/ordinary-flow-worker.json for the exact returned report. No package/hardware success is claimed for that query fixture and no limits are bypassed.
+
+## API159 Find conversion with no attached map — 28 November 2026
+
+Observed in the packaged API159 browser worker pinned at
+`06d9e76c4ad443f53ec41a0f9171406a65380c45` during fresh-project transition tests.
+This is a separate unfinished-authoring case, not a branch-selection dependency.
+
+GUI reproduction: New Project; create screen artwork and an A-triggered response;
+place and connect an ordinary flowchart; connect its Entry to an unconfigured
+Variable Condition. With the Scene still having no map attachment, select that
+Condition and change Check type to Find object. The normal existing
+`project.apply_commands` / `scene.machines.set` edit returns
+`BROWSER_TRANSPORT_ERROR`, with the public worker traceback ending in
+`targeted_inputs.prepare`: `AttributeError: 'NoneType' object has no attribute
+'get'`. The failing readiness expression attempts to read occupancy through
+`scene.get('world',{}).get('map',{}).get(...)` when map is null.
+
+Expected: preserve unfinished supported source with a named authored-path
+readiness diagnostic, or return the appropriate atomic authoring rejection.
+Never create a map, object, occupancy or handler silently. The frontend retained
+the previous check after the failed response; backend rollback/revision
+atomicity for this exception has not been qualified. This note records a GUI
+reproduction, not a captured full JSON command transcript. Backend source was
+not inspected or changed. Branch deletion testing continues independently with
+Variable conditions and an explicitly authored map-based Find object workflow.
