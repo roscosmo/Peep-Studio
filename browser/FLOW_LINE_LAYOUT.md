@@ -1,5 +1,30 @@
 # Internal line layout and data visibility
 
+## Drag to straighten — 28 November 2026
+
+Implemented after the author's interaction choice: drag a section close to an
+adjoining parallel section of the same line. The shared 8 CSS-pixel tolerance
+is converted through the outer zoom or internal SVG scale. The actual path
+previews straightening; release removes redundant corners in one layout step.
+Continuing past alignment uses the original gesture snapshot, so the section
+remains freely draggable. No inspector, palette or corner-delete control was
+added. Other connections, distant bends and explicit joins are untouched.
+
+Verified: production build and 58 model/SVG checks pass, including five new
+straightening cases and the existing patrol/crossing regressions. The fresh
+native-pointer journey passes six existing route-drag checks and five new
+outer/internal straightening checks at 75% and 249%. It verifies held previews,
+dragging past alignment, action identity/order, zero runtime work, exact
+Undo/Redo, Escape, actual project Download and fresh-worker archive reopen.
+Inspected captures and report: `dist-test/browser/straighten/`.
+Author verification and tablet qualification remain separate.
+
+```powershell
+npm run browser:build
+npm run test:browser:conditions-model
+node tests/run-browser-straighten-ui.cjs
+```
+
 ## Individual transition selection and deletion — 28 November 2026
 
 Internal line and arrow selection now reaches the application inspector. It
@@ -59,6 +84,12 @@ outer graph's direct section editing.
 
 - Drag a line section to reposition it. Double-click a section to add a bend,
   using the same routing helpers and gestures as outer transitions.
+- To remove a detour, drag its section into alignment with the adjoining
+  parallel section of that same line. Within 8 screen pixels, the preview
+  straightens; release to remove the redundant corners. Continuing past it
+  resumes ordinary dragging. This works at both graph scales without joining
+  separate transitions or changing execution. Escape/cancellation restores
+  the original shape; history and explicit Save retain the released result.
 - Arrows still reconnect the graph. Line-body movement changes only layout.
   Escape, pointer cancellation or focus loss restores the original route.
 - Authored routes are saved in the existing validated wire-layout metadata,

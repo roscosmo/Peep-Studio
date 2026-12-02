@@ -4,8 +4,8 @@ import {nextId,graphCommand,type Scene,type Logic,type State,type Route,type Com
 import {gridEntities} from './gridAuthoring';
 import {mapBinding} from './mapAuthoring';
 export type Behavior={behavior_id:string;properties:Record<string,unknown>[];collision_queries:unknown[];states:State[];machine_logic:Logic;interface:{inputs:string[];outputs:string[];input_arguments?:Record<string,Record<string,'int32'|'boolean'>>};destinations?:{destination_id:string;cell:{kind:'adjacent';direction:string};include_actors:boolean}[]};
-export type Instance={instance_id:string;behavior_ref:string;entity:{asset_id:string;owner_id:string;field:string;value_type:string};writer_ref:string;target:Instance['entity']|null};
-export type Behaviors={version:3;behaviors:Behavior[];instances:Instance[];bridges:unknown[];[key:string]:unknown};
+export type Instance={visual_bindings?:{binding_ref:string;object_ref:string}[];instance_id:string;behavior_ref:string;entity:{asset_id:string;owner_id:string;field:string;value_type:string};writer_ref:string;target:Instance['entity']|null};
+export type Behaviors={version:3|4;behaviors:Behavior[];instances:Instance[];bridges:unknown[];[key:string]:unknown};
 export const behaviors=(s:Scene):Behaviors=>(s.machine_logic?.instance_behaviors as Behaviors)??{version:3,behaviors:[],instances:[],bridges:[]};
 export const behaviorKey=(b:string,id:string)=>`behavior.${b}.${id}`;
 export function behaviorSelection(s:Scene,id:string){for(const b of behaviors(s).behaviors){const p=`behavior.${b.behavior_id}.`;if(id.startsWith(p))return {behavior:b,id:id.slice(p.length)};}return null;}
@@ -13,7 +13,7 @@ export const objectBehavior=(s:Scene,id:string)=>behaviors(s).instances.find(i=>
 export function changeBehavior(s:Scene,id:string,change:(b:Behavior)=>void):Command[]{const all=structuredClone(behaviors(s));const b=all.behaviors.find(b=>b.behavior_id===id);if(!b)throw Error('Behaviour no longer exists.');change(b);return [graphCommand(s,{...s.machine_logic,instance_behaviors:all})];}
 export function attachBehavior(s:Scene,entityId:string,ref?:string){
  const entity=gridEntities(s).find(e=>e.entity_id===entityId),map=mapBinding(s);if(!entity||!map)throw Error('Select an object on an attached map.');
- const all=structuredClone(behaviors(s));if(all.version!==3)throw Error('This editor requires version 3 behaviours. Existing source is preserved.');
+ const all=structuredClone(behaviors(s));if(![3,4].includes(all.version))throw Error('This Prefab source version is not supported. Existing source is preserved.');
  const old=objectBehavior(s,entityId),owners=s.machine_logic.machines.filter(m=>!m.machine_id.startsWith('behavior.'));const writer=entity.position_writer??(owners.length===1?owners[0].machine_id:null);
  if(!writer)throw Error('Choose the position controller before attaching a behaviour.');
  const id=ref??nextId('behavior',all.behaviors.map(b=>b.behavior_id));

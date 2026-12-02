@@ -3,7 +3,7 @@ export type ActionPathHit=import('./stagedActions').ActionTarget&{client:{x:numb
 export function nearestActionPath(root:Element,client:{x:number;y:number},radius=22,ignore?:{alias:string;nodeId:string}):ActionPathHit|null{
  let best:ActionPathHit|null=null;
  for(const path of root.querySelectorAll<SVGPathElement>('.react-flow__edge .react-flow__edge-path,.flow-internal:not(.flow-overview) [data-flow-edge]')){
-  const internal=path.getAttribute('data-flow-edge'),alias=path.closest('.react-flow__node-flow')?.getAttribute('data-id')?.slice(2),edgeId=internal&&alias?'internal:'+alias+':'+internal:path.closest('[data-id]')?.getAttribute('data-id');if(!edgeId||(!internal&&!/^(route|scene-ending|pending-scene|flow-in|blocked|check|when_true|when_false):/.test(edgeId)))continue;
+  const internal=path.getAttribute('data-flow-edge'),alias=path.closest('.react-flow__node-flow')?.getAttribute('data-id')?.slice(2),edgeId=internal&&alias?'internal:'+alias+':'+internal:path.closest('[data-id]')?.getAttribute('data-id');if(!edgeId||(!internal&&!/^(output|route|scene-ending|pending-scene|flow-in|blocked|check|when_true|when_false):/.test(edgeId)))continue;
   if(internal&&!path.hasAttribute('data-flow-actions')&&ignore&&alias===ignore.alias&&(internal.split(':')[0]===ignore.nodeId||path.getAttribute('data-flow-to')===ignore.nodeId))continue;
   const actions: {nodeId:string;fraction:number}[]=JSON.parse(path.getAttribute('data-flow-actions')??'[]');
   const bounds=path.getBoundingClientRect();if(client.x<bounds.left-radius||client.x>bounds.right+radius||client.y<bounds.top-radius||client.y>bounds.bottom+radius)continue;

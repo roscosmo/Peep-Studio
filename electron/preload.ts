@@ -26,7 +26,6 @@ contextBridge.exposeInMainWorld("peepStudio", {
   },
   openCanonicalPet: () => ipcRenderer.invoke("peep:open-canonical-pet"),
   openCanonicalDungeon: () => ipcRenderer.invoke("peep:open-canonical-dungeon"),
-  openDungeonProgress: () => ipcRenderer.invoke("peep:open-dungeon-progress"),
   nativeMap: async (params: Record<string, unknown>) => {
     const epoch = backendEpoch;
     const response = await ipcRenderer.invoke("peep:native-map", params);

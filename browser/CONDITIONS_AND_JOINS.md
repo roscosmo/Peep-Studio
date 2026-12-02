@@ -52,8 +52,12 @@ transaction history. Escape, pointer cancellation and focus loss cancel a
 pending wire before it commits.
 
 Cycles and the published local DAG limits are checked before committing a wire.
-A rejected loop stays as a small inline message and preserves the previous
-graph. Escape cancels a pending wire. PeepOS remains the authority for expanded
+A rejected gesture preserves the previous graph and reports a brief message in
+the existing screen-space status bar. No warning panel is drawn over the
+zoomed chart. The message clears after four seconds, on the next pointer
+interaction, Escape, window blur or leaving editing detail. A refused exit
+overlap restores its original position without source, layout or history work.
+Escape cancels a pending wire. PeepOS remains the authority for expanded
 calls, whole-chain budgets, readiness and atomic runtime execution.
 
 Internal paths use the shared routed line painter: blue paths, 8/5 dashes,
@@ -64,6 +68,17 @@ SVG scale: that makes connectors disproportionately chunky at editing zoom. Actu
 positions remain authored layout; no automatic rearrangement is introduced.
 Selected flow internals become interactive at 200%, with overview detail fading
 beforehand and no geometry change. Layout movement does no runtime work.
+
+## Exit-move warning correction - 28 November 2026
+
+Implemented: gesture feedback uses the existing status bar and cannot scale
+with or obstruct the chart. The production build and 53 model/SVG checks pass.
+All 12 fresh-project exit-gesture GUI checks pass, including an actual rejected
+overlap at 207% and 249%, four-second dismissal, pointer/Escape dismissal,
+unchanged source/layout/history/runtime counters and the next valid move with
+Undo/Redo and Save/reopen. Inspected capture:
+`dist-test/browser/flow-wire-gestures/06-exit-collision-closer-zoom.png`.
+Author verification remains pending in FLOW_AUTHOR_CHECKLIST.md.
 
 ## Evidence
 

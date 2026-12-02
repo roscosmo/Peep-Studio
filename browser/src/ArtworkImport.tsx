@@ -1,3 +1,4 @@
+import {useWorkspaceState,workspaceFileKey} from './workspaceMemory';
 import {createPortal} from "react-dom";
 import {useEffect,useMemo,useState} from "react";
 import {ImportSheetViewport} from "./ImportSheetViewport";
@@ -10,12 +11,13 @@ export async function readArtwork(file:File){
  try{if(bitmap.width*bitmap.height>16*1024*1024)throw Error("Choose an image with at most 16 million pixels.");const canvas=document.createElement("canvas");canvas.width=bitmap.width;canvas.height=bitmap.height;const ctx=canvas.getContext("2d")!;ctx.drawImage(bitmap,0,0);return {width:canvas.width,height:canvas.height,image:canvas.toDataURL(),pixels:ctx.getImageData(0,0,canvas.width,canvas.height).data};}finally{bitmap.close();}
 }
 export function ArtworkImport({file,zoom,onZoom,busy,cancel,commit,initial,inspector}:{inspector?:HTMLElement|null;initial?:ArtworkSource;file:File;zoom:number;onZoom:(z:number)=>void;busy:boolean;cancel:()=>void;commit:(slice:SheetSlice,prepared:PreparedArtwork)=>void}){
- const [name,setName]=useState(()=>file.name.replace(/\.png$/i,""));
- const [source,setSource]=useState<Awaited<ReturnType<typeof readArtwork>>|null>(null),[error,setError]=useState("");
- const [settings,setSettings]=useState(()=>initial?.settings??defaultConversion()),[view,setView]=useState("compare");
- const [countInputs,setCountInputs]=useState<Partial<Record<"columns"|"rows",string>>>({});
- const [slice,setSlice]=useState<SheetSlice>({width:16,height:16,marginX:0,marginY:0,spacingX:0,spacingY:0});
- useEffect(()=>{let active=true;readArtwork(file).then(s=>{if(active){setSource(s);setCountInputs({});setSlice(initial?.slice??{width:s.width<=168&&s.height<=144?s.width:16,height:s.width<=168&&s.height<=144?s.height:16,marginX:0,marginY:0,spacingX:0,spacingY:0});}},e=>{if(active)setError(e.message);});return()=>{active=false;};},[file]);
+ const scope='import:'+workspaceFileKey(file)+':';
+ const [name,setName]=useWorkspaceState(scope+'name',()=>file.name.replace(/\.png$/i,""));
+ const [source,setSource]=useWorkspaceState<Awaited<ReturnType<typeof readArtwork>>|null>(scope+'source',null),[error,setError]=useState("");
+ const [settings,setSettings]=useWorkspaceState(scope+'settings',()=>initial?.settings??defaultConversion()),[view,setView]=useWorkspaceState(scope+'view',"compare");
+ const [countInputs,setCountInputs]=useWorkspaceState<Partial<Record<"columns"|"rows",string>>>(scope+'countInputs',{});
+ const [slice,setSlice]=useWorkspaceState<SheetSlice>(scope+'slice',{width:16,height:16,marginX:0,marginY:0,spacingX:0,spacingY:0});
+ useEffect(()=>{if(source)return;let active=true;readArtwork(file).then(s=>{if(active){setSource(s);setCountInputs({});setSlice(initial?.slice??{width:s.width<=168&&s.height<=144?s.width:16,height:s.width<=168&&s.height<=144?s.height:16,marginX:0,marginY:0,spacingX:0,spacingY:0});}},e=>{if(active)setError(e.message);});return()=>{active=false;};},[file]);
  const result=useMemo(()=>{if(!source)return null;try{const converted=convertArtwork(source.pixels,source.width,source.height,settings);const canvas=document.createElement("canvas");canvas.width=converted.width;canvas.height=converted.height;const ctx=canvas.getContext("2d")!;const image=ctx.createImageData(canvas.width,canvas.height);image.data.set(converted.data);ctx.putImageData(image,0,0);return {...converted,url:canvas.toDataURL(),error:""};}catch(e){return {error:(e as Error).message};}},[source,settings]);
  const scaled=Object.fromEntries(Object.entries(slice).map(([k,v])=>[k,v*settings.scale])) as SheetSlice;
  let cutError="";

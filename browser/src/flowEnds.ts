@@ -1,3 +1,4 @@
+import {continuationNext,retargetContinuation} from './continuations';
 import type {FlowDefinition, Logic} from './model';
 import {flowPorts,setFlowPort} from './flowGraph';
 
@@ -33,11 +34,11 @@ export function finishGraphFlowEnds(graph:Logic):void {
  for(const route of graph.routes)for(const call of [...route.response?.nodes??[]]){
   if(call.kind!=='call')continue;
   const def=graph.flowcharts?.find(f=>f.flowchart_id===call.flowchart_ref),end=def&&marker(def);if(!end)continue;
-  const continuations={...call.continuations as Record<string,string>};
+  const continuations={...call.continuations as Record<string,unknown>};
   if(!def!.outputs.some(o=>o.output_id===end.output)){delete continuations[end.output];call.continuations=continuations;continue;}
-  const existing=route.response!.nodes.find(n=>n.node_id===continuations[end.output]);
+  const existing=route.response!.nodes.find(n=>n.node_id===continuationNext(continuations[end.output]));
   if(existing?.kind==='return'&&Object.keys(existing).every(k=>k==='kind'||k==='node_id'))continue;
   let i=1;while(route.response!.nodes.some(n=>n.node_id==='output_end_'+i))i++;
-  const id='output_end_'+i;route.response!.nodes.push({node_id:id,kind:'return'});continuations[end.output]=id;call.continuations=continuations;
+  const id='output_end_'+i;route.response!.nodes.push({node_id:id,kind:'return'});continuations[end.output]=retargetContinuation(continuations[end.output],id);call.continuations=continuations;
  }
 }

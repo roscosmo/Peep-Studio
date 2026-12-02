@@ -20,3 +20,24 @@ test('a pre-update diagnostics snapshot remains checkpointable after hot reload'
  const storage=store(),d=new Diagnostics();const legacy=d.snapshot();delete legacy.activeOperations;
  const recorder=new CrashRecorder(storage,'legacy',()=>({runtime:{api:159,revision:'pin'},measurements:legacy}));assert.ok(recorder.checkpoint());assert.deepEqual(JSON.parse(storage.getItem(CRASH_KEY))[0].measurements.activeOperations,[]);
 });
+
+test('slow calls and stall context survive crash recovery after normal log rollover',()=>{
+ let time=0;const storage=store(),d=new Diagnostics(()=>time,3),capture=()=>({runtime:{api:159,revision:'pinned'},measurements:d.snapshot()});
+ const recorder=new CrashRecorder(storage,'first',capture);const op=d.begin('rpc.project.preview_advance');op.start();op.metrics({elapsedMs:250});time=17000;op.finish();
+ for(let i=0;i<10000;i++)d.measure('rpc.preview',()=>{});
+ assert.ok(recorder.checkpoint('stall'));const recovered=new CrashRecorder(storage,'next',capture).recovered[0];
+ assert.equal(recovered.measurements.captureVersion,2);assert.equal(recovered.measurements.incidents[0].operations[0].id,op.id);assert.equal(recovered.measurements.incidents[0].operations[0].metrics.elapsedMs,250);
+});
+
+test('saturated bounded stall context stays within the crash storage budget',()=>{
+ let time=0;const storage=store(),d=new Diagnostics(()=>time),capture=()=>({runtime:{api:159,revision:'pinned'},measurements:d.snapshot()});
+ const recorder=new CrashRecorder(storage,'first',capture);
+ for(let i=0;i<64;i++){d.gauge('preview.'+i,Number.MAX_SAFE_INTEGER);d.count('graph.'+i,Number.MAX_SAFE_INTEGER);}
+ for(let i=0;i<100;i++){
+  time+=6000;d.sampleResources();
+  const pending=Array.from({length:16},()=>d.begin('rpc.'+'x'.repeat(90)));pending.forEach(p=>p.start());
+  for(let j=0;j<12;j++){const op=d.begin('rpc.'+'x'.repeat(90),{path:'scenes['+'x'.repeat(220)+']'});op.start();op.metrics({elapsedMs:600000});time+=501;op.finish();}
+  pending.forEach(p=>p.finish());assert.ok(recorder.checkpoint());
+ }
+ assert.equal(recorder.failed,false);assert.ok(storage.getItem(CRASH_KEY).length<=192*1024+2);assert.ok(new CrashRecorder(storage,'next',capture).recovered[0].measurements.incidents.length);
+});

@@ -137,7 +137,7 @@ test("entry corner changes round-trip through archive and local undo/redo withou
   const deleted = structuredClone(scene);
   deleted.machine_logic.routes = [];
   assert.deepEqual(
-    pruneLayout(second, { document: { scenes: [deleted] } }).scenes.main
+    pruneLayout(second, { document: { project: {}, scenes: [deleted] } }).scenes.main
       .connections,
     {},
   );
@@ -148,8 +148,8 @@ test("entry corner changes round-trip through archive and local undo/redo withou
 test("physical press/release responses keep separate output handles, and unassigned controls add no routes", () => {
   const one = g.cardRoutes(scene, "idle");
   assert.equal(g.rowRoutes(one).length, 0);
-  const two = [...one, { ...one[0], id: "release" }];
-  assert.equal(g.rowRoutes(two).length, 2);
+  const two = [...one, { ...one[0], id: "release", event: "release" }];
+  assert.equal(g.rowRoutes(two).length, 0);
   assert.notDeepEqual(
     g.outputPoint("press", two, {
       x: 0,
@@ -189,17 +189,17 @@ test("exposing unused controls is saveable layout without executable responses",
   journal.finish("redo");
   assert.deepEqual(journal.layout, layout);
   assert.equal(JSON.stringify(scene), source);
-  assert.equal(g.cardHeight([]), 148);
+  assert.equal(g.cardHeight([]), 130);
 });
 
 test("Inputs reveals every desktop control without adding authored responses", () => {
   const empty = [];
   assert.deepEqual(g.controllerRoutes(empty), []);
   const exposed = g.controllerRoutes(empty, ["BUTTON_A:press"]);
-  assert.equal(exposed.length, 9);
+  assert.equal(exposed.length, 8);
   assert.deepEqual(
     exposed.map((r) => r.source),
-    g.controls.map((c) => c.source),
+    g.controls.filter(c=>c.source!=='BUTTON_START'&&!/JOY_(UP|DOWN)_(LEFT|RIGHT)/.test(c.source)).map((c) => c.source),
   );
   assert.ok(exposed.every((r) => r.id.startsWith("draft:") && !r.unfinished));
   assert.equal(g.rowRoutes(exposed).length, 0);
@@ -210,10 +210,12 @@ test("Inputs reveals every desktop control without adding authored responses", (
     original,
     g.controls.map((c) => `${c.source}:press`),
   );
-  assert.equal(mixed.length, 9);
+  assert.equal(mixed.length, 8);
   assert.equal(mixed.filter((r) => !r.id.startsWith("draft:")).length, 1);
   assert.equal(g.rowRoutes(mixed).length, 0);
   assert.equal(JSON.stringify(original), saved);
+  const legacy={id:'legacy-start',source:'BUTTON_START',label:'START',status:'',unfinished:false};
+  assert.ok(g.controllerRoutes([legacy]).includes(legacy),'existing START source remains visible for repair');
   assert.equal(
     g
       .controllerRoutes([], ["BUTTON_A:release"])

@@ -1,3 +1,4 @@
+import {continuationNext,retargetContinuation} from './continuations';
 import {linearResponse,connectRoute,type Command,type DocumentResult,type Scene,type Route} from './model';
 import type {Point} from './model';
 import {triggerLabel} from './authoringFeedback';
@@ -39,7 +40,7 @@ export function exitUses(scene:Scene,id:string,doc?:DocumentResult){
     if(typeof n.next==='string')walk(n.next,labels,next);
     if(n.kind==='call')for(const [output,to]of Object.entries(n.continuations as Record<string,string>??{})){
      const def=doc?definitionFor(doc,scene,String(n.flowchart_ref)):undefined;
-     walk(to,[...labels,`${def?.display_name??String(n.flowchart_ref)} · ${def?.outputs.find(o=>o.output_id===output)?.label??output}`],next);
+     walk(continuationNext(to),[...labels,`${def?.display_name??String(n.flowchart_ref)} · ${def?.outputs.find(o=>o.output_id===output)?.label??output}`],next);
     }
     for(const [branch,fallback]of [['when_true','Pass'],['when_false','Fail'],['when_found','Found'],['when_missing','Not found']]){const edge=n[branch] as {next?:string;label?:string}|undefined;if(edge?.next)walk(edge.next,[...labels,`${n.label??'Condition'} · ${edge.label??fallback}`],next);}
    };
@@ -81,10 +82,10 @@ export function bindSceneExit(scene:Scene,routeId:string,exitId:string,nodeId?:s
 export function bindFlowSceneExit(scene:Scene,routeId:string,flowId:string,output:string,exitId:string):Command{
  const route=scene.machine_logic.routes.find(r=>r.route_id===routeId),exit=sceneExits(scene).find(e=>e.scene_exit_id===exitId);
  if(!route?.response||!exit||route.machine_ref.startsWith('behavior.'))throw Error('Choose an ordinary response and an existing Scene exit.');
- const response=structuredClone(route.response),call=response.nodes.find(n=>n.kind==='call'&&n.flowchart_ref===flowId),continuations=call?.continuations as Record<string,string>|undefined;
+ const response=structuredClone(route.response),call=response.nodes.find(n=>n.kind==='call'&&n.flowchart_ref===flowId),continuations=call?.continuations as Record<string,unknown>|undefined;
  if(!continuations||!Object.hasOwn(continuations,output))throw Error('The flow output no longer exists.');
  if(output==='out'&&linearResponse(route))return bindSceneExit(scene,routeId,exitId);
- let id=continuations[output],seen=new Set<string>();
+ let id=continuationNext(continuations[output]),seen=new Set<string>();
  while(id!=='unconnected'){
   if(seen.has(id))throw Error('The response contains a cycle.');seen.add(id);
   const n=response.nodes.find(n=>n.node_id===id);if(n?.kind==='return'){delete n.target_state;n.scene_exit_ref=exitId;n.target_scene=exit.target_scene;return {kind:'scene.response.set',scene_id:scene.scene_id,route:{...route,response}};}
@@ -92,7 +93,7 @@ export function bindFlowSceneExit(scene:Scene,routeId:string,flowId:string,outpu
  }
  let i=1;while(response.nodes.some(n=>n.node_id==='scene_end_'+i))i++;const node_id='scene_end_'+i;
  response.nodes.push({node_id,kind:'return',scene_exit_ref:exitId,target_scene:exit.target_scene});
- if(continuations[output]==='unconnected')continuations[output]=node_id;else response.nodes.find(n=>seen.has(n.node_id)&&n.next==='unconnected')!.next=node_id;
+ if(continuationNext(continuations[output])==='unconnected')continuations[output]=retargetContinuation(continuations[output],node_id);else response.nodes.find(n=>seen.has(n.node_id)&&n.next==='unconnected')!.next=node_id;
  return {kind:'scene.response.set',scene_id:scene.scene_id,route:{...route,response}};
 }
 export function disconnectSceneEnding(scene:Scene,routeId:string,nodeId:string):Command{
@@ -102,7 +103,7 @@ export function disconnectSceneEnding(scene:Scene,routeId:string,nodeId:string):
  delete terminal.target_scene;delete terminal.scene_exit_ref;delete terminal.target_state;
  const primary=response.root===nodeId||linearResponse(route)?.terminal.node_id===nodeId;
  if(response.root===nodeId)response.root='unconnected';
- for(const n of response.nodes){if(n.next===nodeId)n.next='unconnected';for(const key of ['when_true','when_false','when_found','when_missing']){const edge=n[key] as {next?:string}|undefined;if(edge?.next===nodeId)edge.next='unconnected';}if(n.kind==='call'){const continuations=n.continuations as Record<string,string>;for(const key of Object.keys(continuations))if(continuations[key]===nodeId)continuations[key]='unconnected';}}
+ for(const n of response.nodes){if(n.next===nodeId)n.next='unconnected';for(const key of ['when_true','when_false','when_found','when_missing']){const edge=n[key] as {next?:string}|undefined;if(edge?.next===nodeId)edge.next='unconnected';}if(n.kind==='call'){const continuations=n.continuations as Record<string,unknown>;for(const key of Object.keys(continuations))if(continuationNext(continuations[key])===nodeId)continuations[key]=retargetContinuation(continuations[key],'unconnected');}}
  if(!primary)response.nodes=response.nodes.filter(n=>n.node_id!==nodeId);
  return {kind:'scene.response.set',scene_id:scene.scene_id,route:{...route,response}};
 }

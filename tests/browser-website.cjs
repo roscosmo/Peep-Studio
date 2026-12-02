@@ -38,7 +38,7 @@ app.whenReady().then(async()=>{try{
  }
  if(pin.api>=153){
   const target=discovery.hello.target_authoring;
-  assert.equal(target.version,1);
+  assert.equal(target.version,pin.api>=165?3:1);
   assert.equal(target.contexts.typed_callable_flow.build_supported,true);
   assert.equal(target.actions.runtime_camera.all_contexts.author_save,false);
   assert.equal(target.actions.send_and_typed_input.typed_callable_flow.author_save,false);
@@ -61,6 +61,9 @@ app.whenReady().then(async()=>{try{
  if(process.env.STUDIO_GENERATE_FONT==='1'){await require('./browser-system-font-resource.cjs')(w);app.exit(0);return;}
  await js(`document.querySelector('button[aria-label="New project"]').click()`);
  await wait(`document.querySelector('footer')?.textContent.includes('New project')`);
+ if(process.env.STUDIO_TEST_STRAIGHTEN_UI==='1'){await require('./browser-route-drag-ui.cjs')(w);await require('./browser-straighten-ui.cjs')(w);assert.deepEqual(failures,[]);assert.deepEqual(external,[]);app.exit(0);return;}
+ if(process.env.STUDIO_TEST_LAYOUT_DOWNLOAD_UI==='1'){await require('./browser-flow-wire-gestures-ui.cjs')(w);await require('./browser-layout-download-ui.cjs')(w);assert.deepEqual(failures,[]);assert.deepEqual(external,[]);app.exit(0);return;}
+ if(process.env.STUDIO_TEST_GRAPH_STYLE_UI==='1'){await require('./browser-route-drag-ui.cjs')(w);await require('./browser-graph-style-ui.cjs')(w);assert.deepEqual(failures,[]);assert.deepEqual(external,[]);app.exit(0);return;}
  if(process.env.STUDIO_TEST_PATROL_ROUTE_UI==='1'){await require('./browser-patrol-route-ui.cjs')(w);assert.deepEqual(failures,[]);assert.deepEqual(external,[]);app.exit(0);return;}
  if(process.env.STUDIO_TEST_ROUTE_DRAG_UI==='1'){await require('./browser-route-drag-ui.cjs')(w);assert.deepEqual(failures,[]);assert.deepEqual(external,[]);app.exit(0);return;}
  if(process.env.STUDIO_TEST_STATE_TRANSITIONS_UI==='1'){await require('./browser-state-transitions-ui.cjs')(w);assert.deepEqual(failures,[]);assert.deepEqual(external,[]);app.exit(0);return;}
@@ -75,6 +78,7 @@ app.whenReady().then(async()=>{try{
  if(process.env.STUDIO_TEST_BACKGROUND_UI==='1'){await require('./browser-background-ui.cjs')(w);assert.deepEqual(failures,[]);assert.deepEqual(external,[]);app.exit(0);return;}
  if(process.env.STUDIO_TEST_API154==='1'){await require('./browser-api154-ui.cjs')(w);assert.deepEqual(failures,[]);assert.deepEqual(external,[]);app.exit(0);return;}
  if(process.env.STUDIO_TEST_SCENE_DELETE_UI==='1'){await require('./browser-scene-delete-ui.cjs')(w);assert.deepEqual(failures,[]);assert.deepEqual(external,[]);app.exit(0);return;}
+ if(process.env.STUDIO_TEST_FLOW_FEEDBACK_UI==='1'){await require('./browser-flow-feedback-ui.cjs')(w);assert.deepEqual(failures,[]);assert.deepEqual(external,[]);app.exit(0);return;}
  if(process.env.STUDIO_TEST_FLOW_WIRES_UI==='1'){await require('./browser-flow-wire-gestures-ui.cjs')(w);assert.deepEqual(failures,[]);assert.deepEqual(external,[]);app.exit(0);return;}
  if(process.env.STUDIO_TEST_FLOW_OVERHAUL_UI==='1'){await require('./browser-condition-joins-ui.cjs')(w);await require('./browser-flow-overhaul-ui.cjs')(w);assert.deepEqual(failures,[]);assert.deepEqual(external,[]);app.exit(0);return;}
  if(process.env.STUDIO_TEST_CONDITION_JOINS_UI==='1'){await require('./browser-condition-joins-ui.cjs')(w);assert.deepEqual(failures,[]);assert.deepEqual(external,[]);app.exit(0);return;}

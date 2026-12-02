@@ -1,0 +1,8 @@
+(async()=>{const {build}=await import('vite');await build({configFile:false,publicDir:false,logLevel:'error',build:{outDir:'dist-test/output-actions',emptyOutDir:true,lib:{entry:'browser/src/visualAuthoring.ts',formats:['cjs'],fileName:()=> 'model.cjs'}}});const a=require('../dist-test/output-actions/model.cjs'),assert=require('node:assert/strict');
+const outputs=['out','blocked','true','false','third','custom:four'];
+const next=edge=>typeof edge==='string'?edge:edge.next;
+for(const bound of [false,true]){
+ let route={route_id:'r',machine_ref:'m',response:{root:'call',nodes:[{node_id:'call',kind:'call',flowchart_ref:'f',continuations:Object.fromEntries(outputs.map((o,i)=>[o,bound?{next:'end'+i,bindings:{cell:'capture_'+i}}:'end'+i]))},...outputs.map((o,i)=>({node_id:'end'+i,kind:'return',target_state:'state'+i}))]}};
+ for(const output of outputs){const phase=output==='out'?'after':output==='blocked'?'blocked':a.actionPhaseForEdge('output:r:'+output);const prior=structuredClone(route.response.nodes[0].continuations);const result=a.addMoveAction({scene_id:'s',machine_logic:{routes:[route]}},'r',0,phase);route=result.commands[0].route;assert.equal(a.moveActions(route,phase).length,1);assert.equal(a.actionPhase(route,result.id),phase);for(const other of outputs.filter(o=>o!==output))assert.deepEqual(route.response.nodes[0].continuations[other],prior[other]);assert.equal(route.response.nodes.find(n=>n.node_id===result.id).next,next(prior[output]));if(bound)assert.deepEqual(route.response.nodes[0].continuations[output].bindings,prior[output].bindings);}
+}
+console.log('PASS action insertion on six outputs, with and without checked-value bindings, preserves every sibling and destination');})().catch(e=>{console.error(e);process.exitCode=1});

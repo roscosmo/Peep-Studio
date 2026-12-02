@@ -1,7 +1,7 @@
 import type { ProjectDocument, ProjectCommandResult } from "./types";
 import type { NativeMapChange } from "../electron/nativeMaps";
 import type { MapLayer } from "./mapViewModel";
-export type PaintJob = { asset_id: string; scene_id: string; change: Extract<NativeMapChange, { kind: "stroke" }> };
+export type PaintJob = { asset_id: string; scene_id?: string; change: Extract<NativeMapChange, { kind: "stroke" }> };
 export type PaintQueueState = { jobs: PaintJob[]; error: string };
 export class MapPaintQueue {
   private jobs: PaintJob[] = [];

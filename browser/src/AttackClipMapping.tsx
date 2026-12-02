@@ -1,0 +1,5 @@
+import {attackCardinals,attackDiagonals} from './attackPresentationFields';
+export function AttackClipMapping({eightWay,value,clips,change}:{eightWay:boolean;value:Record<string,string>;clips:{id:string;name:string}[];change:(v:Record<string,string>)=>void}){
+ const selectors=(directions:string[])=><div className="field-pair">{directions.map(d=><label key={d}>{d.replaceAll('_',' ').replace(/^./,c=>c.toUpperCase())}<select aria-label={`${d} attack animation`} value={value[d]??''} onChange={e=>change({...value,[d]:e.target.value})}><option value="">Choose animation…</option>{value[d]&&!clips.some(c=>c.id===value[d])&&<option value={value[d]}>Unavailable · {value[d]}</option>}{clips.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>)}</div>;
+ return <>{selectors(attackCardinals)}{eightWay?selectors(attackDiagonals):<details><summary>Advanced · diagonal overrides</summary><p>Four-way scenes only need the four animations above. Missing diagonal mappings use Left for left diagonals and Right for right diagonals when you apply. Existing overrides are preserved.</p>{selectors(attackDiagonals)}</details>}</>;
+}

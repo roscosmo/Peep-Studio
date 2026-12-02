@@ -39,7 +39,7 @@ const definition = { behavior_id: "patrol", properties: [{ name: "Facing", value
 const sharedRule = renderToStaticMarkup(createElement(SharedRuleFields, { definition, route: { route_id: "reverse", machine_ref: "self", event_ref: "turn", from_states: ["left"], guards: [], actions: [{ kind: "facing.set", property_ref: "Facing", direction: "right" }] }, disabled: false, onChange: async () => true }));
 assert.match(sharedRule, /value="right" selected="">right/); assert.doesNotMatch(sharedRule, /value="0"/);
 const component = renderToStaticMarkup(createElement(SceneComponentsInspector, { scene, layout: { nodes: {}, paths: {} }, controls, disabled: false, saveContext: { revision: "1", ready: true }, onSave: async () => ({ ok: true as const, revision: "2" }), onDirty() {}, onLocate() {} }));
-assert.match(component, /Locate target actor/); assert.match(component, /Checked destinations/); assert.match(component, /Collision occupancy/);
+assert.match(component, /Locate target object/); assert.match(component, /Checked destinations/); assert.match(component, /Collision occupancy/);
 assert.deepEqual(scene, before);
 const draft = { version: 1, scenes: { room: { nodes: {}, paths: {}, spatialDraft: { value: { destinations: [{ destination_id: "new", entity_ref: "", cell: { kind: "adjacent", direction: "" }, include_actors: true }] } } } } };
 assert.deepEqual(parseStudioLayout(draft), draft, "incomplete authoring must round-trip");

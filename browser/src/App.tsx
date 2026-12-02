@@ -1,4 +1,17 @@
+import {captureMovementCommands} from './movementEditing';
+import {WorkspaceMemoryContext,type WorkspaceMemory} from './workspaceMemory';
+import {StateInputControls} from './StateInputControls';
+import {toggleInputLayer,inputLayers} from './inputVisibility';
+import {TriggerBatchInspector} from './TriggerBatchInspector';
+import {toggleTriggerPick,triggerPickKey,moveTriggerSelection,type TriggerPick} from './triggerSelection';
+import {LogicLayerControls} from './LogicLayerControls';
+import {layersFor,routeLayer,moveTriggerLayer,moveControlLayer,controlLayer,placeOnLogicLayer,type LogicLayers} from './logicLayers';
+import {NamedEventTrigger} from './NamedEventTrigger';
+import {addTrigger as createInputTrigger} from './model';
+import {DebugInputInjection} from './DebugInputInjection';
+import {inputSources,inputEvents,eventLabels} from './inputPolicy';
 import {SceneLayers} from "./SceneLayersPanel";
+import {ReservedInputRepair} from './ReservedInputRepair';
 import {reorderArtwork,layerCommandBatches,frontArtworkPosition} from "./sceneLayers";
 import {SYSTEM_FONT,rasterizeText,releaseFonts,retainFonts,type TextSpec,type FontAsset} from "./fontAuthoring";
 import {replacePlacement,drawingBounds,setPlacementText} from "./placementAuthoring";
@@ -83,6 +96,8 @@ import {
 } from "lucide-react";
 import { FlowInspector } from "./FlowInspector";
 import { InspectorPanel, ProjectPanel } from "./InspectorPanel";
+import {DebugInspector} from './DebugInspector';
+import {EmulatorClock} from './EmulatorClock';
 import { EmulatorDock } from "./EmulatorDock";
 import { StudioSettings } from "./StudioSettings";
 import {PerformanceTracking,exportDiagnostics} from './DiagnosticsPanel';
@@ -113,11 +128,13 @@ import {
 import { nextId,type SceneObject } from "./model";
 import {
   authoringFeedback,
+  triggerLabel,
   unfinishedConnection,
   issueTarget,
 } from "./authoringFeedback";
 import { BrowserRuntime, PublicError, fromBase64, toBase64 } from "./runtime";
 import { PreviewHost, visualRestartReason, type Preview } from "./preview";
+import type {DebugMode} from './debugger';
 import { getBrowserSession } from "./browserSession";
 import { operationError } from "./operationErrors";
 import {
@@ -191,6 +208,9 @@ export default function App() {
   const overviewView=useRef<Viewport|undefined>(undefined);
   const [overviewInspector,setOverviewInspector]=useState<HTMLDivElement|null>(null);
   const journal = useRef(new EditHistory());
+  const [multiSelectTriggers,setMultiSelectTriggers]=useState(false);
+  const [activeLogicLayers,setActiveLogicLayers]=useState<Record<string,string>>({});
+  const [followLogicLayer,setFollowLogicLayer]=useState(true);
   const [layout, setLayout] = useState<Layout>(emptyLayout);
   function publishLayout() {
     diagnostics.count('layout.published');
@@ -214,6 +234,7 @@ export default function App() {
     [updating, setUpdating] = useState(0),
     [error, setError] = useState(""),
     [status, setStatus] = useState("Loading browser runtime…");
+  const [flowFeedback,setFlowFeedback]=useState('');
   const sessionRef = useRef<ProjectSession<DocumentResult>>({ phase: "empty" });
   const sessionGeneration = useRef(0);
   const [projectSession, setProjectSession] = useState(sessionRef.current);
@@ -247,6 +268,7 @@ export default function App() {
     [inspector, setInspector] = useState(true),
     [emulatorVisible, setEmulatorVisible] = useState(false),
     [liveMap, setLiveMap] = useState(false),
+    [debugInspector,setDebugInspector] = useState(false),
     [projectPaneVisible, setProjectPaneVisible] = useState(true),
     [showProblems, setShowProblems] = useState(false),
     [preview, setPreview] = useState<Preview | null>(null),
@@ -310,6 +332,7 @@ export default function App() {
   const focusSequence = useRef(0);
   function showConnection(sceneId: string, routeId?: string, flowId?: string,nodeId?:string) {
     setSceneId(sceneId);
+    if(routeId)setActiveLogicLayers(v=>({...v,[sceneId]:routeLayer(journal.current.layout,sceneId,routeId)}));
     switchWorkspace("logic");
     sessionEvent({ type: "return" });
     setShowProblems(false);
@@ -354,14 +377,20 @@ export default function App() {
   const [selectedMap, setSelectedMap] = useState("");
   const mapMemory = useRef<MapMemory>({});
   const file = useRef<HTMLInputElement>(null);
+  const workspaceMemory=useMemo<WorkspaceMemory>(()=>new Map(),[root]);
+  const workspaceVisits=useMemo(()=>new Map<string,{selection:Selection;sceneId:string}>(),[root]);
+  function resumeWorkspace(value:typeof workspace){
+    if(value===workspace)return;
+    const saved=workspaceVisits.get(value);
+    switchWorkspace(value);
+    if(saved){setSelection(saved.selection);setSceneId(saved.sceneId);}
+  }
   function switchWorkspace(value: "scenes" | "logic" | "scene" | "assets" | "map") {
+    workspaceVisits.set(workspace,{selection,sceneId});
     diagnostics.count(`view.workspace.${value}`);
     sessionEvent({ type: "return" });
     setWorkspace(value);
     if(value === "map") setInspector(true);
-    setTool("select");
-    setPlacementTool("select");
-    setTriggerState(null);
   }
   function importSound(name:string,wav:Uint8Array,imported:()=>void){
     void perform(async()=>{
@@ -380,14 +409,15 @@ export default function App() {
       const before=current.current!,source=before.document.scenes.find(s=>s.scene_id===sceneId);if(!source)throw Error('Choose a Scene before reordering artwork.');
       if(before.document.project.execution_semantics!=='terminal_order_v1')throw Error('This older project is preserved in read-only mode.');
       const groups=reorderArtwork(source,id,beforeId);if(!groups.length)return;
-      await stop('Stopped because Scene artwork stacking changed. Run starts the updated version.');
+      const visual=groups.flat().every(c=>c.kind==='object.set_z_order');
+      if(!visual)await stop('Stopped because Scene artwork layers changed. Run starts the updated version.');
       let result=before,steps=0;
-      try{for(const commands of layerCommandBatches(groups)){result=await runtime.current!.rpc<DocumentResult>('project.apply_commands',{project_revision:result.project_revision,commands});steps++;}}
+      try{for(const commands of layerCommandBatches(groups)){const params={project_revision:result.project_revision,commands};result=visual?await host.current!.applyVisualEdit('project.apply_commands',params):await runtime.current!.rpc<DocumentResult>('project.apply_commands',params);steps++;}}
       catch(cause){
-        if(steps){try{for(let i=0;i<steps;i++)result=await runtime.current!.rpc<DocumentResult>('project.undo',{project_revision:result.project_revision});adopt(result);publishLayout();}catch(rollback){journal.current.record('backend',pruneLayout(journal.current.layout,result),false,steps);adopt(result);publishLayout();throw Error('Layer ordering failed and could not be restored: '+(rollback as Error).message);}}
+        if(steps){try{for(let i=0;i<steps;i++){const params={project_revision:result.project_revision};result=visual?await host.current!.applyVisualEdit('project.undo',params):await runtime.current!.rpc<DocumentResult>('project.undo',params);}adopt(result);if(visual)finishVisualEdit(result);publishLayout();}catch(rollback){journal.current.record('backend',pruneLayout(journal.current.layout,result),visual,steps);adopt(result);if(visual)finishVisualEdit(result);publishLayout();throw Error('Layer ordering failed and could not be restored: '+(rollback as Error).message);}}
         throw cause;
       }
-      journal.current.record('backend',pruneLayout(journal.current.layout,result,before),false,steps);adopt(result,false,groups.flat());publishLayout();setStatus('Layer order changed · not saved');
+      journal.current.record('backend',pruneLayout(journal.current.layout,result,before),visual,steps);adopt(result,false,groups.flat());if(visual)finishVisualEdit(result);publishLayout();setStatus('Layer order changed · not saved');
     });
   }
   function fontLayout(change:(next:Layout)=>void){const next=cloneLayout(journal.current.layout);change(next);journal.current.record('layout',next);publishLayout();}
@@ -508,7 +538,7 @@ export default function App() {
     if(sameLayout(next,journal.current.layout)){publishLayout();return;}journal.current.record('layout',next);publishLayout();setStatus('Action edited · not saved');
   }
   function placeWorkspaceAction(point:{x:number;y:number},context?:'typed_callable_flow'){
-    const placed=placeStagedAction(journal.current.layout,sceneId,{x:point.x-15*flowActionScale(context),y:point.y-15*flowActionScale(context)},context?{kind:'unconfigured'}:undefined);if(context)placed.layout.logicWorkspaces![sceneId].actions![placed.id].context=context;journal.current.record('layout',placed.layout);publishLayout();selected({kind:'stagedAction',id:placed.id});
+    const placed=placeStagedAction(journal.current.layout,sceneId,{x:point.x-15*flowActionScale(context),y:point.y-15*flowActionScale(context)},context?{kind:'unconfigured'}:undefined);if(context)placed.layout.logicWorkspaces![sceneId].actions![placed.id].context=context;journal.current.record('layout',placeOnLogicLayer(placed.layout,sceneId,'a:'+placed.id,activeLogicLayer));publishLayout();selected({kind:'stagedAction',id:placed.id});
   }
   async function dropWorkspaceAction(id:string,point:{x:number;y:number},target?:ActionTarget){
     if(!target){changeWorkspaceAction(id,undefined,point);return;}
@@ -517,10 +547,10 @@ export default function App() {
   }
   async function dropAttachedAction(origin:ActionOrigin,point:{x:number;y:number},target?:ActionTarget){
     let insertion:ReturnType<typeof insertStagedAction>|undefined,draftId='';
-    await edit((s,d)=>{const route=s.machine_logic.routes.find(r=>r.route_id===origin.routeId),action=route&&moveActions(route).find(a=>a.nodeId===origin.nodeId&&a.index===origin.index)?.action;if(!action)throw Error('This action no longer exists.');if(target){insertion=insertStagedAction(s,journal.current.layout,target,action,origin,d);return insertion.commands;}return removeMoveAction(s,origin.routeId,origin.nodeId,origin.index);},()=>{if(insertion)selected(insertion.selection);else selected({kind:'stagedAction',id:draftId});},(l,result)=>{if(insertion)return insertion.layout(l,result);const original=withActionDrafts(behaviorScene(workspaceScene(current.current!.document.scenes.find(s=>s.scene_id===sceneId)!,journal.current.layout.logicWorkspaces?.[sceneId])),journal.current.layout).machine_logic.routes.find(r=>r.route_id===origin.routeId)!;const value=moveActions(original).find(a=>a.nodeId===origin.nodeId&&a.index===origin.index)!.action;const placed=placeStagedAction(l,sceneId,{x:point.x-15,y:point.y-15},value);draftId=placed.id;return placed.layout;});publishLayout();
+    await edit((s,d)=>{const route=s.machine_logic.routes.find(r=>r.route_id===origin.routeId),action=route&&moveActions(route).find(a=>a.nodeId===origin.nodeId&&a.index===origin.index)?.action;if(!action)throw Error('This action no longer exists.');if(target){insertion=insertStagedAction(s,journal.current.layout,target,action,origin,d);return insertion.commands;}return removeMoveAction(s,origin.routeId,origin.nodeId,origin.index);},()=>{if(insertion)selected(insertion.selection);else selected({kind:'stagedAction',id:draftId});},(l,result)=>{if(insertion)return insertion.layout(l,result);const original=withActionDrafts(behaviorScene(workspaceScene(current.current!.document.scenes.find(s=>s.scene_id===sceneId)!,journal.current.layout.logicWorkspaces?.[sceneId],current.current!.document.project.flowchart_definitions)),journal.current.layout).machine_logic.routes.find(r=>r.route_id===origin.routeId)!;const value=moveActions(original).find(a=>a.nodeId===origin.nodeId&&a.index===origin.index)!.action;const placed=placeStagedAction(l,sceneId,{x:point.x-15,y:point.y-15},value);draftId=placed.id;return placed.layout;});publishLayout();
   }
   async function dropFlowAction(alias:string,nodeId:string,point:{x:number;y:number},target?:ActionTarget){
-    if(target?.flow?.alias===alias&&current.current){const source=current.current.document.scenes.find(s=>s.scene_id===sceneId),view=source&&behaviorScene(workspaceScene(source,journal.current.layout.logicWorkspaces?.[sceneId])),def=view&&definitionFor(current.current,view,alias);if(def&&sameFlowActionSlot(def,nodeId,target.flow.source,target.flow.port)){move('flow',alias+'.node.'+nodeId,{x:target.flow.point.x-20,y:target.flow.point.y-24});return;}}
+    if(target?.flow?.alias===alias&&current.current){const source=current.current.document.scenes.find(s=>s.scene_id===sceneId),view=source&&behaviorScene(workspaceScene(source,journal.current.layout.logicWorkspaces?.[sceneId],current.current.document.project.flowchart_definitions)),def=view&&definitionFor(current.current,view,alias);if(def&&sameFlowActionSlot(def,nodeId,target.flow.source,target.flow.port)){move('flow',alias+'.node.'+nodeId,{x:target.flow.point.x-20,y:target.flow.point.y-24});return;}}
     let insertion:ReturnType<typeof insertStagedAction>|undefined,draftId='',value:Record<string,unknown>={};
     await edit((s,d)=>{const definition=definitionFor(d,s,alias);if(!definition)throw Error('This flowchart no longer exists.');const actions=flowActions(definition,nodeId,s);if(actions.length!==1)throw Error('This node contains several actions. Separate its actions before moving it to the workspace.');value=resolveFlowAction(actions[0],definition,s);delete value.node_id;delete value.next;const removed=updateFlowDefinition(s,alias,removeFlowNode(definition,nodeId)),view=editWorkspaceView(s,removed).scene;if(target){insertion=insertStagedAction(view,journal.current.layout,target,value,undefined,d);return [...removed,...insertion.commands];}return removed;},()=>{if(insertion)selected(insertion.selection);else selected({kind:'stagedAction',id:draftId});},(l,result)=>{if(insertion)return insertion.layout(l,result);const placed=placeStagedAction(l,sceneId,{x:point.x-15*flowActionScale('typed_callable_flow'),y:point.y-15*flowActionScale('typed_callable_flow')},value);placed.layout.logicWorkspaces![sceneId].actions![placed.id].context='typed_callable_flow';draftId=placed.id;return placed.layout;});publishLayout();
   }
@@ -678,6 +708,11 @@ export default function App() {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [unsaved]);
+  function requestPreviewStop() {
+    host.current?.silence();
+    running.current=false;setRunning(false);
+    void perform(()=>stop());
+  }
   async function stop(reason = "Stopped by you.") {
     const hadPreview = !!host.current?.snapshot;
     running.current = false;
@@ -692,6 +727,7 @@ export default function App() {
       throw error;
     }
     if (hadPreview) {
+      setPreview(null);
       setPreviewStatus({ mode: "stopped", reason });
       setStatus(`Preview stopped · ${reason}`);
     }
@@ -710,6 +746,7 @@ export default function App() {
   }, [perform]);
   function releasePreviewInputs() {
     const consumer = host.current;
+    if(consumer?.debugging){consumer.cancelDebugInput();return;}
     if (!consumer?.held.size) return;
     consumer.held.clear();
     if (!running.current) return;
@@ -718,8 +755,10 @@ export default function App() {
         setPreview(await consumer.synchronizeInputs());
     }, true);
   }
+  const debugWaiting=!!preview?.debugger&&!!host.current?.debugWaiting;
   useEffect(() => {
-    if (!isRunning) return;
+    if (!isRunning&&!debugWaiting) return;
+    if(debugWaiting)lastTick.current=performance.now();
     let cancelled = false,
       timer: ReturnType<typeof setTimeout>;
     let timerPending=false;
@@ -728,12 +767,14 @@ export default function App() {
       timer = setTimeout(
         () => {
           timerPending=false;diagnostics.adjustGauge('preview.timers',-1);
-          void perform(async () => {
-            if (cancelled || !running.current) return;
+          void perform(async (trace) => {
+            if (cancelled || (!running.current&&!host.current?.debugWaiting)) return;
             const now = performance.now();
-            setPreview(await host.current!.advance(now - lastTick.current));
+            const snapshot=await (running.current?host.current!.advance(now-lastTick.current,trace):host.current!.advanceDebugWait(now-lastTick.current));
+            setPreview(snapshot);
+            if(snapshot?.debugger?.next){setPreviewStatus({mode:'paused',reason:'Paused at next trigger'});if(snapshot.scene?.scene_id)setSceneId(snapshot.scene.scene_id);switchWorkspace('logic');}
             lastTick.current = now;
-            if (!cancelled && running.current) schedule();
+            if (!cancelled && (running.current||host.current?.debugWaiting)) schedule();
           }, true);
         },
         Math.max(
@@ -749,20 +790,38 @@ export default function App() {
       clearTimeout(timer);
       if(timerPending)diagnostics.adjustGauge('preview.timers',-1);
     };
-  }, [isRunning, perform]);
+  }, [isRunning, debugWaiting, perform]);
   const displayDoc=useMemo(()=>doc?behaviorDocument(workspaceDocument(doc,layout.logicWorkspaces)):null,[doc,layout.logicWorkspaces]);
   const rawScene =
     doc?.document.scenes.find((s) => s.scene_id === sceneId) ??
     doc?.document.scenes[0];
-  const scene = useMemo(()=>rawScene?withActionDrafts(behaviorScene(workspaceScene(rawScene,layout.logicWorkspaces?.[rawScene.scene_id])),layout):undefined,[rawScene,layout]);
-  function selected(s: Selection) {
+  const scene = useMemo(()=>{const shown=displayDoc?.document.scenes.find(s=>s.scene_id===rawScene?.scene_id);return shown?withActionDrafts(shown,layout):undefined;},[displayDoc,rawScene?.scene_id,layout]);
+  const layerSettings=layersFor(layout,sceneId);
+  const activeLogicLayer=layerSettings.layers.some(l=>l.id===activeLogicLayers[sceneId])?activeLogicLayers[sceneId]:'base';
+  function selectLogicLayer(id:string){setMultiSelectTriggers(false);setActiveLogicLayers(v=>({...v,[sceneId]:id}));setTool('select');setTriggerState(null);setFocusConnection(null);if(!['state','machine','entry','sceneExit','scene'].includes(selection.kind))selected({kind:'scene',id:sceneId});}
+  function changeLogicLayers(value:LogicLayers){const next=cloneLayout(journal.current.layout);next.logicLayers={...next.logicLayers,[sceneId]:value};journal.current.record('layout',next);publishLayout();}
+  const executionLayerRoute=preview?.debugger?.next?.route_id;
+  useEffect(()=>{if(!followLogicLayer||!executionLayerRoute||!preview?.scene?.scene_id)return;const next=preview.debugger!.next!,id=next.behavior_id?behaviorKey(next.behavior_id,executionLayerRoute):executionLayerRoute;setActiveLogicLayers(v=>{const s=scene?.scene_id===preview.scene!.scene_id?scene:undefined,r=s?.machine_logic.routes.find(r=>r.route_id===id),input=s?.input_actions.find(i=>i.action_id===r?.event_ref);const visible=s&&input?r!.from_states.flatMap(state=>inputLayers(s,journal.current.layout,state,input.logical_source+':'+(input.event_kind??'press'))):[];return {...v,[preview.scene!.scene_id]:visible.includes(v[preview.scene!.scene_id])?v[preview.scene!.scene_id]:visible[0]??routeLayer(journal.current.layout,preview.scene!.scene_id,id)};});},[executionLayerRoute,preview?.scene?.scene_id,preview?.debugger?.next?.behavior_id,followLogicLayer]);
+
+  function triggerPicks(value:Selection):TriggerPick[]{
+    if(value.kind==='triggers')return value.triggers??[];
+    if(value.kind==='inputControl'&&value.nodeId)return [{stateId:value.id,routeId:value.nodeId}];
+    if(value.kind==='route'&&!value.edgeId){const route=scene?.machine_logic.routes.find(r=>r.route_id===value.id);if(route)return [{stateId:value.stateId??route.from_states[0]??'',routeId:value.id}];}
+    return [];
+  }
+  function selected(s: Selection,additive=false) {
     diagnostics.count('view.selections');
     if(s.kind === "map") setSelectedMap(s.id);
     sessionEvent({ type: "return" });
     setFocusConnection(null);
     setTool("select");
     setPlacementTool("select");
-    setSelection(s);
+    const picked=triggerPicks(s)[0];
+    if(picked&&(additive||multiSelectTriggers))setSelection(previous=>{
+      const picks=toggleTriggerPick(triggerPicks(previous),picked);
+      return picks.length?{kind:'triggers',id:sceneId,triggers:picks}:{kind:'scene',id:sceneId};
+    });
+    else {setSelection(s);if(!picked)setMultiSelectTriggers(false);}
     setTriggerState(null);
     setInspector(true);
   }
@@ -781,8 +840,8 @@ export default function App() {
         (s) => s.scene_id === sceneId,
       );
       if(!source)throw Error('Choose or create a Scene before editing its logic.');
-      const latest=workspaceScene(source,journal.current.layout.logicWorkspaces?.[source.scene_id]);
-      const drafted=extractActionDrafts(latest,build(withActionDrafts(behaviorScene(latest),journal.current.layout),document),journal.current.layout);
+      const latest=workspaceScene(source,journal.current.layout.logicWorkspaces?.[source.scene_id],document.document.project.flowchart_definitions);
+      const drafted=extractActionDrafts(latest,build(withActionDrafts(behaviorScene(latest),journal.current.layout),workspaceDocument(document,journal.current.layout.logicWorkspaces)),journal.current.layout);
       const naming=synchronizeObjectNames(document,cleanUnusedCells(document,latest,translateBehaviorCommands(latest,drafted.commands)),drafted.layout.objectNameModes);
       const workspaceEdit=prepareWorkspaceBindings(source,document,planWorkspaceEdit(source,journal.current.layout.logicWorkspaces?.[source.scene_id],cleanFlowEndpointCommands(naming.commands)));
       drafted.layout={...drafted.layout,objectNameModes:naming.modes};
@@ -794,6 +853,7 @@ export default function App() {
       const submit=async (batch:Command[])=>{
         if(!batch.length)return;
         if(!steps&&!visual)await stop("Stopped because gameplay logic changed. Run starts the updated version.");
+        batch=captureMovementCommands(result,batch);
         const params={project_revision:result.project_revision,commands:batch};
         const updated=visual?await host.current!.applyVisualEdit("project.apply_commands",params,trace):await runtime.current!.rpc<DocumentResult>("project.apply_commands",params,trace);
         if(updated.project_revision!==result.project_revision)steps++;result=updated;allCommands.push(...batch);
@@ -810,6 +870,14 @@ export default function App() {
           ready=readyGoToDrafts(result.document.scenes.find(s=>s.scene_id===source.scene_id)!,nextLayout);
         }
         nextLayout=pruneLayout(deriveGoToOwners(result,nextLayout),result,document);
+        if(activeLogicLayer!=='base'){
+          const before=new Set(behaviorScene(latest).machine_logic.routes.map(r=>r.route_id));
+          const after=behaviorScene(workspaceScene(result.document.scenes.find(s=>s.scene_id===source.scene_id)!,nextLayout.logicWorkspaces?.[source.scene_id],result.document.project.flowchart_definitions));
+          for(const r of after.machine_logic.routes)if(!before.has(r.route_id))nextLayout=moveTriggerLayer(nextLayout,source.scene_id,r.route_id,activeLogicLayer);
+          const previousFlows=new Set(flowPlacements(behaviorScene(latest)).map(f=>f.flowchart_id));
+          for(const f of flowPlacements(after))if(!previousFlows.has(f.flowchart_id))nextLayout=placeOnLogicLayer(nextLayout,source.scene_id,'f:'+f.flowchart_id,activeLogicLayer);
+          for(const id of Object.keys(nextLayout.logicWorkspaces?.[source.scene_id]?.actions??{}))if(!journal.current.layout.logicWorkspaces?.[source.scene_id]?.actions?.[id])nextLayout=placeOnLogicLayer(nextLayout,source.scene_id,'a:'+id,activeLogicLayer);
+        }
       }catch(cause){
         if(steps){
           try{for(let i=0;i<steps;i++)result=await runtime.current!.rpc<DocumentResult>('project.undo',{project_revision:result.project_revision},trace);adopt(result);}
@@ -941,7 +1009,7 @@ export default function App() {
       const next=cloneLayout(journal.current.layout);next.scenes[sceneId]??={machines:{},states:{}};(next.scenes[sceneId].exitNodes??={})[id]=point;journal.current.record('layout',next);publishLayout();setStatus('Layout edited · not saved');return;
     }
     const source = document.document.scenes.find((s) => s.scene_id === sceneId);
-    const target = source ? behaviorScene(workspaceScene(source,journal.current.layout.logicWorkspaces?.[source.scene_id])) : undefined;
+    const target = source ? behaviorScene(workspaceScene(source,journal.current.layout.logicWorkspaces?.[source.scene_id],document.document.project.flowchart_definitions)) : undefined;
     if (!target) return;
     if (
       kind === "machine" || kind === "entry"
@@ -990,13 +1058,14 @@ export default function App() {
             const allocated =
               await runtime.current!.transport("project.allocate");
             sessionEvent({ type: "loading", label: "Creating project…" });
-            const created = await runtime.current!.rpc<DocumentResult>(
+            let created = await runtime.current!.rpc<DocumentResult>(
               "project.create",
               {
                 path: allocated.root,
                 execution_semantics: "terminal_order_v1",
               },
             );
+            created=await runtime.current!.rpc<DocumentResult>('project.apply_commands',{project_revision:created.project_revision,commands:created.document.scenes.map(s=>({kind:'scene.set_joystick_profile',scene_id:s.scene_id,joystick_profile:'neutral_gesture_v1'}))});
             setFocusConnection(null);
             mapMemory.current={};setSelectedMap("");
             setRoot(allocated.root);
@@ -1005,6 +1074,7 @@ export default function App() {
             setPlacementTool("select");
             nameDirty.current = false;
             journal.current.reset(initializeLayout(emptyLayout(), created));
+            setActiveLogicLayers({});setMultiSelectTriggers(false);
             publishLayout();
             adopt(created, true);
             setUnsaved(true);
@@ -1042,6 +1112,7 @@ export default function App() {
     setPlacementTool("select");
     nameDirty.current = false;
     journal.current.reset(initializeLayout(unpacked.layout, loaded));
+    setActiveLogicLayers({});setMultiSelectTriggers(false);
     const cleanup = loaded.document.scenes.flatMap(repairDisconnectedFlowOutputs);
     if (cleanup.length) {
       loaded = await runtime.current!.rpc<DocumentResult>('project.apply_commands',{
@@ -1133,7 +1204,7 @@ export default function App() {
     });
   }
   function finishVisualEdit(result:DocumentResult){
-    if(result.preview_update==='restart_required'){
+    if(result.preview_update==='restart_required'||!host.current!.snapshot){
       running.current=false;setRunning(false);setPreview(null);
       setPreviewStatus({mode:'stopped',reason:visualRestartReason(result.preview_update_reason)});
     } else setPreview(host.current!.snapshot);
@@ -1174,7 +1245,8 @@ export default function App() {
       );
     });
   }
-  function run() {
+  function run() { startPreview(); }
+  function startPreview(debugMode?:DebugMode) {
     setProjectPaneVisible(true);
     setEmulatorVisible(true);
     if(!scene){
@@ -1191,15 +1263,17 @@ export default function App() {
     void perform(async () => {
       try {
         await unlock;
-        const snapshot = host.current!.paused
-          ? await host.current!.resume()
-          : await host.current!.start(current.current!, scene.scene_id);
+        const snapshot = host.current!.snapshot&&!debugMode
+          ? await host.current!.play()
+          : await host.current!.start(current.current!, scene.scene_id,debugMode);
         setPreview(snapshot);
-        running.current = true;
-        setRunning(true);
-        setPreviewStatus({ mode: "running", reason: "Running" });
+        const playing=!debugMode&&!snapshot?.debugger;
+        running.current = playing;
+        setRunning(playing);
+        setPreviewStatus({ mode: playing?'running':'paused', reason: playing?'Running':'Paused · ready to step' });
         lastTick.current = performance.now();
-        setStatus("Preview running");
+        setStatus(playing?'Preview running':'Paused · ready to step');
+        if(debugMode){setSceneId(snapshot?.scene?.scene_id??scene.scene_id);switchWorkspace('logic');}
       } catch (error) {
         if(operationError(error).showProblems){
           setError("");setShowProblems(true);setRunning(false);running.current=false;
@@ -1212,28 +1286,69 @@ export default function App() {
       }
     });
   }
+  function debugStep(mode:DebugMode){
+    if(!host.current?.snapshot){startPreview('logic');return;}
+    switchWorkspace('logic');
+    void perform(async()=>{
+      if(!host.current?.debugging)await host.current!.pauseForDebug();
+      running.current=false;setRunning(false);
+      const snapshot=await host.current!.stepDebug(mode);
+      setPreview(snapshot);
+      if(snapshot?.scene?.scene_id)setSceneId(snapshot.scene.scene_id);
+      setPreviewStatus({mode:'paused',reason:host.current!.debugWaiting?'Waiting for input or a timer':'Paused at logic operation'});
+    });
+  }
   function pausePreview() {
-    if (!running.current) return;
+    if (!running.current&&!host.current?.pauseNextArmed) return;
     running.current = false;
     setRunning(false);
+    host.current!.pauseNextArmed=false;
     void perform(async () => {
-      setPreview(await host.current!.pause());
+      const snapshot=await host.current!.pauseForDebug();
+      setPreview(snapshot);
+      if(snapshot?.scene?.scene_id)setSceneId(snapshot.scene.scene_id);
+      switchWorkspace('logic');
       setPreviewStatus({
         mode: "paused",
-        reason: "Paused by you. Resume continues from here.",
+        reason: "Paused · inspect or step, then Play to continue.",
       });
       setStatus("Preview paused by you");
     });
   }
+  function pauseNextPreview(){
+    running.current=false;setRunning(false);
+    void perform(async()=>{
+      const snapshot=await host.current!.pauseNext();setPreview(snapshot);
+      setPreviewStatus({mode:'paused',reason:'Running until next trigger'});
+      lastTick.current=performance.now();
+    });
+  }
+  function sendJoystick(source:string|null){
+    const consumer=host.current;if(!consumer?.snapshot||(source!==null&&consumer.snapshot.debugger?.next))return;
+    const generation=consumer.captureStick(source);
+    void perform(async trace=>{
+      if(host.current!==consumer)return;
+      if(running.current){const now=performance.now();await consumer.advance(now-lastTick.current,trace);lastTick.current=now;}
+      const snapshot=await consumer.sampleStick(source,generation);setPreview(snapshot);
+      if(snapshot?.debugger?.next){setPreviewStatus({mode:'paused',reason:'Paused at logic operation'});switchWorkspace('logic');}
+    },true);
+  }
   function sendInput(source: string, down: boolean) {
+    if(host.current?.debugging){
+      const consumer=host.current;
+      if(down&&!consumer.debugInputReady)return;
+      const generation=consumer.capture(source,down);
+      void perform(async()=>{if(host.current===consumer&&consumer.debugging){const pending=consumer.snapshot?.debugger?.next;const snapshot=await consumer.debugInput(source,down,generation,true);setPreview(snapshot);if(!consumer.pauseNextArmed)setPreviewStatus({mode:'paused',reason:'Paused at logic operation'});if(down||(!pending&&snapshot?.debugger?.next))switchWorkspace('logic');}});
+      return;
+    }
     if (!running.current) return;
     const generation = host.current?.capture(source, down);
-    void perform(async () => {
+    void perform(async (trace) => {
       if (!running.current) return;
       const now = performance.now();
-      await host.current!.advance(now - lastTick.current);
+      await host.current!.advance(now - lastTick.current,trace);
       lastTick.current = now;
-      setPreview(await host.current!.input(source, down, generation));
+      setPreview(await host.current!.input(source, down, generation,trace));
     }, true);
   }
   function deleteSelected() {
@@ -1350,9 +1465,6 @@ export default function App() {
       .join(" · ") || "Problems";
   const newModel =
     doc?.document.project.execution_semantics === "terminal_order_v1";
-  const previewScene =
-    doc?.document.scenes.find((s) => s.scene_id === preview?.scene?.scene_id) ??
-    scene;
   const selectedArtwork = selection.kind==='object' ? scene?.objects.find(o=>o.object_id===selection.id) : undefined;
   const placementArtwork = scene&&selectedArtwork&&!objectEntity(scene,selectedArtwork.object_id) ? selectedArtwork : undefined;
   const artworkInspector = scene&&doc&&selectedArtwork ? (
@@ -1365,7 +1477,7 @@ export default function App() {
       }} edit={edit}/>
   ) : null;
   return (
-    <div
+    <WorkspaceMemoryContext.Provider value={workspaceMemory}><div
       className={`studio ${inspector ? "" : "inspector-closed"} ${editingProject ? "" : "project-screen"} ${projectPaneVisible ? "" : "project-closed"}`}
     >
       <PerformanceTracking/>
@@ -1472,14 +1584,14 @@ export default function App() {
             <nav className="workspace-tabs" aria-label="Workspace">
               {([
                 ["scenes", "Scene flow", "Scene_flow"],
-                ["scene", "Scene", "placement"],
                 ["logic", "Logic", "local_logic"],
+                ["scene", "Scene", "placement"],
                 ["map", "Map", "maps"],
                 ["assets", "Assets", "assets"],
               ] as const).map(([id, label, icon]) => (
                 <button key={id} className={editingProject && workspace === id ? "chosen" : ""}
                   aria-label={label} title={label} aria-pressed={editingProject && workspace === id}
-                  disabled={!editingProject} onClick={() => switchWorkspace(id)}>
+                  disabled={!editingProject} onClick={() => resumeWorkspace(id)}>
                   <img src={studioIcon(icon)} alt="" /><span className="sr-only">{label}</span>
                 </button>
               ))}
@@ -1534,12 +1646,13 @@ export default function App() {
         </div>
         </div>
       </header>
-      {editingProject && projectPaneVisible && (
-        <ProjectPanel onToggle={()=>{releasePreviewInputs();setProjectPaneVisible(false);}}>
+      {editingProject && (
+        <ProjectPanel onToggle={()=>setProjectPaneVisible(false)}>
           {emulatorVisible && (
             <EmulatorDock
-              liveMap={liveMap}
-              toggleLiveMap={()=>{setLiveMap(v=>!v);if(!liveMap)switchWorkspace("map");}}
+              document={doc}
+              sceneId={sceneId}
+              readImage={async path=>`data:image/png;base64,${await readResource(path)}`}
               preview={preview}
               status={previewStatus}
               problemCount={problemCount}
@@ -1547,25 +1660,20 @@ export default function App() {
               running={isRunning}
               busy={busy}
               canRun={!!doc && ready && newModel}
-              sceneName={previewScene?.display_name ?? ""}
-              states={(preview?.machines ?? []).map((m) => ({
-                id: m.machine_id,
-                machine:
-                  previewScene?.machine_logic?.machines.find(
-                    (x) => x.machine_id === m.machine_id,
-                  )?.display_name ?? m.machine_id,
-                state:
-                  previewScene?.states.find((x) => x.state_id === m.state_id)
-                    ?.display_name ?? m.state_id,
-              }))}
               run={run}
+              debugStep={debugStep}
+              debugInputReady={host.current?.debugInputReady}
+              debugReleasePending={host.current?.debugReleasePending}
               pause={pausePreview}
-              stop={() => void perform(() => stop())}
+              pauseNext={pauseNextPreview}
+              pauseNextArmed={!!host.current?.pauseNextArmed}
+              stop={requestPreviewStop}
               hide={() => {
                 releasePreviewInputs();
                 setEmulatorVisible(false);
               }}
               input={sendInput}
+              joystick={sendJoystick}
               held={(source) => !!host.current?.held.has(source)}
               releaseInputs={releasePreviewInputs}
             />
@@ -1573,7 +1681,7 @@ export default function App() {
           <div className="hierarchy">
             {doc ? (
               <>
-                {doc.document.scenes.map(s=>behaviorScene(workspaceScene(s,layout.logicWorkspaces?.[s.scene_id]))).map((s) => (
+                {displayDoc!.document.scenes.map((s) => (
                   <div key={s.scene_id} onDragOver={e=>{if(e.dataTransfer.types.includes("application/x-peep-map")){e.preventDefault();e.dataTransfer.dropEffect="link";}}} onDrop={e=>{const id=e.dataTransfer.getData("application/x-peep-map");if(id){e.preventDefault();attachSceneMap(s.scene_id,id);}}}>
                     <HierarchyBranch label={s.display_name} selected={selection.kind==='scene'&&selection.id===s.scene_id} onSelect={()=>{setSceneId(s.scene_id);selected({kind:'scene',id:s.scene_id});}}>
                     {mapBinding(s) && <button className="tree-state" draggable onDragStart={e=>e.dataTransfer.setData("application/x-peep-map",mapBinding(s)!.asset_ref)} onClick={()=>selected({kind:"map",id:mapBinding(s)!.asset_ref})} onDoubleClick={()=>{setSelectedMap(mapBinding(s)!.asset_ref);switchWorkspace("map");}}>
@@ -1668,16 +1776,16 @@ export default function App() {
             )}
             {doc && (isRunning || previewStatus.mode === "paused") && (
               <div className="project-preview-controls">
-                <span>{isRunning ? "Preview running" : "Preview paused"}</span>
+                <span>{host.current?.pauseNextArmed?"Running until next trigger":isRunning?"Preview running":"Paused"}</span>
                 <button
                   disabled={busy}
-                  onClick={isRunning ? pausePreview : run}
+                  onClick={isRunning||host.current?.pauseNextArmed ? pausePreview : run}
                 >
-                  {isRunning ? "Pause" : "Resume"}
+                  {isRunning||host.current?.pauseNextArmed ? "Pause" : "Play"}
                 </button>
                 <button
                   disabled={busy}
-                  onClick={() => void perform(() => stop())}
+                  onClick={requestPreviewStop}
                 >
                   Stop
                 </button>
@@ -1743,7 +1851,7 @@ export default function App() {
             create={createScene} move={(id,p)=>overviewLayout('positions',id,p)} port={(id,p)=>overviewLayout('ports',id,p)} edit={commands=>void editProject(commands)}
             thumbnails={()=>runtime.current!.rpc<{thumbnails:{scene_id:string;framebuffer:EntryFrame}[]}>('project.scene_thumbnails',{project_revision:current.current!.project_revision})}/>
         ) : doc && workspace === "map" ? (
-          <MapWorkspace propertyPreview={preview} livePreview={liveMap&&(isRunning||previewStatus.mode==="paused")?preview:null} focusCamera={selection.kind==="camera"} selectCamera={id=>{setSceneId(id);selected({kind:"camera",id});}} showInspector={()=>setInspector(true)} focusToken={selection} focusObject={selection.kind==="mapObject"?selection.id:undefined} selectObject={(id,target)=>{if(target)setSceneId(target);selected({kind:"mapObject",id});}} chooseScene={id=>{setSceneId(id);selected({kind:"scene",id});}} openScene={()=>{switchWorkspace("scene");selected({kind:"scene",id:scene?.scene_id??"main"});}} sceneId={scene?.scene_id} key={root} artworkSources={layout.artworkSources??{}} doc={doc} names={layout.mapNames??{}} chosen={selectedMap || mapBinding(scene)?.asset_ref || ""} choose={id=>selected({kind:"map",id})}
+          <MapWorkspace liveMap={liveMap} toggleLiveMap={()=>setLiveMap(v=>!v)} propertyPreview={preview} livePreview={liveMap&&(isRunning||previewStatus.mode==="paused")?preview:null} focusCamera={selection.kind==="camera"} selectCamera={id=>{setSceneId(id);selected({kind:"camera",id});}} showInspector={()=>setInspector(true)} focusToken={selection} focusObject={selection.kind==="mapObject"?selection.id:undefined} selectObject={(id,target)=>{if(target)setSceneId(target);selected({kind:"mapObject",id});}} chooseScene={id=>{setSceneId(id);selected({kind:"scene",id});}} openScene={()=>{switchWorkspace("scene");selected({kind:"scene",id:scene?.scene_id??"main"});}} sceneId={scene?.scene_id} key={root} artworkSources={layout.artworkSources??{}} doc={doc} names={layout.mapNames??{}} chosen={selectedMap || mapBinding(scene)?.asset_ref || ""} choose={id=>selected({kind:"map",id})}
             openBehavior={(id,sceneId)=>{setSceneId(sceneId);switchWorkspace("logic");const s=doc.document.scenes.find(s=>s.scene_id===sceneId)!;selected({kind:"machine",id:behaviorKey(id,behaviors(s).behaviors.find(b=>b.behavior_id===id)!.machine_logic.machines[0].machine_id)});}}
             inspector={mapInspector} commit={commitMap} rename={renameMap} busy={busy||!newModel} memory={mapMemory.current}
             readImage={async path=>{const r=await runtime.current!.transport<{data_base64:string}>("file.read",{root,path});return `data:image/png;base64,${r.data_base64}`;}}
@@ -1857,7 +1965,7 @@ export default function App() {
                       !newModel || !targetContextAllowed(selection.kind==='flow'?'typed_callable_flow':'ordinary_response')
                     }
                   >
-                    {["select", "state"].includes(item.id) ? (
+                    {["select", "state", "machine", "action", "flow", "exit"].includes(item.id) ? (
                       <img
                         src={`${import.meta.env.BASE_URL}tool-icons/${item.id}.png`}
                         alt=""
@@ -1870,7 +1978,8 @@ export default function App() {
                 ))}
               </nav>
               {destinationTrail.length>0&&(()=>{const origin=destinationTrail.at(-1)!,source=doc!.document.scenes.find(s=>s.scene_id===origin.sceneId),exit=source&&sceneExits(source).find(e=>e.scene_exit_id===origin.exitId);return source?<nav className="logic-destination-return" aria-label="Destination navigation"><button aria-label="Return to source logic" onClick={returnToSource}>← {source.display_name} / {exit?exitName(source,exit,layout.sceneExitNames):layout.goToDrafts?.[source.scene_id]?.[origin.exitId]?.name??'Go to Scene'}</button></nav>:null;})()}
-              <LogicCanvas openDestination={openDestination} placeGoToDraft={placeGoToDraft} exitDraft={exitDraft} invalidExit={error=>setExitDraft(d=>({...d,error}))}
+              <LogicLayerControls busy={busy||updating>0} value={layerSettings} active={activeLogicLayer} select={selectLogicLayer} change={changeLogicLayers} follow={followLogicLayer} setFollow={setFollowLogicLayer}/>
+              <LogicCanvas activeLayer={activeLogicLayer} flowFeedback={setFlowFeedback} openDestination={openDestination} placeGoToDraft={placeGoToDraft} exitDraft={exitDraft} invalidExit={error=>setExitDraft(d=>({...d,error}))}
                 document={displayDoc!}
                 scene={scene}
                 selection={selection}
@@ -1886,7 +1995,7 @@ export default function App() {
                   selected({ kind: "state", id });
                   setTriggerState(id);
                   setInput(source ?? "");
-                  if (event) setEventKind(event);
+                  setEventKind(event&&source&&inputEvents(scene!,source).includes(event)?event:"press");
                 }}
                 apply={edit}
                 addAction={addAction}
@@ -2053,6 +2162,7 @@ export default function App() {
             )}
             {feedback.errors.length > 0 && (
               <div className="error-list">
+                {doc?.document.scenes.map(s=><ReservedInputRepair key={s.scene_id} scene={s} edit={commands=>void editProject(commands)}/>)}
 
                 {feedback.errors.map((issue, i) => {
                   const target = doc ? issueTarget(doc, issue) : null;
@@ -2141,14 +2251,25 @@ export default function App() {
             visible={(id,visible)=>edit(s=>[{kind:'object.set_defaults',scene_id:s.scene_id,object_id:id,properties:{visible}}])}
             remove={id=>edit(s=>[{kind:'object.delete',scene_id:s.scene_id,object_id:id}],()=>selected({kind:'scene',id:scene.scene_id}))}/>:undefined}
         >
-          {workspace==='scene' ? (
+          {workspace==='logic'&&<div className="debug-inspector-tabs" role="group" aria-label="Inspector view"><button aria-label="Authoring properties" aria-pressed={!debugInspector} onClick={()=>setDebugInspector(false)}>Properties</button><button aria-label="Debug values" aria-pressed={debugInspector} onClick={()=>setDebugInspector(true)}>Debug</button></div>}
+          {workspace==='logic'&&!debugInspector&&triggerPicks(selection).length>0&&<div className="trigger-selection-mode"><button aria-label="Select multiple triggers" aria-pressed={multiSelectTriggers} onClick={()=>setMultiSelectTriggers(v=>!v)}>Select multiple</button><small>Shift/Ctrl-click to add or remove triggers.</small></div>}
+          {workspace==='logic'&&!debugInspector&&scene&&selection.kind==='route'&&route&&<label>Trigger layer<select aria-label="Trigger layer" disabled={busy||updating>0} value={routeLayer(layout,sceneId,route.route_id)} onChange={e=>{const id=e.target.value;journal.current.record('layout',moveTriggerLayer(journal.current.layout,sceneId,route.route_id,id,scene));publishLayout();setActiveLogicLayers(v=>({...v,[sceneId]:id}));}}>{layerSettings.layers.map(l=><option key={l.id} value={l.id}>{l.name}</option>)}</select></label>}
+          {workspace==='logic'&&debugInspector&&doc?<><EmulatorClock inputPending={!!host.current?.clockInputPending} preview={preview} running={isRunning||!!host.current?.pauseNextArmed} busy={busy} apply={value=>void perform(async()=>{setPreview(await host.current!.setLocalTime(value));lastTick.current=performance.now();setStatus(value?'Emulator clock set · paused':'Emulator clock unavailable · paused');})}/><DebugInputInjection disabled={busy||isRunning||!!host.current?.pauseNextArmed||!preview?.debugger||!!preview.debugger.next||!!host.current?.clockInputPending} scene={doc.document.scenes.find(s=>s.scene_id===preview?.scene?.scene_id)??scene!} inject={(source,event)=>void perform(async()=>{setPreview(await host.current!.debug({command:'input',logical_source:source,event_kind:event,...(preview?.scope_input?{focus_generation:preview.scope_input.generation}:{})}));})}/><DebugInspector document={doc} preview={preview}/></>:workspace==='scene' ? (
             placementTool!=='select' ? <div ref={setPlacementInspector} className="placement-inspector-content"/> : placementArtwork ? artworkInspector : null
           ) : workspace==='scenes'&&selection.kind!=='variable'&&selection.kind!=='newVariable'?<div ref={setOverviewInspector}/>:workspace==='logic'&&tool==='exit'&&doc?<NewSceneExitProperties busy={busy} createScene={createDestinationScene} doc={doc} sceneId={sceneId} value={exitDraft} change={setExitDraft}/>:selection.kind==='group'&&scene?<GameplayGroupInspector scene={scene} id={selection.id} busy={busy} edit={edit} selectObject={id=>selected({kind:"mapObject",id})}/>:selection.kind==="camera"&&workspace!=="map"&&scene?<CameraInspector scene={scene} busy={busy} edit={make=>edit(make)} openMap={()=>{setSelectedMap(mapBinding(scene)?.asset_ref??"");switchWorkspace("map");}}/>:selection.kind==='variable'||selection.kind==='newVariable' ? (()=>{
             const variable=doc?.document.project.package_variables?.find(v=>v.variable_id===selection.id);
             return doc&&(selection.kind==='newVariable'||variable)?<VariableInspector key={selection.kind+JSON.stringify(variable)} doc={doc} variable={variable} busy={busy} edit={(make,after)=>scene?edit((_s,d)=>make(d),after):void editProject(make,()=>after?.())} created={id=>selected({kind:'variable',id})}/>:<p>Variable no longer exists.</p>;
           })() : workspace === "map" ? <div ref={setMapInspector} className="map-inspector-content"/> : workspace === "assets" && newModel ? <div ref={setAssetInspector} className="asset-inspector-content"/> : scene && newModel ? (
             <>
-              {selection.kind==="route"&&selection.edgeId?<StateTransitionProperties scene={scene} document={doc!} layout={layout} edgeId={selection.edgeId} busy={busy||updating>0} remove={deleteSelected}/>:selection.kind!=="action"&&behaviorSelection(scene,selection.id)?<BehaviorInspector key={selection.id} scene={scene} selection={selection} triggerState={triggerState} busy={busy} edit={edit} select={selected} addTrigger={()=>setTriggerState(selection.id)} closeTrigger={()=>setTriggerState(null)}/> : selection.kind==="mapObject"&&gridEntities(scene).some(o=>o.entity_id===selection.id)?<><MapObjectInspector preview={preview} doc={doc} scene={scene} object={gridEntities(scene).find(o=>o.entity_id===selection.id)!} busy={busy} edit={make=>edit(make)} openBehavior={id=>{switchWorkspace("logic");selected({kind:"machine",id:behaviorKey(id,behaviors(scene).behaviors.find(b=>b.behavior_id===id)!.machine_logic.machines[0].machine_id)});}}/><button onClick={()=>{setSelectedMap(mapBinding(scene)?.asset_ref??'');switchWorkspace('map');}}>Open in Map editor</button></>:selection.kind === "map" ? <><h2>{layout.mapNames?.[selection.id]??selection.id}</h2><button onClick={()=>switchWorkspace("map")}>Open in Map editor</button></> : selection.kind === "flow" ? (
+              {selection.kind==='triggers'?<TriggerBatchInspector layers={layerSettings.layers} busy={busy||updating>0} items={triggerPicks(selection).map(p=>{
+                const route=scene.machine_logic.routes.find(r=>r.route_id===p.routeId),[,source,event]=p.routeId.split(':');
+                return {key:triggerPickKey(p),label:(scene.states.find(s=>s.state_id===p.stateId)?.display_name??p.stateId)+' · '+(route?triggerLabel(scene,route):source?.replace('JOY_','Joystick ').replace('BUTTON_','Button ').replaceAll('_',' ')+' '+(eventLabels[event]??event)),layer:p.routeId.startsWith('draft:')?controlLayer(layout,sceneId,p.stateId,p.routeId):routeLayer(layout,sceneId,p.routeId)};
+              })} move={layer=>{journal.current.record('layout',moveTriggerSelection(journal.current.layout,sceneId,triggerPicks(selection),layer,scene));publishLayout();setActiveLogicLayers(v=>({...v,[sceneId]:layer}));}} deselect={key=>{const picks=triggerPicks(selection).filter(p=>triggerPickKey(p)!==key);setSelection(picks.length?{kind:'triggers',id:sceneId,triggers:picks}:{kind:'scene',id:sceneId});}}/>:selection.kind==='inputControl'&&selection.nodeId?(()=>{
+                const [,source,event]=selection.nodeId!.split(':');
+                return <><h2>{source.replace('JOY_','Joystick ').replace('BUTTON_','Button ').replaceAll('_',' ')} · {eventLabels[event]??event}</h2>
+                  <label>Trigger layer<select aria-label="Trigger layer" disabled={busy||updating>0} value={controlLayer(layout,sceneId,selection.id,selection.nodeId!)} onChange={e=>{const layer=e.target.value;journal.current.record('layout',moveControlLayer(journal.current.layout,sceneId,selection.id,selection.nodeId!,layer));publishLayout();setActiveLogicLayers(v=>({...v,[sceneId]:layer}));}}>{layerSettings.layers.map(l=><option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
+                  <p>No response connected.</p><button disabled={busy||updating>0} onClick={()=>{const id=selection.id;selected({kind:'state',id});setTriggerState(id);setInput(source);setEventKind(event);}}>Add response</button></>;
+              })():selection.kind==="route"&&selection.edgeId?<StateTransitionProperties scene={scene} document={doc!} layout={layout} edgeId={selection.edgeId} busy={busy||updating>0} remove={deleteSelected}/>:selection.kind!=="action"&&behaviorSelection(scene,selection.id)?<BehaviorInspector key={selection.id} scene={scene} selection={selection} triggerState={triggerState} busy={busy} edit={edit} select={selected} addTrigger={()=>setTriggerState(selection.id)} closeTrigger={()=>setTriggerState(null)}/> : selection.kind==="mapObject"&&gridEntities(scene).some(o=>o.entity_id===selection.id)?<><MapObjectInspector preview={preview} doc={doc} scene={scene} object={gridEntities(scene).find(o=>o.entity_id===selection.id)!} busy={busy} edit={make=>edit(make)} openBehavior={id=>{switchWorkspace("logic");selected({kind:"machine",id:behaviorKey(id,behaviors(scene).behaviors.find(b=>b.behavior_id===id)!.machine_logic.machines[0].machine_id)});}}/><button onClick={()=>{setSelectedMap(mapBinding(scene)?.asset_ref??'');switchWorkspace('map');}}>Open in Map editor</button></>:selection.kind === "map" ? <><h2>{layout.mapNames?.[selection.id]??selection.id}</h2><button onClick={()=>switchWorkspace("map")}>Open in Map editor</button></> : selection.kind === "flow" ? (
                 <FlowInspector
                   key={selection.id}
                   document={doc}
@@ -2201,22 +2322,26 @@ export default function App() {
               ) : triggerState ? (
                 <>
                   <h2>Add trigger</h2>
+                  <NamedEventTrigger key={triggerState} scene={scene} stateId={triggerState} busy={busy} edit={edit} done={()=>setTriggerState(null)}/>
+                  <label>Device input<select aria-label="Trigger device input" value={input} onChange={e=>{setInput(e.target.value);setEventKind('press');}}><option value="">{activeLogicLayer==='base'?'Show input controls':'Choose input'}</option>{inputSources(scene).map(source=><option key={source} value={source}>{source.replace('BUTTON_','Button ').replace('JOY_','Joystick ').replaceAll('_',' ')}</option>)}</select></label>
                   {input && (
                     <label>
                       {input.replace("BUTTON_", "").replace("JOY_", "")} input
                       <select
+                        aria-label="Trigger event"
                         value={eventKind}
                         onChange={(e) => setEventKind(e.target.value)}
                       >
-                        <option value="press">Pressed</option>
-                        <option value="release">Released</option>
+                        {inputEvents(scene,input).map(kind=><option key={kind} value={kind}>{eventLabels[kind]}</option>)}
                       </select>
                     </label>
                   )}
+                  {input.startsWith('BUTTON_')&&<p className="field-note">Short Press fires on release before one second. Long Press fires once at one second. Press fires immediately and is independent.</p>}
                   <button
                     className="primary"
-                    disabled={busy}
+                    disabled={busy||(!input&&activeLogicLayer!=='base')}
                     onClick={() => {
+                      if(input){edit(s=>createInputTrigger(s,triggerState,input,eventKind).commands,()=>setTriggerState(null));return;}
                       const next = cloneLayout(journal.current.layout);
                       next.scenes[scene.scene_id] ??= {
                         machines: {},
@@ -2224,17 +2349,7 @@ export default function App() {
                       };
                       const exposed = (next.scenes[scene.scene_id].exposed ??=
                         {});
-                      const sources = [
-                        "BUTTON_L",
-                        "BUTTON_R",
-                        "BUTTON_START",
-                        "BUTTON_A",
-                        "BUTTON_B",
-                        "JOY_UP",
-                        "JOY_DOWN",
-                        "JOY_LEFT",
-                        "JOY_RIGHT",
-                      ];
+                      const sources = inputSources(scene);
                       exposed[triggerState] = sources.map((source) =>
                         source === input
                           ? `${source}:${eventKind}`
@@ -2247,7 +2362,7 @@ export default function App() {
                       setTriggerState(null);
                     }}
                   >
-                    {input ? "Set input" : "Inputs"}
+                    {input||activeLogicLayer!=='base' ? "Add input trigger" : "Inputs"}
                   </button>
                   <button onClick={() => setTriggerState(null)}>Cancel</button>
                 </>
@@ -2297,6 +2412,7 @@ export default function App() {
                   <label>
                     Machine<span>{owner?.display_name ?? "Staged"}</span>
                   </label>
+                  <StateInputControls busy={busy||updating>0} scene={scene} layout={layout} state={state.state_id} layer={activeLogicLayer} layerName={layerSettings.layers.find(l=>l.id===activeLogicLayer)?.name??'Main'} toggle={key=>{journal.current.record('layout',toggleInputLayer(scene,journal.current.layout,state.state_id,key,activeLogicLayer));publishLayout();}}/>
                   <button onClick={() => {setInput('');setTriggerState(state.state_id);}}>
                     <Plus size={16} />
                     Add trigger
@@ -2434,7 +2550,7 @@ export default function App() {
                   <SceneProperties backgroundAllowed={backgroundAllowed} remove={sceneDeletionAllowed?()=>removeScene(scene.scene_id):undefined} drafts={layout.goToDrafts?.[scene.scene_id]} scene={scene} doc={doc!} names={layout.sceneExitNames} mapNames={layout.mapNames} busy={busy} edit={commands=>edit(()=>commands)} attachMap={id=>attachSceneMap(scene.scene_id,id)} selectStart={id=>selectSceneStart(scene.scene_id,id)} selectExit={id=>selected({kind:"sceneExit",id})}/>
                 </>
               )}
-              {selection.kind !== "action" && !(selection.kind==='route'&&selection.edgeId) && !(selection.kind==='flow'&&(selection.nodeId||selection.edgeId)) && selection.kind !== "stagedAction" && selection.kind !== "sceneExit" && selection.kind !== "scene" && selection.kind !== "map" && !behaviorSelection(scene,selection.id) && !triggerState && (
+              {selection.kind !== "triggers" && selection.kind !== "inputControl" && selection.kind !== "action" && !(selection.kind==='route'&&selection.edgeId) && !(selection.kind==='flow'&&(selection.nodeId||selection.edgeId)) && selection.kind !== "stagedAction" && selection.kind !== "sceneExit" && selection.kind !== "scene" && selection.kind !== "map" && !behaviorSelection(scene,selection.id) && !triggerState && (
                 <button
                   className="delete-button"
                   disabled={busy}
@@ -2462,8 +2578,8 @@ export default function App() {
       {editingProject&&!projectPaneVisible&&<button className="panel-reopen project-reopen" title="Open project panel" aria-label="Toggle project panel" aria-expanded="false" onClick={()=>setProjectPaneVisible(true)}><PanelLeftOpen size={22}/></button>}
       {editingProject&&!inspector&&<button className="panel-reopen inspector-reopen" title="Open inspector" aria-label="Toggle inspector" aria-expanded="false" onClick={()=>setInspector(true)}><PanelRightOpen size={22}/></button>}
       <footer className="statusbar">
-        <span className={error ? "error" : ""}>
-          {busy || updating > 0 ? "Updating…" : status}
+        <span className={error ? "error" : ""} data-flow-feedback={flowFeedback?"":undefined} role={flowFeedback?'status':undefined}>
+          {busy || updating > 0 ? "Updating…" : flowFeedback || status}
         </span>
 
         <span className="spacer" />
@@ -2496,7 +2612,7 @@ export default function App() {
           );
         }}
       />
-    </div>
+    </div></WorkspaceMemoryContext.Provider>
   );
 }
 function ArrowLabel() {

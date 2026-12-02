@@ -36,6 +36,11 @@ const positionCommand = (scene: SceneDocument, stateId: string, point: EditorNod
   kind: "editor.state_graph.set_node_position", scene_id: scene.scene_id, node_id: stateId, x: Math.round(point.x), y: Math.round(point.y),
 });
 export function createMachineCommands(scene: SceneDocument, document: ProjectDocument, name: string, point: EditorNodePosition, executionScope?: "gameplay" | "menu") {
+  if (document.project?.authoring_mode === "incremental_v1") {
+    const machineId = nextAuthoringId("machine", (scene.machine_logic?.machines ?? []).map(machine => machine.machine_id));
+    return { machineId, stateId: "", commands: [{ kind: "scene.machine.set", scene_id: scene.scene_id,
+      machine: { machine_id: machineId, display_name: nameOf(name), states: [], entry_state: null, variable_writes: [], object_writes: [] } }] };
+  }
   if (!scene.machine_logic && !isMachineStarter(scene)) throw new Error("Create a blank Scene first. Existing logic is not converted automatically.");
   const logic: SceneMachineLogic = scene.machine_logic ?? { model: "scene_machines_v1", seed: 1, machines: [], events: [], input_receivers: {}, timer_receivers: {}, routes: [] };
   const machineId = nextAuthoringId("machine", logic.machines.map(machine => machine.machine_id));

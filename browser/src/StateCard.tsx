@@ -1,18 +1,21 @@
-import { useEffect } from "react";
+import { Fragment, useEffect } from "react";
 import { Handle, Position, useUpdateNodeInternals } from "@xyflow/react";
 import { Plus } from "lucide-react";
 import {
   controlWidth,
+  routeControl,
   cardHeight,
   controls,
   outputPoint,
   rowRoutes,
+  roundedPath,
   statePorts,
   STATE_WIDTH,
   type CardRoute,
 } from "./stateConnections";
 import "./StateCard.css";
 export type StateCardData = {
+  visibleRouteIds?:string[];
   label: string;
   routes: CardRoute[];
   connectedEntries?: string[];
@@ -20,8 +23,9 @@ export type StateCardData = {
   paused?: boolean;
   editable?: boolean;
   selectedRoute?: string;
+  selectedRouteIds?: string[];
   add: (source?: string) => void;
-  selectRoute: (id: string) => void;
+  selectRoute: (id: string, additive?: boolean) => void;
 };
 const side = {
   top: Position.Top,
@@ -38,6 +42,7 @@ export function StateCard({
   data: StateCardData;
   selected?: boolean;
 }) {
+  const visibleRoutes=data.routes.filter(r=>!data.visibleRouteIds||data.visibleRouteIds.includes(r.id));
   const height = cardHeight(data.routes),
     rows = rowRoutes(data.routes);
   const update = useUpdateNodeInternals();
@@ -46,9 +51,12 @@ export function StateCard({
   }, [
     id,
     height,
-    data.routes.map((r) => r.id + ":" + r.source).join("|"),
+    data.visibleRouteIds?.join('|'),
+    data.routes.map((r) => r.id + ":" + r.source + ":" + r.event).join("|"),
     update,
   ]);
+  const chosen=(id:string)=>data.selectedRoute===id||!!data.selectedRouteIds?.includes(id);
+  const visible=(id:string)=>!data.visibleRouteIds||data.visibleRouteIds.includes(id);
   const box = { x: 0, y: 0, width: STATE_WIDTH, height };
   return (
     <div
@@ -88,31 +96,19 @@ export function StateCard({
         viewBox={`0 0 ${STATE_WIDTH} ${height}`}
         aria-hidden="true"
       >
-        {controls.map((c) => {
-          const r = data.routes.find(
-            (r) => r.source === c.source && !rows.includes(r),
-          );
-          if (!r) return null;
+        {visibleRoutes.map((r) => {
+          const c=routeControl(r,visibleRoutes);
+          if(!c)return null;
+          if (!r||!visible(r.id)) return null;
           const p = outputPoint(r.id, data.routes, box);
-          return (
-            <line
-              key={c.source}
-              x1={
-                c.x +
-                (p.side === "right"
-                  ? controlWidth(c.source) / 2
-                  : p.side === "left"
-                    ? -controlWidth(c.source) / 2
-                    : 0)
-              }
-              y1={
-                (c.y < 0 ? height + c.y : c.y) +
-                (p.side === "top" ? -14 : p.side === "bottom" ? 14 : 0)
-              }
-              x2={p.x}
-              y2={p.y}
-            />
-          );
+          const cy=c.y<0?height+c.y:c.y;
+          // Offset sockets turn outside the button cluster, never through a neighbour.
+          const points=p.side==='bottom'&&p.x!==c.x
+            ? [{x:c.x+controlWidth(c.source)/2,y:cy},{x:p.x,y:cy},p]
+            : p.side==='left'&&p.y!==cy
+              ? [{x:c.x,y:cy-14},{x:c.x,y:p.y},p]
+              : [{x:c.x+(p.side==='right'?controlWidth(c.source)/2:p.side==='left'?-controlWidth(c.source)/2:0),y:cy+(p.side==='top'?-14:p.side==='bottom'?14:0)},p];
+          return <path key={r.id} d={roundedPath(points,6)} fill="none" />;
         })}
       </svg>
       <strong className="peep-state-name">{data.label}</strong>
@@ -121,14 +117,15 @@ export function StateCard({
           {data.paused ? "Paused" : "Active"}
         </span>
       )}
-      {controls
-        .filter((c) => data.routes.some((r) => r.source === c.source))
-        .map((c) => {
-          const existing = data.routes.filter((r) => r.source === c.source);
+      {controls.map(c => {
+          const existing=visibleRoutes.filter(r=>r.source===c.source);
+          if(!existing.length)return null;
           return (
             <button
               key={c.source}
-              className={`peep-input nodrag nopan ${c.source.startsWith("JOY") ? "direction" : ""} ${existing.some((r) => !r.id.startsWith("draft:")) ? "authored" : ""} ${existing.some((r) => r.id === data.selectedRoute) ? "chosen" : ""}`}
+              data-input-source={c.source}
+              aria-pressed={existing.some(r=>chosen(r.id))}
+              className={`peep-input nodrag nopan ${c.source.startsWith("JOY") ? "direction" : ""} ${existing.some((r) => !r.id.startsWith("draft:")) ? "authored" : ""} ${existing.some((r) => chosen(r.id)) ? "chosen" : ""}`}
               style={{
                 left: c.x,
                 top: c.y < 0 ? height + c.y : c.y,
@@ -147,7 +144,7 @@ export function StateCard({
               }
               onClick={(e) => {
                 e.stopPropagation();
-                if (existing.length) data.selectRoute(existing[0].id);
+                if (existing.length) data.selectRoute(existing[0].id,e.shiftKey||e.ctrlKey||e.metaKey);
                 else data.add(c.source);
               }}
             >
@@ -168,39 +165,42 @@ export function StateCard({
             </button>
           );
         })}
-      {rows.map((r, i) => (
+      {rows.map((r, i) => visible(r.id)&&(
         <button
           key={r.id}
-          className={`peep-trigger nodrag nopan ${data.selectedRoute === r.id ? "chosen" : ""}`}
-          style={{ top: 98 + i * 48 }}
+          aria-pressed={chosen(r.id)}
+          className={`peep-trigger nodrag nopan ${chosen(r.id) ? "chosen" : ""}`}
+          style={{ top: 80 + i * 48 }}
           onClick={(e) => {
             e.stopPropagation();
-            data.selectRoute(r.id);
+            data.selectRoute(r.id,e.shiftKey||e.ctrlKey||e.metaKey);
           }}
         >
           {r.label}
           {r.status && <small>{r.status}</small>}
         </button>
       ))}
-      {data.routes.map((r) => {
+      {data.routes.filter(r=>visible(r.id)).map((r) => {
         const p = outputPoint(r.id, data.routes, box);
         return (
+          <Fragment key={r.id}>
           <Handle
-            key={r.id}
             id={r.id}
             type="source"
             position={side[p.side]}
             isConnectable={data.editable}
-            className={`peep-output ${r.id.startsWith("draft:") ? "inactive" : "active"} ${r.unfinished ? "unfinished" : ""} ${data.selectedRoute === r.id ? "chosen" : ""}`}
+            onClick={e=>{e.stopPropagation();data.selectRoute(r.id,e.shiftKey||e.ctrlKey||e.metaKey);}}
+            className={`peep-output ${routeControl(r,data.routes)?"gesture-socket":""} ${r.id.startsWith("draft:") ? "inactive" : "active"} ${r.unfinished ? "unfinished" : ""} ${chosen(r.id) ? "chosen" : ""}`}
             aria-label={`${data.label}: ${r.label} output`}
             title={r.label}
             style={{ left: p.x, top: p.y }}
-          />
+          />          {routeControl(r,data.routes)&&<button className={`peep-gesture-exit nodrag nopan ${chosen(r.id)?'chosen':''} side-${p.side}`} style={{left:p.x,top:p.y}} aria-label={`${r.label} gesture`} aria-pressed={chosen(r.id)} onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();data.selectRoute(r.id,e.shiftKey||e.ctrlKey||e.metaKey);}}>{r.event==='short_press'?'Short':r.event==='hold'?'Long':r.event==='release'?'Release':r.event==='repeat'?'Repeat':'Press'}</button>}
+          </Fragment>
         );
       })}
       <button
         className="peep-add nodrag nopan"
-        style={{ top: 98 + rows.length * 48 }}
+        style={{ top: 80 + rows.length * 48 }}
         disabled={!data.editable}
         onClick={(e) => {
           e.stopPropagation();

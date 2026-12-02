@@ -1,3 +1,4 @@
+import {readLogicLayers,type LogicLayers} from './logicLayers';
 import {readBakedTexts} from "./fontAuthoring";
 import type {ObjectNameModes} from "./objectNames";
 import {diagnostics} from './diagnostics';
@@ -25,6 +26,7 @@ export type FlowCheckDraft = {entityId?:string;direction:string;includeObjects:b
 export type PendingGoToWire={routeId:string;flowId?:string;output?:'out'|'blocked'};
 export type GoToDraft={name:string;position:Point;target?:string;machineId?:string;connections?:PendingGoToWire[]};
 export type Layout = {
+  logicLayers?:Record<string,LogicLayers>;
   placementBackgrounds?:Record<string,import("./sceneBackground").BackgroundMode>;
   fontAssets?:import("./fontAuthoring").FontAsset[];
   bakedTexts?:Record<string,import("./fontAuthoring").BakedText>;
@@ -57,6 +59,10 @@ export type Layout = {
   >;
 };
 export const emptyLayout = (): Layout => ({ version: 1, scenes: {} });
+// These are opaque editor connection identities, not runtime capability names.
+// The same keys carry bends, action positions, endpoint placement and ordering.
+// Validate their safe shape once; a new editor edge kind must remain saveable.
+const transitionLayoutKey=(key:string)=>/^[a-z][a-z0-9_.-]*(?::[a-z0-9_.-]+)+$/.test(key);
 /** Original image strings are immutable payloads, not diagram state. Clone
  * editable metadata independently while sharing unchanged bytes across history. */
 function cloneArtworkSources(sources:NonNullable<Layout['artworkSources']>,reuse?:Layout['artworkSources']){
@@ -153,7 +159,7 @@ export function readLayout(value: unknown): Layout {
     if(scene.arrowOrders!==undefined){
       copy.arrowOrders={};
       for(const [key,ids] of Object.entries(scene.arrowOrders)){
-        if(!/^[a-z0-9_.:-]+$/.test(key)||!Array.isArray(ids)||ids.some(id=>typeof id!=="string"||!/^(route|blocked|entry):[a-z0-9_.:-]+$/.test(id))||new Set(ids).size!==ids.length)throw Error("Invalid arrow order.");
+        if(!transitionLayoutKey(key)||!Array.isArray(ids)||ids.some(id=>typeof id!=="string"||!transitionLayoutKey(id))||new Set(ids).size!==ids.length)throw Error(`Invalid arrow order at scenes[${id}].arrowOrders[${key}].`);
         copy.arrowOrders[key]=[...ids];
       }
     }
@@ -161,7 +167,7 @@ export function readLayout(value: unknown): Layout {
       copy.wireRoutes={};
       for(const [key,value] of Object.entries(scene.wireRoutes)){
         const valid=(p:Point)=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&Math.abs(p.x)<1e7&&Math.abs(p.y)<1e7;
-        if(!/^(route|blocked|flow-in|entry|check|when_true|when_false):[a-z0-9_.:-]+$/.test(key)||!value||!valid(value.source)||!Array.isArray(value.points)||value.points.length>256||!value.points.every(valid))throw Error("Invalid transition layout.");
+        if(!transitionLayoutKey(key)||!value||!valid(value.source)||!Array.isArray(value.points)||value.points.length>256||!value.points.every(valid))throw Error(`Invalid transition layout at scenes[${id}].wireRoutes[${key}].`);
         copy.wireRoutes[key]={source:{...value.source},points:value.points.map(p=>({...p}))};
       }
     }
@@ -176,9 +182,9 @@ export function readLayout(value: unknown): Layout {
     if (scene.actionPositions !== undefined) {
       copy.actionPositions = {};
       for (const [key, fractions] of Object.entries(scene.actionPositions)) {
-        if (!/^(?:route|flow-in|blocked|check|when_true|when_false):[a-z][a-z0-9_.-]{0,63}:[a-z][a-z0-9_.-]{0,63}$/.test(key) ||
+        if (!transitionLayoutKey(key) ||
             !Array.isArray(fractions) || fractions.some((v, i) => !Number.isFinite(v) || v < .02 || v > .98 || (i > 0 && v <= fractions[i-1])))
-          throw Error("Invalid action positions.");
+          throw Error(`Invalid action positions at scenes[${id}].actionPositions[${key}].`);
         copy.actionPositions[key] = [...fractions];
       }
     }
@@ -192,16 +198,14 @@ export function readLayout(value: unknown): Layout {
       copy.connections = {};
       for (const [key, value] of Object.entries(scene.connections)) {
         if (
-          !/^(?:entry:[a-z][a-z0-9_.-]{0,63}|(?:route|blocked):[a-z][a-z0-9_.-]{0,63}:[a-z][a-z0-9_.-]{0,63})$/.test(
-            key,
-          ) ||
+          !transitionLayoutKey(key) ||
           !value ||
           typeof value.target !== "string" ||
           !/^[a-z][a-z0-9_.-]{0,63}$/.test(value.target) ||
           value.target === "__proto__" ||
           !isStatePort(value.port)
         )
-          throw Error("Invalid connection layout.");
+          throw Error(`Invalid connection layout at scenes[${id}].connections[${key}].`);
         copy.connections[key] = { target: value.target, port: value.port };
       }
     }
@@ -218,7 +222,7 @@ export function readLayout(value: unknown): Layout {
           !/^[a-z][a-z0-9_.-]{0,63}$/.test(state) ||
           !Array.isArray(items) ||
           !items.every((v) =>
-            /^(BUTTON_[ABLR]|BUTTON_START|JOY_(UP|DOWN|LEFT|RIGHT)):(press|release)$/.test(
+            /^(BUTTON_[ABLR]|BUTTON_START|JOY_(UP|DOWN|LEFT|RIGHT|UP_LEFT|UP_RIGHT|DOWN_LEFT|DOWN_RIGHT)):(press|release)$/.test(
               v,
             ),
           )
@@ -274,7 +278,7 @@ export function readLayout(value: unknown): Layout {
   const fontAssets=source.fontAssets?.map(f=>{if(!f||!/^font_[a-f0-9]+$/.test(f.id)||typeof f.name!=="string"||f.name.length>64||!/^imports\/[a-f0-9-]+\.(ttf|otf)$/.test(f.path)||!["ttf","otf"].includes(f.format))throw Error("Invalid font asset.");return {...f};});
   const bakedTexts=readBakedTexts(source.bakedTexts);
   const placementBackgrounds=source.placementBackgrounds?Object.fromEntries(Object.entries(source.placementBackgrounds).filter(([id,mode])=>/^[a-z][a-z0-9_.-]{0,63}$/.test(id)&&["white","black","map"].includes(mode))):undefined;
-  return { version: 1, scenes,...(placementBackgrounds?{placementBackgrounds}:{}),...(fontAssets?{fontAssets}:{}),...(bakedTexts?{bakedTexts}:{}), ...(source.logicWorkspaces?{logicWorkspaces}:{}),...(source.goToDrafts?{goToDrafts}:{}),...(source.goToOwners?{goToOwners}:{}), ...(source.sceneExitNames?{sceneExitNames}:{}), ...(source.sceneOverview?{sceneOverview:readSceneOverview(source.sceneOverview)}:{}), ...(source.objectNameModes?{objectNameModes}:{}), ...(source.mapNames?{mapNames}:{}),...(source.artworkSources?{artworkSources}:{}) };
+  return { version: 1, scenes,...(source.logicLayers?{logicLayers:readLogicLayers(source.logicLayers)}:{}),...(placementBackgrounds?{placementBackgrounds}:{}),...(fontAssets?{fontAssets}:{}),...(bakedTexts?{bakedTexts}:{}), ...(source.logicWorkspaces?{logicWorkspaces}:{}),...(source.goToDrafts?{goToDrafts}:{}),...(source.goToOwners?{goToOwners}:{}), ...(source.sceneExitNames?{sceneExitNames}:{}), ...(source.sceneOverview?{sceneOverview:readSceneOverview(source.sceneOverview)}:{}), ...(source.objectNameModes?{objectNameModes}:{}), ...(source.mapNames?{mapNames}:{}),...(source.artworkSources?{artworkSources}:{}) };
 }
 export function statePositions(
   document: DocumentResult,
@@ -351,6 +355,7 @@ export function machineFrame(
           controllerRoutes(
             cardRoutes(scene, s),
             layout.scenes[scene.scene_id]?.exposed?.[s],
+            scene.joystick_policy === 'eight_way',
           ),
         ) +
         50,
@@ -455,6 +460,14 @@ export function moveItem(
 export function pruneLayout(layout: Layout, document: DocumentResult, before?:DocumentResult): Layout {
   document=behaviorDocument(workspaceDocument(document,layout.logicWorkspaces));
   const copy = emptyLayout();
+  if(layout.logicLayers)copy.logicLayers=Object.fromEntries(document.document.scenes.filter(s=>layout.logicLayers?.[s.scene_id]).map(s=>{
+    const settings=structuredClone(layout.logicLayers![s.scene_id]);
+    if(settings.inputs)settings.inputs=Object.fromEntries(Object.entries(settings.inputs).filter(([id])=>s.states.some(state=>state.state_id===id)));
+    if(settings.controls)settings.controls=Object.fromEntries(Object.entries(settings.controls).filter(([id])=>s.states.some(state=>state.state_id===id)));
+    settings.routes=Object.fromEntries(Object.entries(settings.routes).filter(([id])=>s.machine_logic.routes.some(r=>r.route_id===id)));
+    if(settings.placements)settings.placements=Object.fromEntries(Object.entries(settings.placements).filter(([id])=>id.startsWith('f:')?flowPlacements(s).some(f=>f.flowchart_id===id.slice(2)):!!layout.logicWorkspaces?.[s.scene_id]?.actions?.[id.slice(2)]));
+    return [s.scene_id,settings];
+  }));
   if(layout.placementBackgrounds)copy.placementBackgrounds=Object.fromEntries(Object.entries(layout.placementBackgrounds).filter(([id])=>document.document.scenes.some(s=>s.scene_id===id)));
   if(layout.fontAssets)copy.fontAssets=structuredClone(layout.fontAssets);
   if(layout.bakedTexts)copy.bakedTexts=Object.fromEntries(Object.entries(layout.bakedTexts).filter(([key])=>document.document.scenes.some(s=>s.objects.some(o=>s.scene_id+':'+o.object_id===key))).map(([key,value])=>[key,{...value}]));
@@ -512,15 +525,15 @@ export function pruneLayout(layout: Layout, document: DocumentResult, before?:Do
               Object.entries(old.connections).filter(([key, value]) => {
                 if (!scene.states.some((s) => s.state_id === value.target))
                   return false;
-                const [kind, id, source] = key.split(":");
+                const [kind, id] = key.split(":");
                 return kind === "entry"
                   ? scene.machine_logic.machines.some(
                       (m) => m.machine_id === id,
                     )
-                  : scene.machine_logic.routes.some(
-                      (r) =>
-                        r.route_id === id && r.from_states.includes(source),
-                    );
+                  // The third segment may be a flow output, not a State. Keep
+                  // the pin while its response and target still exist, including
+                  // temporarily staged responses; it never creates wiring.
+                  : scene.machine_logic.routes.some((r) => r.route_id === id);
               }),
             ),
           }

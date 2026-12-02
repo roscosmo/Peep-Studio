@@ -1,0 +1,15 @@
+import assert from "node:assert/strict";
+import { attachMapCommand } from "../src/sceneMapAttachment";
+const map:any={asset_id:'world',source_kind:'native',base_colour:'black',snapshot:{tilewidth:16,tileheight:16,layers:[1,2,3].map(id=>({id,type:'tilelayer'}))}};
+const scene:any={scene_id:'main',display_name:'Main',world:{version:1,map:null,entities:[]},objects:[],states:[]};
+const layers={background:1,details:2,collision:3};
+const expected=attachMapCommand(scene,map,layers);
+assert.equal(expected.kind,'scene.map.attach');assert.equal(expected.scene_id,'main');
+assert.deepEqual(expected.map,{asset_ref:'world',background_layers:[1,2],collision_layer:3,cell_width:16,cell_height:16,occupancy:[],camera:{mode:'manual',position:{x:0,y:0},clamp:true}});
+assert.equal(scene.world.map,null);assert(!('base_colour' in expected.map));
+assert.throws(()=>attachMapCommand(scene,map,{...layers,collision:2}),/three different/);
+const existing:any={...scene,world:{...scene.world,map:{...expected.map,asset_ref:'old',base_colour:'white',camera:{mode:'manual',position:{x:42,y:56}},occupancy:[{entity_ref:'object'}],visibility:{world:false}}}};
+const replacement=attachMapCommand(existing,map,layers);
+assert.deepEqual(replacement.map.camera,existing.world.map.camera);assert.deepEqual(replacement.map.occupancy,existing.world.map.occupancy);assert.deepEqual(replacement.map.visibility,existing.world.map.visibility);assert.equal(replacement.map.base_colour,'white');
+assert.equal(scene.world.map,null);assert.deepEqual(scene.objects,[]);assert(!scene.machine_logic);
+console.log('Scene attachment: single public command, inherited colour, explicit layer roles and preserved settings passed.');

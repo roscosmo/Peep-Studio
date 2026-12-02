@@ -178,7 +178,7 @@ test('unfinished primary flow reuses its return placeholder; disconnecting a sib
 test('flow Scene endings can be retargeted to local States without mixing terminal kinds',()=>{
  const {connectFlowOutput,connectBlockedOutput}=require('../dist-test/browser-scene-model/flowAuthoring.js');
  const route={route_id:'r',machine_ref:'main',response:{root:'call',nodes:[{node_id:'call',kind:'call',flowchart_ref:'flow',continuations:{out:'yes',blocked:'no'}},{node_id:'yes',kind:'return',scene_exit_ref:'door',target_scene:'garden'},{node_id:'no',kind:'return',scene_exit_ref:'door',target_scene:'garden'}]}};
- const scene={scene_id:'main',machine_logic:{machines:[{machine_id:'main',states:['start']}],routes:[route]}};
+ const scene={scene_id:'main',states:[{state_id:'start'}],machine_logic:{machines:[{machine_id:'main',states:['start']}],routes:[route]}};
  for(const [output,fn] of [['out',()=>connectFlowOutput(scene,'flow','out','start')],['blocked',()=>connectBlockedOutput(scene,'flow','start')]]){const command=fn()[0],node=command.route.response.nodes.find(n=>n.node_id===(output==='out'?'yes':'no'));assert.equal(node.target_state,'start');assert.equal(node.target_scene,undefined);assert.equal(node.scene_exit_ref,undefined);}
  const compatibility=structuredClone(scene);delete compatibility.machine_logic.routes[0].response.nodes[1].scene_exit_ref;assert.throws(()=>connectFlowOutput(compatibility,'flow','out','start'),/preserved/);
 });

@@ -59,6 +59,7 @@ app
       show: false,
       webPreferences: { nodeIntegration: false, contextIsolation: true, backgroundThrottling: false },
     });
+    win.webContents.setAudioMuted(true);
     const externalRequests = [];
     win.webContents.session.webRequest.onBeforeRequest((details, callback) => {
       const external = !details.url.startsWith(

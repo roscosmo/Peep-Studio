@@ -1111,6 +1111,51 @@ button:focus-visible {
   min-width: 0;
 }
 
+.scene-map-drop-target { position: relative; border-radius: 5px; }
+.scene-map-drop-target.map-drag-over {
+  outline: 2px solid #2385a2;
+  background: #e4f5f8;
+}
+.hierarchy-map-drop-hint { display: block; padding: 2px 8px 6px 25px; font-size: 11px; color: #17677f; }
+.hierarchy-map-row { display: flex; align-items: center; min-width: 0; border: 1px solid transparent; border-radius: 5px; }
+.hierarchy-map-row:hover { background: #f0f5f2; border-color: #c8d7cf; }
+.hierarchy-map-row.selected { background: #eef8fc; border-color: #6f9eb5; }
+.hierarchy-map-select {
+  display: flex; align-items: center; gap: 7px; flex: 1; min-width: 0; min-height: 32px;
+  border: 0; padding: 5px 7px; background: transparent; color: inherit; text-align: left; cursor: pointer;
+}
+.hierarchy-map-select[draggable="true"] { cursor: grab; }
+.hierarchy-map-select[draggable="true"]:active { cursor: grabbing; }
+.hierarchy-map-select img { width: 19px; height: 19px; object-fit: contain; flex-shrink: 0; }
+.hierarchy-map-select > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.hierarchy-map-select small { margin-left: auto; font-size: 10px; opacity: .75; }
+.hierarchy-map-detach {
+  display: grid; place-items: center; width: 27px; height: 27px; flex-shrink: 0;
+  margin-right: 3px; border: 0; border-radius: 4px; background: transparent; color: #647870; cursor: pointer;
+}
+.hierarchy-map-detach:hover:not(:disabled) { background: #dbe9e4; color: #234e5b; }
+.hierarchy-map-detach:disabled { opacity: .4; cursor: default; }
+.hierarchy-unattached-maps { margin: 10px 0 0 23px; padding-top: 9px; border-top: 1px solid #dce4df; min-width: 0; }
+.hierarchy-unattached-maps h3 { margin: 0 7px 5px; font-size: 11px; font-weight: 600; color: #65746d; }
+.hierarchy-unattached-maps > small { display: block; margin: 6px 7px; font-size: 10px; color: #65746d; }
+.hierarchy-map-error { margin: 4px 7px; font-size: 11px; color: #b23b30; overflow-wrap: anywhere; }
+.hierarchy-map-layers { margin: 5px 4px 8px 24px; padding: 8px; border: 1px solid #c8d7cf; border-radius: 5px; font-size: 11px; }
+.hierarchy-map-layers fieldset { min-width: 0; border: 0; padding: 6px 0 0; }
+.hierarchy-map-layers label { display: grid; gap: 3px; margin-bottom: 6px; }
+.hierarchy-map-layers select { max-width: 100%; min-width: 0; width: 100%; }
+.hierarchy-map-layers fieldset > div { display: flex; gap: 6px; }
+.studio-shell[data-theme="dark"] .hierarchy-map-row:hover { background: #21302a; border-color: #476257; }
+.studio-shell[data-theme="dark"] .hierarchy-map-row.selected { background: #163c43; border-color: #479ca9; }
+.studio-shell[data-theme="dark"] .scene-map-drop-target.map-drag-over { background: #163c43; outline-color: #58bac9; }
+.studio-shell[data-theme="dark"] .hierarchy-map-drop-hint { color: #86d1dc; }
+.studio-shell[data-theme="dark"] .hierarchy-map-detach,
+.studio-shell[data-theme="dark"] .hierarchy-unattached-maps h3,
+.studio-shell[data-theme="dark"] .hierarchy-unattached-maps > small { color: #a5b9af; }
+.studio-shell[data-theme="dark"] .hierarchy-map-detach:hover:not(:disabled) { background: #2c4940; color: #e0f4ec; }
+.studio-shell[data-theme="dark"] .hierarchy-unattached-maps,
+.studio-shell[data-theme="dark"] .hierarchy-map-layers { border-color: #476257; }
+.studio-shell[data-theme="dark"] .hierarchy-map-error { color: #ff9b8e; }
+
 .scene-hierarchy-row,
 .hierarchy-branch-row {
   display: flex;
@@ -5559,6 +5604,17 @@ button:focus-visible {
   font-size: 12px;
 }
 
+.workspace-empty {
+  flex-direction: column;
+  padding: 32px;
+  text-align: center;
+}
+
+.workspace-empty > span {
+  max-width: 440px;
+  line-height: 1.6;
+}
+
 .react-flow__node {
   width: auto;
   border: 0;
@@ -9441,6 +9497,12 @@ button:focus-visible {
 .map-view-scroll.panning { cursor: grabbing; }
 .map-view-scroll.placing { cursor: crosshair; }
 .map-setup-inspector label { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
+.map-setup-inspector { box-sizing: border-box; min-width: 0; max-width: 100%; padding: 12px 16px; overflow-wrap: anywhere; }
+.map-setup-inspector fieldset { box-sizing: border-box; min-inline-size: 0; width: 100%; margin: 0; padding: 12px; }
+.map-setup-inspector select, .map-setup-inspector input:not([type="checkbox"]) { box-sizing: border-box; width: 100%; }
+.map-object-chooser { display: grid; gap: 8px; width: 240px; max-width: calc(100vw - 140px); padding: 12px; border: 1px solid #84958c; border-radius: 10px; background: var(--panel-bg, #e7eeea); box-shadow: 0 4px 16px #0003; }
+.map-object-chooser button { text-align: left; padding: 10px; }
+.map-object-chooser small { display: block; margin-top: 4px; font-size: 12px; white-space: normal; }
 .map-setup-inspector label:has(input[type="checkbox"]) { flex-direction: row; }
 .map-setup-inspector select, .map-setup-inspector input { min-width: 0; max-width: 100%; }
 .map-setup-inspector p, .map-setup-inspector small { font-size: 12px; }

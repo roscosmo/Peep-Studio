@@ -1,7 +1,7 @@
 import {isOrdinaryFlow} from './ordinaryFlows';
 import {reachableFlowNodes} from './flowWorkspace';
 import type {Command,DocumentResult,FlowDefinition,Scene} from './model';
-import {targetActionAllowed} from './targetCapabilities';
+import {targetActionAllowed,behaviorPresentationAllowed} from './targetCapabilities';
 import {nextId} from './model';
 import {mapBinding} from './mapAuthoring';
 import {behaviors,behaviorSelection} from './behaviorAuthoring';
@@ -19,10 +19,11 @@ export const actionCatalog=[
  ['send_input','Send event to found object','both'],['send_event','Send event','both'],['emit_output','Send behaviour output','behavior'],
  ['set_variable','Change variable','scene'],['property.set','Set property','behavior'],['property.add','Add to property','behavior'],
  ['facing.set','Set Facing','behavior'],['destination.move','Move to checked cell','both'],
- ['play_sfx','Play SFX','both'],['object.play_effect','Shake / Invert','scene'],['object.play_clip','Play clip','scene'],['object.cancel_clip','Cancel clip','scene'],
- ['object.set_position','Set position','scene'],['object.move_by','Move by','scene'],['object.set_visibility','Set visibility','scene'],
- ['object.set_frame','Set sprite','scene'],['object.clear_frame','Restore sprite','scene'],['object.set_inversion','Set inversion','scene'],
- ['scene.set_inversion','Set Scene inversion','scene'],['presentation.start','Start presentation','scene'],
+ ['play_sfx','Play SFX','both'],['object.play_effect','Shake / Invert','both'],['object.play_clip','Play one-shot animation','both'],['object.cancel_clip','Cancel one-shot animation','both'],
+ ['object.set_position','Set position','scene'],['object.move_by','Move by','scene'],['object.set_visibility','Show / hide object','both'],
+ ['object.set_frame','Set object artwork','both'],['object.clear_frame','Restore object artwork','both'],['object.set_inversion','Set inversion','both'],
+ ['object.select_visual','Select base artwork / animation','both'],
+ ['scene.set_inversion','Set Scene inversion','scene'],['presentation.start','Play object attack','scene'],['projectile.launch','Launch projectile','scene'],
  ['start_timer','Start timer','scene'],['restart_timer','Restart timer','scene'],['cancel_timer','Cancel timer','scene'],
  ['world.set','Set world position','scene'],['world.add','Add to world position','scene'],['world.copy','Copy world position','scene'],
  ['world.subtract','Subtract world position','scene'],['world.min','Limit world position maximum','scene'],['world.max','Limit world position minimum','scene'],
@@ -31,7 +32,10 @@ export const actionCatalog=[
  ['interact_ahead','Interact ahead','scene'],['request_render','Redraw','scene'],
 ] as const;
 export const flowExecutionContext=(s:Scene,d:FlowDefinition)=>isOrdinaryFlow(d)?(flowBehavior(s,d)?'shared_behavior':'ordinary_response'):'typed_callable_flow';
-export const availableFlowActions=(s:Scene,d:FlowDefinition)=>actionCatalog.filter(x=>(x[2]==='both'||x[2]===(flowBehavior(s,d)?'behavior':'scene'))&&targetActionAllowed(x[0],flowExecutionContext(s,d)));
+export const availableFlowActions=(s:Scene,d:FlowDefinition,context?:string)=>{
+ const behavior=context==='shared_behavior'||!!flowBehavior(s,d),execution=context??flowExecutionContext(s,d);
+ return actionCatalog.filter(x=>(x[2]==='both'||x[2]===(behavior?'behavior':'scene'))&&targetActionAllowed(x[0],execution)&&(!behavior||!x[0].startsWith('object.')||behaviorPresentationAllowed(x[0],execution==='typed_callable_flow')));
+};
 export function newFlowAction(kind:string):FlowAction{
  const base:Record<string,object>={set_variable:{operation:'assign',value:0},'property.set':{value:0},'property.add':{value:1},'facing.set':{direction:'right'},'object.move_by':{dx:0,dy:0},'object.set_position':{x:0,y:0},'object.set_visibility':{visible:true},'object.set_inversion':{mode:'inverted'},'scene.set_inversion':{mode:'inverted'},'object.play_effect':{effect:'shake',duration_ms:250,step_ms:50,amplitude:2},'object.play_clip':{end_policy:'restore'},'camera.follow':{offset:{x:0,y:0}},'camera.look_at':{position:{x:0,y:0}},'visibility.world':{visible:true},'visibility.layer':{visible:true},'visibility.group':{visible:true},'send_event':{},'send_input':{target_ref:'unconfigured',event_ref:'unconfigured',arguments:{}}};
  return {kind,...base[kind],...(kind.startsWith('world.')?{value:0,axis:'x'}:{})};
@@ -57,8 +61,10 @@ export function isCompleteAction(a:FlowAction){
  if(a.kind.startsWith('property.'))return ref('property_ref')&&(typeof a.value==='boolean'||Number.isInteger(a.value));
  if(a.kind==='facing.set')return ref('property_ref')&&!!a.direction;
  if(a.kind==='destination.move')return ref('destination_ref');
+ if(a.kind==='movement.start')return ref('move_ref');
  if(a.kind==='play_sfx')return ref('cue_ref');
- if(a.kind.startsWith('object.'))return ref('object_ref')&&(a.kind!=='object.play_clip'||ref('animation_ref'))&&(a.kind!=='object.set_frame'||ref('frame_ref'));
+ if(a.kind.startsWith('object.'))return ref('object_ref')&&(a.kind!=='object.play_clip'||ref('animation_ref'))&&(a.kind!=='object.set_frame'||ref('frame_ref'))&&(a.kind!=='object.select_visual'||(ref('animation_ref')!==ref('visual_ref')));
+ if(a.kind==='projectile.launch')return ref('projectile_ref');
  if(a.kind.endsWith('_timer'))return ref('timer_ref');
  if(a.kind==='presentation.start'||a.kind==='visibility.group')return ref('group_ref');
  if(a.kind==='visibility.layer')return Number.isInteger(a.layer_ref);
@@ -97,7 +103,7 @@ export function setFlowAction(doc:DocumentResult,s:Scene,d:FlowDefinition,id:str
   }else if(a.kind==='set_variable'){
    const variable=[...(doc.document.project.package_variables??[]).map(v=>({...v,scope:'package'})),...((scene.variables??[]) as any[]).map(v=>({...v,scope:'scene'}))].find(v=>v.variable_id===a.variable_ref&&v.scope===(a.variable_scope??'package'));
    bind('binding','variable',{variable_scope:a.variable_scope??'package',variable_ref:a.variable_ref},variable?.value_type??'int32');delete out.variable_ref;delete out.variable_scope;if(a.operation==='reset')delete out.value;
-  }else if(a.kind.startsWith('object.'))bind('object_ref','object',a.object_ref);
+  }else if(a.kind.startsWith('object.'))bind('object_ref',['object.set_visibility','object.set_inversion','object.set_frame','object.clear_frame','object.select_visual'].includes(a.kind)?'visual':'object',a.object_ref);
   else if(a.kind==='destination.move')bind('destination_ref','destination',a.destination_ref);
   else if(a.kind.startsWith('world.')){
    bind('reference_ref','actor',a.actor_ref,undefined,a.axis??'x');
@@ -136,7 +142,7 @@ export function claimFlowActionWrites(s:Scene,d:FlowDefinition,routeId:string):C
  if(route.machine_ref==='studio.workspace')return []; // Claim against a real owner during explicit attachment.
  if(behaviorSelection(s,routeId))return []; // Behaviour properties are bound explicitly above.
  const graph=structuredClone(s.machine_logic),owner=graph.machines.find(m=>m.machine_id===route.machine_ref)!;const extra:Command[]=[];
- const objectProps:Record<string,string[]>={'object.set_position':['x','y'],'object.move_by':['x','y'],'object.set_visibility':['visible'],'object.set_inversion':['inverted'],'object.set_frame':['visual_ref'],'object.clear_frame':['visual_ref'],'object.play_clip':['visual_ref'],'object.cancel_clip':['visual_ref']};
+ const objectProps:Record<string,string[]>={'object.set_position':['x','y'],'object.move_by':['x','y'],'object.set_visibility':['visible'],'object.set_inversion':['inverted'],'object.set_frame':['visual_ref'],'object.clear_frame':['visual_ref'],'object.select_visual':['visual_ref'],'object.play_clip':['visual_ref'],'object.cancel_clip':['visual_ref']};
  const reachable=reachableFlowNodes(d);
  for(const n of d.nodes.filter(n=>reachable.has(n.node_id)))for(const source of (n.actions??[]) as FlowAction[]){
   const a=resolveFlowAction(source,d,s);

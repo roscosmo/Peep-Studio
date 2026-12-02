@@ -1,5 +1,46 @@
 # Browser Studio — first authoring slice
 
+## Emulator and debugger integration principle — 2 December 2026
+
+**Peep Studio's emulator and authoring debugger are an abstraction layer above PeepOS. They must run the same authored program, but Studio may display its execution in a more user-friendly and logical manner.**
+
+PeepOS remains authoritative for program semantics and execution results. Studio owns how authors observe and step through that execution: source-level action highlights, readable values, pause/step controls, and visual or audio presentation of an action's effects. The authoring experience need not reproduce hardware stepping, internal compiler nodes, transaction boundaries or the timing of committed framebuffers.
+
+For example, when a Move has executed in a pending transaction, Studio should show its recorded effect at the Move action step, even if PeepOS commits the framebuffer only when the response finishes. Studio may adapt runtime receipts and map internal checkpoints back to the authored graph. Preserve the raw evidence for diagnostics; distinguish pending presentation from committed state, and clear it appropriately on abort/reset.
+
+This presentation layer must preserve the authored order, conditions, inputs, outcomes and gameplay timing of the same program. It must not invent successful execution, bypass validation, or introduce different game rules. A presentation or trace-format mismatch is Studio integration work, not automatically an OS capability blocker. Escalate only when the execution capability or evidence actually needed is unavailable after checking what Studio can adapt.
+
+
+## API168 prefab visibility and persistent appearance — 2 December 2026
+
+Runtime and all 500 imported contract files pin `241ebccbcfecda8f619ed4b5004edffac37967ab`, API168 / protocol 1. Archive SHA-256 verified against the published checksum: `b11f8894c49bece856c1eb42246b4f29e850059a02e5dcdc10b89561269e6f77`. Fresh worker initialization verifies source and contract revisions and captures discovery in `dist-test/debugger/presentation-discovery.json`.
+
+Behaviour actions expose Show / hide object, Set inversion, Set object artwork, Restore object artwork, and Select base artwork / animation. Self and named owned visual bindings replace arbitrary Scene-object targets. Object inspector → Logic → Behaviour attachment → Visual bindings edits each instance's aliases. Callable appearance actions use writable `visual` parameters. One-shot completion callbacks, prefab projectiles and coordinated attacks remain unavailable. Hide is visual-only; no implicit collision, targeting or lifecycle changes.
+
+`tests/browser-api168-appearance.cjs` uses the packaged worker and mounted inspector: two instances share one behaviour; tests cover isolation, Self/named bindings, static frame restore, animation advancement, history, archive reopen, and selector-conflict diagnostics. Direct appearance builds and callable visibility/inversion/frame/clear/static-selection builds pass. A persistent-frame package rebuilds identically after archive reopen. The original Dungeon attack still passes 37 snapshots through 1750 ms. Runtime/snapshot integrity tests: 13 pass. Target capability tests: 2 pass. Production browser build passes.
+
+**Remaining OS dependency:** animation referenced only by `object.select_visual` in a callable flow previews successfully but export fails `PACKAGE_NOT_READY: SMG1: behavior select_visual references unknown animation`. Direct behaviour animation selection builds. A separately authored control with the animation also bound as an object default builds; Studio does not generate that workaround. Exact reproduction and handoff: `browser/API168_APPEARANCE_HANDOFF.md`; project archive and full error in `dist-test/browser/api168-appearance.*`.
+
+Save applied work before reloading Studio to instantiate the new worker. No new Studio hardware or Android qualification. Visibility packages require ISM1 v8 firmware; persistent appearance requires v9.
+
+
+## API166 coordinated-presentation runtime correction — 2 December 2026
+
+Runtime and offline contracts now pin `ec5e27390ef9fdc1997d7e7cb3cbe67cb4ca402a` (API166, protocol 1). ZIP SHA-256 verified against OS release. Fresh worker initialization verifies both source and contract revisions. The unchanged `Peep Studio production tests/Dungeon.peepproj.zip` passes `tests/run-dungeon-attack-probe.cjs`: A press starts Sword, attachment places sword 32 pixels ahead, 50 ms advances pass the former 750 ms failure and continue through 1750 ms, completion returns the controller to Idle. Evidence: `dist-test/debugger/dungeon-attack-probe.json`. No authored workarounds or firmware changes. Browser build and all 10 contract-sync tests pass. Existing browser sessions need a reload to instantiate the updated worker; save applied work first. Android/hardware not newly qualified by Studio.
+
+
+Historical pin (1 December): **API166**, revision `59c785e9259576b264fc104021c43a8c08fab2d0`, protocol 1. The runtime ZIP hash is `1b20ee1a4cfc318b599fd3d9a47fe42a22be2473892c45c6b19bf81e84488e9b`; manifest hash is `861572ac785ac0907f8de33149f49efa1204345b95ddc8d13fcdff19867b89d4`. All 500 contract files and 22 runtime files verified; fresh worker discovery matches API166/protocol 1.
+
+Scene properties now separate Directional input (four/eight-way) from Joystick gestures (Legacy events / Return to centre). New Studio projects explicitly select neutral_gesture_v1; opening existing projects never migrates their profile. The profile belongs to the Scene, not the State: replacing a State does not change it. The open Dungeon project in Firefox was not modified. Save it before refresh, then select Main / Four-way / Return to centre and explicitly Save.
+
+A/B/L/R emulator controls submit accepted down/up edges through project.preview_button_edge; the worker owns immediate Press, Short Press, Long Press, Release and Repeat timing. No per-binding threshold. Add trigger supports separate named event kinds on the same physical button. Neutral joystick controls submit public samples including actual neutral, with focus identity and monotonic sequence. Dragging around the direction pad changes stick position without inserting artificial neutral. Only Press is offered for neutral joystick triggers. Explicit logical injection is separately labelled in Logic Debug; neutral joystick bypass injection is not offered.
+
+Pause Everything freezes gesture time; Pause Next services the OS deadlines. Retain ordered input_events and timer_events across host acknowledgements. Re-establish actual neutral after debugger startup and a released stick after pending work, without replaying queued directions or implementing a Studio gesture latch. Stale captured button focus is rejected. The thicker State border and rounded internal connectors remain theme-aware.
+
+API166 evidence: dist-test/debugger/api166-input.json and api166-hello.json; dist-test/api166-input.log (worker plus mounted authoring); api166-browser.log (160 core tests plus packaged-worker workflows); api166-debugger.log (worker/audio/visual/group and mounted debugger controls); api166-contract-tests.log (10 integrity tests); api166-build.log. Tests mute Electron audio. Physical Dungeon hardware acceptance remains for the author; the OS release's accepted hardware fixture is separate evidence.
+
+Historical [API165 integration checkpoint](browser/API165_INTEGRATION.md) records the previous runtime increment and remaining unrelated authoring work.
+
 Current drag correction (28 November): artwork retains its drop position until the authoring response is adopted, eliminating the temporary return to old coordinates. Seven fresh-project GUI checks sample frames with delayed real worker requests across eight visual forms, then verify rapid drops, history, refusal recovery, workspace exit and Save/reopen. [Evidence and author checks](browser/PLACEMENT_DRAG.md).
 
 Current snap correction (28 November): Scene Snap 8 px persists across workspace changes and page reload/reopen. Selecting artwork, toggling snap and returning to Scene no longer round existing coordinates. Deliberate dragging preserves untouched axes and supports one-pixel changes with exact history. Nine fresh-project GUI checks reproduce the old reset/click movement and verify source, preview and reopening after the fix. [Evidence and author checks](browser/PLACEMENT_SNAP.md).

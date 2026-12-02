@@ -2,7 +2,8 @@ import type { ProjectDocument, SceneDocument, ServiceHello, SceneCapabilities } 
 
 export type ImportedProperty = { name: string; type: "bool" | "int" | "string"; value: boolean | number | string };
 export type ImportedOwner = { id: number; name?: string; type?: string; x?: number; y?: number; properties?: ImportedProperty[]; objects?: ImportedOwner[] };
-export type MapAsset = { asset_id: string; import_version: number; source_path: string;
+export type MapAsset = { asset_id: string; import_version: number; source_path: string; source_kind?: "native";
+  base_colour?: "white" | "black";
   snapshot: { width: number; height: number; tilewidth: number; tileheight: number; properties?: ImportedProperty[]; layers: ImportedOwner[]; [key: string]: unknown };
   edits: Array<{ owner_id: string; property_id: string; value: boolean | number | string }> };
 export type WorldPositionBinding = { object_ref: string; asset_id: string; entity_ref: string; offset_x: number; offset_y: number };
@@ -18,7 +19,8 @@ export function mapOwners(map: MapAsset): Array<{ id: string; name: string; prop
   ])];
 }
 export function mapCommandSupported(service: ServiceHello | null, command: string) {
-  return service?.operations.includes("project.apply_commands") === true && service.tiled_import?.commands.includes(command) === true;
+  return service?.operations.includes("project.apply_commands") === true && (service.tiled_import?.commands.includes(command) === true
+    || service.authoring_foundation?.commands.includes(command) === true);
 }
 export function canBindWorldPosition(service: ServiceHello | null, capability?: SceneCapabilities) {
   return service?.operations.includes("project.apply_commands") === true

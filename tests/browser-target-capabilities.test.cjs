@@ -14,3 +14,12 @@ test('target palette fails closed and requires all four support dimensions, inde
  assert.equal(c.targetActionAllowed('send_input','ordinary_response'),true);
  assert.equal(c.targetActionAllowed('play_sfx','unknown'),false);
 });
+test('individual action/context support overrides legacy aggregates without fallback',()=>{
+ const yes={author_save:true,strict_preview:true,build_supported:true,installed_runtime:true};
+ const no={...yes,build_supported:false};
+ c.setTargetAuthoring({version:2,target_profile_id:'hw6_fw0_development',contexts:{ordinary_response:yes,typed_callable_flow:yes},actions:{play_sfx_play_clip_and_effects:{ordinary_response:yes,typed_callable_flow:yes},'object.play_effect':{ordinary_response:no},send_and_typed_input:{typed_callable_flow:no},typed_send_and_input_apply:{typed_callable_flow:yes}}});
+ assert.equal(c.targetActionAllowed('object.play_effect','ordinary_response'),false);
+ assert.equal(c.targetActionAllowed('object.play_effect','typed_callable_flow'),false);
+ assert.equal(c.targetActionAllowed('send_input','typed_callable_flow'),true);
+ assert.equal(c.targetActionAllowed('exit_to_shell','ordinary_response'),false);
+});

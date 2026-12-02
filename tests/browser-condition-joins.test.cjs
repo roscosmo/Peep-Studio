@@ -3,6 +3,18 @@ const {test}=require('node:test'),assert=require('node:assert/strict');
 const w=require('../dist-test/condition-model/logicWorkspace.js'),f=require('../dist-test/condition-model/flowAuthoring.js'),g=require('../dist-test/condition-model/flowGraph.js'),routes=require('../dist-test/condition-model/flowRoutes.js');
 const plain=()=>({scene_id:'main',display_name:'Main',states:[{state_id:'start',display_name:'Start',object_overrides:[]}],objects:[],input_actions:[{action_id:'a',logical_source:'BUTTON_A',event_kind:'press'}],machine_logic:{model:'state_machine_graph_v1',seed:1,machines:[{machine_id:'main',display_name:'Main',states:['start'],entry_state:'start',variable_writes:[],object_writes:[]}],routes:[{route_id:'a',machine_ref:'main',event_ref:'a',from_states:['start'],response:{root:'call',nodes:[{node_id:'call',kind:'call',flowchart_ref:'flow',arguments:{},continuations:{out:'end'}},{node_id:'end',kind:'return',target_state:'start'}]}}],events:[],input_receivers:{a:'main'},timer_receivers:{},flowcharts:[f.blankFlow('flow')]}});
 const condition=id=>({node_id:id,kind:'decision',label:'Condition',condition:{binding:{variable_scope:'package',variable_ref:'score'},operator:'ge',value:3},when_true:{label:'True',next:'unconnected'},when_false:{label:'False',next:'unconnected'}});
+
+test('held-target admission uses the exact release operation without mutating source',()=>{
+ const gestures=require('../dist-test/condition-model/flowWireGestures.js'),def={...f.blankFlow('flow'),root:'a',nodes:[...f.blankFlow('flow').nodes,{...condition('a'),when_true:{next:'b'}},condition('b')]},before=structuredClone(def);
+ for(const [from,target] of [[{source:'entry',port:'next'},'b'],[{source:'a',port:'when_false'},'b'],[{source:'join',port:'b'},'pass'],[{source:'a',port:'when_true',core:true,exit:'out'},'b']]){
+  const actual=gestures.connectFlowWire(def,from,target),expected=from.core?gestures.reconnectFlowExit(def,from.exit,target):gestures.reconnectFlowWire(def,from.source,from.port,target);
+  assert.deepEqual(actual,expected);assert.deepEqual(def,before);
+ }
+ assert.throws(()=>gestures.connectFlowWire(def,{source:'b',port:'when_true'},'a'),/loop/);
+ assert.throws(()=>gestures.connectFlowWire(def,{source:'a',port:'when_true'},'missing'),/destination no longer exists/);
+ assert.throws(()=>gestures.connectFlowWire(def,{source:'exit',port:'out',core:true,exit:'out'},'b'),/no incoming line/,'An unused exit cannot advertise a connection or silently disappear');
+ assert.deepEqual(def,before);
+});
 test('direct arrow reconnection removes an unused exit, preserves shared exits, and can extend onto any boundary',()=>{
  const gestures=require('../dist-test/condition-model/flowWireGestures.js'),def={...f.blankFlow('flow'),root:'check',nodes:[...f.blankFlow('flow').nodes,{...condition('check'),when_true:{next:'pass'},when_false:{next:'pass'}}]};
  let next=gestures.reconnectFlowWire(def,'check','when_true',null);assert.equal(next.outputs.length,1);next=gestures.reconnectFlowWire(next,'check','when_false',null);assert.equal(next.outputs.length,0);assert.equal(next.nodes.some(n=>n.node_id==='pass'),false);

@@ -153,6 +153,7 @@ export type RuntimeTextProfile = {
 };
 
 export type SceneDocument = {
+  world?: { version: number; map: import("./sceneMapAttachment").SceneMapBinding | null; entities: unknown[]; [key: string]: unknown };
   pickups?: Array<{ pickup_id: string; object_ref: string; collector_ref: string; item_ref: string; quantity: number }>;
   menu_component?: import("./menuComponent").MenuComponent;
   schema_version?: number;
@@ -735,6 +736,7 @@ export type ProjectDocument = {
   map_assets?: import("./worldAuthoring").MapAsset[];
   animations?: AuthoredClip[];
   project?: {
+    authoring_mode?: "incremental_v1";
     inventory?: { version: 1; inventory_id: string; reset_on_restart: boolean; reset_variables: string[];
       items: Array<{ item_id: string; display_name: string; initial_count: number; max_count: number }> };
     editor?: ProjectEditorData;
@@ -758,6 +760,8 @@ export type AuthoredClip = {
 };
 
 export type StudioLayoutResult = {
+  map_colour_issues?: import("./mapBaseColour").MapColourIssue[];
+  execution_issues?: ValidationIssue[];
   world_authoring?: import("./worldAuthoring").WorldInventory | null;
   studio_layout?: import("../electron/studioLayout").StudioLayout;
   studio_layout_revision?: number;
@@ -992,6 +996,7 @@ export type TimerHandlerLayoutCapability = {
 };
 
 export type ServiceHello = {
+  authoring_foundation?: { commands: string[]; create_value: string; persistence: string; native_map_update?: import("./MapAssetProperties").MapUpdateCapability; [key: string]: unknown };
   inventory?: { host_editing: boolean; commands: Record<string, string[]> };
   asset_library?: { maximum_frames_per_asset: number; package_selection: "authored_references"; preserves_unused_source: boolean };
   menu_component?: import("./menuComponent").MenuComponentCapability;

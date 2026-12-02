@@ -23,10 +23,10 @@ export function detachDeletedMaps(layout: StudioLayout, deleted: Set<string>): S
     const updated = { ...scene };
     if (attachmentRemoved) delete updated.mapAttachment;
     if (draftRemoved) {
-      if (scene.worldDraft!.value.player) {
+      if (scene.worldDraft!.value.player || Object.keys(scene.worldDraft!.value.objects as object ?? {}).length) {
         updated.worldDraft = {
           value: { ...scene.worldDraft!.value, map: { asset: "", backgrounds: [0, 0], collision: 0, objects: 0 } },
-          problem: "Add a map to continue Player setup. Your Player settings are retained.",
+          problem: "These objects have no map. Their properties and positions are retained.",
         };
       } else delete updated.worldDraft;
     }

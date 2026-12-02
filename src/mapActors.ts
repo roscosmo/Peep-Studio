@@ -2,6 +2,7 @@ import type { MapLayer } from "./mapViewModel";
 import type { MapAsset, WorldPositionBinding } from "./worldAuthoring";
 import type { SceneDocument, SceneObject } from "./types";
 import { localEntities } from "./mapSetup";
+import { sceneObjectLayer, placedObjects, objectHandle, objectVisuals } from "./independentObjects";
 
 export type MapActor = {
   id: number; assetId: string; entityRef: string; label: string; layerId: number; local: boolean;
@@ -13,7 +14,7 @@ export type MapActor = {
 export function mapActors(map: MapAsset, scene?: SceneDocument): MapActor[] {
   const bound = scene?.machine_logic?.map_scene;
   const attached = bound?.asset_ref === map.asset_id;
-  return (map.snapshot.layers as MapLayer[]).filter(layer => layer.type === "objectgroup").flatMap(layer => {
+  const importedActors = (map.snapshot.layers as MapLayer[]).filter(layer => layer.type === "objectgroup").flatMap(layer => {
     const imported = (layer.objects ?? []).map(entity => ({ entity, local: false }));
     const local = attached && bound.object_layer === layer.id
       ? localEntities(scene).map(entity => ({ entity: entity as NonNullable<MapLayer["objects"]>[number], local: true })) : [];
@@ -31,4 +32,11 @@ export function mapActors(map: MapAsset, scene?: SceneDocument): MapActor[] {
         visible: entity.visible !== false };
     });
   });
+  const layer = sceneObjectLayer(map, scene);
+  return [...importedActors, ...(layer?.objects ?? []).map(entity => {
+    const object = placedObjects(scene).find(o => objectHandle(o) === entity.id)!;
+    return { id: entity.id, assetId: map.asset_id, entityRef: object.entity_id, label: object.display_name, layerId: layer!.id,
+      local: true, x: entity.x, y: entity.y, width: entity.width!, height: entity.height!, visible: true,
+      bindings: objectVisuals(object).map(binding => ({ binding: { ...binding, asset_id: map.asset_id, entity_ref: object.entity_id }, object: scene?.objects?.find(o => o.object_id === binding.object_ref) })) };
+  })];
 }

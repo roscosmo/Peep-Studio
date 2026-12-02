@@ -1,5 +1,38 @@
 # Dungeon authoring reference
 
+## Reconstruction restart — API114
+
+Use ordinary **New Project**, which creates Egg entry → Main with an empty V2
+Scene and no gameplay. The managed progress shortcut has been removed; use
+Open Project or Reopen saved project for your own files. First milestone:
+create a map asset from the Map palette, choose its
+dimensions in the inspector, choose imported Assets artwork with Paint tile,
+paint the three fixed layers, explicitly Save and reopen. Open → Reopen saved
+project discards unsaved work with confirmation. Creation/painting must never
+generate a player, machine, Scene attachment or gameplay layout draft.
+API114 native map edits use map.create/map.paint/map.tilesets.set with normal
+revision/history; no .tmj source file is written. API115 restores Columns and Rows
+in Map properties via map.update. Tile pixel size stays fixed. Shared attachments
+and object positions are preserved; painted cropping is rejected.
+Maps appear in the project hierarchy under **Unattached maps**. Drag the named map
+onto **Main** to attach it; Main expands and shows the map as a child. Select that
+child to open its canvas and properties. Map properties no longer contain attachment
+controls. Imported maps ask for layer roles at the target Scene; native maps use
+their fixed layers. Replacing a Scene's map asks first. The unlink control detaches
+the reference without deleting the asset. Shared maps appear under every Scene using
+them, with a Shared badge. Attachment adds no objects or machines, leaves base colour
+inherited, supports undo/redo and requires explicit Save.
+Next, select the map beneath Main, choose **Objects** in the palette and click a
+cell. Use **Select** to click or drag the new object. Its inspector exposes Name,
+Column, Row and optional Artwork. Name it Player if desired; the name does not
+install movement, collision responses, machines or input handlers. Artwork can
+be assigned after importing it into Assets. The Objects layer belongs to Main,
+not to the shared map asset. Box select and Delete affect only selected objects;
+the inspector also provides Delete object. Undo/redo works normally; Save explicitly
+when ready. Deleting an entity keeps its visual source and any gameplay references.
+The older recipe below is legacy-reference
+context, not instructions for configuring the incremental editor.
+
 ## Current reference — API112, 2026-11-04
 
 Use **Open → Dungeon (working copy)** to inspect a fresh editable copy of the
@@ -13,9 +46,8 @@ The two-room reference loads without validation or build issues and builds
 through public `project.build_package` under `hw6_authored_maps_v1`. Studio's
 export-readiness UI still needs integration with that profile.
 
-**Open → Dungeon authoring progress** remains the separate from-empty project.
-Its map, artwork and unfinished gameplay are preserved. Use the complete
-reference as the target, and the progress project to test constructing it.
+Use the complete reference as the target, and your own ordinary new project to
+test construction. Agents test disposable projects, not the user's acceptance project.
 
 The States workspace now supports inspection of the current response graphs.
 Select a Player input, use **Fit response**, and follow Clear/Blocked through
@@ -48,10 +80,8 @@ walkthrough below is historical; its Menu/flowchart details do not establish
 support for the current response graphs or graphic Menu v2. Those integrations
 are separate work.
 
-Start with **Open → Dungeon authoring progress**. This opens
-`authoring/Dungeon progress.peepproj` in the Studio checkout, creating it with one
-empty Scene only if it does not exist. It is the persistent construction project;
-normal Save keeps the current milestone. Reopening never rebuilds or resets it.
+Historical API110 workflow below: its managed progress shortcut has been removed.
+For current construction use ordinary New Project and explicit Save.
 Do not use the populated canonical example as the acceptance test for creation.
 
 In **Map**, click **New map** in the canvas palette. This immediately creates a

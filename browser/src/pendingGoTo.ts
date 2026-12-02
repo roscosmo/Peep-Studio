@@ -1,3 +1,4 @@
+import {continuationNext,retargetContinuation} from './continuations';
 import {cloneLayout} from './layout';
 import {linearResponse,type Scene,type Command} from './model';
 import {bindSceneExit,bindFlowSceneExit,disconnectSceneEnding} from './sceneExits';
@@ -9,7 +10,7 @@ export function pendingGoToActive(scene:Scene,wire:PendingGoToWire){
  const chain=linearResponse(route);if(!chain)return false;
  if(wire.flowId&&!chain.calls.some(c=>c.flowchart_ref===wire.flowId))return false;
  const end=wire.output==='blocked'?chain.blockedTerminal:chain.terminal;
- return wire.output==='blocked'&&!end?!!chain.calls.find(c=>c.flowchart_ref===wire.flowId&&(c.continuations as Record<string,string>)?.blocked==='unconnected'):!!end&&!Object.hasOwn(end,'target_state')&&!end.scene_exit_ref&&!end.target_scene;
+ return wire.output==='blocked'&&!end?!!chain.calls.find(c=>c.flowchart_ref===wire.flowId&&continuationNext((c.continuations as Record<string,unknown>)?.blocked)==='unconnected'):!!end&&!Object.hasOwn(end,'target_state')&&!end.scene_exit_ref&&!end.target_scene;
 }
 /** Leave a real unfinished response, never a fabricated Scene destination or Stay. */
 export function unfinishGoToSource(scene:Scene,wire:PendingGoToWire):Command[]{

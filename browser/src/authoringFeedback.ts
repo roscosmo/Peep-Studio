@@ -1,3 +1,4 @@
+import {eventLabels} from './inputPolicy';
 import {backgroundGuidance} from './sceneBackground';
 import {collisionOccupancyCount,gridDestinations,gridEntities} from "./gridAuthoring";
 import type {GoToDraft} from './layout';
@@ -34,7 +35,7 @@ export function triggerLabel(scene: Scene, route: Route) {
     const name =
       source.length === 1 ? source : source[0] + source.slice(1).toLowerCase();
     const event = input.event_kind ?? "press";
-    return `${name} ${event === "press" ? "pressed" : event === "release" ? "released" : event}`;
+    return `${name} ${event === "press" ? "pressed" : event === "release" ? "released" : eventLabels[event]??event}`;
   }
   const event = (
     (scene.machine_logic.events??[]) as { event_id?: string; display_name?: string }[]

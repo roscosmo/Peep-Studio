@@ -1,9 +1,19 @@
+import {continuationNext,retargetContinuation} from './continuations';
+import {unusedLayerMachines} from './layerMachines';
+import {stateInputRoutes,inputRouteVisible} from './inputVisibility';
+import type {TriggerPick} from './triggerSelection';
+import {useLogicLayerTransition} from './useLogicLayerTransition';
+import {layersFor,routeLayer,controlLayer} from './logicLayers';
+import {useLiveCallback} from './useLiveCallback';
 import {cloneLayout} from './layout';
+import {ExecutionMarker} from './ExecutionMarker';
 import {flowOutputPath,pathRoute,responsePath,stateTransition} from './stateTransitions';
 import {diagnostics} from './diagnostics';
 import {flowDataEdges,flowReceivedData,routeAvailableData,dataCueText,dataCueDescription,type FlowDatum} from './flowData';
-import {GRAPH_DASH,GRAPH_ROUTE_WIDTH} from './graphVisuals';
+import {GRAPH_DASH,GRAPH_ROUTE_WIDTH,GRAPH_STRAIGHTEN_SNAP_PX} from './graphVisuals';
 import {ActionDiamond} from './ActionDiamond';
+import {GraphRoutePaint} from './GraphRoutePaint';
+import {GraphRouteLayer,GraphRouteCrossings,usePaintedGraphRoute} from './GraphRouteLayer';
 import {nearestActionPath,type ActionPathHit} from './actionDropGeometry';
 import type {ActionOrigin,ActionTarget} from './stagedActions';
 import {actionPhaseForEdge} from './visualAuthoring';
@@ -40,7 +50,6 @@ import {
   ReactFlow,
   NodeResizer,
   Background,
-  BaseEdge,
   EdgeLabelRenderer,
   getSmoothStepPath,
   type EdgeProps,
@@ -122,6 +131,8 @@ export type Selection = {
     | "machine"
     | "state"
     | "route"
+    | "inputControl"
+    | "triggers"
     | "sceneExit"
     | "entry"
     | "animation"
@@ -131,6 +142,8 @@ export type Selection = {
     | "flow"
     | "action"
     | "stagedAction";
+  triggers?: TriggerPick[];
+  stateId?: string;
   nodeId?: string;
   edgeId?: string;
   index?: number;
@@ -157,7 +170,7 @@ type Data = {
   paused?: boolean;
   selectedRoute?: string;
   add?: () => void;
-  selectRoute?: (id: string) => void;
+  selectRoute?: (id: string, additive?: boolean) => void;
   tool?: Tool;
   [key: string]: unknown;
 };
@@ -232,22 +245,24 @@ export function FlowNode({ id, data, selected }: NodeProps<CanvasNode>) {
   const detail=Math.max(0,Math.min(1,(zoom-1.5)/.5));
   useEffect(()=>setResizing(null),[saved?.width,saved?.height]);
   const resizer=<NodeResizer isVisible={!!selected} minWidth={minimum.width} minHeight={minimum.height} onResize={(_,p)=>setResizing({width:p.width,height:p.height})} onResizeEnd={(_,p)=>(data.resizeFrame as (p:Point)=>void)({x:p.width,y:p.height})}/>;
-  const renderSocket=useCallback<SocketRender>((socket,q,internal)=><Handle key={socket} data-flow-socket={socket} type={socket==='in'?'target':'source'} position={Position[borderSide(q)==='left'?'Left':borderSide(q)==='right'?'Right':borderSide(q)==='top'?'Top':'Bottom']} id={socket} title={socket==='in'?'Input':graph?.definition.outputs.find(o=>o.output_id===socket)?.label??socket} isConnectable={!detailed} isConnectableStart={!detailed} isConnectableEnd={!detailed} className="nodrag nopan" style={{left:`${q.x*100}%`,top:`${q.y*100}%`,right:'auto',bottom:'auto',pointerEvents:'all',transform:'translate(-50%,-50%)'}} {...(detailed?internal:{})} onMouseDown={detailed?e=>e.stopPropagation():undefined}/>,[detailed,graph?.definition]);
+  const renderSocket=useCallback<SocketRender>((socket,q,internal,state)=><Handle key={socket} data-flow-socket={socket} data-flow-socket-kind={state?.kind} data-flow-connected={state?.connected?'true':'false'} type={socket==='in'?'target':'source'} position={Position[borderSide(q)==='left'?'Left':borderSide(q)==='right'?'Right':borderSide(q)==='top'?'Top':'Bottom']} id={socket} title={socket==='in'?'Input':graph?.definition.outputs.find(o=>o.output_id===socket)?.label??socket} isConnectable={!detailed} isConnectableStart={!detailed} isConnectableEnd={!detailed} className="nodrag nopan" style={{left:`${q.x*100}%`,top:`${q.y*100}%`,right:'auto',bottom:'auto',pointerEvents:'all',transform:'translate(-50%,-50%)'}} {...(detailed?internal:{})} onMouseDown={detailed?e=>e.stopPropagation():undefined}/>,[detailed,graph?.definition]);
   useEffect(()=>{update(id);},[detailed,data.label,data.outputs,graph?.sockets,frame.width,frame.height,id,update]);
   const viewport=useMemo(()=>({width:frame.width-4,height:frame.height-4}),[frame.width,frame.height]);
   const socketChanged=useCallback(()=>{requestAnimationFrame(()=>update(id));},[id,update]);
-  return <div className={`flow-expanded flow-stable ${selected?"flow-edit-selected":""}`} style={{width:frame.width,height:frame.height,"--flow-detail":detail} as React.CSSProperties}>{resizer}<div className="flow-name-overview" style={{opacity:1-detail}}>{String(data.label)}</div>{graph&&<FlowCanvas {...graph} selectedEdge={data.selectedEdge as string|undefined} selectEdge={data.selectEdge as ((id?:string)=>void)|undefined} interactive={detailed} viewport={viewport} renderSocket={renderSocket} socketChanged={socketChanged}/>}</div>;
+  return <div className={`flow-expanded flow-stable ${selected?"flow-edit-selected":""}`} style={{width:frame.width,height:frame.height,"--flow-detail":detail} as React.CSSProperties}>{resizer}<div className="flow-name-overview" style={{opacity:1-detail}}>{String(data.label)}</div>{graph&&<FlowCanvas {...graph} feedback={data.flowFeedback as FlowCanvasProps['feedback']} boundaryConnections={data.boundaryConnections as FlowCanvasProps['boundaryConnections']} selectedEdge={data.selectedEdge as string|undefined} selectEdge={data.selectEdge as ((id?:string)=>void)|undefined} interactive={detailed} viewport={viewport} renderSocket={renderSocket} socketChanged={socketChanged}/>}</div>;
 }
 
-function BehaviorDecisionNode({id,data,selected}:NodeProps<CanvasNode>){
+export function BehaviorDecisionNode({id,data,selected}:NodeProps<CanvasNode>){
  const {zoom}=useViewport(),update=useUpdateNodeInternals(),detailed=!!selected&&zoom>=1.5;
+ const connected=data.boundaryConnections as FlowCanvasProps['boundaryConnections'];
+ const socket=(name:'in'|'clear'|'blocked')=>({'data-flow-socket':name,'data-flow-socket-kind':name==='in'?'entry':'exit','data-flow-connected':(name==='in'?connected?.input:connected?.outputs[name])?'true':'false'});
  useEffect(()=>{update(id);},[id,detailed,data.blockedConnected,update]);
  if(data.foundLabel)return <FlowCardView label="Find object" expression={String(data.checkLabel)} hasCheck detailed={detailed} selected={selected} editCheck={()=> (data.editCheck as ()=>void)()}>
-  <Handle type="target" position={Position.Left} id="in" aria-label="Find object input"/>
-  <Handle type="source" position={Position.Right} id="clear" aria-label="Found object output" title="Found"/>
-  {(detailed||!!data.blockedConnected)&&<Handle type="source" position={Position.Bottom} id="blocked" aria-label="Nothing found output" title="Nothing found"/>}
+  <Handle type="target" position={Position.Left} id="in" aria-label="Find object input" {...socket('in')}/>
+  <Handle type="source" position={Position.Right} id="clear" aria-label="Found object output" title="Found" {...socket('clear')}/>
+  {(detailed||!!data.blockedConnected)&&<Handle type="source" position={Position.Bottom} id="blocked" aria-label="Nothing found output" title="Nothing found" {...socket('blocked')}/>}
  </FlowCardView>;
- return <div className={`flow-card behavior-decision ${selected?'selected':''}`}><CanvasSurface/><strong>{String(data.label)}</strong><button className="behavior-check nodrag nopan" onClick={()=> (data.editCheck as ()=>void)()}><CanvasSurface radius={8}/><span>{String(data.checkLabel)}</span></button><Handle type="target" position={Position.Left} id="in"/><Handle type="source" position={Position.Right} id="clear" style={{top:'40%'}}/><Handle type="source" position={Position.Right} id="blocked" style={{top:'80%'}}/><span style={{position:'absolute',right:12,top:'34%'}}>{String(data.foundLabel??"Clear")}</span><span style={{position:'absolute',right:12,top:'74%'}}>{String(data.missingLabel??"Blocked")}</span></div>;}
+ return <div className={`flow-card behavior-decision ${selected?'selected':''}`}><CanvasSurface/><strong>{String(data.label)}</strong><button className="behavior-check nodrag nopan" onClick={()=> (data.editCheck as ()=>void)()}><CanvasSurface radius={8}/><span>{String(data.checkLabel)}</span></button><Handle type="target" position={Position.Left} id="in" {...socket('in')}/><Handle type="source" position={Position.Right} id="clear" style={{top:'40%'}} {...socket('clear')}/><Handle type="source" position={Position.Right} id="blocked" style={{top:'80%'}} {...socket('blocked')}/><span style={{position:'absolute',right:12,top:'34%'}}>{String(data.foundLabel??"Clear")}</span><span style={{position:'absolute',right:12,top:'74%'}}>{String(data.missingLabel??"Blocked")}</span></div>;}
 
 function StagedActionNode({data,selected}:NodeProps<CanvasNode>){
  const scale=Number(data.scale??1),cleanup=useRef<()=>void>(()=>{}),flow=useReactFlow();useEffect(()=>()=>cleanup.current(),[]);
@@ -277,7 +292,7 @@ const nodeTypes = {
 };
 type ActionEdgeData = {
   dataValues?:FlowDatum[];
-  actions: { kind: string; label: string; selected: boolean; select: () => void }[];
+  actions: { kind: string; label: string; selected: boolean; select: () => void;routeId?:string;nodeId?:string;index?:number }[];
   fractions?: number[];
   dropAction?:(index:number,point:Point,target?:ActionTarget)=>void|Promise<void>;
   previewAction?:(point:Point)=>ActionPathHit|null;
@@ -392,7 +407,7 @@ function ActionEdge(props: EdgeProps<Edge<ActionEdgeData>>) {
       if(!moved&&Math.hypot(e.clientX-start.x,e.clientY-start.y)<3)return;
       if(!moved)try{surface?.setPointerCapture(pointerId);}catch{/* Capture-phase listeners also cover browsers that decline pointer capture. */}
       moved=true;
-      next=moveSection(original,index,screenToFlowPosition({x:e.clientX,y:e.clientY}),props.sourcePosition as Side,props.targetPosition as Side,data.endpointBounds);
+      next=moveSection(original,index,screenToFlowPosition({x:e.clientX,y:e.clientY}),props.sourcePosition as Side,props.targetPosition as Side,data.endpointBounds,GRAPH_STRAIGHTEN_SNAP_PX/getZoom());
       setWireDraft(next);
     };
     const cancel=()=>{cleanup.current?.();cleanup.current=null;setWireDraft(null);};
@@ -446,9 +461,15 @@ function ActionEdge(props: EdgeProps<Edge<ActionEdgeData>>) {
       }),
     );
   }, [path, actions.length, fractionKey]);
+  // Transient action labels paint above the decorative layer. Including their
+  // hover/selection bounds here would move a bridge merely by selecting an action.
+  const crossingAvoid=points.map(p=>({x:p.position.x-25,y:p.position.y-25,width:50,height:50}));
+  if(data?.dataValues?.length){const width=dataCueText(data.dataValues).length*6.5+36;crossingAvoid.push({x:cuePosition.x-width/2,y:cuePosition.y-33,width,height:25});}
+  usePaintedGraphRoute({id:props.id,path,points:controls,arrow:true,color:String(props.style?.stroke??'var(--graph-route)'),selected:!!props.selected,avoid:crossingAvoid});
   return (
     <>
-      <BaseEdge {...props} markerEnd={undefined} path={path} />
+      <GraphRoutePaint id={props.id} path={path} points={controls} color={String(props.style?.stroke??'var(--graph-route)')} selected={!!props.selected} arrow={false} jumps={false}/>
+      <path className="react-flow__edge-interaction" d={path} fill="none" stroke="transparent" strokeWidth={20}/>
       <path d={arrow.arrowPath} fill={String(props.style?.stroke??"#4c9ce5")} stroke={arrowHover?"#fff":undefined} strokeWidth={arrowHover?2:0} pointerEvents="none" />
       {arrowDrag&&<g pointerEvents="none"><path d={`M ${arrow.tip.x} ${arrow.tip.y} L ${arrowDrag.x} ${arrowDrag.y}`} stroke="#4c9ce5" strokeDasharray="4 4"/><circle cx={arrowDrag.x} cy={arrowDrag.y} r={9} fill="none" stroke="#4c9ce5" strokeWidth={3}/></g>}
       {data?.editable&&controls.slice(0,-1).map((a,index)=>{const b=controls[index+1];if(a.x===b.x&&a.y===b.y)return null;return <path key={index} d={`M ${a.x} ${a.y} L ${b.x} ${b.y}`} fill="none" stroke="transparent" strokeWidth={14} className="nodrag nopan wire-section-hit" style={{cursor:a.y===b.y?'ns-resize':'ew-resize'}} onPointerDown={e=>dragSection(e,index)} onDoubleClick={e=>{e.stopPropagation();saveWire(insertBend(controls,index,props.sourcePosition as Side,props.targetPosition as Side,data.endpointBounds));}}/>;})}
@@ -461,6 +482,9 @@ function ActionEdge(props: EdgeProps<Edge<ActionEdgeData>>) {
         {actions.map((a, i) => (
           <div
             key={i}
+            data-execution-route={a.routeId}
+            data-execution-node={a.nodeId}
+            data-execution-action={a.index}
             data-machine-id={freeDrag?.index===i?undefined:data?.machineId}
             className={`wire-action nodrag nopan ${a.kind==="studio.unconfigured"?"unconfigured-action":""} ${a.selected ? "selected-action" : ""} ${data?.bounds && (points[i]?.position.x ?? sx) < data.bounds.x ? "label-left" : ""}`}
             style={{
@@ -488,142 +512,19 @@ function ActionEdge(props: EdgeProps<Edge<ActionEdgeData>>) {
 }
 const pointerClient=(event:{clientX:number;clientY:number}|TouchEvent):Point=>{const p='touches' in event?(event.touches[0]??event.changedTouches[0]):event;return {x:p?.clientX??-100000,y:p?.clientY??-100000};};
 const edgeTypes = { actions: ActionEdge };
-export function LogicCanvas({
-  document,
-  scene,
-  tool,
-  selection,
-  preview,
-  paused,
-  setTool,
-  select,
-  addTrigger,
-  addAction,
-  placeWorkspaceAction,dropWorkspaceAction,dropAttachedAction,dropFlowAction,deleteTransition,
-  apply,
-  layout,
-  move,
-  busy,
-  focusConnection,
-  pinEntry,
-  positionActions,
-  positionWire,
-  resize,
-  exitDraft,
-  invalidExit,
-  placeGoToDraft,
-  openDestination,
-}: {
-  document: DocumentResult;
-  scene: Scene;
-  tool: Tool;
-  selection: Selection;
-  preview: Preview | null;
-  paused: boolean;
-  setTool: (tool: Tool) => void;
-  select: (s: Selection) => void;
-  addTrigger: (state: string, source?: string, event?: string) => void;
-  placeWorkspaceAction:(point:Point,context?:'typed_callable_flow')=>void;
-  dropWorkspaceAction:(id:string,point:Point,target?:ActionTarget)=>void|Promise<void>;
-  dropAttachedAction:(origin:ActionOrigin,point:Point,target?:ActionTarget)=>void|Promise<void>;
-  dropFlowAction:(alias:string,nodeId:string,point:Point,target?:ActionTarget)=>void|Promise<void>;
-  deleteTransition:()=>void;
-  addAction: (routeId: string, placement?:{edgeId:string;fraction:number}) => void;
-  layout: Layout;
-  positionActions: (edgeId: string, fractions: number[], draggedIndex?: number, routeId?: string) => void | Promise<void>;
-  positionWire:(edgeId:string,wire:WireLayout|null)=>void;
-  resize: (id: string, frame: Bounds) => void;
-  exitDraft?:NewExitDraft;
-  openDestination?:(id:string)=>void;
-  placeGoToDraft:(point:Point,machineId?:string)=>void;
-  invalidExit?:(message:string)=>void;
-  pinEntry: (edgeId: string, target: string, port: StatePort, order?:string[]) => void;
-  busy: boolean;
-  focusConnection: { routeId: string; flowId?: string; exitId?:string; nodeId?:string; token: number } | null;
-  move: (
-    kind: "state" | "machine" | "flow" | "entry" | "sceneExit",
-    id: string,
-    point: Point,
-    origin?: Point,
-  ) => void;
-  apply: (
-    build: (scene: Scene, document: DocumentResult) => Command[],
-    after?: () => void,
-    layoutChange?: (layout: Layout, result: DocumentResult) => Layout,
-  ) => void;
-}) {
-  const wire=useGraphWire();
-  const canvasRoot = useRef<HTMLDivElement>(null);
-  const resizing = useRef(false);
-  const measureContent = useRef<() => void>(() => {});
-  const [contentBounds, setContentBounds] = useState<Record<string, Bounds>>(
-    {},
-  );
-  const flow = useReactFlow();
-  const viewport = useViewport();
-  const [nodes, setNodes, onNodesChange] = useNodesState<CanvasNode>([]);
-  const dragStart = useRef<Point | null>(null);
-  const [dropFlow,setDropFlow]=useState<string|null>(null);
-  const [actionPreview,setActionPreview]=useState<{point:Point;order:number;flow:boolean}|null>(null);
-  const latestCanvas=useRef({layout,sceneId:scene.scene_id});latestCanvas.current={layout,sceneId:scene.scene_id};
-  const movingAction=useRef<{id:string;position:Point}|null>(null);
-  const draggedFlows=useRef<{id:string;position:Point}[]>([]);
-  const reconnectTarget = useRef<string | null>(null);
-  const nodesInitialized = useNodesInitialized();
-  const focused = useRef<number | null>(null);
-  const openingFit = useRef<string | null>(null);
-  useEffect(() => {
-    if (!nodesInitialized || !nodes.length || openingFit.current === scene.scene_id) return;
-    let second = 0;
-    // Let content measurement update the machine frames before the final opening fit.
-    const first = requestAnimationFrame(() => {
-      second = requestAnimationFrame(() => {
-        openingFit.current = scene.scene_id;
-        if (!focusConnection) void flow.fitView({ padding: 0.18, maxZoom: 1 });
-      });
-    });
-    return () => { cancelAnimationFrame(first); cancelAnimationFrame(second); };
-  }, [scene.scene_id, nodesInitialized, nodes, contentBounds, focusConnection, flow]);
-
-  useEffect(() => {
-    if (
-      !focusConnection ||
-      !nodesInitialized ||
-      focused.current === focusConnection.token
-    )
-      return;
-    const route = scene.machine_logic.routes.find(
-      (r) => r.route_id === focusConnection.routeId,
-    );
-    if (!route&&!focusConnection.exitId) return;
-    const targets = (
-      focusConnection.exitId ? ['x:'+focusConnection.exitId] : focusConnection.flowId
-        ? ["f:" + focusConnection.flowId]
-        : [...route!.from_states.map((id) => "s:" + id),...route!.response?.nodes.filter(n=>n.node_id===focusConnection.nodeId&&typeof n.scene_exit_ref==="string").map(n=>"x:"+n.scene_exit_ref)??[]]
-    )
-      .map((id) => flow.getNode(id))
-      .filter((n): n is Node => !!n);
-    if (!targets.length) return;
-    const frame = requestAnimationFrame(() => {
-      focused.current = focusConnection.token;
-      void flow.fitView({
-        nodes: targets,
-        padding: 0.65,
-        minZoom: 0.7,
-        maxZoom: 1.2,
-        duration: 200,
-      });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [focusConnection, nodesInitialized, scene, flow]);
-  const editable =
-    document.document.project.execution_semantics === "terminal_order_v1";
-  const positions = useMemo(
-    () => statePositions(document, scene, layout),
-    [document, scene, layout],
-  );
-  useEffect(() => {
-    diagnostics.count('logic.nodeRebuilds');
+// Persisted node callbacks are built in a scope containing inputs only, never
+// the previous React node state or this render's edge callbacks. Otherwise each
+// rebuilt node links its rendering context to the preceding node generation.
+type NodeBuildInputs=Pick<Parameters<typeof LogicCanvas>[0],'document'|'scene'|'tool'|'selection'|'preview'|'paused'|'setTool'|'select'|'addTrigger'|'placeWorkspaceAction'|'dropWorkspaceAction'|'dropFlowAction'|'apply'|'layout'|'move'|'busy'|'positionWire'|'resize'|'openDestination'> & {
+ positions:ReturnType<typeof statePositions>;contentBounds:Record<string,Bounds>;editable:boolean;
+ flow:ReturnType<typeof useReactFlow>;
+ movingAction:{current:{id:string;position:Point}|null};latestCanvas:{current:{layout:Layout;sceneId:string}};resizing:{current:boolean};
+ setNodes:React.Dispatch<React.SetStateAction<CanvasNode[]>>;
+ setDropFlow:React.Dispatch<React.SetStateAction<string|null>>;
+ setActionPreview:React.Dispatch<React.SetStateAction<{point:Point;order:number;flow:boolean}|null>>;
+ previewAction:(client:Point,ignore?:{alias:string;nodeId:string},suppressEdge?:string,flowOrigin?:boolean)=>ActionPathHit|null;
+};
+function buildLogicCanvasNodes({document,scene,tool,selection,preview,paused,setTool,select,addTrigger,placeWorkspaceAction,dropWorkspaceAction,dropFlowAction,apply,layout,move,busy,positionWire,resize,openDestination,positions,contentBounds,editable,flow,movingAction,latestCanvas,resizing,setNodes,setDropFlow,setActionPreview,previewAction}:NodeBuildInputs):CanvasNode[]{
     const next: CanvasNode[] = [];
     const addStateNode=(id:string,machineId?:string,left=0,top=0)=>{
         const state = scene.states.find((s) => s.state_id === id);
@@ -634,6 +535,7 @@ export function LogicCanvas({
             const destination = routeDestination(r);
             return {
               id: r.route_id,
+              event:scene.input_actions.find(a=>a.action_id===r.event_ref)?.event_kind??'press',
               label: triggerLabel(scene, r),
               source:
                 scene.input_actions.find((a) => a.action_id === r.event_ref)
@@ -648,10 +550,7 @@ export function LogicCanvas({
                     : "",
             };
           });
-        const displayedRoutes = controllerRoutes(
-          routes,
-          layout.scenes[scene.scene_id]?.exposed?.[id],
-        );
+        const displayedRoutes=stateInputRoutes(scene,layout,id,routes);
         next.push({
           id: `s:${id}`,
           type: "state",
@@ -660,18 +559,19 @@ export function LogicCanvas({
           data: {
             label: state.display_name,
             routes: displayedRoutes,
+            selectedRouteIds:selection.kind==='triggers'?selection.triggers?.filter(p=>p.stateId===id||!p.routeId.startsWith('draft:')).map(p=>p.routeId):undefined,
             selectedRoute:
-              selection.kind === "route" ? selection.id : undefined,
+              selection.kind === "route" ? selection.id : selection.kind==='inputControl'&&selection.id===id?selection.nodeId:undefined,
             active: activeBehaviorState(scene,id,preview?.instances) || preview?.machines?.some(
               (m) => m.machine_id === machineId && m.state_id === id,
             ),
             paused,
             add: (source?: string) => addTrigger(id, source),
             editable,
-            selectRoute: (routeId) => {
+            selectRoute: (routeId, additive) => {
               if (routeId.startsWith("draft:"))
-                addTrigger(id, routeId.split(":")[1], routeId.split(":")[2]);
-              else select({ kind: "route", id: routeId });
+                select({kind:"inputControl",id,nodeId:routeId},additive);
+              else select({ kind: "route", id: routeId,stateId:id },additive);
             },
           },
           selected: selection.kind === "state" && selection.id === id,
@@ -789,6 +689,152 @@ export function LogicCanvas({
       const id=node.id.slice(2),owner=layout.goToDrafts?.[scene.scene_id]?.[id]?.machineId??layout.goToOwners?.[scene.scene_id]?.[id],parent=next.find(n=>n.id==='m:'+owner);
       if(parent){node.parentId=parent.id;node.position={x:node.position.x-parent.position.x,y:node.position.y-parent.position.y};}
     }
+    return next;
+}
+
+export function LogicCanvas({
+  activeLayer="base",
+  document,
+  scene,
+  tool,
+  selection,
+  preview,
+  paused,
+  setTool,
+  select,
+  addTrigger,
+  addAction,
+  placeWorkspaceAction,dropWorkspaceAction,dropAttachedAction,dropFlowAction,deleteTransition,
+  apply,
+  layout,
+  move,
+  busy,
+  focusConnection,
+  pinEntry,
+  positionActions,
+  positionWire,
+  resize,
+  exitDraft,
+  invalidExit,
+  placeGoToDraft,
+  openDestination,
+  flowFeedback,
+}: {
+  activeLayer?:string;
+  document: DocumentResult;
+  scene: Scene;
+  tool: Tool;
+  selection: Selection;
+  preview: Preview | null;
+  paused: boolean;
+  setTool: (tool: Tool) => void;
+  select: (s: Selection, additive?: boolean) => void;
+  addTrigger: (state: string, source?: string, event?: string) => void;
+  placeWorkspaceAction:(point:Point,context?:'typed_callable_flow')=>void;
+  dropWorkspaceAction:(id:string,point:Point,target?:ActionTarget)=>void|Promise<void>;
+  dropAttachedAction:(origin:ActionOrigin,point:Point,target?:ActionTarget)=>void|Promise<void>;
+  dropFlowAction:(alias:string,nodeId:string,point:Point,target?:ActionTarget)=>void|Promise<void>;
+  deleteTransition:()=>void;
+  addAction: (routeId: string, placement?:{edgeId:string;fraction:number}) => void;
+  layout: Layout;
+  positionActions: (edgeId: string, fractions: number[], draggedIndex?: number, routeId?: string) => void | Promise<void>;
+  positionWire:(edgeId:string,wire:WireLayout|null)=>void;
+  resize: (id: string, frame: Bounds) => void;
+  exitDraft?:NewExitDraft;
+  openDestination?:(id:string)=>void;
+  flowFeedback?:(message:string)=>void;
+  placeGoToDraft:(point:Point,machineId?:string)=>void;
+  invalidExit?:(message:string)=>void;
+  pinEntry: (edgeId: string, target: string, port: StatePort, order?:string[]) => void;
+  busy: boolean;
+  focusConnection: { routeId: string; flowId?: string; exitId?:string; nodeId?:string; token: number } | null;
+  move: (
+    kind: "state" | "machine" | "flow" | "entry" | "sceneExit",
+    id: string,
+    point: Point,
+    origin?: Point,
+  ) => void;
+  apply: (
+    build: (scene: Scene, document: DocumentResult) => Command[],
+    after?: () => void,
+    layoutChange?: (layout: Layout, result: DocumentResult) => Layout,
+  ) => void;
+}) {
+  const layerView=useLogicLayerTransition(scene.scene_id,activeLayer,!!preview?.debugger?.next);
+  const liveSelect=useLiveCallback(select);
+  const wire=useGraphWire();
+  const canvasRoot = useRef<HTMLDivElement>(null);
+  const resizing = useRef(false);
+  const measureContent = useRef<() => void>(() => {});
+  const [contentBounds, setContentBounds] = useState<Record<string, Bounds>>(
+    {},
+  );
+  const flow = useReactFlow();
+  const viewport = useViewport();
+  const [nodes, setNodes, onNodesChange] = useNodesState<CanvasNode>([]);
+  const dragStart = useRef<Point | null>(null);
+  const [dropFlow,setDropFlow]=useState<string|null>(null);
+  const [actionPreview,setActionPreview]=useState<{point:Point;order:number;flow:boolean}|null>(null);
+  const latestCanvas=useRef({layout,sceneId:scene.scene_id});latestCanvas.current={layout,sceneId:scene.scene_id};
+  const movingAction=useRef<{id:string;position:Point}|null>(null);
+  const draggedFlows=useRef<{id:string;position:Point}[]>([]);
+  const reconnectTarget = useRef<string | null>(null);
+  const nodesInitialized = useNodesInitialized();
+  const focused = useRef<number | null>(null);
+  const openingFit = useRef<string | null>(null);
+  useEffect(() => {
+    if (!nodesInitialized || !nodes.length || openingFit.current === scene.scene_id) return;
+    let second = 0;
+    // Let content measurement update the machine frames before the final opening fit.
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => {
+        openingFit.current = scene.scene_id;
+        if (!focusConnection) void flow.fitView({ padding: 0.18, maxZoom: 1 });
+      });
+    });
+    return () => { cancelAnimationFrame(first); cancelAnimationFrame(second); };
+  }, [scene.scene_id, nodesInitialized, nodes, contentBounds, focusConnection, flow]);
+
+  useEffect(() => {
+    if (
+      !focusConnection ||
+      !nodesInitialized ||
+      focused.current === focusConnection.token
+    )
+      return;
+    const route = scene.machine_logic.routes.find(
+      (r) => r.route_id === focusConnection.routeId,
+    );
+    if (!route&&!focusConnection.exitId) return;
+    const targets = (
+      focusConnection.exitId ? ['x:'+focusConnection.exitId] : focusConnection.flowId
+        ? ["f:" + focusConnection.flowId]
+        : [...route!.from_states.map((id) => "s:" + id),...route!.response?.nodes.filter(n=>n.node_id===focusConnection.nodeId&&typeof n.scene_exit_ref==="string").map(n=>"x:"+n.scene_exit_ref)??[]]
+    )
+      .map((id) => flow.getNode(id))
+      .filter((n): n is Node => !!n);
+    if (!targets.length) return;
+    const frame = requestAnimationFrame(() => {
+      focused.current = focusConnection.token;
+      void flow.fitView({
+        nodes: targets,
+        padding: 0.65,
+        minZoom: 0.7,
+        maxZoom: 1.2,
+        duration: 200,
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusConnection, nodesInitialized, scene, flow]);
+  const editable =
+    document.document.project.execution_semantics === "terminal_order_v1";
+  const positions = useMemo(
+    () => statePositions(document, scene, layout),
+    [document, scene, layout],
+  );
+  useEffect(() => {
+    diagnostics.count('logic.nodeRebuilds');
+    const next=buildLogicCanvasNodes({document,scene,tool,selection,preview,paused,setTool,select:liveSelect,addTrigger,placeWorkspaceAction,dropWorkspaceAction,dropFlowAction,apply,layout,move,busy,positionWire,resize,openDestination,positions,contentBounds,editable,flow,movingAction,latestCanvas,resizing,setNodes,setDropFlow,setActionPreview,previewAction:livePreviewAction});
     setNodes((previous) => next.map((node) => {
       const old = previous.find((item) => item.id === node.id);
       // Rebuilding data/selection must not make a measured node disappear.
@@ -825,7 +871,8 @@ export function LogicCanvas({
         ...node,
         data: {
           ...node.data,
-          selectedRoute: selection.kind === "route" ? selection.id : undefined,
+          selectedRouteIds:selection.kind==='triggers'?selection.triggers?.filter(p=>node.id==='s:'+p.stateId||!p.routeId.startsWith('draft:')).map(p=>p.routeId):undefined,
+          selectedRoute: selection.kind === "route" ? selection.id : selection.kind==='inputControl'&&node.id==='s:'+selection.id?selection.nodeId:undefined,
           selectedEdge: selection.kind === "flow" && selection.id === node.id.slice(2) ? selection.edgeId : undefined,
           ...(node.type==="flow"&&node.data.graph?{graph:{...node.data.graph as FlowCanvasProps,selected:selection.kind==="flow"&&selection.id===node.id.slice(2)?selection.nodeId:undefined}}:{}),
         },
@@ -848,14 +895,14 @@ export function LogicCanvas({
       height:
         n?.measured?.height ??
         (id.startsWith("s:")
-          ? cardHeight(cardRoutes(scene, id.slice(2)))
+          ? cardHeight(stateInputRoutes(scene,layout,id.slice(2),cardRoutes(scene,id.slice(2))))
           : 180),
     };
   }
   function sourcePoint(id: string, handle: string): Point & { side: Side } {
     const box = bounds(id);
     if (id.startsWith("s:"))
-      return outputPoint(handle, cardRoutes(scene, id.slice(2)), box);
+      return outputPoint(handle, stateInputRoutes(scene,layout,id.slice(2),cardRoutes(scene,id.slice(2))), box);
     if (id.startsWith("e:"))
       return { x: box.x + 104, y: box.y + 18, side: "right" };
     if(id.startsWith("f:")){
@@ -880,6 +927,15 @@ export function LogicCanvas({
         );
   }
   const [activeWire,setActiveWire]=useState<string|null>(null);
+  // Unused controls default to Main; explicit per-State assignments move only their presentation.
+  const visibleRoute=(id:string,state='')=>inputRouteVisible(scene,layout,state,id,layerView.layer);
+  const hiddenMachines=unusedLayerMachines(nodes,visibleRoute);
+  const hiddenNodes=new Set(nodes.filter(n=>{
+    if(hiddenMachines.has(n.id)||n.parentId&&hiddenMachines.has(n.parentId))return true;
+    if(n.id.startsWith('b:'))return !visibleRoute(n.id.slice(2));
+    if(n.id.startsWith('f:')){const callers=uses(scene,n.id.slice(2));return callers.length?!callers.some(c=>visibleRoute(c.route.route_id)):(layersFor(layout,scene.scene_id).placements?.[n.id]??'base')!==layerView.layer;}
+    return n.id.startsWith('a:')&&(layersFor(layout,scene.scene_id).placements?.[n.id]??'base')!==layerView.layer;
+  }).map(n=>n.id));
   const edges: Edge[] = [];
   scene.machine_logic.machines.forEach((m) => {
     if (m.entry_state && scene.states.some((s) => s.state_id === m.entry_state))
@@ -910,8 +966,9 @@ export function LogicCanvas({
   const pendingByRoute=new Map<string,{id:string;wire:PendingGoToWire}[]>();
   for(const [id,draft]of Object.entries(layout.goToDrafts?.[scene.scene_id]??{}))for(const pending of draft.connections??[])if(pendingGoToActive(scene,pending))pendingByRoute.set(pending.routeId,[...(pendingByRoute.get(pending.routeId)??[]),{id,wire:pending}]);
   scene.machine_logic.routes.forEach((r) => {
-    const actionData=(phase:"before"|"after"|"blocked")=>moveActions(flowPrimaryPath(r),phase).map(a=>({kind:a.action._studioDraft?"studio.unconfigured":a.action.kind,label:moveLabel(a.action,scene),selected:selection.kind==="action"&&selection.id===r.route_id&&selection.nodeId===a.nodeId&&selection.index===a.index,select:()=>select({kind:"action",id:r.route_id,nodeId:a.nodeId,index:a.index})}));
-    const branchData=(edgeId:string,phase:"before"|"after"|"blocked")=>({dataValues:routeAvailableData(scene,r,phase),machineId:r.machine_ref,actions:actionData(phase),fractions:layout.scenes[scene.scene_id]?.actionPositions?.[edgeId],commitPositions:(fractions:number[],index?:number)=>positionActions(edgeId,fractions,index,r.route_id)});
+    if(!visibleRoute(r.route_id))return;
+    const actionData=(phase:import("./visualAuthoring").ActionPhase)=>moveActions(phase.startsWith("output:")?r:flowPrimaryPath(r),phase).map(a=>({routeId:r.route_id,nodeId:a.nodeId,index:a.index,kind:a.action._studioDraft?"studio.unconfigured":a.action.kind,label:moveLabel(a.action,scene),selected:selection.kind==="action"&&selection.id===r.route_id&&selection.nodeId===a.nodeId&&selection.index===a.index,select:()=>select({kind:"action",id:r.route_id,nodeId:a.nodeId,index:a.index})}));
+    const branchData=(edgeId:string,phase:import("./visualAuthoring").ActionPhase)=>({dataValues:phase.startsWith("output:")?[]:routeAvailableData(scene,r,phase as "before"|"after"|"blocked").filter(value=>phase==="before"||!value.id.startsWith("received:")),machineId:r.machine_ref,actions:actionData(phase),fractions:layout.scenes[scene.scene_id]?.actionPositions?.[edgeId],commitPositions:(fractions:number[],index?:number)=>positionActions(edgeId,fractions,index,r.route_id)});
     for(const pending of pendingByRoute.get(r.route_id)??[]){
       const alias=pending.wire.flowId??linearResponse(r)?.calls.find(c=>flowPlacements(scene).some(f=>f.flowchart_id===c.flowchart_ref))?.flowchart_ref as string|undefined;
       for(const state of alias?r.from_states.slice(0,1):r.from_states){const id=pendingGoToEdge(pending.id,pending.wire,state),phase=pending.wire.output==='blocked'?'blocked':'after';
@@ -937,12 +994,12 @@ export function LogicCanvas({
         (l) => l.flowchart_id === alias,
       );
     const passPath=shownFlow?flowOutputPath(r,alias!,'out'):null,passEnd=passPath?.at(-1);
-    const target=shownFlow?(passEnd?passEnd.scene_exit_ref?'exit:'+String(passEnd.scene_exit_ref):passEnd.target_state??null:undefined):routeDestination(r);
+    const target=shownFlow?(passEnd?passEnd.scene_exit_ref?'exit:'+String(passEnd.scene_exit_ref):passEnd.target_state:undefined):routeDestination(r);
     if (shownFlow&&r.from_states.length)
       r.from_states.forEach((source) =>
         edges.push({
           id: `flow-in:${r.route_id}:${source}`,
-          data: { machineId: r.machine_ref,actions:actionData("before"),
+          data: { machineId: r.machine_ref,dataValues:routeAvailableData(scene,r,"before"),actions:actionData("before"),
             fractions:layout.scenes[scene.scene_id]?.actionPositions?.[`flow-in:${r.route_id}:${source}`],
             commitPositions:(fractions:number[],index?:number)=>positionActions(`flow-in:${r.route_id}:${source}`,fractions,index,r.route_id)},
           reconnectable: false,
@@ -959,7 +1016,7 @@ export function LogicCanvas({
           markerEnd: { type: MarkerType.ArrowClosed, color: "#4c9ce5" },
         }),
       );
-    if(shownFlow&&call){for(const [output,next] of Object.entries(call.continuations as Record<string,string>)){if(output==='out'||output==='blocked')continue;let n=r.response!.nodes.find(n=>n.node_id===next);const seen=new Set<string>();while(n&&typeof n.next==='string'&&!seen.has(n.node_id)){seen.add(n.node_id);n=r.response!.nodes.find(x=>x.node_id===n!.next);}if(n?.kind!=='return'||!n.target_state)continue;const id=`output:${r.route_id}:${output}`;edges.push({id,source:'f:'+alias,sourceHandle:output,target:'s:'+n.target_state,targetHandle:entryPort(id,'f:'+alias,output,n.target_state),type:'smoothstep',style:{stroke:'#4c9ce5',strokeWidth:GRAPH_ROUTE_WIDTH,strokeDasharray:GRAPH_DASH.join(' ')},markerEnd:{type:MarkerType.ArrowClosed,color:'#4c9ce5'}});}}
+    if(shownFlow&&call){for(const [output,next] of Object.entries(call.continuations as Record<string,string>)){if(output==='out'||output==='blocked')continue;let n=r.response!.nodes.find(n=>n.node_id===continuationNext(next));const seen=new Set<string>();while(n&&typeof n.next==='string'&&!seen.has(n.node_id)){seen.add(n.node_id);n=r.response!.nodes.find(x=>x.node_id===n!.next);}if(n?.kind!=='return'||!n.target_state)continue;const id=`output:${r.route_id}:${output}`;edges.push({id,source:'f:'+alias,sourceHandle:output,target:'s:'+n.target_state,targetHandle:entryPort(id,'f:'+alias,output,n.target_state),type:'actions',data:branchData(id,`output:${output}`),style:{stroke:'#4c9ce5',strokeWidth:GRAPH_ROUTE_WIDTH,strokeDasharray:GRAPH_DASH.join(' ')},markerEnd:{type:MarkerType.ArrowClosed,color:'#4c9ce5'}});}}
     const blockedEnd=shownFlow?flowOutputPath(r,alias!,'blocked')?.at(-1):undefined;
     if(shownFlow&&blockedEnd?.scene_exit_ref){const id=`blocked:${r.route_id}:${r.from_states[0]}`;edges.push({id,source:'f:'+alias,sourceHandle:'blocked',target:'x:'+String(blockedEnd.scene_exit_ref),targetHandle:'in',type:'actions',data:{...branchData(id,'blocked'),machineId:undefined},style:{stroke:'var(--graph-route)',strokeWidth:GRAPH_ROUTE_WIDTH,strokeDasharray:'var(--graph-route-dash)'},markerEnd:{type:MarkerType.Arrow,color:'#4c9ce5'}});}
     const blocked = blockedEnd?.target_state;
@@ -1000,6 +1057,7 @@ export function LogicCanvas({
           fractions: layout.scenes[scene.scene_id]?.actionPositions?.[`route:${r.route_id}:${source}`],
           commitPositions: (fractions: number[], index?:number) => positionActions(`route:${r.route_id}:${source}`, fractions,index,r.route_id),
           machineId: r.machine_ref,
+          dataValues:shownFlow?[]:routeAvailableData(scene,r,"before"),
           self: !shownFlow && (target === null || target === source),
           bounds: bounds("s:" + source),
           lane: scene.machine_logic.routes
@@ -1024,6 +1082,7 @@ export function LogicCanvas({
     return [...saved.filter(id=>ids.includes(id)),...ids.filter(id=>!saved.includes(id))];
   };
   const previewAction=(client:Point,ignore?:{alias:string;nodeId:string},suppressEdge?:string,flowOrigin=false)=>{const hovered=[...canvasRoot.current?.querySelectorAll('.react-flow__node-flow')??[]].find(element=>{const r=element.getBoundingClientRect();return client.x>=r.left&&client.x<=r.right&&client.y>=r.top&&client.y<=r.bottom;});setDropFlow(hovered?.getAttribute('data-id')??null);const hit=canvasRoot.current?nearestActionPath(canvasRoot.current,client,22,ignore):null;if(!hit){setActionPreview(null);return null;}const edge=edges.find(e=>e.id===hit.edgeId),count=(edge?.data?.actions as unknown[]|undefined)?.length??0,at=actionFractions(layout.scenes[scene.scene_id]?.actionPositions?.[hit.edgeId],count);setActionPreview(hit.edgeId===suppressEdge?null:{point:flow.screenToFlowPosition(hit.client),order:hit.order??at.filter(f=>f<hit.fraction).length+1,flow:flowOrigin||!!ignore||!!hit.flow});return hit;};
+  const livePreviewAction=useLiveCallback(previewAction);
   for(const edge of edges){
     const routeForAction=scene.machine_logic.routes.find(r=>r.route_id===edge.id.split(':')[1]);
     if(routeForAction){edge.data={...edge.data,previewAction:(client:Point)=>previewAction(client,undefined,edge.id),dropAction:(index:number,point:Point,target?:ActionTarget)=>{const item=moveActions(flowPrimaryPath(routeForAction),actionPhaseForEdge(edge.id))[index];if(item)return dropAttachedAction({routeId:routeForAction.route_id,nodeId:item.nodeId,index:item.index,edgeId:edge.id},point,target);}};}
@@ -1065,9 +1124,11 @@ export function LogicCanvas({
       const chosen=selection.kind==='route'&&selection.edgeId===edge.id;
       edge.selected=chosen;edge.style={...edge.style,strokeWidth:chosen?4:GRAPH_ROUTE_WIDTH};
       edge.data={...edge.data,active:chosen,selectWire:()=>{setActiveWire(edge.id);select({kind:'route',id:transition.route.route_id,edgeId:edge.id});canvasRoot.current?.focus();}};
-      if(transition.kind==='ending')edge.data.actions=moveActions(pathRoute(transition.route,transition.path)).map(a=>({kind:a.action._studioDraft?'studio.unconfigured':a.action.kind,label:moveLabel(a.action,scene),selected:selection.kind==='action'&&selection.id===transition.route.route_id&&selection.nodeId===a.nodeId&&selection.index===a.index,select:()=>select({kind:'action',id:transition.route.route_id,nodeId:a.nodeId,index:a.index})}));
+      if(transition.kind==='ending')edge.data.actions=moveActions(pathRoute(transition.route,transition.path)).map(a=>({routeId:transition.route.route_id,nodeId:a.nodeId,index:a.index,kind:a.action._studioDraft?'studio.unconfigured':a.action.kind,label:moveLabel(a.action,scene),selected:selection.kind==='action'&&selection.id===transition.route.route_id&&selection.nodeId===a.nodeId&&selection.index===a.index,select:()=>select({kind:'action',id:transition.route.route_id,nodeId:a.nodeId,index:a.index})}));
     }
   }
+  const flowBoundaryKey=JSON.stringify([nodes.filter(n=>n.type==='flow'||n.type==='behaviorDecision').map(n=>[n.id,n.type==='behaviorDecision'?['clear','blocked']:(n.data.graph as FlowCanvasProps|undefined)?.definition.outputs.map(o=>o.output_id)]),edges.map(e=>[e.source,e.sourceHandle,e.target,e.targetHandle])]);
+  const flowBoundaries=useMemo(()=>Object.fromEntries(nodes.filter(n=>n.type==='flow'||n.type==='behaviorDecision').map(n=>[n.id,{input:edges.some(e=>e.target===n.id&&e.targetHandle==='in'),outputs:Object.fromEntries((n.type==='behaviorDecision'?['clear','blocked']:((n.data.graph as FlowCanvasProps|undefined)?.definition.outputs??[]).map(o=>o.output_id)).map(id=>[id,edges.some(e=>e.source===n.id&&e.sourceHandle===id)]))}])),[flowBoundaryKey]);
   measureContent.current = () => {
     diagnostics.count('logic.contentMeasurements');
     if (!canvasRoot.current || resizing.current || dragStart.current || canvasRoot.current.hasAttribute('data-route-drag')) return;
@@ -1372,22 +1433,24 @@ export function LogicCanvas({
   }
 
   return (
-    <ReactFlow
+    <GraphRouteLayer scope={scene.scene_id}><ReactFlow
+      data-logic-layer={layerView.layer} data-layer-phase={layerView.phase} inert={layerView.phase==='out'}
       ref={canvasRoot}
       tabIndex={0}
       onKeyDown={event=>{if((event.key==='Delete'||event.key==='Backspace')&&selection.kind==='route'&&selection.edgeId&&!(event.target as HTMLElement).closest('input,textarea,select,button,[contenteditable=true]')){event.preventDefault();event.stopPropagation();deleteTransition();}}}
-      nodes={nodes.map((node) =>
+      nodes={nodes.map(original => {const node={...original,hidden:hiddenNodes.has(original.id)};return (
         node.type === "state"
           ? {
               ...node,
               data: {
                 ...node.data,
+                visibleRouteIds:(node.data.routes as {id:string}[]).filter(r=>visibleRoute(r.id,node.id.slice(2))).map(r=>r.id),
                 connectedEntries: connectedEntryCorners(node.id, edges),
               },
             }
-          : node.type==='flow'?{...node,data:{...node.data,actionDropContext:dropFlow===node.id}}:node,
-      )}
-      edges={edges}
+          : node.type==='flow'||node.type==='behaviorDecision'?{...node,data:{...node.data,...(node.type==='flow'?{actionDropContext:dropFlow===node.id,flowFeedback}:{}),boundaryConnections:flowBoundaries[node.id]}}:node
+      );})}
+      edges={edges.filter(edge=>!hiddenNodes.has(edge.source)&&!hiddenNodes.has(edge.target))}
       nodeTypes={nodeTypes}
       edgeTypes={edgeTypes}
       onNodesChange={onNodesChange}
@@ -1460,7 +1523,7 @@ export function LogicCanvas({
             flow.screenToFlowPosition({ x: event.clientX, y: event.clientY }),
             id,
           );
-        } else if (tool === "action" && /^(route|scene-ending|pending-scene|flow-in|blocked|check|when_true|when_false):/.test(edge.id)) {
+        } else if (tool === "action" && /^(output|route|scene-ending|pending-scene|flow-in|blocked|check|when_true|when_false):/.test(edge.id)) {
           const element=(event.target as Element).closest('.react-flow__edge')?.querySelector<SVGPathElement>('.react-flow__edge-path');
           if(!element)return;
           const point=flow.screenToFlowPosition({x:pointerClient(event).x,y:pointerClient(event).y});
@@ -1539,6 +1602,7 @@ export function LogicCanvas({
       onPaneContextMenu={(event) => event.preventDefault()}
     >
       <Background color="#c8d5cc" gap={22} />
+      <GraphRouteCrossings avoid={nodes.filter(n=>n.type!=='machine').map(n=>bounds(n.id))} regions={nodes.filter(n=>n.type==='machine').map(n=>({x:n.position.x,y:n.position.y,width:n.measured?.width??Number(n.style?.width??0),height:n.measured?.height??Number(n.style?.height??0)}))}/>
       {actionPreview&&<EdgeLabelRenderer><svg className={`action-drop-preview ${actionPreview.flow?'flow-action-drop-preview':''}`} data-action-context={actionPreview.flow?'flow':'state'} style={{...(actionPreview.flow?{width:FLOW_ACTION_PREVIEW_SIZE,height:FLOW_ACTION_PREVIEW_SIZE}:{}),transform:`translate(-50%,-50%) translate(${actionPreview.point.x}px,${actionPreview.point.y}px)`}} width="54" height="54" viewBox="0 0 54 54" role="status" aria-label={`Insert action ${actionPreview.order}`}><circle cx="27" cy="27" r="24" fill="var(--panel,#f5faf7)" stroke="#248fce" strokeWidth="3" strokeDasharray="4 3"/><text x="27" y="32" textAnchor="middle" fill="var(--text,#263a34)" fontSize="15">{actionPreview.order}</text></svg></EdgeLabelRenderer>}
 
       <div
@@ -1563,6 +1627,7 @@ export function LogicCanvas({
           Fit
         </button>
       </div>
-    </ReactFlow>
+      <ExecutionMarker document={document} scene={scene} preview={preview?.debugger?.next?.route_id&&!visibleRoute(preview.debugger.next.behavior_id?'behavior.'+preview.debugger.next.behavior_id+'.'+preview.debugger.next.route_id:preview.debugger.next.route_id)?null:preview} ordinaryFlows={layout.logicWorkspaces?.[scene.scene_id]?.ordinaryFlows}/>
+    </ReactFlow></GraphRouteLayer>
   );
 }

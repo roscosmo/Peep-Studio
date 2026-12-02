@@ -1,0 +1,19 @@
+.debug-inspector-tabs{display:flex;gap:6px;margin-bottom:14px}
+.debug-inspector-tabs button{flex:1}
+.debug-inspector-tabs button[aria-pressed="true"]{background:#b8e0cd;border-color:#197655}
+.debug-inspector{font-size:12px}
+.debug-inspector h3{margin:18px 0 7px;font-size:13px}
+.debug-inspector p{color:#506158;line-height:1.4}
+.debug-inspector table{width:100%;border-collapse:collapse;table-layout:fixed}
+.debug-inspector th,.debug-inspector td{padding:6px 4px;border-bottom:1px solid #cbd5cf;text-align:left;vertical-align:top;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.debug-inspector th{font-weight:500}
+.debug-inspector small{display:block;color:#53645c;font-weight:400;overflow-wrap:anywhere}
+.debug-inspector .debug-value-changed{background:#fff0b5;color:#513700}
+.debug-inspector details{margin:8px 0;padding:7px;border:1px solid #cbd5cf;border-radius:5px}
+.debug-inspector summary{cursor:pointer;font-weight:600;overflow-wrap:anywhere}
+.emulator-clock {display:flex;flex-direction:column;gap:8px;padding:12px;border-bottom:1px solid var(--line);}
+.emulator-clock h3,.emulator-clock p {margin:0;}
+.emulator-clock output {font-variant-numeric:tabular-nums;}
+.emulator-clock small {display:block;}
+.emulator-clock input {width:100%;min-width:0;box-sizing:border-box;}
+.inspector .emulator-clock :is(h3,p,label,button) {margin:0;}

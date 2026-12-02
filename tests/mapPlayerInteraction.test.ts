@@ -36,9 +36,9 @@ function elements(tree: any): any[] {
   return [tree, ...elements(tree.props?.children)];
 }
 const placeholder = () => null;
-for (const gesture of ["drag", "click"] as const) {
+for (const gesture of ["click", "repeat"] as const) {
   const state = hooks();
-  const map = { asset_id: "map_1", source_path: "assets/studio-maps/map_1/map.json", snapshot: { width: 16, height: 12, tilewidth: 32, tileheight: 32, layers: [] } };
+  const map = { asset_id: "map_1", source_path: "assets/studio-maps/map_1/map.json", snapshot: { width: 16, height: 12, tilewidth: 32, tileheight: 32, layers: [{ id: 1, type: "tilelayer", data: [] }, { id: 2, type: "tilelayer", data: [] }, { id: 3, type: "tilelayer", data: [] }, { id: 4, type: "objectgroup", objects: [] }] } };
   const props: any = { scene: { scene_id: "main", display_name: "Main", schema_version: 2, objects: [] }, document: { map_assets: [map] },
     layout: { nodes: {}, paths: {}, worldDraft: { value: { map: { asset: "map_1", backgrounds: [1, 2], collision: 3, objects: 4 } } } },
     disabled: false, service: null, saveContext: { revision: "1:1", ready: true }, onDirty() {}, onEditMap() {}, mapIcon: "", projectPath: "test" };
@@ -84,17 +84,16 @@ for (const gesture of ["drag", "click"] as const) {
   palette.props.onKeyDown({ key: "Escape", preventDefault() {}, stopPropagation() {} }); canvas = render();
   assert.equal(canvas.props.palette.props.tool, "erase", "Escape in the palette retains the active tool");
   canvas.props.palette.props.onTool("erase"); canvas = render(); palette = Palette(canvas.props.palette.props);
-  let playerButton = elements(palette).find(e => e.props?.["aria-label"] === "Player palette tool");
-  if (gesture === "drag") playerButton.props.onDragStart({ dataTransfer: { setData() {} } });
-  else playerButton.props.onClick();
+  let playerButton = elements(palette).find(e => e.props?.["aria-label"] === "Objects palette tool");
+  playerButton.props.onClick();
   canvas = render(); assert.equal(canvas.props.paint, undefined); assert(canvas.props.placementActive);
-  (gesture === "drag" ? canvas.props.onDropPlayer : canvas.props.onPlace)({ x: 64, y: 64 });
-  if (gesture === "drag") playerButton.props.onDragEnd();
+  canvas.props.onPlace({ x: 64, y: 64 });
   canvas = render();
   assert.equal(canvas.props.palette.props.tool, "select"); assert.equal(canvas.props.paint, undefined); assert(!canvas.props.placementActive);
-  const id = canvas.props.placementMarker.id;
+  const first: any = Object.values(props.layout.worldDraft.value.objects)[0];
+  const id = first.entityId;
   canvas.props.onSelectMap(); canvas = render(); canvas.props.onSelectEntity(id); canvas = render();
-  assert(elements(canvas.props.inspectorChildren).some(e => e.type === "h3" && e.props.children === "Player"));
+  assert(elements(canvas.props.inspectorChildren).some(e => e.type === "h3" && e.props.children === "Placement"));
   assert(canvas.props.onDeleteSelection, "selecting an unfinished Player must enable deletion");
 
   // Dispatch the actual SVG target → canvas pointer callbacks, with a zoomed view.
@@ -112,16 +111,28 @@ for (const gesture of ["drag", "click"] as const) {
   assert(stopped, "actor selection must not fall through to map selection");
   viewport.props.onPointerMove({ pointerId: 1, clientX: 166, clientY: 166 });
   viewport.props.onPointerUp({ pointerId: 1, currentTarget: target });
-  assert.deepEqual([props.layout.worldDraft.value.player.x, props.layout.worldDraft.value.player.y], [96, 96]);
+  assert.deepEqual([props.layout.worldDraft.value.objects[first.objectId].x, props.layout.worldDraft.value.objects[first.objectId].y], [96, 96]);
   canvas = render();
-  assert(elements(canvas.props.inspectorChildren).some(e => e.type === "button" && e.props.children === "Delete actor" && !e.props.disabled));
+  assert(elements(canvas.props.inspectorChildren).some(e => e.type === "button" && e.props.children === "Delete object" && !e.props.disabled));
   // This callback reads the currently selected actor; a new render mirrors commit.
   const keyView = Workspace(canvas.props);
   const keyCanvas = elements(keyView).find(e => e.props?.["aria-label"] === "Map viewport");
   keyCanvas.props.onKeyDown({ key: "Delete", repeat: false, preventDefault() {}, stopPropagation() {} });
-  assert(props.layout.worldDraft.value.player, "canvas Delete must not remove an old Player selection behind the active layer");
+  assert(props.layout.worldDraft.value.objects[first.objectId], "canvas Delete must not remove an old Player selection behind the active layer");
   void canvas.props.onDeleteEntities([id]);
-  assert(!props.layout.worldDraft.value.player);
+  assert(!props.layout.worldDraft.value.objects[first.objectId]);
+  canvas = render();
+  canvas.props.palette.props.onTool("player"); canvas = render();
+  canvas.props.onPlace({ x: 32, y: 32 }); canvas = render();
+  const second: any = Object.values(props.layout.worldDraft.value.objects)[0];
+  canvas.props.palette.props.onTool("player"); canvas = render();
+  canvas.props.onPlace({ x: 128, y: 32 }); canvas = render();
+  assert.equal(Object.keys(props.layout.worldDraft.value.objects).length, 2, "incomplete objects never block another placement");
+  canvas.props.onSelectEntity(second.entityId); canvas = render();
+  assert.equal(canvas.props.selectedEntity, second.entityId);
+  canvas.props.onDeleteSelection(); canvas = render();
+  assert.equal(Object.keys(props.layout.worldDraft.value.objects).length, 1);
+  assert.equal(props.scene.machine_logic, undefined, "placing/deleting objects never manufactures gameplay");
   // An old saved project can still name a deleted map. The actual asset lookup,
   // not that stale string, determines whether the creation tool is available.
   let creations = 0;
@@ -204,9 +215,9 @@ for (const gesture of ["drag", "click"] as const) {
   assert.equal(toolbar().props.hidden[1], false, "selecting a hidden layer reveals it");
   button("Edit Collision").props.onClick(); view = render();
   assert.equal(selected, 3); assert.equal(toolbar().props.hidden[1], false);
-  button("Hide Actors").props.onClick(); view = render();
+  button("Hide Objects").props.onClick(); view = render();
   assert(!elements(view).some(e => e.type === "text" && Array.isArray(e.props.children) && e.props.children[0] === "Player"), "hidden actors also hide the selection marker");
-  button("Show referenced actor artwork").props.onClick(); view = render();
+  button("Show referenced object artwork").props.onClick(); view = render();
   assert.equal(toolbar().props.showArtwork, false);
   assert.equal(selected, 3);
   assert.equal(JSON.stringify(document), before, "layer toolbar changes only editor view state");
@@ -408,7 +419,7 @@ for (const native of [false, true]) {
       assert.equal(canvas.props.selectedEntity, id);
       const inspector = elements(canvas.props.inspectorChildren).find(e => e.type === MapActorInspector);
       assert.equal(inspector?.props.actor.id, id, "the actual actor reaches the inspector even without editing capabilities");
-      assert(elements(view).some(e => e.props?.["aria-label"] === `Selected actor: ${inspector.props.actor.label}`));
+      assert(elements(view).some(e => e.props?.["aria-label"] === `Selected object: ${inspector.props.actor.label}`));
       const text = renderToStaticMarkup(createElement(MapActorInspector, inspector.props));
       assert.equal(text.includes("Unbound map marker"), id === 8);
       assert.equal(writes, 0, "selection and artwork toggling must not author any data");

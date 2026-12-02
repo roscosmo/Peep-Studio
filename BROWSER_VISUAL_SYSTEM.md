@@ -36,6 +36,19 @@ Current delivery and evidence baseline: [BROWSER_REBUILD_PLAN.md](BROWSER_REBUIL
 
 - Place once, then return to Select unless the tool is explicitly a continuous paint tool. Click an existing item to select/move it, including after creation. Moving an item must never create wiring.
 - Drag output to input to connect. Click an action path to insert at that point. Reorder actions with a visible threshold/preview without pushing unrelated diamonds around. Deleting an action rejoins its path.
+- Flow socket faces respond to hover and wiring, separately from their movement
+  grips. During a wire drag, highlight the actual source socket and compatible
+  destination socket/check with the existing selection outline. An invalid
+  destination uses the existing error colour, never a valid-target highlight.
+  Keep entry/output colours and socket geometry intact. Moving away, releasing,
+  Escape and focus loss clear transient feedback; highlighting alone never
+  authors wiring.
+- Drag a line section into alignment with its adjoining parallel section to
+  straighten that detour. Use a small screen-space snap distance and show the
+  straightened line before release. Release removes redundant corners in one
+  history step; moving past the alignment continues normally. This applies to
+  State transitions and flow internals. Only adjoining sections of the same
+  connection coalesce; crossings and genuine logic joins keep their meaning.
 - Palette offers creation tools; inspector edits the selected thing. The same action must not appear in an unexplained popup or a second unrelated palette. A context switch changes the existing palette.
 - Internal transitions select individually by line or arrow, including each
   incoming branch and the joined continuation. The contextual inspector shows
@@ -88,11 +101,28 @@ Review the crowded specimen specified in BROWSER_REBUILD_PLAN.md before implemen
 
 ## Intersections and jump lines
 
+28 November implementation: Scene links, outer State/flow routes and expanded
+flow internals share the rendered-path crossing painter, including temporary
+wires. Bridges paint after base paths, independently of selected-edge stacking.
+Selection reserves the same clearance as the largest selected stroke, so it
+cannot change bridge ownership near a face. Transient labels paint above the
+bridge layer without changing crossing eligibility. Geometry caches are weak
+and scoped to current routes; drawing never changes saved bends or wiring.
+See [browser/GRAPH_STYLE.md](browser/GRAPH_STYLE.md) for evidence and pending
+author checks.
+
 Unconnected paths that intersect use a small rounded jump bridge. One path remains straight; the other rises over it with a short background clearance beneath the bridge. The bridge retains its path's semantic colour, stroke, selection and dash treatment. It never receives a junction dot. This applies to Scene links, State routes, flow internals and selected event traces, including dark theme.
 
 Choose the jumping path deterministically from stable connection identity; selection, hover and preview activity must not flip which path jumps. Compute crossings from the rendered route geometry. Use one shared crossing renderer and theme-aware background clearance, not white patches. Keep the bridge and clearance out of node faces, labels, sockets, action diamonds and arrowheads. Reroute tightly clustered crossings or overlapping segments instead of stacking illegible bridges. Shared endpoints are not crossings; genuinely connected branches use their explicit authored node/socket rather than a jump.
 
 Initial specimen geometry is an 8px-radius semicircular bridge with clearance extending 2px beyond its stroke at 100%. Scale it consistently with the graph and review at 75%, overview and close zoom. Routing remains editor presentation only; adding a jump never changes wiring. Acceptance includes horizontal/vertical and curved crossings, several nearby lines, selected/event paths, light/dark themes and stable bridges while dragging. The specimen's crossing key demonstrates the convention; it is not runtime routing implementation.
+
+Flow boundaries use the State socket convention at overview and editing detail:
+entry green #40c057, unused entry pale green #b2f2bb, exit red #fa5252, unused
+exit pale red #ffc9c9. Activity follows actual external wiring, independently
+of hover, selection and preview activity. Declaring a flow output or finishing
+a response without changing State does not create an external connection.
+Interior condition ports retain their existing colours.
 
 Physical button artwork and labels remain inside the State near their chosen edge. The short stem meets the boundary socket. Moving a control never leaves its button floating outside the State.
 

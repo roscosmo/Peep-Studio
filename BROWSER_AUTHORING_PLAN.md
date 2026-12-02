@@ -1,3 +1,38 @@
+## Agreed API165 exposure sequence — 1 December 2026
+
+## Logic layers implementation — 1 December 2026
+
+The Logic canvas has named layers and a Trigger layer selector in properties.
+States/machines stay shared and retain their geometry. Assignment moves an entire
+response without editing its actions, call/return wiring, bindings or execution
+order. Layer choice imposes no gesture grouping: A Short and A Long can be on the
+same layer. Add/rename/remove and trigger assignment persist in the Studio archive
+sidecar with local Undo/Redo. Removing a layer moves its contents to Main.
+New triggers and loose flows/actions use the current layer. Existing projects open
+on Main; shared call targets are shown wherever their callers need them. Follow
+execution is a view option; layers do not filter runtime input or execution.
+
+Verification: `tests/browser-layout.test.cjs` covers layout history, archive
+round-trip, pruning and unchanged source. `tests/run-browser-input-policy.cjs`
+exercises the mounted layer controls, Short/Long grouping, creation, removal,
+State geometry, connected flow visibility and absence of authoring/preview RPCs
+for layer changes. Its browser is hidden and audio-muted.
+
+
+Current plan; older slice status below is historical. Deliver complete authoring workflows in this order:
+
+1. Scene four-way/eight-way input setting, matching trigger choices and emulator controls; remove gameplay START. Preserve existing diagonal responses when changing policy. Hold/Repeat and profile-specific configuration follow in the input workflow.
+2. Contextual State trigger authoring: device inputs, named events, ordinary timers and calendars. Show authored triggers, not every possible socket. Share ordinary/Prefab interaction where capabilities permit.
+3. Complete ordinary fixed, periodic and bounded random timers: declarations, expiry wiring, lifecycle/actions and runtime inspection.
+4. Named-event receivers and action completion delivery, with selected sender/receiver tracing.
+5. Prefab per-instance timers, calendar modes, State/time conditions and inspection. Initial clock seeding before Scene entry remains an OS dependency.
+6. Checked destination values, flow inputs/outputs/joins, instant and animated movement and arrival diagnostics.
+7. Map-object stacking, Prefab ownership UI and compatibility qualification; separately track Menu and projectile authoring.
+
+Each increment must cover unfinished Save/reopen, Undo/Redo, visible authoring, debugging and supported Build. Input policy belongs to the Scene; the emulator follows the running Scene. New Scenes default to four-way. Never delete existing bindings or rewrite wiring on policy changes.
+
+Implementation checkpoint: Scene direction policy, diagonal trigger exposure, matching emulator controls and START removal implemented. Focused worker/mounted UI checks, Save/reopen, Build, Undo and full debugger regressions pass. Visual capture inspected at dist-test/debugger/input-policy.png. API166 now exposes joystick profiles and button Press/Short Press/Long Press/Release/Repeat with OS-owned edges, plus separate logical injection for debugging. New projects use neutral rearming. Named events, timers and later increments remain planned.
+
 # Browser authoring implementation plan — API151
 
 > Historical API151 baseline. For a new planning pass, start with

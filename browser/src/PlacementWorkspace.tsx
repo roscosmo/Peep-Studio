@@ -1,3 +1,4 @@
+import {useWorkspaceState} from './workspaceMemory';
 import {usePlacementMoves,type PlacementMove} from "./usePlacementMoves";
 import {Artwork} from "./SceneArtwork";
 import {sceneArtwork} from "./sceneLayers";
@@ -25,9 +26,9 @@ export function PlacementWorkspace({fonts,textSpec,setTextSpec,projectKey,readIm
  snap:boolean;setSnap:(value:boolean)=>void;
  frameId:string;setFrame:(id:string)=>void;place:(request:PlacementRequest)=>void;move:PlacementMove;remove:()=>void;busy:boolean;inspector:HTMLElement|null;openAssets:()=>void;
 }){
- const [view,setView]=useState<PlacementView>({x:0,y:0,zoom:3}),[panning,setPanning]=useState(false);
+ const [view,setView]=useWorkspaceState<PlacementView>('placement:'+scene.scene_id+':view',{x:0,y:0,zoom:3}),[panning,setPanning]=useState(false);
  const zoom=view.zoom,liveView=useRef(view);
- const [grid,setGrid]=useState(true),[filled,setFilled]=useState(false),[white,setWhite]=useState(false),[animationId,setAnimation]=useState('');
+ const [grid,setGrid]=useWorkspaceState('placement:'+scene.scene_id+':grid',true),[filled,setFilled]=useWorkspaceState('placement:'+scene.scene_id+':filled',false),[white,setWhite]=useWorkspaceState('placement:'+scene.scene_id+':white',false),[animationId,setAnimation]=useWorkspaceState('placement:'+scene.scene_id+':animationId','');
  const background=viewBackground??sceneBackground(scene);
  const seenMap=useRef({sceneId:scene.scene_id,seen:false});if(seenMap.current.sceneId!==scene.scene_id)seenMap.current={sceneId:scene.scene_id,seen:false};if(background==='map')seenMap.current.seen=true;
  const [mapStatus,setMapStatus]=useState('');
@@ -73,7 +74,7 @@ export function PlacementWorkspace({fonts,textSpec,setTextSpec,projectKey,readIm
  </fieldset>;
  return <div className="placement-workspace">
   {tool!=='select'&&inspector&&createPortal(inspectorContent,inspector)}
-  <div className="canvas-options placement-options"><label className="scene-background-control">View background<select aria-label="Scene canvas background" disabled={busy} value={background} onChange={e=>changeViewBackground(e.target.value as BackgroundMode)}><option value="white">White</option><option value="black">Black</option>{(mapBinding(scene)||background==='map')&&<option value="map" disabled={!mapBinding(scene)}>{mapBinding(scene)?'Map':'Map (not attached)'}</option>}</select></label>{background==='map'&&mapStatus&&<span className="placement-background-note" role="status">{mapStatus}</span>}<button aria-label="Grid" title="Grid" aria-pressed={grid} onClick={()=>setGrid(v=>!v)}><Grid2X2 size={17}/></button><label className="check-field"><input type="checkbox" aria-label="Snap 8 px" checked={snap} onChange={e=>setSnap(e.target.checked)}/>Snap 8 px</label></div>
+  <div className="canvas-options placement-options"><label className="scene-background-control">View background<select aria-label="Scene canvas background" disabled={busy} value={background} onChange={e=>changeViewBackground(e.target.value as BackgroundMode)}><option value="white">White</option><option value="black">Black</option>{(mapBinding(scene)||background==='map')&&<option value="map" disabled={!mapBinding(scene)}>{mapBinding(scene)?'Map':'Map (not attached)'}</option>}</select></label>{background==='map'&&mapStatus&&<span className="placement-background-note" role="status">{mapStatus}</span>}<button aria-label="Grid" title="Grid" aria-pressed={grid} onClick={()=>setGrid(v=>!v)}><img className="view-tool-icon view-tool-grid" src={icon("grid")} alt=""/></button><label className="check-field"><input type="checkbox" aria-label="Snap 8 px" checked={snap} onChange={e=>setSnap(e.target.checked)}/>Snap 8 px</label></div>
   <div className="canvas-zoom" role="group" aria-label="Canvas zoom"><button aria-label="Zoom out" onClick={()=>zoomTo(placementZoomStep(liveView.current.zoom,-1))}>−</button><button title="Reset to 100%" onClick={()=>zoomTo(1)}>{Math.round(zoom*100)}%</button><button aria-label="Zoom in" onClick={()=>zoomTo(placementZoomStep(liveView.current.zoom,1))}>+</button><button onClick={fit}>Fit</button></div>
   <div className={`placement-scroll${panning?' panning':''}`} ref={area}>
    <nav className="palette" aria-label="Placement tools">{tools.map(([t,label])=><button key={t} disabled={busy} title={label} aria-label={label} aria-pressed={tool===t} className={tool===t?'chosen':''} onClick={()=>{setDrag(null);setDraw(null);setTool(t);}}><img src={icon(t)} alt=""/><span>{label}</span></button>)}</nav>

@@ -1,3 +1,4 @@
+import {FacingReferencePicker} from './FacingReferencePicker';
 import type {DocumentResult,FlowDefinition,Scene} from './model';
 import {checkType,changeCheckType,conditionBindings,conditionDestinations,conditionProperties,configureCell,configureProperty} from './flowConditions';
 import {flowBehavior} from './flowActions';
@@ -40,6 +41,7 @@ export function FlowConditionFields({definition:d,nodeId,scene:s,document:doc,ch
    <label>Object<select value={String(n.actor_ref)} onChange={e=>patch({actor_ref:e.target.value,...(search.direction==='facing'?{facing_ref:objectFacing(s,e.target.value)?.reference_id??'unconfigured'}:{})})}><option value="unconfigured">Choose object...</option>{gridEntities(s).map(e=><option key={e.entity_id} value={e.entity_id}>{e.display_name}</option>)}</select></label>
    <label>Group<select value={String(n.group_ref)} onChange={e=>patch({group_ref:e.target.value})}><option value="unconfigured">Choose group...</option>{gameplayGroups(s).map(g=><option key={g.group_id} value={g.group_id}>{g.display_name}</option>)}</select></label>
    <label>Direction<select value={search.direction} onChange={e=>{const value:FlowDefinition['nodes'][number]={...n,search:{...search,direction:e.target.value}};if(e.target.value==='facing')value.facing_ref=objectFacing(s,String(n.actor_ref))?.reference_id??'unconfigured';else delete value.facing_ref;change({...d,nodes:d.nodes.map(old=>old.node_id===nodeId?value:old)});}}>{['facing','up','right','down','left','up_left','up_right','down_left','down_right'].map(v=><option key={v} value={v}>{v==='facing'?"Object’s current facing":v.replaceAll('_',' ')}</option>)}</select></label>
+   {search.direction==='facing'&&<FacingReferencePicker scene={s} actor={String(n.actor_ref)} value={String(n.facing_ref??'')} change={facing_ref=>patch({facing_ref})}/>}
    {search.direction==='facing'&&n.actor_ref!=='unconfigured'&&!objectFacing(s,String(n.actor_ref))&&<p className="condition-readiness">{gridEntities(s).find(e=>e.entity_id===n.actor_ref)?.display_name??String(n.actor_ref)} needs Facing enabled in its Map properties before Run. This check reads its current facing when it executes.</p>}
    <label>Range<input type="number" min="1" max="256" key={search.range} defaultValue={search.range} onBlur={e=>{if(e.target.checkValidity())patch({search:{...search,range:Number(e.target.value)}});}}/></label>
    <label><input type="checkbox" checked={search.stop_on_terrain} onChange={e=>patch({search:{...search,stop_on_terrain:e.target.checked}})}/>Stop at collision tiles</label>

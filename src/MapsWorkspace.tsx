@@ -1,6 +1,8 @@
 import { useState } from "react";
 import type { ProjectDocument, ServiceHello } from "./types";
 import { mapOwners, mapCommandSupported, type ImportedProperty } from "./worldAuthoring";
+import { mapDisplayName } from "./mapDisplayName";
+import { MapNameField } from "./MapNameField";
 
 function PropertyValue({ property, value, disabled, onChange }: { property: ImportedProperty; value: ImportedProperty["value"]; disabled: boolean; onChange: (value: ImportedProperty["value"]) => void }) {
   const [text, setText] = useState(String(value));
@@ -12,7 +14,8 @@ function PropertyValue({ property, value, disabled, onChange }: { property: Impo
       if (next !== value) onChange(next);
     }} onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} />;
 }
-export function MapsWorkspace({ document, service, busy, onChoose, onApply }: { document: ProjectDocument; service: ServiceHello | null; busy: boolean;
+export function MapsWorkspace({ document, service, busy, onChoose, onApply, mapNames, onRename }: { document: ProjectDocument; service: ServiceHello | null; busy: boolean;
+  mapNames?: Record<string, string>; onRename?: (id: string, name: string) => Promise<void>;
   onChoose: () => Promise<string | null>; onApply: (commands: Record<string, unknown>[]) => Promise<void> }) {
   const maps = document.map_assets ?? [];
   const [selected, setSelected] = useState<string>("");
@@ -32,11 +35,13 @@ export function MapsWorkspace({ document, service, busy, onChoose, onApply }: { 
     })()}>Import Tiled JSON…</button>
     <p>Choose a finite orthogonal JSON map inside this project, with embedded tilesets and project-local image paths. External TSX files are not supported by public import yet.</p>
     {error && <p role="alert">{error}</p>}
-    {maps.length > 0 && <label>Imported map<select value={map?.asset_id} onChange={event => { setSelected(event.target.value); setOwner("map"); }}>{maps.map(item => <option key={item.asset_id} value={item.asset_id}>{item.source_path}</option>)}</select></label>}
+    {maps.length > 0 && <label>Map asset<select value={map?.asset_id} onChange={event => { setSelected(event.target.value); setOwner("map"); }}>{maps.map(item => <option key={item.asset_id} value={item.asset_id}>{mapDisplayName(item.asset_id, mapNames)}</option>)}</select></label>}
     {map && <>
+      {onRename && <MapNameField key={map.asset_id} name={mapDisplayName(map.asset_id, mapNames)} disabled={busy} onRename={name => onRename(map.asset_id, name)} />}
+      <details><summary>Asset reference</summary><code>{map.asset_id}</code><p>{map.source_path}</p></details>
       <p>{map.snapshot.width} × {map.snapshot.height} tiles · {map.snapshot.tilewidth} × {map.snapshot.tileheight} pixels per tile. Resource admission has not been performed.</p>
-      <button disabled={busy || !mapCommandSupported(service, "map.reimport")} onClick={() => void run([{ kind: "map.reimport", asset_id: map.asset_id }])}>Reimport source</button>
-      <button disabled={busy || !mapCommandSupported(service, "map.delete")} onClick={() => { if (window.confirm("Remove this imported map from the project? Source files are kept. The backend will refuse removal if references still use it.")) void run([{ kind: "map.delete", asset_id: map.asset_id }]); }}>Remove map</button>
+      {map.source_kind !== "native" && <button disabled={busy || !mapCommandSupported(service, "map.reimport")} onClick={() => void run([{ kind: "map.reimport", asset_id: map.asset_id }])}>Reimport source</button>}
+      <button disabled={busy || !mapCommandSupported(service, "map.delete")} onClick={() => { if (window.confirm(document.project?.authoring_mode === "incremental_v1" ? "Remove this map asset? References to it will be kept for repair. Undo can restore it." : "Remove this imported map from the project? Source files are kept. The backend will refuse removal if references still use it.")) void run([{ kind: "map.delete", asset_id: map.asset_id }]); }}>Remove map</button>
       <div className="maps-property-grid"><nav aria-label="Map entities and layers">{owners.map(item => <button className={`button secondary ${owner?.id === item.id ? "selected" : ""}`} key={item.id} onClick={() => setOwner(item.id)}>{item.name} <small>{item.id}</small></button>)}</nav>
         <section><h3>{owner?.name}</h3><small>Stable identity: {owner?.id}</small>
           {owner && "object" in owner && owner.object && <p>World position: {owner.object.x}, {owner.object.y}</p>}

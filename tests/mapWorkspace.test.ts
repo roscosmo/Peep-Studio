@@ -109,7 +109,7 @@ assert.equal(mapActorAnimation({ ...animatedDocument, animations: [{ ...animated
 const spriteHtml = renderToStaticMarkup(createElement(MapActorPreview, { frame: { frame_id: "static" } as CompiledAssetFrame, animation: null }));
 assert.match(spriteHtml, /max-width:none/); assert.match(spriteHtml, /max-height:none/);
 assert.match(spriteHtml, /width:100%/); assert.match(spriteHtml, /height:100%/);
-assert.match(layerBar, /Show referenced actor artwork/);
+assert.match(layerBar, /Show referenced object artwork/);
 assert.deepEqual(map, original);
 const missing = renderToStaticMarkup(createElement(MapWorkspace, { document, scene: { machine_logic: { map_scene: { asset_ref: "missing" } } } as unknown as SceneDocument, projectPath: "test.peepproj" }));
 assert.match(missing, /Bound map missing is missing/);

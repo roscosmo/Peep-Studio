@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
+import { useLocalEditHistory, type EditorHistory } from "./useLocalEditHistory";
 import { ArrowDown, ArrowUp, Copy, Pencil, Trash2 } from "lucide-react";
 import { FramePreviewCanvas } from "./FramebufferCanvas";
 import type { AnimationDisplayNamesCapability, AssetRecord, AuthoredClip, CompiledAssetFrame, SceneDocument } from "./types";
 
 export function AnimationClipEditor({ clip, frames, assets, scenes, disabled, onApply, displayName, initiallyOpen = false,
-  creating = false, loopPolicies, nameCapability, onCancel, onDuplicate, onDelete }: {
+  creating = false, loopPolicies, nameCapability, onCancel, onDuplicate, onDelete, onHistory }: {
   clip: AuthoredClip; frames: CompiledAssetFrame[]; assets: AssetRecord[]; scenes: SceneDocument[];
   disabled: boolean; onApply: (commands: Record<string, unknown>[]) => Promise<boolean>;
   displayName?: string;
@@ -12,16 +13,20 @@ export function AnimationClipEditor({ clip, frames, assets, scenes, disabled, on
   initiallyOpen?: boolean; creating?: boolean; loopPolicies?: string[]; onCancel?: () => void;
   onDuplicate?: () => Promise<void>;
   onDelete?: () => Promise<void>;
+  onHistory?: (history: EditorHistory | null) => void;
 }) {
   const [open, setOpen] = useState(initiallyOpen);
   const initialName = () => clip.display_name ?? "";
-  const [name, setName] = useState(initialName);
-  const [loopPolicy, setLoopPolicy] = useState(clip.loop_policy);
   const initial = () => clip.frame_refs.map((frame) => ({ frame }));
   const initialCadence = () => String(clip.frame_duration_ms[0] ?? 400);
   const clipHasMixedCadence = clip.frame_duration_ms.some((duration) => duration !== clip.frame_duration_ms[0]);
-  const [cadence, setCadence] = useState(initialCadence);
-  const [steps, setSteps] = useState(initial);
+  const history = useLocalEditHistory({ name: initialName(), loopPolicy: clip.loop_policy, cadence: initialCadence(), steps: initial() });
+  const { name, loopPolicy, cadence, steps } = history.value;
+  const setName = (name: string) => history.edit(current => ({ ...current, name }));
+  const setLoopPolicy = (loopPolicy: string) => history.edit(current => ({ ...current, loopPolicy }));
+  const setCadence = (cadence: string) => history.edit(current => ({ ...current, cadence }));
+  const setSteps = (update: (current: Array<{ frame: string }>) => Array<{ frame: string }>) => history.edit(current => ({ ...current, steps: update(current.steps) }));
+  useLayoutEffect(() => { onHistory?.(open ? history.scope : null); return () => onHistory?.(null); }, [onHistory, open, history.scope]);
   const byId = new Map(frames.map(frame => [frame.frame_id, frame]));
   const firstFrame = byId.get(steps[0]?.frame);
   const cadenceNumber = Number(cadence);
@@ -50,7 +55,7 @@ export function AnimationClipEditor({ clip, frames, assets, scenes, disabled, on
     return next;
   });
   if (!open) return <button className="button secondary" type="button" disabled={disabled}
-    onClick={() => { setName(initialName()); setSteps(initial()); setCadence(initialCadence()); setOpen(true); }}><Pencil size={14} />Edit clip</button>;
+    onClick={() => { history.reset({ name: initialName(), loopPolicy: clip.loop_policy, steps: initial(), cadence: initialCadence() }); setOpen(true); }}><Pencil size={14} />Edit clip</button>;
   const deleteDisabled = disabled || creating || onDelete === undefined || users.length > 0;
   return <section className="clip-editor" aria-label="Animation clip editor" onKeyDown={event => {
       if (event.key === "Escape") { event.stopPropagation(); setOpen(false); onCancel?.(); }

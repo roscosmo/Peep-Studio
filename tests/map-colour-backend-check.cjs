@@ -1,0 +1,33 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const {AuthoringSidecar}=require('../dist-electron/authoringSidecar');
+const {firmwareRoot}=require('./backend-paths.cjs');
+const b=new AuthoringSidecar(firmwareRoot,()=>{});let current;
+const root=path.join(fs.mkdtempSync(path.join(os.tmpdir(),'studio-colour-')),'Colour.peepproj');
+async function call(op,params={}){const r=await b.request(op,{...(!['service.hello','project.load','project.create'].includes(op)?{project_revision:current.project_revision}:{}),...params});if(r.document)current=r;return r;}
+const command=c=>call('project.apply_commands',{commands:[c]});
+const map=()=>current.document.map_assets[0];
+const colour=(value,adopt=false)=>command({kind:'map.base_colour.set',asset_id:'world',base_colour:value,...(adopt?{inherit_attachments:true}:{})});
+(async()=>{try{
+  const hello=await call('service.hello');assert.equal(hello.authoring_foundation.map_base_colour.edit_command,'map.base_colour.set');
+  await call('project.create',{path:root,authoring_mode:'incremental_v1',create_initial_scene:false});
+  await command({kind:'map.create',asset_id:'world',width:2,height:2,tile_width:16,tile_height:16,base_colour:'black'});
+  assert.equal(map().base_colour,'black');assert.equal(current.document.scenes.length,0);
+  await command({kind:'map.paint',asset_id:'world',layer_id:3,cells:[{x:1,y:1,tile:1}]});const snapshot=structuredClone(map().snapshot);
+  await call('project.save');await colour('white');assert.deepEqual(map().snapshot,snapshot);
+  await call('project.undo');assert.equal(map().base_colour,'black');await call('project.redo');assert.equal(map().base_colour,'white');
+  await call('project.load',{path:root});assert.equal(map().base_colour,'black','unsaved edits discarded');
+  for(const name of ['One','Two'])await command({kind:'scene.add',display_name:name,scene_schema_version:2});
+  const ids=current.document.scenes.map(s=>s.scene_id);
+  const binding={asset_ref:'world',background_layers:[1,2],collision_layer:3,cell_width:16,cell_height:16,occupancy:[],camera:{mode:'manual',position:{x:0,y:0}}};
+  for(const scene_id of ids)await command({kind:'scene.map.attach',scene_id,map:binding});
+  const inherited=structuredClone(current.document.scenes);await colour('white');assert.deepEqual(current.document.scenes,inherited);
+  for(let i=0;i<ids.length;i++)await command({kind:'scene.map.attach',scene_id:ids[i],map:{...binding,base_colour:i?'black':'white'}});
+  assert(current.map_colour_issues.some(i=>i.code==='MAP_BASE_COLOUR_CONFLICT'));
+  const legacy=structuredClone(current.document),rev=current.project_revision;
+  await assert.rejects(colour('black'),/explicit resolution/);assert.equal(current.project_revision,rev);
+  await colour('black',true);assert.equal(current.map_colour_issues.length,0);assert.deepEqual(current.document.scenes,inherited);
+  await call('project.undo');assert.deepEqual(current.document,legacy);await call('project.redo');
+  await call('project.save');await call('project.load',{path:root});assert.equal(map().base_colour,'black');assert.deepEqual(map().snapshot,snapshot);assert.deepEqual(current.document.scenes,inherited);
+  assert(!fs.existsSync(path.join(root,map().source_path)));
+  console.log('API116 public colour creation/edit, standalone maps, shared inheritance, conflict refusal/adoption, undo/redo, discard and save/reopen passed.');
+}finally{b.stop();}})().catch(e=>{console.error(e);process.exitCode=1;});

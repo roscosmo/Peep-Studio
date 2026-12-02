@@ -132,3 +132,57 @@ test('unsaved automatic routing keeps its existing lane choices',()=>{
   assert.deepEqual(routePoints(source,target,'left','left'),[source,{x:-72,y:0},{x:-72,y:100},target]);
   assert.deepEqual(routePoints(source,target,'top','bottom'),[source,{x:0,y:-72},{x:150,y:-72},{x:150,y:148},{x:300,y:148},target]);
 });
+
+const bump=[{x:0,y:0},{x:80,y:0},{x:80,y:32},{x:160,y:32},{x:160,y:0},{x:300,y:0}];
+test('drag alignment collapses adjoining bends in every orientation and preserves fractional coordinates',()=>{
+ for(const transform of transforms){
+  const points=bump.map(p=>transform({x:p.x+.25,y:p.y+.375})),before=structuredClone(points);
+  const from=transformedSide('right',transform),to=transformedSide('left',transform);
+  const result=moveSection(points,2,transform({x:120.5,y:7.75}),from,to,undefined,8);
+  assert.deepEqual(result,[points[0],points.at(-1)],'the local detour becomes one straight section');
+  verify(result,from,to,points[0],points.at(-1));roundTrip(result,from,to);
+  assert.deepEqual(points,before,'alignment never changes the original gesture snapshot');
+ }
+});
+test('alignment chooses the closest adjoining parallel section with a stable tie',()=>{
+ const points=[{x:0,y:0},{x:80,y:0},{x:80,y:30},{x:160,y:30},{x:160,y:12},{x:300,y:12}];
+ const nearAfter=moveSection(points,2,{x:120,y:8},'right','left',undefined,8);
+ assert.deepEqual(nearAfter,[points[0],{x:80,y:0},{x:80,y:12},points.at(-1)]);
+ const tie=moveSection(points,2,{x:120,y:6},'right','left',undefined,8);
+ assert.deepEqual(tie,[points[0],{x:160,y:0},{x:160,y:12},points.at(-1)]);
+ verify(nearAfter,'right','left');verify(tie,'right','left');roundTrip(nearAfter,'right','left');roundTrip(tie,'right','left');
+});
+test('leaving the alignment window continues dragging without losing the editable section',()=>{
+ const collapsed=moveSection(bump,2,{x:120,y:7.5},'right','left',undefined,8);
+ assert.equal(collapsed.length,2);
+ for(const y of [-8.25,8.25,40]){
+  const beyond=moveSection(bump,2,{x:120,y},'right','left',undefined,8);
+  assert.deepEqual(beyond,moveSection(bump,2,{x:120,y},'right','left'));
+  assert.ok(railIndex(beyond,'y',y,50)>=0,'the held section remains under the cursor beyond alignment');
+  verify(beyond,'right','left');roundTrip(beyond,'right','left');
+ }
+ for(const scale of [.4,.75,1,2.49]){
+  assert.equal(moveSection(bump,2,{x:120,y:7/scale},'right','left',undefined,8/scale).length,2,'seven display pixels is within the supplied local tolerance');
+  assert.ok(moveSection(bump,2,{x:120,y:9/scale},'right','left',undefined,8/scale).length>2,'nine display pixels remains outside the supplied local tolerance');
+ }
+});
+test('alignment ignores distant sections and keeps authored self-crossings',()=>{
+ const distant=[{x:0,y:0},{x:80,y:0},{x:80,y:100},{x:160,y:100},{x:160,y:200},{x:240,y:200},{x:240,y:10},{x:300,y:10}];
+ const at={x:120,y:12},result=moveSection(distant,2,at,'right','left',undefined,8);
+ assert.deepEqual(result,moveSection(distant,2,at,'right','left'),'the nearby remote y=10 section is not a snap candidate');
+ assert.ok(railIndex(result,'y',12,50)>=0);verify(result,'right','left');roundTrip(result,'right','left');
+ const crossed=moveSection(original,1,{x:250,y:-50},'right','left',undefined,8);
+ assert.deepEqual(crossed,moveSection(original,1,{x:250,y:-50},'right','left'));
+ assert.ok(crossed.some(p=>p.x===250&&p.y===-100));assert.ok(crossed.some(p=>p.x===200&&p.y===-100));
+ roundTrip(crossed,'right','left');
+});
+test('alignment preserves fixed socket sides and necessary endpoint leads',()=>{
+ const bounds={source:{x:-200,y:-50,width:200,height:100},target:{x:300,y:50,width:180,height:100}};
+ for(const transform of transforms){
+  const points=original.map(transform),from=transformedSide('right',transform),to=transformedSide('left',transform),faces=transformedBounds(bounds,transform);
+  for(const index of [0,points.length-2]){
+   const moved=moveSection(points,index,transform({x:120,y:-96}),from,to,faces,8);
+   verify(moved,from,to,points[0],points.at(-1));roundTrip(moved,from,to,faces);
+  }
+ }
+});

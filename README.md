@@ -11,15 +11,54 @@ the sections below describe current implementation status.
 
 ## Current dungeon reference — API112, 2026-11-04
 
+Use **New Project** for reconstruction: it creates an incremental project with
+one empty Main Scene and its egg entry, without gameplay or automatic preview.
+The Dungeon authoring progress shortcut has been removed; use Open → Project or
+Reopen saved project for your own files. In Map mode, use the Map palette tool and
+inspector dimensions to create an asset, then Paint tile to choose existing
+Assets artwork. The top layer controls select Background/Details/Collision and
+toggle visibility; collision uses 0/1 and needs no artwork. Stamp, fill, erase,
+box selection/move/delete, zoom and pan reuse the normal Map canvas.
+Map edits use public transactions, not source-file rewriting. Save is explicit;
+**Open → Reopen saved project** discards unsaved changes after confirmation.
+With API115, Map properties restores Columns/Rows through public map.update.
+API116 adds asset-owned Black/White base colour at creation and in Map properties.
+The canvas uses the returned colour behind empty/transparent cells. Attached views
+show the effective colour and whether it is inherited or a legacy override. An
+explicit Adopt shared colour choice is required before removing existing overrides;
+Keep existing colours cancels without editing. Colour warnings are non-blocking.
+Tile pixel dimensions remain fixed. Resize preserves cell coordinates and blocks
+cropping painted cells; edits remain unsaved until Save. Shared Scene attachments
+are preserved, with returned Run/export diagnostics shown in the map inspector.
+Scenes initially shows Egg entry → Main. Its New scene palette tool
+adds another empty V2 Scene, selects it for editing and leaves
+entry selection, map attachment and gameplay untouched. It does not Save or start
+preview. States, Placement, Flowcharts and Menus explain when a Scene is needed;
+Assets, standalone Maps and package Variables work without one.
+To attach a map, drag it from Unattached maps in the hierarchy onto Main.
+Select its child reference to open the Scene's map canvas. Attachment adds only
+the map reference and layer/grid settings, with empty occupancy, manual camera and
+inherited base colour. No objects, States or machines are generated.
+Choose Objects in the palette and click a cell to place a plain object. Select it
+to name it, edit its grid column/row or choose optional sprite/animation artwork.
+Select and drag moves it; Delete removes selected objects. These operations affect
+only the Scene's world.entities, never the shared map. Artwork is an explicitly
+bound ordinary Scene sprite. No player setup, position writer or gameplay is generated.
+Undo/redo is supported and Save remains explicit. Behavior authoring comes later.
+`node tests/independent-objects-backend-check.cjs` verifies this slice in a temporary project.
+Full Studio restart required after backend/bridge changes. Headless checks:
+`tsc -p tsconfig.test.json`, `tsc -p tsconfig.electron.json`,
+`node dist-test/tests/mapAssetWorkspace.test.js`, and
+`node tests/standalone-map-backend-check.cjs`.
+
 **Open → Dungeon (working copy)** makes a fresh editable copy of the current
 PeepOS `examples/authoring/dungeon.peepproj`. The persistent Studio reference at
 `authoring/Dungeon authoring.peepproj` has also been replaced with that complete
 source; the previous copy was backed up outside the repository. Reopen the
 project to load the replacement, and restart Studio to refresh its backend.
 
-This is the completed reference for inspection. **Dungeon authoring progress**
-still opens the separate `authoring/Dungeon progress.peepproj` reconstruction
-project; refreshing the reference does not change it.
+This is the completed reference for inspection. Reconstruction uses ordinary
+New Project. Existing progress folders remain accessible through Open Project.
 
 The refreshed reference loads through public API112 with no validation or build
 issues, and `project.build_package` produces its two-Scene package using
@@ -574,11 +613,11 @@ shell.
 
 ## Current backend integration
 
-### Persistent dungeon construction (API110)
+### Historical dungeon construction (API110)
 
-Restart Studio, then use **Open → Dungeon authoring progress**. This opens the
-same `authoring/Dungeon progress.peepproj` each time. It starts with an empty Scene
-on first use; subsequent opens preserve saved progress.
+The managed progress shortcut used by this older workflow has been removed.
+Use ordinary New Project for current construction; existing files can be opened
+through Open Project. The following describes the older API110 tools.
 
 In Map, the palette's **New map** creates a blank layered grid. Paint/Erase edit
 the chosen background or collision layer; select the map for size/layer settings.

@@ -1,3 +1,4 @@
+import {FacingReferencePicker} from './FacingReferencePicker';
 import {setObjectCollision} from './mapObjects';
 import {collisionOccupancyCount} from './gridAuthoring';
 import {addTargetCheck,connectTarget,targetCheck,updateTarget} from './targetAuthoring';
@@ -15,6 +16,7 @@ export function TargetFields({scene,route,edit}:{scene:Scene;route:Route;edit:Ed
  {gridEntities(scene).some(e=>e.entity_id===node.actor_ref)&&collisionOccupancyCount(scene,String(node.actor_ref))!==1&&<div className="issue-inline"><p>This object needs Collision enabled for target checks.</p><button onClick={()=>edit(s=>[setObjectCollision(s,String(node.actor_ref),true)])}>Enable Collision</button></div>}
  <label>In group<select value={String(node.group_ref)} onChange={e=>change({group_ref:e.target.value})}><option value="unconfigured">Choose group…</option>{gameplayGroups(scene).map(g=><option key={g.group_id} value={g.group_id}>{g.display_name}</option>)}</select></label>
  <label>Direction<select value={search.direction} onChange={e=>change({search:{...search,direction:e.target.value}})}><option value="facing">Object’s current facing</option>{['up','right','down','left','up_left','up_right','down_left','down_right'].map(d=><option key={d} value={d}>{d.replace('_',' ')}</option>)}</select></label>
+ {search.direction==='facing'&&<FacingReferencePicker scene={scene} actor={String(node.actor_ref)} value={String(node.facing_ref??'')} change={facing_ref=>change({facing_ref})}/>}
  {search.direction==='facing'&&node.actor_ref!=='unconfigured'&&!objectFacing(scene,String(node.actor_ref))&&<p className="condition-readiness">{gridEntities(scene).find(e=>e.entity_id===node.actor_ref)?.display_name??String(node.actor_ref)} needs Facing enabled in its Map properties before Run. This check reads its current facing when it executes.</p>}
  <label>Range · cells<input type="number" min="1" max="256" step="1" key={search.range} defaultValue={search.range} onBlur={e=>{if(e.target.value&&e.target.checkValidity())change({search:{...search,range:Number(e.target.value)}});}}/></label>
  <label className="check-field"><input type="checkbox" checked={search.stop_on_terrain} onChange={e=>change({search:{...search,stop_on_terrain:e.target.checked}})}/>Stop at collision tiles</label>

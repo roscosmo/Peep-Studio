@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import { createMachineCommands } from '../src/machineAuthoring';
+import { assignUnassignedState, IncrementalStateTools } from '../src/IncrementalStateTools';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+const scene:any={scene_id:'main',display_name:'Main',schema_version:2,entry_state:'free',states:[{state_id:'free',display_name:'Free',object_overrides:[]}],objects:[{object_id:'player'}],world:{entities:[{entity_id:'player'}]}};
+const document:any={project:{authoring_mode:'incremental_v1',variable_model:'scoped_v1'},scenes:[scene]};
+const before=structuredClone(document),created=createMachineCommands(scene,document,'Player controls',{x:10,y:10});
+assert.equal(created.commands.length,1);assert.equal(created.commands[0].kind,'scene.machine.set');assert.equal(created.stateId,'');
+const machine:any=created.commands[0].machine;assert.deepEqual(machine.states,[]);assert.equal(machine.entry_state,null);
+const target={...scene,machine_logic:{machines:[machine]}};
+const assigned=assignUnassignedState(target,'free',created.machineId);assert.deepEqual(assigned.machine.states,['free']);assert.equal(assigned.machine.entry_state,null);
+assert.deepEqual(document,before);
+const html=renderToStaticMarkup(createElement(IncrementalStateTools,{scene:target,selection:{kind:'state',id:'free'},disabled:false,reversible:true,onApply:async()=>true}));
+assert(html.includes('State machine membership'));assert(html.includes('<button>Delete State</button>'));assert(html.includes('<button>Disconnect entry</button>'));
+assert(!html.includes('blocks deleting'));
+console.log('Incremental machine creation preserves existing States/objects; API117 enables last-State deletion and disconnection.');

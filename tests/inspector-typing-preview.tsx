@@ -1,0 +1,4 @@
+import React from 'react';import {createRoot} from 'react-dom/client';import {ActionInspector} from '../browser/src/VisualInspector';import '../browser/src/styles.css';
+const route:any={route_id:'response_1',machine_ref:'behavior.enemy.self',from_states:['idle'],event_ref:'damage',response:{root:'effect',nodes:[{node_id:'effect',kind:'actions',actions:[{kind:'object.play_effect',object_ref:'self',effect:'invert',duration_ms:250,step_ms:50}],next:'end'},{node_id:'end',kind:'return'}]}};
+const scene:any={scene_id:'main',objects:[],states:[],world:{entities:[]},machine_logic:{machines:[],routes:[route],events:[],flowcharts:[]}};
+(window as any).editCount=0;createRoot(document.getElementById('root')!).render(<ActionInspector document={{document:{project:{},scenes:[scene]}} as any} scene={scene} route={route} nodeId="effect" index={0} selectAction={()=>{}} edit={()=>{(window as any).editCount++;}}/>);

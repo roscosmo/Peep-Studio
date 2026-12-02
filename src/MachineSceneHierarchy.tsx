@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { logicWorkspaceScene } from "./logicWorkspace";
 import { Boxes, ChevronRight, Clock, GitBranch, Network, Variable } from "lucide-react";
 import type { SceneSelection } from "./SceneInspection";
 import type { EventBinding, PreviewSnapshot, SceneDocument } from "./types";
@@ -12,8 +13,7 @@ export function MachineSceneHierarchy({ scene, selection, preview, collapsedIds,
   renderTimer: (binding: EventBinding, index: number) => ReactNode;
   objects: ReactNode; emulatorIcon: string;
 }) {
-  const logic = scene.machine_logic;
-  if (!logic) return null;
+  const logic = logicWorkspaceScene(scene).machine_logic!;
   const active = new Map((preview?.scene.scene_id === scene.scene_id ? preview.machines ?? [] : [])
     .map(machine => [machine.machine_id, machine.state_id]));
   const timers = (scene.event_bindings ?? []).filter(binding =>

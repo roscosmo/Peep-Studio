@@ -40,7 +40,7 @@ export function MapBoxSelection({ items, columns, rows, tw, th, zoom, disabled, 
       if (e.repeat || disabled || busy || drag.current || !onDelete) return;
       const current = items.filter(i => selected.some(s => i.id !== undefined ? i.id === s.id : i.x === s.x && i.y === s.y && i.tile === s.tile));
       if (!current.length) return;
-      if (current.some(item => item.deletable === false)) { setError("Some selected actors cannot be deleted from this workspace yet."); return; }
+      if (current.some(item => item.deletable === false)) { setError("Some selected objects cannot be deleted from this workspace yet."); return; }
       setBusy(true); setError("");
       void onDelete(current).then(() => setSelected([])).catch(e => setError(String(e))).finally(() => setBusy(false));
     }}

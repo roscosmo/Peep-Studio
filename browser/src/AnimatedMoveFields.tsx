@@ -1,0 +1,26 @@
+import {useState} from 'react';
+import type {Scene,Route,DocumentResult,Command} from './model';
+import {moveContext,configureAnimatedMove,configureInstantMove} from './animatedMoveAuthoring';
+import {checkedCells} from './checkedCells';
+import {destinationLabel,gridDestinations,gridEntities} from './gridAuthoring';
+import {behaviorVisualChoices} from './behaviorVisuals';
+export function AnimatedMoveFields({scene,route,nodeId,index,doc,edit,close}:{scene:Scene;route:Route;nodeId:string;index:number;doc:DocumentResult;edit:(make:(s:Scene)=>Command[])=>void;close:()=>void}){
+ const action=(route.response!.nodes.find(n=>n.node_id===nodeId)!.actions as any[])[index],c=moveContext(scene,route,action),m=c.descriptor;
+ const [destination,setDestination]=useState(m?.destination_ref??action.destination_ref??checkedCells(doc,scene,route,nodeId)[0]?.id??'');
+ const [duration,setDuration]=useState(String(m?.duration_ms??250)),[moving,setMoving]=useState(c.receiver?.from_states[0]??c.states.find(s=>c.owner.states.includes(s.state_id)&&s.display_name.toLowerCase()==='moving')?.state_id??'@new');
+ const [stateName,setStateName]=useState('Moving'),[eventName,setEventName]=useState((c.graph.events as any[]).find(e=>e.event_id===m?.completion?.event_ref)?.display_name??'Move finished');
+ const [returnTo,setReturnTo]=useState(c.receiver?.response?.nodes.find((n:any)=>n.kind==='return')?.target_state??(c.b?route.from_states[0]?.split('.').slice(2).join('.'):route.from_states[0])??'');
+ const [animation,setAnimation]=useState(m?.clip?.animation_ref??''),[visual,setVisual]=useState(m?.clip?.object_ref??(c.b?'self':gridEntities(scene).find(e=>e.entity_id===gridDestinations(scene).find(d=>d.destination_id===destination)?.entity_ref)?.visual_ref??''));
+ const [error,setError]=useState('');
+ const cells=checkedCells(doc,scene,route,nodeId),states=c.states.filter(s=>c.owner.states.includes(s.state_id));
+ return <><h3>Animated Move</h3><label>Checked cell<select value={destination} onChange={e=>setDestination(e.target.value)}><option value="">Choose…</option>{destination&&!cells.some(d=>d.id===destination)&&<option value={destination}>{c.b?`Self · ${c.b.destinations?.find(d=>d.destination_id===destination)?.cell.direction??destination}`:destinationLabel(scene,destination)}</option>}{cells.map(d=><option key={d.id} value={d.id}>{d.label}</option>)}</select></label>
+ <label>Duration (ms)<input type="number" min="1" max="2147483647" value={duration} onChange={e=>setDuration(e.target.value)}/></label>
+ <label>While moving<select value={moving} onChange={e=>setMoving(e.target.value)}><option value="@new">Create a Moving State</option>{states.map(s=><option key={s.state_id} value={s.state_id}>{s.display_name}</option>)}</select></label>
+ {moving==='@new'&&<label>State name<input value={stateName} onChange={e=>setStateName(e.target.value)}/></label>}
+ <label>Finished trigger<input value={eventName} disabled={!!m} onChange={e=>setEventName(e.target.value)}/></label>
+ {!c.receiver?<label>When finished, return to<select value={returnTo} onChange={e=>setReturnTo(e.target.value)}><option value="">Choose…</option>{states.map(s=><option key={s.state_id} value={s.state_id}>{s.display_name}</option>)}</select></label>:<small>The existing Move finished wiring will be preserved.</small>}
+ <details><summary>Movement animation · {animation?'Custom clip':'Keep current artwork'}</summary><label>Animation<select value={animation} onChange={e=>setAnimation(e.target.value)}><option value="">Keep current artwork — slide only</option>{doc.document.animations?.map(a=><option key={a.animation_id} value={a.animation_id}>{a.display_name??a.animation_id}</option>)}</select></label>{animation&&<label>Artwork<select value={visual} onChange={e=>setVisual(e.target.value)}><option value="">Choose…</option>{(c.b?behaviorVisualChoices(scene,c.b.behavior_id):scene.objects.map(o=>({id:o.object_id,name:o.display_name??o.object_id,disabled:false}))).map(v=><option key={v.id} value={v.id} disabled={v.disabled}>{v.name}</option>)}</select></label>}</details>
+ <p>Apply starts the slide on this transition, enters {moving==='@new'?stateName:states.find(s=>s.state_id===moving)?.display_name}, and adds the {eventName} trigger there.{!c.receiver&&` It connects that trigger to ${states.find(s=>s.state_id===returnTo)?.display_name??'your chosen State'}.`}</p><small>Other actions on this transition still run immediately. Put actions that must wait on the finished trigger’s line.</small>
+ {error&&<p role="alert">{error}</p>}<button onClick={()=>{const setup={destination,duration:Number(duration),moving,stateName,eventName,returnTo,animation,visual};try{configureAnimatedMove(scene,route.route_id,nodeId,index,setup);edit(s=>configureAnimatedMove(s,route.route_id,nodeId,index,setup));setError('');}catch(e){setError((e as Error).message);}}}>{m?'Apply movement changes':'Apply Animated Move'}</button>
+ <button onClick={()=>{try{if(action.kind==='movement.start'){configureInstantMove(scene,route.route_id,nodeId,index,destination);edit(s=>configureInstantMove(s,route.route_id,nodeId,index,destination));}close();}catch(e){setError((e as Error).message);}}}>{action.kind==='movement.start'?'Use instant Move':'Cancel'}</button></>;
+}

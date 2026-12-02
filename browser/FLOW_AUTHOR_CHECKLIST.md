@@ -3,6 +3,14 @@
 Unchecked means author verification is still pending, even where automated
 checks pass. Reported defects stay open until the author confirms the correction.
 
+- [ ] **Crossings and flow boundary colours** — cross State routes, Scene links
+  and internal flow lines. Each unconnected crossing should have a clear jump;
+  actual joins retain their dot. Select either path, zoom and switch themes:
+  the jumping path must stay consistent, including purple data lines. Flow
+  entries are green and exits red, pale when unwired. Connect, disconnect,
+  undo/redo and Save/reopen; no invented self-transition should appear for a
+  response that simply finishes. [Automated evidence](GRAPH_STYLE.md).
+
 - [ ] **Crash diagnostics** — after reopening Studio, Settings can export the
   previous session checkpoint before opening a project. This preserves timings,
   not unsaved project work. Automated crash/reload/export passes; author review pending.
@@ -48,6 +56,13 @@ checks pass. Reported defects stay open until the author confirms the correction
   reposition them; verify labels stay clear of nodes. Data-carrying paths and
   arrows should be purple throughout. Check undo/redo and Save/reopen.
 
+- [ ] **Drag to straighten** — add a detour, then drag its section close to the
+  adjoining parallel section. Check the straightened preview, continue past it
+  without getting stuck, then return and release to remove the corners. Repeat
+  on outer transitions with actions and inside a flow. Check cancellation,
+  one-step undo/redo and Save/Download/reopen; other bends and connections must
+  stay intact.
+
 - [ ] **Ordinary flowchart ownership** — new charts belong only to their response.
   For an existing single-response chart, select its box and choose **Use only
   in this response**; verify undo/redo. Shared definitions remain unchanged.
@@ -60,6 +75,11 @@ checks pass. Reported defects stay open until the author confirms the correction
 - [ ] Changing check type preserves position and existing branch connections.
 - [ ] Place/configure actions, then drag them onto a line.
 - [ ] Drag arrows to connect, retarget and disconnect.
+- [ ] **Connection feedback** — hover the actual flow Entry and check sockets,
+  then drag Entry → check, check → check and check → exit. The source and valid
+  destination socket/check highlight; moving away clears the destination. An
+  invalid loop shows error feedback. Release connects to the highlighted target;
+  Escape/focus loss cancel. Check light/dark and Undo/Redo.
 - [ ] **Individual transition selection/deletion** — select each branch by its
   line or arrow. The inspector identifies that connection and offers Delete
   transition, without whole-flow deletion controls. Delete/Backspace on the
@@ -70,7 +90,16 @@ checks pass. Reported defects stay open until the author confirms the correction
   sibling outputs, including two outputs connected to the same State. Check
   plain State connections, last-link staging, flow input reattachment, unfinished
   Go to Scene links, history and Save/reopen. [Evidence](STATE_TRANSITIONS.md).
+- [ ] **Project Download after line editing** — move a custom flow-output line,
+  its actions and its destination arrow, then Save and Download. The ZIP must
+  reopen with the exact layout and unfinished work intact. Repeat for configured
+  and unfinished Go to Scene lines; these editor keys must never become a
+  project-readiness blocker. [Evidence](STATE_TRANSITIONS.md).
 - [ ] Drag to the boundary to create an exit; move, rename and remove it.
+  Moving one exit too close to another should retain its previous position,
+  with only a brief status-bar message. No persistent or zoomed warning should
+  cover the chart; Escape or the next interaction clears the message. Check
+  the next valid move, undo/redo and Save/reopen.
 - [ ] Join branches into one shared action and verify it executes once.
 - [ ] Found paths show data cues; Nothing found and uncaptured joins do not.
 - [ ] Flow surfaces, nodes and labels are readable in dark and light modes.

@@ -3,9 +3,13 @@ import {useStoreApi} from '@xyflow/react';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {routePoints,renderedRoute} from './transitionRouting';
 import type {Side} from './stateConnections';
+import {GraphRoutePaint} from './GraphRoutePaint';
+import {usePaintedGraphRoute} from './GraphRouteLayer';
 export function GraphConnectionLine(p:ConnectionLineComponentProps){
  const points=routePoints({x:p.fromX,y:p.fromY},{x:p.toX,y:p.toY},p.fromPosition as Side,p.toPosition as Side);
- return <path d={renderedRoute(points,p.toPosition as Side).path} fill="none" stroke="var(--graph-route)" strokeWidth={2.5} strokeDasharray="3 5" opacity={.8}/>;
+ const path=renderedRoute(points,p.toPosition as Side).path;
+ usePaintedGraphRoute({id:'~pending',points,path,arrow:false,color:'var(--graph-route)',selected:false,pending:true});
+ return <GraphRoutePaint id="~pending" path={path} points={points} pending arrow={false} jumps={false}/>;
 }
 /** Escape cancels both the visible wire and admission of its pending drop. */
 export function useGraphWire(){

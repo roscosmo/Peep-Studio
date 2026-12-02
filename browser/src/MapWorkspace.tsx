@@ -1,3 +1,4 @@
+import {useWorkspaceState} from './workspaceMemory';
 import type {Preview} from "./preview";
 import {liveMapObjects} from "./liveMap";
 import {facingArtwork} from "./facingAuthoring";
@@ -17,7 +18,7 @@ import type {ArtworkSource} from "./artworkConversion";
 import {frameQueue,prepareMapCanvas,drawNativeMap,paintMapTile} from "./mapViewport";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Camera, Eye, EyeOff, Layers, Shield, Grid2X2, ChevronDown, Minus, Plus, Trash2 } from "lucide-react";
+import { Map as MapIcon, Camera, Eye, EyeOff, Layers, Shield, Grid2X2, ChevronDown, Minus, Plus, Trash2 } from "lucide-react";
 import type { Command, DocumentResult, SpriteAsset, SpriteFrame, Scene } from "./model";
 import type { Layout } from "./layout";
 import { frameURL } from "./VisualWorkspace";
@@ -44,17 +45,19 @@ export async function prepareTileSheet(doc:DocumentResult,map:MapAsset,asset:Spr
   return toBase64(new Uint8Array(await blob.arrayBuffer()));
 }
 
-export function MapWorkspace({propertyPreview,livePreview,openBehavior,focusCamera,selectCamera,focusToken,focusObject,selectObject,chooseScene,openScene,showInspector,sceneId,doc,names,chosen,choose,inspector,commit,rename,readImage,writeImage,memory,busy,artworkSources}: {
+export function MapWorkspace({liveMap,toggleLiveMap,propertyPreview,livePreview,openBehavior,focusCamera,selectCamera,focusToken,focusObject,selectObject,chooseScene,openScene,showInspector,sceneId,doc,names,chosen,choose,inspector,commit,rename,readImage,writeImage,memory,busy,artworkSources}: {
+  liveMap?:boolean;toggleLiveMap?:()=>void;
   propertyPreview?:Preview|null;
   livePreview?:Preview|null;
   openBehavior?:(id:string,sceneId:string)=>void;focusCamera?:boolean;selectCamera:(sceneId:string)=>void;focusToken?:unknown;focusObject?:string;selectObject?:(id:string,sceneId?:string)=>void;chooseScene:(id:string)=>void;openScene:()=>void;showInspector:()=>void;sceneId?:string;doc:DocumentResult;names:Record<string,string>;chosen:string;choose:(id:string)=>void;inspector:HTMLElement|null;
   commit:MapCommit;rename:(id:string,name:string)=>void;readImage:(path:string)=>Promise<string>;writeImage:(data:string)=>Promise<string>;
   memory:MapMemory;busy:boolean;artworkSources:Record<string,ArtworkSource>;
 }){
+  const [initialized,setInitialized]=useWorkspaceState('map:'+chosen+':initialized',false);
   const live=!!livePreview;
   const runtimeScene=livePreview?doc.document.scenes.find(s=>s.scene_id===livePreview.scene?.scene_id):undefined;
   const maps=doc.document.map_assets??[],map=live?maps.find(m=>m.asset_id===mapBinding(runtimeScene)?.asset_ref):maps.find(m=>m.asset_id===chosen)??maps[0];
-  const [creating,setCreating]=useState(false),[tool,setTool]=useState<'map'|'select'|'paint'|'fill'|'erase'|'object'|'camera'>('select');
+  const [creating,setCreating]=useWorkspaceState('map:'+chosen+':'+'creating',false),[tool,setTool]=useWorkspaceState<'map'|'select'|'paint'|'fill'|'erase'|'object'|'camera'>('map:'+chosen+':'+'tool','select');
   const [pickingCamera,setPickingCamera]=useState(false),[cameraVisible,setCameraVisible]=useState(true);
   const [cameraColour,setCameraColour]=useState('#24c7db'),[cameraThickness,setCameraThickness]=useState(2);
   function changeCameraStyle(colour:string,thickness:number){
@@ -63,7 +66,7 @@ export function MapWorkspace({propertyPreview,livePreview,openBehavior,focusCame
   }
   function showCamera(value:boolean){setCameraVisible(value);if(map)(memory[map.asset_id]??={}).cameraVisible=value;}
   useEffect(()=>{if(focusCamera){showCamera(true);setTool('camera');setCreating(false);setSelectedObjects([]);}else if(tool==='camera'){setTool('select');}setPickingCamera(false);},[focusCamera,focusToken]);
-  const [layer,setLayer]=useState(1),[hidden,setHidden]=useState<number[]>([]),[grid,setGrid]=useState(true);
+  const [layer,setLayer]=useWorkspaceState('map:'+chosen+':layer',1),[hidden,setHidden]=useWorkspaceState<number[]>('map:'+chosen+':hidden',[]),[grid,setGrid]=useWorkspaceState('map:'+chosen+':grid',true);
   const [gridColour,setGridColour]=useState('#688998'),[gridThickness,setGridThickness]=useState(1);
   function changeGridStyle(colour:string,thickness:number){
     setGridColour(colour);setGridThickness(thickness);
@@ -87,9 +90,9 @@ export function MapWorkspace({propertyPreview,livePreview,openBehavior,focusCame
   }
   function deleteObjects(){if(!busy&&selectedObjects.length)void editObjects(s=>deleteMapObjects(s,selectedObjects)).then(ok=>{if(ok)setSelectedObjects([]);});}
 
-  const [error,setError]=useState(''),[newName,setNewName]=useState('New map');
-  const [size,setSize]=useState({width:32,height:24,tile_width:16,tile_height:16}),[colour,setColour]=useState<'white'|'black'>('white');
-  const [sheet,setSheet]=useState(''),[tile,setTile]=useState(0),[endTile,setEndTile]=useState(0),[tileZoom,setTileZoom]=useState(2);
+  const [error,setError]=useState(''),[newName,setNewName]=useWorkspaceState('map:'+chosen+':'+'newName','New map');
+  const [size,setSize]=useWorkspaceState('map:'+chosen+':'+'size',{width:32,height:24,tile_width:16,tile_height:16}),[colour,setColour]=useWorkspaceState<'white'|'black'>('map:'+chosen+':'+'colour','white');
+  const [sheet,setSheet]=useWorkspaceState('map:'+chosen+':'+'sheet',''),[tile,setTile]=useWorkspaceState('map:'+chosen+':'+'tile',0),[endTile,setEndTile]=useWorkspaceState('map:'+chosen+':'+'endTile',0),[tileZoom,setTileZoom]=useWorkspaceState('map:'+chosen+':'+'tileZoom',2);
   const [paletteColour,setPaletteColour]=useState(false);
   const [view,setView]=useState<MapView>({x:0,y:0,zoom:1}),[images,setImages]=useState<Record<string,HTMLImageElement>>({});
   const liveView=useRef(view);
@@ -97,7 +100,7 @@ export function MapWorkspace({propertyPreview,livePreview,openBehavior,focusCame
   const mapRaster=useRef<{canvas:HTMLCanvasElement;scratch:HTMLCanvasElement;key:unknown[]}|null>(null);
   const drawQueue=useMemo(()=>frameQueue(requestAnimationFrame,cancelAnimationFrame),[]);
   useEffect(()=>()=>{viewQueue.cancel();drawQueue.cancel();},[viewQueue,drawQueue]);
-  const [hover,setHover]=useState<{x:number;y:number}|null>(null),[selection,setSelection]=useState<{x:number;y:number;x2:number;y2:number}|null>(null);
+  const [hover,setHover]=useState<{x:number;y:number}|null>(null),[selection,setSelection]=useWorkspaceState<{x:number;y:number;x2:number;y2:number}|null>('map:'+chosen+':'+'selection',null);
   const [pending,setPending]=useState<{id:number;layer:number;cells:TileCell[]}[]>([]),[draft,setDraft]=useState<TileCell[]>([]);
   const viewport=useRef<HTMLDivElement>(null),canvas=useRef<HTMLCanvasElement>(null),serial=useRef(0);
   const pointers=useRef(new Map<number,{x:number;y:number}>());
@@ -181,7 +184,7 @@ export function MapWorkspace({propertyPreview,livePreview,openBehavior,focusCame
     if(map)Object.assign(memory[map.asset_id]??={}, {sheet:'',tile:0});
   },[sheet,basic,asset,tileset,map?.asset_id]);
   useEffect(()=>{
-    if(!map)return;const saved=memory[map.asset_id];setCameraColour(saved?.cameraColour??"#24c7db");setCameraThickness(saved?.cameraThickness??2);setCameraVisible(true);setLayer(mapEntryLayer(Object.fromEntries(map.snapshot.layers.filter(l=>l.type==='tilelayer').map(l=>[l.id,l.data??[]])),objects.length>0));if(!focusCamera)setTool('select');setGridColour(saved?.gridColour??'#688998');setGridThickness(saved?.gridThickness??1);setPaletteColour(saved?.paletteColour??false);setSheet(saved?.sheet??doc.document.assets?.find(a=>sheetCompatible(map,a))?.asset_id??'@basic:black');setTile(saved?.tile??0);setEndTile(saved?.tile??0);setSelection(null);setDraft([]);setPending([]);gesture.current=null;
+    if(!map)return;const saved=memory[map.asset_id];setCameraColour(saved?.cameraColour??"#24c7db");setCameraThickness(saved?.cameraThickness??2);setCameraVisible(true);if(!initialized)setLayer(mapEntryLayer(Object.fromEntries(map.snapshot.layers.filter(l=>l.type==='tilelayer').map(l=>[l.id,l.data??[]])),objects.length>0));setGridColour(saved?.gridColour??'#688998');setGridThickness(saved?.gridThickness??1);setPaletteColour(saved?.paletteColour??false);setSheet(saved?.sheet??doc.document.assets?.find(a=>sheetCompatible(map,a))?.asset_id??'@basic:black');setTile(saved?.tile??0);if(!initialized)setEndTile(saved?.tile??0);setInitialized(true);setDraft([]);setPending([]);gesture.current=null;
     viewQueue.cancel();drawQueue.cancel();if(saved?.view){liveView.current=saved.view;setView(saved.view);}else fit();
   },[map?.asset_id]);
   useEffect(()=>{if(map&&!memory[map.asset_id]?.view)fit();},[boundsVersion]);
@@ -370,9 +373,10 @@ export function MapWorkspace({propertyPreview,livePreview,openBehavior,focusCame
         })}
         {cameraVisible&&objectScene&&<MapCameraOverlay colour={cameraColour} thickness={cameraThickness} select={live?undefined:()=>{setTool("camera");setPickingCamera(false);setSelectedObjects([]);showInspector();selectCamera(objectScene.scene_id);}} runtimeFrame={livePreview?.world?.camera?{...livePreview.world.camera,width:168,height:144}:undefined} editable={!live&&tool==='camera'} scene={objectScene} map={map} view={view} busy={busy} picking={pickingCamera} move={position=>editObjects(s=>[setCamera(s,{mode:"manual",position,clamp:sceneCamera(s)?.clamp!==false})])}/>}
         <div className="canvas-options map-options">
-          <div className="map-display-controls" role="group" aria-label="Map artwork display"><button aria-pressed={!paletteColour} onClick={()=>displayColour(false)}>Dither</button><button aria-pressed={paletteColour} onClick={()=>displayColour(true)}>Colour</button></div>
+          {toggleLiveMap&&<button aria-label="Live map" title="Show live emulator positions" aria-pressed={!!liveMap} disabled={!propertyPreview} onClick={toggleLiveMap}><img className="view-tool-icon" src={icon("map_live")} alt=""/></button>}
+          <div className="map-display-controls" role="group" aria-label="Map artwork display"><button aria-label="Colour artwork" title={paletteColour?'Colour view · switch to dither':'Dither view · switch to colour'} aria-pressed={paletteColour} onClick={()=>displayColour(!paletteColour)}><img className="view-tool-icon" src={icon(paletteColour?'colour':'dither')} alt=""/></button></div>
           <div className="map-grid-controls" onPointerDown={e=>e.stopPropagation()} onWheel={e=>e.stopPropagation()}>
-            <button aria-label="Camera" aria-pressed={cameraVisible} disabled={!objectScene} title="Camera" onClick={()=>showCamera(!cameraVisible)}><Camera size={17}/></button>
+            <button aria-label="Camera" aria-pressed={cameraVisible} disabled={!objectScene} title="Camera" onClick={()=>showCamera(!cameraVisible)}><img className="view-tool-icon view-tool-camera" src={icon("camera")} alt=""/></button>
             <details className="map-grid-settings" onKeyDown={e=>{if(e.key==='Escape'){setDuplicateSource(null);setPickingCamera(false);e.stopPropagation();e.currentTarget.open=false;e.currentTarget.querySelector('summary')?.focus();}}} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))e.currentTarget.open=false;}}>
               <summary aria-label="Camera appearance" title="Camera appearance"><ChevronDown size={16}/></summary>
               <div className="map-grid-dropdown">
@@ -385,7 +389,7 @@ export function MapWorkspace({propertyPreview,livePreview,openBehavior,focusCame
             </details>
           </div>
           <div className="map-grid-controls" onPointerDown={e=>e.stopPropagation()} onWheel={e=>e.stopPropagation()}>
-            <button aria-label="Grid" aria-pressed={grid} title="Grid" onClick={()=>setGrid(v=>!v)}><Grid2X2 size={17}/></button>
+            <button aria-label="Grid" aria-pressed={grid} title="Grid" onClick={()=>setGrid(v=>!v)}><img className="view-tool-icon view-tool-grid" src={icon("grid")} alt=""/></button>
             <details className="map-grid-settings" onKeyDown={e=>{if(e.key==='Escape'){setDuplicateSource(null);setPickingCamera(false);e.stopPropagation();e.currentTarget.open=false;e.currentTarget.querySelector('summary')?.focus();}}} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))e.currentTarget.open=false;}}>
               <summary aria-label="Grid appearance" title="Grid appearance"><ChevronDown size={16}/></summary>
               <div className="map-grid-dropdown">
@@ -398,7 +402,7 @@ export function MapWorkspace({propertyPreview,livePreview,openBehavior,focusCame
             </details>
           </div>
       <div className="map-layer-controls">{[[1,'BG1'],[2,'BG2'],[3,'Collision'],[4,'Objects']].map(([id,label])=><div key={id} className={layer===id?'active':''}>
-        <button aria-pressed={layer===id} onClick={()=>{setLayer(Number(id));setSelection(null);if(Number(id)===4)setTool('select');else if(tool==='object')setTool('select');setHidden(h=>h.filter(n=>n!==id));}}>{id===3?<Shield size={16}/>:<Layers size={16}/>} {label}</button>
+        <button title={String(label)} aria-label={String(label)} aria-pressed={layer===id} onClick={()=>{setLayer(Number(id));setSelection(null);if(Number(id)===4)setTool('select');else if(tool==='object')setTool('select');setHidden(h=>h.filter(n=>n!==id));}}><img className="view-tool-icon" src={icon(id===3?'collisions':id===4?'object':`layer_${id}`)} alt=""/><span className="sr-only">{label}</span></button>
         <button aria-label={`${hidden.includes(Number(id))?'Show':'Hide'} ${label}`} onClick={()=>setHidden(h=>h.includes(Number(id))?h.filter(n=>n!==id):[...h,Number(id)])}>{hidden.includes(Number(id))?<EyeOff size={16}/>:<Eye size={16}/>}</button>
       </div>)}</div>
         </div>

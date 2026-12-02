@@ -6,15 +6,16 @@ export function openDungeonProgressWithBackend(studioRoot: string, firmwareRoot:
   return openDungeonProgress(studioRoot, async projectPath => {
     const creator = new AuthoringSidecar(firmwareRoot, () => {});
     try {
-      await creator.request("service.hello", {});
-      await creator.request("project.create", { path: projectPath, scene_schema_version: 2 });
+      const hello = await creator.request("service.hello", {}) as { authoring_foundation?: { create_value?: string } };
+      if (hello.authoring_foundation?.create_value !== "incremental_v1") throw new Error("Restart with API114 to create the independent authoring project.");
+      await creator.request("project.create", { path: projectPath, authoring_mode: "incremental_v1", create_initial_scene: false });
     } finally { creator.stop(); }
   });
 }
 
 // A working document, never a disposable copy of the reference dungeon.
 export async function openDungeonProgress(studioRoot: string, create: (projectPath: string) => Promise<unknown>) {
-  const projectPath = path.join(studioRoot, "authoring", "Dungeon progress.peepproj");
+  const projectPath = path.join(studioRoot, "authoring", "Dungeon progress API114.peepproj");
   try {
     const existing = await stat(projectPath);
     if (!existing.isDirectory()) throw new Error("Dungeon progress path is occupied by a file. It has not been replaced.");

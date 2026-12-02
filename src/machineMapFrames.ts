@@ -54,6 +54,28 @@ export function resizeFrameLayout(nodes: Node[], stored: SceneLayout, id: string
 }
 
 export const isMapPanButton = (button: number) => button === 1;
+// Frame growth preserves every child's absolute canvas position.
+export function containMachineFrames<T extends Node>(nodes: T[]): T[] {
+  let result = nodes;
+  for (const frame of nodes.filter(node => node.type === "machineGroup")) {
+    const content = frameContents(result, frame.id);
+    if (!content) continue;
+    const old = frameRect(frame);
+    const x = Math.min(old.x, content.x - 24), y = Math.min(old.y, content.y - 60);
+    const width = Math.max(old.x + old.width, content.x + content.width + 24) - x;
+    const height = Math.max(old.y + old.height, content.y + content.height + 24) - y;
+    if (x !== old.x || y !== old.y || width !== old.width || height !== old.height)
+      result = resizeFrameNodes(result, frame.id, { x, y, width, height });
+  }
+  return result;
+}
+
+export function machineAtPoint(nodes: Node[], point: { x: number; y: number }): string | undefined {
+  return nodes.filter(node => node.type === "machineGroup" && !node.hidden)
+    .sort((a, b) => (b.zIndex ?? 0) - (a.zIndex ?? 0))
+    .find(node => { const box = frameRect(node); return point.x >= box.x && point.x <= box.x + box.width
+      && point.y >= box.y && point.y <= box.y + box.height; })?.id.slice(8);
+}
 export function draggedMapViewport(start: { x: number; y: number; zoom: number }, dx: number, dy: number) {
   return { x: start.x + dx, y: start.y + dy, zoom: start.zoom };
 }

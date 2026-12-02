@@ -117,7 +117,7 @@ test('data label attachment tracks its own route and persists through layout pru
  const rerouted=attachedFlowDataLabel([{x:300,y:170},{x:680,y:170}],data,saved);assert.equal(rerouted.rect.y-moved.rect.y,70);
  const vertical=attachedFlowDataLabel([{x:500,y:60},{x:500,y:260}],data,{x:500,y:-1});assert.equal(vertical.rect.x,508);
  const layout=require('../dist-test/condition-model/layout.js'),source=scene();source.machine_logic.flow_links=[{flowchart_id:'flow',machine_ref:'main'}];
- const doc={document:{scenes:[source]}};
+ const doc={document:{project:{},scenes:[source]}};
  // The standard point metadata is enough to round-trip fractional route attachment.
  const original={version:1,scenes:{main:{machines:{},states:{},flows:{'flow.label.entry.next':saved}}}};
  assert.deepEqual(layout.pruneLayout(layout.readLayout(original),doc).scenes.main.flows['flow.label.entry.next'],saved);

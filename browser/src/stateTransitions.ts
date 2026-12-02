@@ -1,3 +1,4 @@
+import {continuationNext,retargetContinuation} from './continuations';
 import type {Command,Route,Scene} from './model';
 import {flowPorts,setFlowPort} from './flowGraph';
 import {flowPlacements} from './flowPlacements';
@@ -14,7 +15,7 @@ export function responsePath(route:Route,start:string|undefined){
 }
 export function flowOutputPath(route:Route,alias:string,output:string){
  const call=route.response?.nodes.find(n=>n.kind==='call'&&n.flowchart_ref===alias);
- return call?responsePath(route,(call.continuations as Record<string,string>)?.[output]):null;
+ return call?responsePath(route,continuationNext((call.continuations as Record<string,unknown>)?.[output])):null;
 }
 export function pathRoute(route:Route,path:NonNullable<ReturnType<typeof responsePath>>):Route{return {...route,response:{root:path[0].node_id,nodes:path}};}
 export function stateTransition(scene:Scene,edgeId:string){

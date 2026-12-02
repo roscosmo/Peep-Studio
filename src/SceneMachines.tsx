@@ -5,6 +5,7 @@ import { MachineSchedules } from "./MachineSchedules";
 import { menuActionKinds } from "./menuAuthoring";
 import { EventResponseInspector } from "./EventResponseView";
 import { withMenuOpening } from "./graphicalMenu";
+import { deleteMachineEdit } from "./deleteMachine";
 import { WorkspaceErrorBoundary } from "./WorkspaceErrorBoundary";
 import { componentMenuActionKinds, type MenuComponentCapability } from "./menuComponent";
 import { incompatibleTimerActions, machineFeatureControls, type MachineFeatureControls } from "./machineFeatures";
@@ -81,16 +82,18 @@ function SceneMachinesInspectorContent({ scene, document, capability, menuCapabi
   selection: SceneSelection;
   disabled: boolean;
   onApply: (logic: SceneMachineLogic, bindings?: EventBinding[]) => Promise<boolean>;
-  onClear: () => Promise<boolean>;
+  onClear: (machineId: string) => Promise<boolean>;
 }) {
   const source = scene.machine_logic!;
   const [draft, setDraft] = useState(source);
   const [bindings, setBindings] = useState(scene.event_bindings ?? []);
   const [previewTime, setPreviewTime] = useState("");
   const [dirty, setDirty] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const timerConflicts = incompatibleTimerActions({ ...scene, machine_logic: draft, event_bindings: bindings });
   useEffect(() => { setDraft(source); setBindings(scene.event_bindings ?? []); setDirty(false); }, [source, scene.event_bindings]);
   const selectedMachine = selection.kind === "machine" ? draft.machines.find(machine => machine.machine_id === selection.id) : undefined;
+  useEffect(() => { setDeleteError(""); }, [selectedMachine?.machine_id, source]);
   const selectedRoute = selection.kind === "machineRoute" ? draft.routes.find(route => route.route_id === selection.id) : undefined;
   const updateMachine = (machineId: string, change: Partial<SceneMachineDeclaration>) => {
     setDraft(current => ({ ...current, machines: current.machines.map(machine => machine.machine_id === machineId ? { ...machine, ...change } : machine) }));
@@ -218,7 +221,14 @@ function SceneMachinesInspectorContent({ scene, document, capability, menuCapabi
 
     <div className="machine-inspector-actions">
       {timerConflicts.length > 0 && <div role="alert"><strong>Resolve timer references before applying</strong>{timerConflicts.map((issue, index) => <div key={index}><p>{issue.label}</p>{issue.routeId && onSelect && <button className="button secondary" onClick={() => onSelect({ kind: "machineRoute", id: issue.routeId! })}>Edit transition</button>}</div>)}</div>}
-      <button className="button secondary" type="button" disabled={disabled} onClick={() => void onClear()}><Trash2 size={13} /> Remove machines</button>
+      {selectedMachine && <button className="button secondary" type="button" disabled={disabled || dirty} onClick={async () => {
+        setDeleteError("");
+        try {
+          deleteMachineEdit(scene, { nodes: {}, paths: {} }, selectedMachine.machine_id);
+          if (!await onClear(selectedMachine.machine_id)) setDeleteError("The backend rejected this deletion. Nothing was deleted; see the reported dependency in the status message.");
+        } catch (error) { setDeleteError(error instanceof Error ? error.message : String(error)); }
+      }}><Trash2 size={13} /> Delete {selectedMachine.display_name}</button>}
+      {deleteError && <p role="alert">{deleteError}</p>}
       <button className="button primary" type="button" disabled={disabled || !dirty || timerConflicts.length > 0} onClick={() => { if (!timerConflicts.length) void onApply(draft, bindings).then(ok => { if (ok) setDirty(false); }); }}><Save size={13} /> Apply</button>
     </div>
   </section>;

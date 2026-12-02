@@ -13,7 +13,7 @@ test('stroke interpolation and flood filling are bounded and layer-local',()=>{
 });
 test('map references and names remain independent of Scene logic',()=>{
  const scene={scene_id:'main',objects:[{object_id:'player'}],machine_logic:{machines:[]}};const before=JSON.stringify(scene);const c=attachMap(scene,map);assert.equal(c.kind,'scene.map.attach');assert.equal(c.map.asset_ref,'world');assert.ok(!('base_colour'in c.map));assert.equal(JSON.stringify(scene),before);
- const l=readLayout({version:1,scenes:{},mapNames:{world:'Forest'}});assert.equal(pruneLayout(l,{document:{scenes:[]}}).mapNames.world,'Forest');
+ const l=readLayout({version:1,scenes:{},mapNames:{world:'Forest'}});assert.equal(pruneLayout(l,{document:{project:{},scenes:[]}}).mapNames.world,'Forest');
  assert.equal(resourcePath('assets/maps/world.tmj','../../imports/sheet.png'),'imports/sheet.png');assert.equal(relativeResource('assets/maps/world.tmj','imports/sheet.png'),'../../imports/sheet.png');assert.throws(()=>resourcePath('map.tmj','../../outside'),/leaves/);
 });
 

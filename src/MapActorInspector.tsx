@@ -5,19 +5,20 @@ export function MapActorInspector({ actor, scene, document }: {
   actor: MapActor; scene: SceneDocument; document: ProjectDocument;
 }) {
   const logic = scene.machine_logic;
+  const map = document.map_assets?.find(m => m.asset_id === actor.assetId);
   const instances = (logic?.instance_behaviors?.instances ?? []).filter(instance => {
     const entity = instance.entity as { asset_id?: string; owner_id?: string } | undefined;
     return entity?.asset_id === actor.assetId && entity?.owner_id === actor.entityRef;
   });
   const camera = logic?.map_scene?.camera as { mode?: string; target_ref?: string } | undefined;
-  return <section className="inspector-section map-setup-inspector" aria-label="Selected map actor">
+  return <section className="inspector-section map-setup-inspector" aria-label="Selected map object">
     <h3>{actor.label}</h3>
     {!actor.bindings.length && <p>Unbound map marker. No Scene object uses this marker.</p>}
     <dl className="inspector-list">
-      <div><dt>Position</dt><dd>{actor.x}, {actor.y} px</dd></div>
+      <div><dt>Grid column / row</dt><dd>{actor.x / (map?.snapshot.tilewidth ?? 1)}, {actor.y / (map?.snapshot.tileheight ?? 1)}</dd></div>
       <div><dt>Size</dt><dd>{actor.width} × {actor.height} px</dd></div>
       <div><dt>Position source</dt><dd>{actor.local ? "Scene placement" : "Map asset"}</dd></div>
-      {logic?.map_scene?.asset_ref === actor.assetId && camera?.mode === "follow" && camera.target_ref === actor.entityRef && <div><dt>Camera</dt><dd>Follows this actor</dd></div>}
+      {logic?.map_scene?.asset_ref === actor.assetId && camera?.mode === "follow" && camera.target_ref === actor.entityRef && <div><dt>Camera</dt><dd>Follows this object</dd></div>}
     </dl>
     {actor.bindings.map(({ binding, object }) => <div key={binding.object_ref}>
       {!object ? <p role="status">Missing Scene object: {binding.object_ref}</p> : <dl className="inspector-list">

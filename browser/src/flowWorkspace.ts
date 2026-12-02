@@ -1,6 +1,7 @@
+import {continuationNext,retargetContinuation} from './continuations';
 import type {FlowDefinition,Logic,Scene} from './model';
 import {flowPorts} from './flowGraph';
-type CallDraft={route:string;call:string;continuations:Record<string,string>;nodes:FlowDefinition['nodes']};
+type CallDraft={route:string;call:string;continuations:Record<string,unknown>;nodes:FlowDefinition['nodes']};
 export type FlowNodeDrafts=Record<string,{nodes:FlowDefinition['nodes'];managed:string[];parameters?:FlowDefinition['parameters'];outputs?:FlowDefinition['outputs'];calls?:CallDraft[];layout?:Record<string,unknown>}>;
 export function reachableFlowNodes(def:FlowDefinition){
  const seen=new Set<string>(),pending=[def.root],nodes=new Map(def.nodes.map(n=>[n.node_id,n]));
@@ -49,7 +50,7 @@ export function projectFlowNodes(base:Scene,view:Scene,graph:Logic,prior?:FlowNo
     const affected=response.nodes.filter(n=>n.kind==='call'&&n.flowchart_ref===def.flowchart_id);if(!affected.length)continue;
     const original=structuredClone(response.nodes),added:CallDraft[]=[];
     for(const call of affected){const continuations=call.continuations as Record<string,string>,saved=Object.fromEntries(Object.entries(continuations).filter(([id])=>hidden.has(id)));if(Object.keys(saved).length)added.push({route:route.route_id,call:call.node_id,continuations:saved,nodes:[]});call.continuations=Object.fromEntries(Object.entries(continuations).filter(([id])=>!hidden.has(id)));}
-    const reach=(nodes:typeof response.nodes)=>{const seen=new Set<string>(),pending=[response.root];while(pending.length){const id=pending.pop()!;if(seen.has(id))continue;const n=nodes.find(n=>n.node_id===id);if(!n)continue;seen.add(id);pending.push(...flowPorts(n).map(p=>p.next),...Object.values(n.continuations as Record<string,string>??{}));}return seen;};
+    const reach=(nodes:typeof response.nodes)=>{const seen=new Set<string>(),pending=[response.root];while(pending.length){const id=pending.pop()!;if(seen.has(id))continue;const n=nodes.find(n=>n.node_id===id);if(!n)continue;seen.add(id);pending.push(...flowPorts(n).map(p=>p.next),...Object.values(n.continuations as Record<string,unknown>??{}).map(continuationNext));}return seen;};
     const beforeReach=reach(original),afterReach=reach(response.nodes),removed=response.nodes.filter(n=>beforeReach.has(n.node_id)&&!afterReach.has(n.node_id));response.nodes=response.nodes.filter(n=>!removed.includes(n));for(const c of added){const existing=calls.find(p=>p.route===c.route&&p.call===c.call);if(existing){existing.continuations={...existing.continuations,...c.continuations};existing.nodes.push(...structuredClone(removed.filter(n=>!existing.nodes.some(p=>p.node_id===n.node_id))));}else calls.push({...c,nodes:structuredClone(removed)});}
    }
   }

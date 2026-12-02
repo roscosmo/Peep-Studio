@@ -1,3 +1,4 @@
+import {continuationNext,retargetContinuation} from './continuations';
 import {completeSend,targetRecipients} from './targetAuthoring';
 import {hasTransitionFields} from './actionKinds';
 import {isCompleteAction,claimFlowActionWrites,type FlowAction} from './flowActions';
@@ -160,6 +161,7 @@ export function assignSprite(
   return commands;
 }
 export type MoveAction = {
+  move_ref?:string;
   arguments?:Record<string,number|boolean>;argument_ref?:string;operation?:'set'|'add'|'subtract';
   value?:number|boolean;
   group_ref?:string;
@@ -185,8 +187,9 @@ export function actionChain(
   const chain = linearResponse(route);
   return chain ? { nodes: chain.actions, terminal: chain.terminal } : null;
 }
-export type ActionPhase="before"|"after"|"blocked";
+export type ActionPhase="before"|"after"|"blocked"|`output:${string}`;
 export function actionPhaseForEdge(id?:string):ActionPhase {
+  if(id?.startsWith('output:'))return `output:${id.split(':' ).slice(2).join(':')}`;
   return id?.startsWith('flow-in:')||id?.startsWith('check:')?'before':id?.startsWith('blocked:')||id?.startsWith('when_false:')?'blocked':'after';
 }
 // Resolve only the selected segment; unfinished sibling outputs do not gate edits.
@@ -207,11 +210,15 @@ function actionSegment(route:Route,phase:ActionPhase) {
   const prefix=walk(response.root),branch=byId.get(prefix.next);
   if(!branch||!['call','decision','target'].includes(branch.kind))return phase==='blocked'?null:{...prefix,branch:undefined,key:undefined};
   if(phase==='before')return {...prefix,branch:undefined,key:undefined};
-  const key=branch.kind==='call'?(phase==='blocked'?'blocked':'out'):branch.kind==='target'?(phase==='blocked'?'when_missing':'when_found'):(phase==='blocked'?'when_false':'when_true');
-  const start=branch.kind==='call'?(branch.continuations as Record<string,string>)[key]:(branch[key] as {next:string}|undefined)?.next;
+  const key=branch.kind==='call'?(phase.startsWith('output:')?phase.slice(7):phase==='blocked'?'blocked':'out'):branch.kind==='target'?(phase==='blocked'?'when_missing':'when_found'):(phase==='blocked'?'when_false':'when_true');
+  const start=branch.kind==='call'?continuationNext((branch.continuations as Record<string,unknown>)[key]):(branch[key] as {next:string}|undefined)?.next;
   return typeof start==='string'?{...walk(start),branch,key}:null;
 }
-export function actionPhase(route:Route,nodeId:string):ActionPhase {
+export function actionPhase(route:Route,nodeId:string):ActionPhase { for(const n of route.response?.nodes??[])if(n.kind==='call')for(const output of Object.keys(n.continuations as Record<string,string>)){
+  if(output==='out'||output==='blocked')continue;
+  const phase:ActionPhase=`output:${output}`;
+  if(actionSegment(route,phase)?.nodes.some(n=>n.node_id===nodeId))return phase;
+ }
   if(actionSegment(route,'blocked')?.nodes.some(n=>n.node_id===nodeId))return 'blocked';
   const prefix=actionSegment(route,'before');
   return prefix?.nodes.some(n=>n.node_id===nodeId)&&route.response?.nodes.some(n=>n.node_id===prefix.next&&['call','decision','target'].includes(n.kind))?'before':'after';
@@ -249,7 +256,7 @@ export function addMoveAction(scene: Scene, routeId: string, insertion?:number,p
   if(last)response.nodes.find(n=>n.node_id===last.node_id)!.next=id;
   else if(segment.branch&&segment.key){
     const node=response.nodes.find(n=>n.node_id===segment.branch!.node_id)!;
-    if(node.kind==='call')(node.continuations as Record<string,string>)[segment.key]=id;
+    if(node.kind==='call')(node.continuations as Record<string,unknown>)[segment.key]=retargetContinuation((node.continuations as Record<string,unknown>)[segment.key],id);
     else (node[segment.key] as {next:string}).next=id;
   }else response.root=id;
   response.nodes.push({
@@ -293,7 +300,7 @@ export function updateMoveAction(
   if(route.machine_ref==='studio.workspace')return [{kind:'scene.response.set',scene_id:scene.scene_id,route:{...route,response}}];
   if(action._studioDraft)return [{kind:"scene.response.set",scene_id:scene.scene_id,route:{...route,response}}];
   const commands: Command[] = ['input.apply','property.set'].includes(action.kind)?bindProperty(scene,routeId,action.property_ref!):action.kind==='facing.set'?facingWriteCommands(scene,routeId,action):[];
-  if(!hasTransitionFields(action.kind)&&isCompleteAction(action as FlowAction))commands.push(...claimFlowActionWrites(scene,{flowchart_id:'studio_action_bindings',display_name:'Action',parameters:[],outputs:[],root:'action',nodes:[{node_id:'action',kind:'actions',actions:[action]}]},routeId));
+  if((!hasTransitionFields(action.kind)||!route.machine_ref.startsWith("behavior.")&&["object.play_clip","object.cancel_clip","object.play_effect"].includes(action.kind))&&isCompleteAction(action as FlowAction))commands.push(...claimFlowActionWrites(scene,{flowchart_id:'studio_action_bindings',display_name:'Action',parameters:[],outputs:[],root:'action',nodes:[{node_id:'action',kind:'actions',actions:[action]}]},routeId));
   if(action.kind==="destination.move"){
     const destination=gridDestinations(scene).find(d=>d.destination_id===action.destination_ref);
     const entity=gridEntities(scene).find(e=>e.entity_id===destination?.entity_ref);
@@ -367,9 +374,9 @@ export function removeMoveAction(
         for (const [key, value] of Object.entries(
           n.continuations as Record<string, string>,
         )) {
-          if (value === nodeId)
-            (n.continuations as Record<string, string>)[key] =
-              node.next as string;
+          if (continuationNext(value) === nodeId)
+            (n.continuations as Record<string, unknown>)[key] =
+              retargetContinuation(value,node.next as string);
         }
     });
     response.nodes = response.nodes.filter((n) => n.node_id !== nodeId);
@@ -394,6 +401,7 @@ export function moveLabel(action: Record<string, unknown>, scene: Scene) {
   if(action.kind==='send_event'||action.kind==='send_input'){const i=behaviors(scene).instances.find(i=>i.instance_id===action.instance_ref),b=behaviors(scene).behaviors.find(b=>b.behavior_id===i?.behavior_ref)??scene.machine_logic.routes.filter(r=>r.response?.nodes.some(n=>Array.isArray(n.actions)&&n.actions.some(candidate=>candidate===action||JSON.stringify(candidate)===JSON.stringify(action)))).flatMap(r=>targetRecipients(scene,r,action as MoveAction))[0],e=(b?.machine_logic.events as {event_id:string;display_name:string}[]|undefined)?.find(e=>e.event_id===action.event_ref);return `${action.target_ref?'Found object':gridEntities(scene).find(x=>x.entity_id===i?.entity.owner_id)?.display_name??'Choose object'} → ${e?.display_name??(action.target_ref?action.event_ref:'Choose event')}${action.kind==='send_input'&&action.arguments&&Object.keys(action.arguments as object).length?` (${Object.entries(action.arguments as Record<string,unknown>).map(([name,value])=>`${name}=${String(value)}`).join(', ')})`:''}`;}
 
   if(action.kind==="facing.set")return `Face ${String(action.direction??"")} · ${facingChoices(scene).find(c=>c.id===action.reference_ref)?.label??action.property_ref??"Choose object"}`;
+  if(action.kind==="movement.start")return "Animated Move";
   if(action.kind==="destination.move")return `Move ${destinationLabel(scene,String(action.destination_ref??""))} · 1 cell`;
   const object = scene.objects.find((o) => o.object_id === action.object_ref);
   if (!object) return "Choose object";

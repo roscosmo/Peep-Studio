@@ -4,7 +4,105 @@ Implemented 24 November 2026 as the first reconstruction increment. See BROWSER_
 
 ## Use
 
-Open Settings -> Diagnostics. Refresh measurements updates the snapshot on demand. Export diagnostics downloads JSON; nothing is uploaded or saved into the game project. Operation error banners also offer Export diagnostics and identify the failed operation. Export before refreshing the browser: telemetry belongs to the current page session and is not persisted.
+Open Settings -> Diagnostics. Refresh measurements updates the snapshot on demand. Export diagnostics downloads JSON; nothing is uploaded or saved into the game project. Operation error banners also offer Export diagnostics and identify the failed operation. Export before refreshing the browser for the complete live report. Bounded crash checkpoints survive reload separately under Previous session diagnostics; they do not save or recover project work.
+
+## React native timing cleanup — 30 November 2026
+
+The affected Firefox heap exposed millions of browser-owned development profiling
+details. React 19.2 emits rich User Timing measures without clearing their native
+history. Studio now consumes new measure batches and clears React Components and
+Scheduler records by name, retaining only `reactTiming.releasedMeasures` as a
+counter. `performance.reactMeasureObservers` is 1 while the shared observer is
+active; `reactTiming.cleanupVersion` is 1 for this implementation. These numeric
+values enter normal exports and bounded stall/crash resource samples. The panel
+also shows cleanup status and the release count after Refresh measurements.
+
+The observer stores no prop tables, uses no extra timer and drains queued records
+on final teardown. It leaves unrelated measures intact and fails closed when
+measure observation is unavailable. Avoid `buffered:true` or reading the entire
+old timeline on hot reload: that could copy an already enormous native buffer.
+Save/Download, refresh and reopen to release all historical entries. This removes
+React's native User Timing history while preserving project/undo/preview state.
+See [SESSION_PERFORMANCE.md](SESSION_PERFORMANCE.md) for heap evidence and native
+Firefox/Node regression results; normal author long-session verification remains.
+
+## Stall evidence capture — 29 November 2026
+
+The author's Firefox export at 16:22 Brisbane time records a 20,426 ms visible-tab
+timer delay, 17,105 ms input queue delay, 16,383 ms maximum preview-advance round
+trip and 17,160 ms preview-input round trip. The author observed Firefox memory
+rise by multiple gigabytes during a lag, then drop on recovery. This is a new
+observation, separate from the earlier corrected power-profiler attribution.
+The export has no memory measurements and cannot establish which allocation caused it.
+The normal 300-event log had already lost the individual slow calls; 23 uncaught
+errors had no retained code locations. The artwork-sharing history fix was active.
+Frequent lag remains unresolved, not qualified as repaired by this diagnostics change.
+
+Capture version 2 adds an independent incident ledger. A visible heartbeat/input
+delay, supported long-task/long-frame observation, or completed operation queue/
+execution delay of at least 500 ms creates evidence. Observations within one second
+merge for up to five seconds. Retention preserves the worst episode and the latest
+five others, even after any number of ordinary operations. Each episode retains:
+
+- Observation UTC time and monotonic time, duration, signal types and workspace.
+- Up to eight slow operations (largest delays retained), parent IDs, queue times,
+  execution/round-trip times and safe authored paths.
+- Up to 16 active operations, 12 prior and 12 recovery events; recovery collection
+  stops ten seconds after the last signal.
+- Two preceding resource samples, a recovery snapshot and subsequent samples within
+  a four-sample bound. The global resource ring holds 24 samples at five-second
+  spacing through the existing heartbeat; no extra sampling timer is created.
+- Existing history, audio, worker, preview and rendering counts, and up to two
+  recent sanitized frontend faults. Supported long-frame observations retain up to
+  eight script paths and durations, never invoker names or authored DOM values.
+
+Ordinary preview advances and inputs now link explicitly to their UI operation.
+Preview traces record requested elapsed milliseconds and constant-time reply shape
+counts: objects, instances, machines, timer events, audio commands, debugger steps,
+queued deliveries, locations and framebuffer string length. These are counts, not
+payloads or an exact byte-size estimate. No preview/document traversal, JSON encoding
+or copy is performed for these summaries. Large catch-up requests and growing reply
+collections can therefore be distinguished from small replies with long round trips.
+
+The first observation of each episode immediately checkpoints the bounded report;
+the existing five-second checkpoint updates the completed calls and recovery context.
+If a checkpoint exceeds 192 Ki characters, routine samples and nearby event detail
+are reduced first, then older non-worst episodes if needed, with `contextReduced:true`.
+Oversized routine context no longer disables crash capture. Storage refusal still
+disables persistence safely. Nothing runs while the main thread is blocked: an OOM
+that kills the page before recovery can leave only the last successful checkpoint.
+
+Firefox ErrorEvent filename/line/column is used when `event.error` is missing.
+Reports state whether an Error object was available, and classify fixed memory-
+exhaustion, recursion, ResizeObserver-loop and generic script-error signatures.
+Messages themselves remain excluded. Missing or cross-origin locations remain unknown.
+
+`memory.pageHeapSupported:0` explicitly records unavailable heap telemetry, including
+normal Firefox sessions. Where `performance.memory` exists, only three numeric page
+heap estimates are sampled. They are not total browser, worker or WASM memory and
+cannot identify allocations. The report marks allocation stacks and worker-internal
+execution timing unavailable. A browser profiler may still be required to establish
+an allocator or CPU stack; the app must not claim causal proof from overlapping RPC
+latency and a main-thread stall. See [MDN memory limitations](https://developer.mozilla.org/en-US/docs/Web/API/Performance/memory)
+and [long-frame script attribution limits](https://developer.mozilla.org/en-US/docs/Web/API/PerformanceLongAnimationFrameTiming/scripts).
+
+Activation requires explicit Save/Download, browser refresh and saved-project reopen;
+no dev-server restart is required. An older hot-reload-retained diagnostics instance
+remains readable and Settings says it needs refresh; it is not silently replaced.
+Tests cover rollover, repeated lesser stalls, before/recovery samples, Firefox error
+fallback, optional heap/long-frame support, shared monitor cleanup, immediate episode
+notification, saturated storage, crash recovery and actual runtime/PreviewHost trace
+propagation through a fake transport. No GUI automation or failing-project reproduction
+is claimed for this increment.
+
+Verification commands:
+
+```powershell
+node --experimental-strip-types --test tests/browser-diagnostics.test.cjs tests/browser-crash-diagnostics.test.cjs
+node tests/run-browser-stall-transport-tests.cjs
+node tests/run-browser-preview-resource-tests.cjs
+npm run browser:build
+```
 
 ## What is recorded
 

@@ -28,6 +28,13 @@ export function reconnectFlowWire(def:FlowDefinition,source:string,port:string,t
  if(old?.kind==='return'&&!remaining.some(end=>next.root===end.node_id||next.nodes.some(n=>flowPorts(n).some(p=>p.next===end.node_id))))next=removeFlowExit(next,String(old.output_ref));
  return next;
 }
+export type FlowWireSource={source:string;port:string;core?:boolean;exit?:string};
+/** The held-target preview and release must admit exactly the same connection. */
+export function connectFlowWire(def:FlowDefinition,from:FlowWireSource,target:string):FlowDefinition {
+ if(from.source==='exit')throw Error('This exit has no incoming line. Connect from Entry or a check output.');
+ if(from.core&&from.exit)return reconnectFlowExit(def,from.exit,target);
+ return reconnectFlowWire(def,from.source,from.port,target);
+}
 /** Nearest-arrow regions keep generous targets without stealing a neighbour. */
 export function flowArrowHit(center:Point,peers:Point[],radius:number):Point[]{
  let polygon=[{x:center.x-radius,y:center.y-radius},{x:center.x+radius,y:center.y-radius},{x:center.x+radius,y:center.y+radius},{x:center.x-radius,y:center.y+radius}];

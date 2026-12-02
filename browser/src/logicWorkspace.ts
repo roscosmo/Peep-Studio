@@ -1,3 +1,5 @@
+import {movementGraphView,movementFlowView} from './movementEditing';
+import {continuationNext} from './continuations';
 import {restoreOrdinaryFlows,type OrdinaryFlows} from './ordinaryFlows';
 import {projectConditionBindings} from './flowConditionProjection';
 import {overlayFlowNodes,projectFlowNodes,type FlowNodeDrafts} from './flowWorkspace';
@@ -23,13 +25,13 @@ export function readLogicWorkspace(value:unknown):LogicWorkspace{
  if(w.flowNodes!==undefined&&(!w.flowNodes||typeof w.flowNodes!=='object'||Array.isArray(w.flowNodes)||Object.entries(w.flowNodes).some(([key,d])=>(!/^[a-z][a-z0-9_.-]{0,255}$/.test(key)||key==='__proto__')||!d||!Array.isArray(d.nodes)||d.nodes.length>4096||d.nodes.some(n=>!id(n.node_id)||typeof n.kind!=='string')||!Array.isArray(d.managed)||!d.managed.every(id)||(d.parameters!==undefined&&(!Array.isArray(d.parameters)||d.parameters.length>4096||d.parameters.some(p=>!p||!id(p.parameter_id)||typeof p.type!=='string')))||(d.layout!==undefined&&(!d.layout||typeof d.layout!=='object'||Array.isArray(d.layout))))))throw Error('Invalid staged flow nodes.');
  for(const d of Object.values(w.flowNodes??{})){
   if(d.outputs!==undefined&&(!Array.isArray(d.outputs)||d.outputs.length>4096||d.outputs.some(o=>!o||!id(o.output_id)||typeof o.label!=='string')))throw Error('Invalid staged flow outputs.');
-  if(d.calls!==undefined&&(!Array.isArray(d.calls)||d.calls.length>4096||d.calls.some(c=>!c||!id(c.route)||!id(c.call)||!Array.isArray(c.nodes)||c.nodes.length>4096||c.nodes.some(n=>!n||!id(n.node_id)||typeof n.kind!=='string')||!c.continuations||typeof c.continuations!=='object'||Array.isArray(c.continuations)||Object.entries(c.continuations).some(([key,value])=>!id(key)||!id(value)))))throw Error('Invalid staged caller tails.');
+  if(d.calls!==undefined&&(!Array.isArray(d.calls)||d.calls.length>4096||d.calls.some(c=>!c||!id(c.route)||!id(c.call)||!Array.isArray(c.nodes)||c.nodes.length>4096||c.nodes.some(n=>!n||!id(n.node_id)||typeof n.kind!=='string')||!c.continuations||typeof c.continuations!=='object'||Array.isArray(c.continuations)||Object.entries(c.continuations).some(([key,value])=>!id(key)||!id(continuationNext(value))||(typeof value==='object'&&value!==null&&Object.hasOwn(value,'bindings')&&(!(value as any).bindings||typeof (value as any).bindings!=='object'||Array.isArray((value as any).bindings)||Object.entries((value as any).bindings).some(([k,v])=>!id(k)||!id(v))))))))throw Error('Invalid staged caller tails.');
  }
  for(const [rows,key]of [[w.states,'state_id'],[w.routes,'route_id'],[w.inputs,'action_id']] as const){const ids=rows.map(row=>(row as unknown as Record<string,string>)[key]);if(new Set(ids).size!==ids.length)throw Error('Duplicate saved Logic workspace identity.');}
  return structuredClone(w);
 }
-export function workspaceScene(source:Scene,workspace?:LogicWorkspace):Scene{
- const scene=structuredClone(sceneEditingView(source));if(!workspace)return scene;
+export function workspaceScene(source:Scene,workspace?:LogicWorkspace,definitions:FlowDefinition[]=[]):Scene{
+ const scene=structuredClone(sceneEditingView(source));scene.machine_logic=movementGraphView(scene.machine_logic,definitions);if(!workspace)return scene;
  restoreOrdinaryFlows(scene.machine_logic,workspace.ordinaryFlows);
  const merge=<T,>(live:T[],draft:T[],key:(row:T)=>string)=>[...live,...draft.filter(d=>!live.some(s=>key(s)===key(d)))].map(row=>structuredClone(row));
  scene.states=merge(scene.states,workspace.states,s=>s.state_id);
@@ -40,14 +42,14 @@ export function workspaceScene(source:Scene,workspace?:LogicWorkspace):Scene{
  overlayFlowNodes(scene,workspace.flowNodes);
  return scene;
 }
-export function workspaceDocument(doc:DocumentResult,workspaces?:Record<string,LogicWorkspace>):DocumentResult{return {...doc,document:{...doc.document,scenes:doc.document.scenes.map(s=>workspaceScene(s,workspaces?.[s.scene_id]))}};}
+export function workspaceDocument(doc:DocumentResult,workspaces?:Record<string,LogicWorkspace>):DocumentResult{return {...doc,document:{...doc.document,project:{...doc.document.project,flowchart_definitions:doc.document.project.flowchart_definitions?.map(movementFlowView)},scenes:doc.document.scenes.map(s=>workspaceScene(s,workspaces?.[s.scene_id],doc.document.project.flowchart_definitions))}};}
 /** Reachable response nodes only. An old terminal behind `unconnected` is not a wire. */
 export function connectedResponseNodes(route:Route){
  const nodes=route.response?.nodes??[],pending=[route.response?.root],seen=new Set<string>();
  while(pending.length){const key=pending.pop();if(!key||key==='unconnected'||seen.has(key))continue;const node=nodes.find(n=>n.node_id===key);if(!node)continue;seen.add(key);
   if(typeof node.next==='string')pending.push(node.next);
   for(const key of ['when_true','when_false','when_found','when_missing']){const edge=node[key] as {next?:string}|undefined;if(edge?.next)pending.push(edge.next);}
-  if(node.kind==='call')pending.push(...Object.values(node.continuations as Record<string,string>??{}));
+  if(node.kind==='call')pending.push(...Object.values(node.continuations as Record<string,unknown>??{}).map(continuationNext));
  }
  return nodes.filter(n=>seen.has(n.node_id));
 }

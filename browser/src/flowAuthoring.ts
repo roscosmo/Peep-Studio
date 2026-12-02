@@ -1,3 +1,4 @@
+import {continuationNext,retargetContinuation} from './continuations';
 import {actionData,bindFlowActionCalls,claimFlowActionWrites} from './flowActions';
 import {cleanFlowEndpoints,cleanFlowGraphEndpoints} from './flowEndpoints';
 import {editableFlowEnds} from './flowEnds';
@@ -46,14 +47,14 @@ export function definitionFor(
 /** Only repair absent caller outputs and Studio's disconnected sentinel.
  * Arbitrary dangling node IDs and unfinished internal edges remain diagnostics. */
 function finishDisconnectedOutputs(route: Route, call: NonNullable<Route['response']>['nodes'][number], outputs: FlowDefinition['outputs']) {
-  const continuations = {...call.continuations as Record<string,string>};
+  const continuations = {...call.continuations as Record<string,unknown>};
   let changed = false;
   for (const output of outputs) {
-    const destination = continuations[output.output_id];
+    const destination = continuationNext(continuations[output.output_id]);
     if (destination && destination !== 'unconnected') continue;
     const node_id = nextId('output_end', route.response!.nodes.map(n=>n.node_id));
     route.response!.nodes.push({node_id,kind:'return'});
-    continuations[output.output_id] = node_id;
+    continuations[output.output_id] = retargetContinuation(continuations[output.output_id],node_id);
     changed = true;
   }
   if (changed) call.continuations = continuations;
@@ -411,10 +412,10 @@ export function removeFlowFromRoute(
   if(chain.blockedActions.length)throw Error("Remove the Blocked branch actions before removing or replacing this flowchart.");
   const response = structuredClone(route.response!);
   const exits = call.continuations as Record<string, string>;
-  if(response.root===call.node_id)response.root=exits.out;
-  response.nodes.forEach(n=>{if(n.next===call.node_id)n.next=exits.out;});
+  if(response.root===call.node_id)response.root=continuationNext(exits.out);
+  response.nodes.forEach(n=>{if(n.next===call.node_id)n.next=continuationNext(exits.out);});
   response.nodes = response.nodes.filter(
-    (n) => n.node_id !== call.node_id && n.node_id !== exits.blocked,
+    (n) => n.node_id !== call.node_id && n.node_id !== continuationNext(exits.blocked),
   );
   return [routeCommand(scene, { ...route, response })];
 }
@@ -627,11 +628,11 @@ export function connectFlowOutput(scene:Scene,alias:string,output:string,target:
  return uses(scene,alias).map(({route,call})=>{
   const owner=scene.machine_logic.machines.find(m=>m.machine_id===route.machine_ref),targetOwner=scene.machine_logic.machines.find(m=>m.states.includes(target));
   if(!scene.states.some(s=>s.state_id===target)||owner&&targetOwner&&owner!==targetOwner)throw Error('Choose a State in this machine or a staged State.');
-  const response=structuredClone(route.response!),c=response.nodes.find(n=>n.node_id===call.node_id)!,exits=c.continuations as Record<string,string>;
-  let node=response.nodes.find(n=>n.node_id===exits[output]);const seen=new Set<string>();
+  const response=structuredClone(route.response!),c=response.nodes.find(n=>n.node_id===call.node_id)!,exits=c.continuations as Record<string,unknown>;
+  let node=response.nodes.find(n=>n.node_id===continuationNext(exits[output]));const seen=new Set<string>();
   while(node&&typeof node.next==='string'&&!seen.has(node.node_id)){seen.add(node.node_id);node=response.nodes.find(n=>n.node_id===node!.next);}
   if(node&&node.kind!=='return')throw Error('This output contains branching logic; it was preserved.');
-  if(!node){node={node_id:nextId('output_end',response.nodes.map(n=>n.node_id)),kind:'return'};response.nodes.push(node);exits[output]=node.node_id;}
+  if(!node){node={node_id:nextId('output_end',response.nodes.map(n=>n.node_id)),kind:'return'};response.nodes.push(node);exits[output]=retargetContinuation(exits[output],node.node_id);}
   if(node.target_scene&&!node.scene_exit_ref)throw Error('This compatibility Scene ending has been preserved.');
   delete node.target_scene;delete node.scene_exit_ref;
   node.target_state=target;return routeCommand(scene,{...route,response});

@@ -2,7 +2,7 @@
 .peep-state {
   position: relative;
   width: 300px;
-  border: 2px solid #2c312e;
+  border: 3px solid #2c312e;
   border-radius: 12px;
   background: #e9ecef;
   color: #27302b;
@@ -12,6 +12,7 @@
   box-shadow: 0 0 0 3px #175f8a;
 }
 .peep-state.runtime-active {
+  background: #b9e8c4;
   border-color: #2f9e44;
   box-shadow: 0 0 0 3px #2f9e446b;
 }
@@ -22,7 +23,7 @@
 }
 .peep-state-name {
   position: absolute;
-  top: 56px;
+  top: 42px;
   left: 22px;
   right: 22px;
   white-space: nowrap;
@@ -34,7 +35,7 @@
 }
 .peep-state-runtime {
   position: absolute;
-  top: 76px;
+  top: 62px;
   left: 0;
   right: 0;
   text-align: center;
@@ -99,8 +100,8 @@
   height: 100%;
   pointer-events: none;
 }
-.peep-stems line {
-  stroke: #2c312e;
+.peep-stems path {
+  stroke: currentColor;
   stroke-width: 1.5;
 }
 .peep-state .peep-input {
@@ -202,3 +203,13 @@
 .peep-state .peep-output.active {
   background: #fa5252 !important;
 }
+/* Gesture exits have stable slots; the controller icon is shared across gestures. */
+.peep-state .peep-gesture-exit{position:absolute;z-index:4;width:auto;min-width:0;height:11px;min-height:0;padding:0 2px;border:0;border-radius:2px;background:var(--panel,#e9ecef);color:inherit;font-size:8px;font-weight:600;line-height:11px;white-space:nowrap;transform-origin:left center}
+.peep-state .peep-gesture-exit.side-right{transform:translate(10px,-50%)}
+.peep-state .peep-gesture-exit.side-left{transform:translate(calc(-100% - 10px),-50%)}
+.peep-state .peep-gesture-exit.side-bottom{transform:translate(0,10px) rotate(65deg)}
+.peep-state .peep-gesture-exit.side-top{transform:translate(0,-10px) rotate(-65deg)}
+/* Adjacent gesture sockets must not steal each other's clicks or cover labels. */
+.peep-state .peep-output.gesture-socket{width:10px!important;height:10px!important}
+.peep-state .peep-output.gesture-socket::before{display:none}
+.peep-state .peep-gesture-exit{z-index:9}

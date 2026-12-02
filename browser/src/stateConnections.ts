@@ -1,3 +1,4 @@
+import {diagonalInputs,eventLabels} from './inputPolicy';
 import type { Point, Scene } from "./model";
 export type Side = "top" | "right" | "bottom" | "left";
 export const STATE_WIDTH = 300;
@@ -77,6 +78,7 @@ export const controls: {
   side: Side;
   x: number;
   y: number;
+  socketX?: number;
 }[] = [
   { source: "BUTTON_L", label: "L", side: "top", x: 60, y: 26 },
   { source: "BUTTON_R", label: "R", side: "top", x: 240, y: 26 },
@@ -84,11 +86,16 @@ export const controls: {
   { source: "JOY_LEFT", label: "←", side: "left", x: 48, y: -64 },
   { source: "JOY_RIGHT", label: "→", side: "bottom", x: 120, y: -64 },
   { source: "JOY_DOWN", label: "↓", side: "bottom", x: 84, y: -30 },
+  { source: "JOY_UP_LEFT", label: "↖", side: "left", x: 48, y: -98 },
+  { source: "JOY_UP_RIGHT", label: "↗", side: "bottom", x: 120, y: -98, socketX: 164 },
+  { source: "JOY_DOWN_LEFT", label: "↙", side: "bottom", x: 48, y: -30 },
+  { source: "JOY_DOWN_RIGHT", label: "↘", side: "bottom", x: 120, y: -30 },
   { source: "BUTTON_START", label: "START", side: "bottom", x: 174, y: -98 },
   { source: "BUTTON_A", label: "A", side: "right", x: 252, y: -76 },
   { source: "BUTTON_B", label: "B", side: "bottom", x: 222, y: -30 },
 ];
 export type CardRoute = {
+  event?: string;
   id: string;
   label: string;
   source: string;
@@ -99,6 +106,7 @@ export type CardRoute = {
 export function controllerRoutes(
   routes: CardRoute[],
   exposed: string[] = [],
+  diagonal = false,
 ): CardRoute[] {
   if (
     !exposed.length &&
@@ -107,14 +115,17 @@ export function controllerRoutes(
     return routes;
   const result = [...routes];
   for (const c of controls) {
+    if (!diagonal && diagonalInputs.some(d=>d.source===c.source)) continue;
+    if (c.source === 'BUTTON_START') continue;
     if (result.some((r) => r.source === c.source)) continue;
     const value =
       exposed.find((v) => v.startsWith(`${c.source}:`)) ?? `${c.source}:press`;
     const event = value.split(":")[1];
     result.push({
       id: `draft:${value}`,
+      event,
       source: c.source,
-      label: `${c.label} ${event === "release" ? "released" : "pressed"}`,
+      label: `${c.label} ${eventLabels[event]??event}`,
       status: "",
       unfinished: false,
     });
@@ -122,22 +133,19 @@ export function controllerRoutes(
   return result;
 }
 export function rowRoutes(routes: CardRoute[]) {
-  return routes.filter(
-    (r) =>
-      !controls.some((c) => c.source === r.source) ||
-      routes.filter((x) => x.source === r.source).length > 1,
-  );
+ return routes.filter(r=>!controls.some(c=>c.source===r.source));
 }
-export const cardHeight = (routes: CardRoute[]) =>
-  (controls.some((c) => routes.some((r) => r.source === c.source))
-    ? 260
-    : 148) +
-  rowRoutes(routes).length * 48;
+export const gestureOrder=['press','short_press','hold','release','repeat'];
+export function routeControl(route:CardRoute,_routes:CardRoute[]){
+ return controls.find(c=>c.source===route.source);
+}
+export const cardHeight = (routes: CardRoute[]) => (routes.some(r=>controls.some(c=>c.source===r.source))?250:130)+rowRoutes(routes).length*48;
 export function cardRoutes(scene: Scene, stateId: string): CardRoute[] {
   return scene.machine_logic.routes
     .filter((r) => r.from_states.includes(stateId))
     .map((r) => ({
       id: r.route_id,
+      event:scene.input_actions.find(a=>a.action_id===r.event_ref)?.event_kind??'press',
       label: r.route_id,
       source:
         scene.input_actions.find((a) => a.action_id === r.event_ref)
@@ -153,15 +161,21 @@ export function outputPoint(
 ): Point & { side: Side } {
   const row = rowRoutes(routes).findIndex((r) => r.id === routeId);
   if (row >= 0)
-    return { x: box.x + box.width, y: box.y + 117 + row * 48, side: "right" };
+    return { x: box.x + box.width, y: box.y + 99 + row * 48, side: "right" };
   const r = routes.find((r) => r.id === routeId);
-  const c = controls.find((c) => c.source === r?.source)!;
+  const c = r?routeControl(r,routes):undefined;
   if (!c)
     return { x: box.x + box.width, y: box.y + box.height / 2, side: "right" };
-  const y = c.y < 0 ? box.height + c.y : c.y;
+  const hasDiagonals=true;
+  const socketY=hasDiagonals&&c.y<0&&c.source==='JOY_UP'?-126:c.y;
+  const socketX=hasDiagonals&&c.source==='JOY_RIGHT'?144:c.socketX??c.x;
+    const y = socketY < 0 ? box.height + socketY : socketY;
+  // A gesture always owns the same slot, even when it is the only visible one.
+  const index=Math.max(0,gestureOrder.indexOf(r?.event??'press'));
+  const offset=[0,-1,1,-2,2][index]*(c.source.startsWith("JOY_")?6:12);
   return {
-    x: box.x + (c.side === "left" ? 0 : c.side === "right" ? box.width : c.x),
-    y: box.y + (c.side === "top" ? 0 : c.side === "bottom" ? box.height : y),
+    x: box.x + (c.side === "left" ? 0 : c.side === "right" ? box.width : socketX+offset),
+    y: box.y + (c.side === "top" ? 0 : c.side === "bottom" ? box.height : y+offset),
     side: c.side,
   };
 }

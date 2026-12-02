@@ -14,7 +14,7 @@ function spatialActor(scene: SceneDocument, entity?: string) {
 
 export function entityLabel(scene: SceneDocument, entity: string) {
   const binding = scene.machine_logic?.world_positions?.find(p => p.entity_ref === entity);
-  return scene.objects?.find(o => o.object_id === binding?.object_ref)?.display_name || binding?.object_ref || entity || "Choose actor";
+  return scene.objects?.find(o => o.object_id === binding?.object_ref)?.display_name || binding?.object_ref || entity || "Choose object";
 }
 export function destinationLabel(scene: SceneDocument, id: string) {
   const d = spatialDestination(scene, id);

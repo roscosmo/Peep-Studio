@@ -4,7 +4,7 @@ import { automaticAuthoring } from "./automaticAuthoring";
 import { automaticVariableOwnership } from "./automaticVariableOwnership";
 import { triggerCommands } from "./triggerSketch";
 import { menuAuthoringCommands, sceneMenuComponent } from "./menuComponent";
-import { mapSetup, validateMapAttachment, worldSetupCommands, type WorldSetup } from "./mapSetup";
+import { mapSetup, mapObjectDrafts, deletePlacedPlayerCommands, validateMapAttachment, worldSetupCommands, type WorldSetup } from "./mapSetup";
 
 export type AuthoringSnapshot = ProjectLoadResult | ProjectCommandResult | ProjectHistoryResult;
 type IO = {
@@ -53,34 +53,50 @@ export async function synchronizeDrafts(initial: AuthoringSnapshot, sceneId: str
   if (requested.worldDraft || requested.mapAttachment) {
     const draft = requested.worldDraft ?? { value: { map: requested.mapAttachment! } };
     const value = draft.value as WorldSetup;
-    try {
-      const scene = snapshot.document!.scenes!.find(item => item.scene_id === sceneId)!;
-      validateMapAttachment(snapshot.document!, scene, value.map);
+    const remaining = mapObjectDrafts(value);
+    const deleted = [...new Set(value.deleted ?? [])];
+    for (const id of deleted) delete remaining[id];
+    const problems: string[] = [];
+    const retained = () => {
       const { worldDraft, mapAttachment, ...candidate } = layout;
-      let playerProblem: string | undefined;
-      if (value.player) {
+      return { ...candidate, mapAttachment: value.map, ...(Object.keys(remaining).length ? {
+        worldDraft: { value: { map: value.map, objects: structuredClone(remaining) }, ...(problems.length ? { problem: problems.join("; ").slice(0, 16384) } : {}) }
+      } : {}) };
+    };
+    try {
+      validateMapAttachment(snapshot.document!, snapshot.document!.scenes!.find(s => s.scene_id === sceneId)!, value.map);
+      if (deleted.length) {
+        const scene = snapshot.document!.scenes!.find(s => s.scene_id === sceneId)!;
+        const accepted = deleted.filter(id => scene.objects?.some(o => o.object_id === id));
+        const candidate = retained();
+        if (candidate.objectCatalog) candidate.objectCatalog = { ...candidate.objectCatalog, assignments: Object.fromEntries(Object.entries(candidate.objectCatalog.assignments).filter(([id]) => !deleted.includes(id))) };
+        if (accepted.length) await submit(deletePlacedPlayerCommands(scene, accepted), candidate);
+        else layout = candidate;
+      }
+      for (const [id, player] of Object.entries(remaining)) {
+        const scene = snapshot.document!.scenes!.find(s => s.scene_id === sceneId)!;
+        const catalog = layout.objectCatalog ?? { types: {}, assignments: {} };
+        const assignments = { ...catalog.assignments };
+        if (player.typeRef) assignments[id] = player.typeRef;
+        else if (player.typeRef === "") delete assignments[id];
+        layout = { ...layout, objectCatalog: { ...catalog, assignments } };
         try {
-          await submit(worldSetupCommands(snapshot.document!, scene, value), candidate);
+          const commands = worldSetupCommands(snapshot.document!, scene, { map: value.map, player });
+          delete remaining[id];
+          try { await submit(commands, retained()); } catch (error) { remaining[id] = player; throw error; }
         } catch (error) {
           if (storageFailure) throw error;
-          playerProblem = (error instanceof Error ? error.message : String(error)).slice(0, 16384);
+          problems.push(`${player.name || id}: ${error instanceof Error ? error.message : String(error)}`);
         }
       }
-      if (!value.player || playerProblem) {
-        // The map is independent authoring data. An unfinished Player cannot
-        // prevent its storage or a map-only public transaction when possible.
-        const retained = playerProblem ? { ...candidate, worldDraft: { value, problem: playerProblem } } : candidate;
-        if (!scene.machine_logic) {
-          layout = { ...retained, mapAttachment: value.map };
-        } else if (JSON.stringify(mapSetup(scene)) === JSON.stringify(value.map)) {
-          layout = retained;
-        } else {
-          await submit(worldSetupCommands(snapshot.document!, scene, { map: value.map }), retained);
-        }
-      }
+      const scene = snapshot.document!.scenes!.find(s => s.scene_id === sceneId)!;
+      if (scene.machine_logic && JSON.stringify(mapSetup(scene)) !== JSON.stringify(value.map))
+        await submit(worldSetupCommands(snapshot.document!, scene, { map: value.map }), retained());
+      else layout = retained();
     } catch (error) {
       if (storageFailure) throw error;
-      layout = { ...layout, worldDraft: { ...draft, problem: (error instanceof Error ? error.message : String(error)).slice(0, 16384) } };
+      problems.push(error instanceof Error ? error.message : String(error));
+      layout = { ...retained(), worldDraft: { value: { map: value.map, objects: remaining, ...(deleted.length ? { deleted } : {}) }, problem: problems.join("; ").slice(0, 16384) } };
     }
   }
   if (requested.sharedDraft) {

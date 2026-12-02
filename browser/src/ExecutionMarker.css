@@ -1,0 +1,7 @@
+.execution-marker-layer{position:absolute;inset:0;pointer-events:none;z-index:12;overflow:hidden;container-type:inline-size}
+.execution-marker{position:absolute;border:3px solid #dc9000;border-radius:8px;box-shadow:0 0 0 2px #fff9;box-sizing:border-box;pointer-events:none}
+.execution-marker[style*="width: 0px"]{border:0;box-shadow:none}
+.execution-marker>span{position:absolute;left:0;bottom:auto;max-width:calc(100cqw - 24px);white-space:normal;width:max-content;background:#ffdc73;color:#302300;border:1px solid #ad7100;border-radius:4px;padding:3px 6px;font-size:12px;font-weight:600;line-height:1.2}
+[data-execution-flow] .flow-stable .flow-internal>svg{opacity:1}
+[data-execution-flow] .flow-name-overview{visibility:hidden}
+.execution-marker small{display:block;font-weight:400;margin-top:3px;max-width:320px;white-space:normal}

@@ -19,8 +19,9 @@ export type MenuDraft = { value: Record<string, unknown> | null; problem?: strin
 // A complete authoring attachment awaiting a public runtime binding. It does not
 // require a Player or manufacture a machine just to satisfy the runtime schema.
 export type MapAttachment = { asset: string; backgrounds: [number, number]; collision: number; objects: number };
-export type SceneLayout = { nodes: Record<string, LayoutPoint>; paths: Record<string, LayoutPath>; frames?: Record<string, LayoutSize>; checks?: Record<string, CheckSketch>; triggers?: Record<string, TriggerSketch>; scopeDraft?: ScopeDraft; sharedDraft?: ScopeDraft; spatialDraft?: ScopeDraft; worldDraft?: ScopeDraft; mapAttachment?: MapAttachment; menuDraft?: MenuDraft };
-export type StudioLayout = { version: 1; scenes: Record<string, SceneLayout> };
+export type ObjectCatalog = { types: Record<string, { name: string; artwork: string; base: "player" | "custom" }>; assignments: Record<string, string> };
+export type SceneLayout = { objectCatalog?: ObjectCatalog; nodes: Record<string, LayoutPoint>; paths: Record<string, LayoutPath>; frames?: Record<string, LayoutSize>; checks?: Record<string, CheckSketch>; triggers?: Record<string, TriggerSketch>; scopeDraft?: ScopeDraft; sharedDraft?: ScopeDraft; spatialDraft?: ScopeDraft; worldDraft?: ScopeDraft; mapAttachment?: MapAttachment; menuDraft?: MenuDraft };
+export type StudioLayout = { version: 1; scenes: Record<string, SceneLayout>; mapNames?: Record<string, string> };
 export const STUDIO_LAYOUT_FILE = ".peep-studio-layout.json";
 export const emptyStudioLayout = (): StudioLayout => ({ version: 1, scenes: {} });
 
@@ -46,10 +47,26 @@ function fraction(value: unknown): number {
   return value;
 }
 export function parseStudioLayout(value: unknown): StudioLayout {
-  const root = object(value); keys(root, ["version", "scenes"]);
+  const root = object(value); keys(root, ["version", "scenes", "mapNames"]);
   if (root.version !== 1) throw new Error("Unsupported Studio layout version; the file has not been changed");
+  const mapNames = root.mapNames === undefined ? undefined : Object.fromEntries(entries(root.mapNames).map(([id, name]) => {
+    if (typeof name !== "string" || !name.trim() || name.length > 512) throw new Error("Enter a map name between 1 and 512 characters.");
+    return [id, name.trim()];
+  }));
   const scenes = Object.fromEntries(entries(root.scenes).map(([id, raw]) => {
-    const scene = object(raw); keys(scene, ["nodes", "paths", "frames", "checks", "triggers", "scopeDraft", "sharedDraft", "spatialDraft", "worldDraft", "mapAttachment", "menuDraft"]);
+    const scene = object(raw); keys(scene, ["nodes", "paths", "frames", "checks", "triggers", "scopeDraft", "sharedDraft", "spatialDraft", "worldDraft", "mapAttachment", "menuDraft", "objectCatalog"]);
+    let objectCatalog: ObjectCatalog | undefined;
+    if (scene.objectCatalog !== undefined) {
+      const catalog = object(scene.objectCatalog); keys(catalog, ["types", "assignments"]);
+      object(catalog.types); object(catalog.assignments);
+      if (JSON.stringify(catalog).length > 262144) throw new Error("Object type catalog is too large");
+      for (const raw of Object.values(catalog.types)) {
+        const type = object(raw); keys(type, ["name", "artwork", "base"]);
+        if (typeof type.name !== "string" || !type.name.trim() || typeof type.artwork !== "string" || !["player", "custom"].includes(type.base)) throw new Error("Invalid object type");
+      }
+      if (Object.values(catalog.assignments).some(id => typeof id !== "string")) throw new Error("Invalid object type assignment");
+      objectCatalog = structuredClone(catalog) as ObjectCatalog;
+    }
     let mapAttachment: MapAttachment | undefined;
     if (scene.mapAttachment !== undefined) {
       const map = object(scene.mapAttachment); keys(map, ["asset", "backgrounds", "collision", "objects"]);
@@ -62,8 +79,10 @@ export function parseStudioLayout(value: unknown): StudioLayout {
     let worldDraft: ScopeDraft | undefined;
     if (scene.worldDraft !== undefined) {
       const draft = object(scene.worldDraft); keys(draft, ["value", "problem"]);
-      const value = object(draft.value); keys(value, ["map", "player"]); object(value.map);
+      const value = object(draft.value); keys(value, ["map", "player", "objects", "deleted"]); object(value.map);
       if (value.player !== undefined) object(value.player);
+      if (value.deleted !== undefined && (!Array.isArray(value.deleted) || value.deleted.some((id: unknown) => typeof id !== "string"))) throw new Error("Invalid object deletion identities");
+      if (value.objects !== undefined) for (const [id, entry] of entries(value.objects)) { const placement = object(entry); if (placement.objectId !== id) throw new Error("Invalid object placement identity"); }
       if (JSON.stringify(value).length > 262144 || (draft.problem !== undefined && (typeof draft.problem !== "string" || draft.problem.length > 16384))) throw new Error("Invalid map setup draft");
       worldDraft = structuredClone(draft) as ScopeDraft;
     }
@@ -172,9 +191,13 @@ export function parseStudioLayout(value: unknown): StudioLayout {
       return [key, { signature: p.signature, rails, ...(tokens ? { tokenPositions: tokens } : {}),
         ...(p.targetHandle ? { targetHandle: p.targetHandle } : {}), ...(p.targetSide ? { targetSide: p.targetSide } : {}) } as LayoutPath];
     }));
-    return [id, { nodes, paths, ...(frames ? { frames } : {}), ...(checks ? { checks } : {}), ...(triggers ? { triggers } : {}), ...(scopeDraft ? { scopeDraft } : {}), ...(sharedDraft ? { sharedDraft } : {}), ...(spatialDraft ? { spatialDraft } : {}), ...(worldDraft ? { worldDraft } : {}), ...(mapAttachment ? { mapAttachment } : {}), ...(menuDraft ? { menuDraft } : {}) }];
+    return [id, { nodes, paths, ...(objectCatalog ? { objectCatalog } : {}), ...(frames ? { frames } : {}), ...(checks ? { checks } : {}), ...(triggers ? { triggers } : {}), ...(scopeDraft ? { scopeDraft } : {}), ...(sharedDraft ? { sharedDraft } : {}), ...(spatialDraft ? { spatialDraft } : {}), ...(worldDraft ? { worldDraft } : {}), ...(mapAttachment ? { mapAttachment } : {}), ...(menuDraft ? { menuDraft } : {}) }];
   }));
-  return { version: 1, scenes };
+  return { version: 1, scenes, ...(mapNames ? { mapNames } : {}) };
+}
+
+export function withMapName(layout: StudioLayout, assetId: string, name: unknown): StudioLayout {
+  return parseStudioLayout({ ...layout, mapNames: { ...layout.mapNames, [assetId]: name } });
 }
 
 export async function readStudioLayout(root: string): Promise<StudioLayout> {

@@ -1,9 +1,17 @@
+import {createPortal} from 'react-dom';
+import {DeviceControls} from './DeviceControls';
+import {eightWay} from './inputPolicy';
 import { useEffect, useRef, useState } from "react";
-import { List, Map as MapIcon, Play, Pause, Square } from "lucide-react";
+import { Play, Pause, Square, StepForward, SkipForward, CirclePause, ExternalLink, PanelTop } from "lucide-react";
 import type { Preview } from "./preview";
 import { fromBase64 } from "./runtime";
 import "./EmulatorDock.css";
 import {diagnostics} from './diagnostics';
+import type {DebugMode} from './debugger';
+import type {DocumentResult} from './model';
+import {paintDebugVisual} from './debugVisual';
+import {mapBinding,resourcePath} from './mapAuthoring';
+import {useDebugPresentationClock} from './debugPresentation';
 
 type Panel = {floating:boolean;x:number;y:number;width:number;height:number};
 const panelKey="peep-studio.emulator-panel";
@@ -21,8 +29,9 @@ type Status = {
   reason: string;
 };
 type Props = {
-  liveMap:boolean;
-  toggleLiveMap:()=>void;
+  sceneId?:string;
+  document?:DocumentResult|null;
+  readImage?:(path:string)=>Promise<string>;
   problemCount?:number;
   showProblems?:()=>void;
   preview: Preview | null;
@@ -30,22 +39,30 @@ type Props = {
   running: boolean;
   busy: boolean;
   canRun: boolean;
-  sceneName: string;
-  states: { machine: string; state: string; id: string }[];
   run: () => void;
   pause: () => void;
+  pauseNext: () => void;
+  pauseNextArmed:boolean;
   stop: () => void;
   hide: () => void;
+  joystick?:(source:string|null)=>void;
   input: (source: string, down: boolean) => void;
   held: (source: string) => boolean;
   releaseInputs: () => void;
+  debugStep?:(mode:DebugMode)=>void;
+  debugInputReady?:boolean;
+  debugReleasePending?:boolean;
 };
 
-function Frame({ preview }: { preview: Preview | null }) {
+function Frame({ preview,document:doc,readImage }: Pick<Props,'preview'|'document'|'readImage'>) {
+  const elapsed=useDebugPresentationClock(doc,preview),clockKey=JSON.stringify([...elapsed]);
   const canvas = useRef<HTMLCanvasElement>(null);
   const image=useRef<ImageData|null>(null);
+  const tileCache=useRef(new Map<string,Promise<HTMLImageElement>>());
+  useEffect(()=>{tileCache.current.clear();},[doc?.project_revision]);
   const f=preview?.framebuffer;
   useEffect(() => {
+    let live=true;
     if (!f || !canvas.current) return;
     diagnostics.measure('ui.framebuffer.decodeAndDraw',()=>{
     if(!canvas.current)return;
@@ -68,7 +85,23 @@ function Frame({ preview }: { preview: Preview | null }) {
     context.putImageData(pixels, 0, 0);
     diagnostics.count('framebuffer.devicePaints');
     });
-  }, [f?.data_base64,f?.width,f?.height,f?.row_stride_bytes]);
+    // Prepare map artwork at debugger startup, before a short effect's clock starts.
+    if(doc&&preview?.debugger){
+      const scene=doc.document.scenes.find(s=>s.scene_id===preview.scene?.scene_id)!;
+      const map=doc.document.map_assets?.find(m=>m.asset_id===mapBinding(scene)?.asset_ref);
+      void (async()=>{
+        const tiles:Record<string,HTMLImageElement>={};
+        for(const tile of map?.snapshot.tilesets??[]){
+          const path=resourcePath(map!.source_path,tile.image);let promise=tileCache.current.get(path);
+          if(!promise){if(!readImage)return;promise=readImage(path).then(url=>new Promise<HTMLImageElement>((resolve,reject)=>{const image=new Image();image.onload=()=>resolve(image);image.onerror=()=>reject(Error('Debug artwork unavailable'));image.src=url;}));tileCache.current.set(path,promise);if(tileCache.current.size>32)tileCache.current.delete(tileCache.current.keys().next().value!);}
+          tiles[tile.image]=await promise;
+        }
+        if(!live||!canvas.current)return;
+        paintDebugVisual(canvas.current,doc,preview,tiles,elapsed);
+      })().catch(()=>{if(live)diagnostics.count('debug.visualPreviewFailures');});
+    }
+    return()=>{live=false;};
+  }, [f?.data_base64,f?.width,f?.height,f?.row_stride_bytes,preview?.debugger,doc,clockKey]);
   return (
     <canvas ref={canvas} className="device-frame" aria-label="Device preview" />
   );
@@ -95,19 +128,23 @@ export function EmulatorDock(props: Props) {
     setPanel(constrain(p));
   }
   const end=()=>{drag.current=null;};
-  const [showStates, setShowStates] = useState(false);
   const release = useRef(props.releaseInputs);
   release.current = props.releaseInputs;
   useEffect(() => () => release.current(), []);
+  const stick=useRef<string|null>(null);
+  useEffect(()=>{if(!props.preview||(stick.current&&!props.held(stick.current)))stick.current=null;});
+  const neutralProfile=props.preview?.joystick_input?.profile==='neutral_gesture_v1';
+  function changeStick(source:string|null){if(stick.current===source)return;stick.current=source;props.joystick?.(source);}
   function input(source: string, label: string, className: string) {
     const up = () => {
+      if(source.startsWith("JOY_")&&neutralProfile){changeStick(null);return;}
       if (props.held(source)) props.input(source, false);
     };
     return (
       <button
         key={source}
         className={`device-input ${className}`}
-        disabled={!props.running}
+        disabled={!props.running&&!(props.debugInputReady&&!props.busy)&&!props.held(source)}
         aria-label={
           source.startsWith("JOY_")
             ? `Joystick ${source.slice(4).toLowerCase()}`
@@ -116,14 +153,23 @@ export function EmulatorDock(props: Props) {
         onPointerDown={(event) => {
           if (event.button !== 0) return;
           event.currentTarget.setPointerCapture(event.pointerId);
-          props.input(source, true);
+          if(source.startsWith("JOY_")&&neutralProfile)changeStick(source);else props.input(source, true);
+        }}
+        onPointerMove={event=>{
+          if(!neutralProfile||!source.startsWith('JOY_')||!event.buttons)return;
+          const box=event.currentTarget.parentElement!.getBoundingClientRect(),x=(event.clientX-box.left)/box.width-.5,y=(event.clientY-box.top)/box.height-.5;
+          if(Math.hypot(x,y)<.15){changeStick(null);return;}
+          const sector=Math.round(Math.atan2(y,x)/(Math.PI/4));
+          const names=['RIGHT','DOWN_RIGHT','DOWN','DOWN_LEFT','LEFT','UP_LEFT','UP','UP_RIGHT'];
+          const direction=diagonals?names[(sector+8)%8]:Math.abs(x)>=Math.abs(y)?(x<0?'LEFT':'RIGHT'):(y<0?'UP':'DOWN');
+          changeStick('JOY_'+direction);
         }}
         onPointerUp={up}
         onPointerCancel={up}
         onLostPointerCapture={up}
         onKeyDown={(event) => {
           if ((event.key === " " || event.key === "Enter") && !event.repeat)
-            props.input(source, true);
+            if(source.startsWith("JOY_")&&neutralProfile)changeStick(source);else props.input(source, true);
         }}
         onKeyUp={(event) => {
           if (event.key === " " || event.key === "Enter") up();
@@ -133,8 +179,13 @@ export function EmulatorDock(props: Props) {
       </button>
     );
   }
+  const directionScene=props.document?.document.scenes.find(s=>s.scene_id===(props.preview?.scene?.scene_id??props.sceneId));
+  const diagonals=eightWay(directionScene);
   const paused = props.status.mode === "paused";
-  return (
+  const pending=!!props.preview?.debugger?.next||props.debugReleasePending;
+  const active=props.running||props.pauseNextArmed;
+  const playLabel=active?'Pause':'Play';
+  const content = (
     <section
       className={`device-dock ${panel.floating?"device-floating":""}`}
       style={panel.floating?{left:panel.x,top:panel.y,width:panel.width,height:panel.height}:undefined}
@@ -143,35 +194,30 @@ export function EmulatorDock(props: Props) {
     >
       <header className="device-panel-header" onPointerDown={e=>{if(!(e.target as HTMLElement).closest('button'))begin(e,'move');}} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>
         <div className="device-header-playback">
-          <button title={props.running?'Pause':paused?'Resume':'Run'} aria-label={props.running?'Pause':paused?'Resume':'Run'} disabled={props.busy||!props.canRun} onClick={props.running?props.pause:props.run}>{props.running?<Pause size={16}/>:<Play size={16}/>}</button>
+          <button title={playLabel} aria-label={playLabel} disabled={props.busy||!props.canRun} onClick={active?props.pause:props.run}>{active?<Pause size={16}/>:<Play size={16}/>}</button>
+          <button title="Run until the next input or timer trigger" aria-label="Pause next" aria-pressed={props.pauseNextArmed} disabled={props.busy||!props.preview||!!pending||props.pauseNextArmed} onClick={props.pauseNext}><CirclePause size={16}/></button>
           <button title="Stop" aria-label="Stop" disabled={props.busy||(!props.running&&!paused)} onClick={props.stop}><Square size={16}/></button>
         </div>
-        <span className="device-header-drag"/>
-        <button title="Live map" aria-label="Live map" aria-pressed={props.liveMap} onClick={props.toggleLiveMap}><MapIcon size={16}/></button>
-        <button title="Active States" aria-label="Active States" aria-expanded={showStates} onClick={()=>setShowStates(!showStates)}><List size={16}/></button>
-        <button onClick={()=>setPanel(p=>constrain({...p,floating:!p.floating}))}>{panel.floating?'Dock':'Float'}</button>
+        {props.debugStep&&<>
+          <button title={pending?'Step one logic operation':props.preview?'No pending logic to step':'Pause at Scene entry'} aria-label="Logic step" disabled={props.busy||props.running||!props.canRun||(!!props.preview&&!pending)} onClick={()=>props.debugStep?.('logic')}><StepForward size={16}/></button>
+          <button title="Step to the next State boundary" aria-label="State step" disabled={props.busy||props.running||!pending} onClick={()=>props.debugStep?.('state')}><SkipForward size={16}/></button>
+        </>}
+        <span className="device-header-drag" role="status" title={props.pauseNextArmed?'Running until next trigger':props.running?'Playing':paused?'Paused · time frozen':'Stopped'}>{props.pauseNextArmed?'Armed':props.running?'Playing':paused?'Paused':'Stopped'}</span>
+        <button title={panel.floating?'Dock emulator':'Float emulator'} aria-label={panel.floating?'Dock emulator':'Float emulator'} onClick={()=>setPanel(p=>constrain({...p,floating:!p.floating}))}>{panel.floating?<PanelTop size={16}/>:<ExternalLink size={16}/>}</button>
       </header>
       {panel.floating&&['n','s','e','w','ne','nw','se','sw'].map(edge=><div key={edge} className={`device-resize device-resize-${edge}`} onPointerDown={e=>begin(e,edge)} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}/>)}
       <div className="device-panel-content">
       <div className="device-screen">
-        {props.preview?.framebuffer ? (
-          <Frame preview={props.preview} />
+        {(active || paused) && props.preview?.framebuffer ? (
+          <Frame preview={props.preview} document={props.document} readImage={props.readImage} />
         ) : (
-          <div className="device-placeholder">Stopped</div>
+          <img className="device-frame device-bootscreen" src={`${import.meta.env.BASE_URL}peepshow-bootscreen.png`} alt="Peepshow bootscreen" />
         )}
       </div>
-      <div className="device-controls device-input-strip">
-        <div className="device-directions">
-          {input("JOY_UP","↑","direction-up")}{input("JOY_LEFT","←","direction-left")}{input("JOY_RIGHT","→","direction-right")}{input("JOY_DOWN","↓","direction-down")}
-        </div>
-        <div className="device-center">{input("BUTTON_START","START","start")}</div>
-        <div className="device-buttons">
-          {input("BUTTON_L","L","shoulder left")}{input("BUTTON_R","R","shoulder right")}{input("BUTTON_B","B","face")}{input("BUTTON_A","A","face")}
-        </div>
-      </div>
+      <DeviceControls diagonals={diagonals} input={input} />
       {props.status.mode==='error'&&<div className="device-status" role="alert">{props.status.reason==='Cannot run'?<button onClick={props.showProblems}>Cannot run · {props.problemCount??0} problems</button>:props.status.reason}</div>}
-      {showStates&&<div className="device-state-details"><dl>{props.states.map(state=><div key={state.id}><dt>{state.machine}</dt><dd>{state.state}</dd></div>)}</dl></div>}
       </div>
     </section>
   );
+  return panel.floating?createPortal(content,document.body):content;
 }

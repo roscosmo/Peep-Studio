@@ -106,6 +106,7 @@ export function MapTilePicker({ map, assets, projectPath, tile, stamp, disabled,
       setChosen(next.key); onSheetChange?.(next.key); setError("");
       if (next.assetId) void onUseAsset?.(next.assetId).catch(error => setError(String(error)));
     }}>
+      <option value="">Choose spritesheet…</option>
       {options.map(o => <option key={o.key} value={o.key} disabled={!!o.reason || (!!o.assetId && !o.sheet && !onUseAsset)}>{o.label}{o.reason ? ` — ${o.reason}` : ""}</option>)}
     </select></label>
     {!assets.some(a => a.source_format === "png") && <small>Spritesheets imported in Assets appear here.</small>}

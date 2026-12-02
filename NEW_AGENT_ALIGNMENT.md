@@ -1,11 +1,125 @@
 # Peep Studio new agent alignment
 
+## Emulator and debugger integration principle — 2 December 2026
+
+**Peep Studio's emulator and authoring debugger are an abstraction layer above PeepOS. They must run the same authored program, but Studio may display its execution in a more user-friendly and logical manner.**
+
+PeepOS remains authoritative for program semantics and execution results. Studio owns how authors observe and step through that execution: source-level action highlights, readable values, pause/step controls, and visual or audio presentation of an action's effects. The authoring experience need not reproduce hardware stepping, internal compiler nodes, transaction boundaries or the timing of committed framebuffers.
+
+For example, when a Move has executed in a pending transaction, Studio should show its recorded effect at the Move action step, even if PeepOS commits the framebuffer only when the response finishes. Studio may adapt runtime receipts and map internal checkpoints back to the authored graph. Preserve the raw evidence for diagnostics; distinguish pending presentation from committed state, and clear it appropriately on abort/reset.
+
+This presentation layer must preserve the authored order, conditions, inputs, outcomes and gameplay timing of the same program. It must not invent successful execution, bypass validation, or introduce different game rules. A presentation or trace-format mismatch is Studio integration work, not automatically an OS capability blocker. Escalate only when the execution capability or evidence actually needed is unavailable after checking what Studio can adapt.
+
+
+## Checked movement editor integration — 2 December 2026
+
+The normal App edit transaction now publishes public captured destinations using `movementEditing.ts` / `checkedMovement.ts`. Existing controls project the native graph into the familiar cell-check/Move UI without executing logic. Direct checks and standard three-node reusable grid checks, including project-linked definitions, preserve identity and action order. Affected shared callers publish atomically. No migration on load or Save. Workspace publishing, inline Animated Move setup, history, instant conversion and archive-reopened inspector are covered by `tests/run-checked-movement.cjs`; production build passes. See browser/CHECKED_MOVEMENT_PLAN.md and browser/CHECKED_MOVEMENT_TESTING.md for precise scope.
+
+**Studio authoring-debugger ownership:** the debugger is a Studio presentation/adaptation layer above the emulator. A worker trace formatting mismatch is not a reason to defer authoring-step display to OS. `debugMovementAdapter.ts` maps the pinned checked-action split locations back to authored action indices and adapts successful recorded origin/destination receipts into presentation writes. Raw receipt location/status is retained for diagnostics; no game logic or commit timing is changed. A real-worker test verifies Check -> Set Facing -> Move displays at the action step before commit. Failed/incomplete receipts are not rendered as successful moves. The older OS handoff is historical, not a blocking dependency.
+
+## API168 prefab visibility and persistent appearance — 2 December 2026
+
+Runtime and all 500 imported contract files pin `241ebccbcfecda8f619ed4b5004edffac37967ab`, API168 / protocol 1. Archive SHA-256 verified against the published checksum: `b11f8894c49bece856c1eb42246b4f29e850059a02e5dcdc10b89561269e6f77`. Fresh worker initialization verifies source and contract revisions and captures discovery in `dist-test/debugger/presentation-discovery.json`.
+
+Behaviour actions expose Show / hide object, Set inversion, Set object artwork, Restore object artwork, and Select base artwork / animation. Self and named owned visual bindings replace arbitrary Scene-object targets. Object inspector → Logic → Behaviour attachment → Visual bindings edits each instance's aliases. Callable appearance actions use writable `visual` parameters. One-shot completion callbacks, prefab projectiles and coordinated attacks remain unavailable. Hide is visual-only; no implicit collision, targeting or lifecycle changes.
+
+`tests/browser-api168-appearance.cjs` uses the packaged worker and mounted inspector: two instances share one behaviour; tests cover isolation, Self/named bindings, static frame restore, animation advancement, history, archive reopen, and selector-conflict diagnostics. Direct appearance builds and callable visibility/inversion/frame/clear/static-selection builds pass. A persistent-frame package rebuilds identically after archive reopen. The original Dungeon attack still passes 37 snapshots through 1750 ms. Runtime/snapshot integrity tests: 13 pass. Target capability tests: 2 pass. Production browser build passes.
+
+**Remaining OS dependency:** animation referenced only by `object.select_visual` in a callable flow previews successfully but export fails `PACKAGE_NOT_READY: SMG1: behavior select_visual references unknown animation`. Direct behaviour animation selection builds. A separately authored control with the animation also bound as an object default builds; Studio does not generate that workaround. Exact reproduction and handoff: `browser/API168_APPEARANCE_HANDOFF.md`; project archive and full error in `dist-test/browser/api168-appearance.*`.
+
+Save applied work before reloading Studio to instantiate the new worker. No new Studio hardware or Android qualification. Visibility packages require ISM1 v8 firmware; persistent appearance requires v9.
+
+
+## API166 coordinated-presentation runtime correction — 2 December 2026
+
+Runtime and offline contracts now pin `ec5e27390ef9fdc1997d7e7cb3cbe67cb4ca402a` (API166, protocol 1). ZIP SHA-256 verified against OS release. Fresh worker initialization verifies both source and contract revisions. The unchanged `Peep Studio production tests/Dungeon.peepproj.zip` passes `tests/run-dungeon-attack-probe.cjs`: A press starts Sword, attachment places sword 32 pixels ahead, 50 ms advances pass the former 750 ms failure and continue through 1750 ms, completion returns the controller to Idle. Evidence: `dist-test/debugger/dungeon-attack-probe.json`. No authored workarounds or firmware changes. Browser build and all 10 contract-sync tests pass. Existing browser sessions need a reload to instantiate the updated worker; save applied work first. Android/hardware not newly qualified by Studio.
+
+
+## Machine visibility by Logic layer — 1 December 2026
+
+Only machines with a visible trigger/control on the current layer appear on the Logic canvas. Hide unused machine frames, their State/Entry children and connected edges. All States of a used machine remain available as destinations. This is presentation only: source, wiring and project-tree access remain intact. An empty layer may have no machines on its canvas.
+
+## Fixed gesture exits — 1 December 2026
+
+State controls retain the existing controller arrangement with one icon per source. Each gesture has a fixed, labeled exit beside that control; labels select individual triggers. Physical gestures never become trigger cards. Slot identity depends only on source and gesture, never insertion order, sibling gestures or active layer. State height ignores gesture count and uses the complete non-input route set so layer visibility cannot move existing sockets. Hidden exits retain their positions. Verify with tests/run-browser-gesture-controls.cjs and the muted tests/run-gesture-exits-ui.cjs fixture.
+
+## State input visibility — 1 December 2026
+
+State inspector input icons reuse DeviceControls and EmulatorDock.css exactly as the emulator does. A compact gesture selector switches Press/Short/Long/Release/Repeat
+without changing the active Logic layer. Icons toggle visibility for the selected gesture.
+Each
+icon carries a gesture label: Press, Short, Long, Release or Repeat where the
+pinned input profile permits it. Press means immediate down; Short and Long are
+OS-classified and exclusive, independent of Press. Canvas controls show a small
+gesture badge when needed. Visibility is per State/source/gesture and may include
+several layers sharing the same response. Hiding never deletes wiring or affects
+execution. Existing exclusive layer assignments initialize visibility without
+rewriting source. First use snapshots existing visibility so creating a response
+does not reveal unrelated controls. Metadata supports local history and explicit
+archive Save; the existing batch move remains an explicit move to one layer.
+
+## Logic layers — 1 December 2026
+
+Logic layers are author-defined Studio presentation metadata, scoped to a Scene.
+States, machines, Entry/Go to Scene destinations and their positions remain shared.
+Each trigger has a layer assignment; moving it carries its connected response,
+including actions, checks and flow placements, without rewriting source or wiring.
+Short/Long and cardinal/diagonal triggers may share a layer or be separated freely.
+Existing logic defaults to Main. New triggers and unattached flow/action placements
+join the active layer. Unused controller placeholders default to Main; new
+layers show no inherited buttons or sockets. Clicking an unused control selects
+it and exposes Trigger layer; its per-State placement is editor-only, undoable
+and saved, without creating a response or changing Build readiness. Add response
+explicitly opens authoring for that control. Add Trigger creates an explicit input
+on the active layer. Shared State positions remain unchanged; card height follows visible inputs and trigger rows on the current layer. Hidden gestures must not reserve empty row space.
+A flow placement used on multiple layers appears on each caller's layer. Layer
+removal moves its contents to Main; it never deletes executable logic. Definitions,
+names and membership use local Undo/Redo and explicit archive Save. Active layer
+selection is view state. Follow execution reveals the pending trigger's layer.
+No OS capability or exported package field is added by this feature.
+Layer navigation uses visible, horizontally scrolling tabs with keyboard arrows.
+Rename/remove live under the pencil control; switching tabs preserves shared
+State/machine selection and the camera. Only layer-specific content fades (90 ms
+out, 150 ms in); shared State bodies remain mounted and opaque. Outgoing content
+is inert during the fade. Rapid switching cancels older transitions. Reduced
+motion and debugger locations switch immediately, without delaying execution.
+Triggers support Shift/Ctrl/Cmd-click multi-selection, with a Select multiple
+inspector toggle for modifier-free mouse/touch selection. Selected controls and
+rows use the existing selection outline. The inspector lists the selection and
+moves it to one layer in a single local history entry. Mixed authored responses
+and unused controls are supported; response identities are deduplicated across
+States, while unused controls remain State-specific. Selection is transient and
+moving a batch never rewrites wiring or creates responses.
+
+
+
+## API166 input integration — 1 December 2026
+
+Current contracts/runtime: `59c785e9259576b264fc104021c43a8c08fab2d0`, API166/protocol1. See BROWSER_STUDIO.md current checkpoint. Joystick direction policy and gesture profile are separate Scene settings. New projects select neutral_gesture_v1; existing projects preserve authored profiles. Deleting/recreating States does not change the Scene profile. Buttons use OS button edges, neutral joystick uses OS samples with actual neutral and focus identity. No Studio gesture classifier or threshold settings. Logical injection is a separately labelled debugger facility. The user's Firefox Dungeon was not edited; do not claim hardware acceptance from browser tests.
+
+## API165 integration checkpoint — 30 November 2026
+
+Emulated system time: Logic Debug exposes explicit date/time, Use current time and unavailable-clock controls. No host clock polling. Apply only on an idle paused preview, never during pending work or held/queued input; preserve debugger mode/breakpoints. Show committed and pending time separately. The remembered date is Studio testing metadata, not game source and not automatically applied after startup. API165 reset clears time and rejects an initial `local_time`; see browser/EMULATOR_CLOCK.md for the exact OS dependency. Do not hide that gap by replaying Scene entry or late clock setting.
+
+Runtime and contracts now match `e455c1dd078cadf64286905d5ba9a4101b6a712c` (API165/protocol 1). Read browser/API165_INTEGRATION.md for verified integration and remaining presentation work. Calendar admission and fixed-direction Facing invalidation are corrected in the actual bundled worker. The original action-order audit now executes 72/84 cases with preserved order; missing/stale clear proof remains rejected. Do not silently insert checks, reorder actions or substitute raw coordinate writes. Prefer individual action/context discovery over deprecated aggregates. Same-layer artwork ordering uses native z-order edits with live preview; new gameplay triggers omit START and existing bindings require explicit repair. New timer and checked-destination UI is not yet claimed by this checkpoint.
+
 ## Current browser authoring decisions — 18 November 2026
 
 Read [BROWSER_AUTHORING_PLAN.md](BROWSER_AUTHORING_PLAN.md) before browser implementation. It consolidates the agreed model and API151 audit. For the browser, New supplies Main, one machine and one State; older incremental/desktop defaults below do not override this. Menus remains the name; Scene is the general presentation workspace. Targeting is general interaction tooling, not a combat-only editor. Follow the plan for current priorities and distinguish planned controls from verified capabilities.
 
 
 ## Browser housekeeping ownership — 27–28 November 2026
+
+Flow connection feedback (29 November author correction): the actual Entry,
+check and exit socket faces must respond to hover/drag, independently of the
+boundary movement grip. A held wire highlights its source and actual compatible
+destination socket/check; a rejected destination gets error feedback, not a false
+valid highlight. Preserve the established entry/output colours and geometry.
+Preview and release resolve the same hit target and use the same connection
+validation. Clear feedback on pointer departure, completion, cancellation and
+focus loss. Hover/held feedback is transient: no source, layout/history, Build,
+preview-reset or thumbnail changes. See browser/GRAPH_STYLE.md for automated
+evidence; author acceptance remains separate.
 
 The Scene canvas **View background** is Studio-only viewing metadata. White,
 Black and Map must not send scene.background.set, change map attachment or
@@ -1132,6 +1246,17 @@ See browser/FLOW_LINE_LAYOUT.md and browser/FLOW_AUTHOR_CHECKLIST.md.
 
 ## Directional manual-route correction — 28 November 2026
 
+The author approved drag-to-straighten on 28 November. Drag an outer or internal
+line section near its immediately adjoining parallel section to preview and
+remove the redundant corners on release. Snap within 8 CSS pixels, converted
+through the actual graph/SVG scale. Every move uses the original gesture
+snapshot so continuing past the alignment restores free movement. Never use
+global self-intersection simplification: distant bends, manual crossings and
+the confirmed patrol-route movement must remain intact. Preserve socket
+directions, actions/order, labels, cancellation, one-step history and explicit
+Save/Download/reopen. This is editor layout only and must cause zero runtime
+work; no inspector or palette control is added.
+
 The supplied Dungeon archive reproduced a bottom-output patrol return that
 could not move upward. A fixed socket stem must not clamp or erase the rail
 being dragged. Manual editing, rendering and Save/reopen now preserve authored
@@ -1142,8 +1267,88 @@ patrol transition works on 28 November. Exact-project GUI evidence and the
 remaining separate author checks are recorded in browser/ACTIONS_ON_LINES.md
 and browser/FLOW_AUTHOR_CHECKLIST.md.
 
+## Shared crossings and flow sockets — 28 November 2026
+
+Save/Download validation must accept the editor's own connection identities
+consistently across bends, action positions, endpoint pins and arrow order.
+These keys are opaque Studio metadata, not runtime capability names; do not
+maintain independent feature-prefix allowlists. Preserve exact layout through
+archive creation and initialization, including custom outputs and unfinished
+Go to Scene links. Never delete metadata to make export succeed. Any malformed
+record must identify its Scene, field and key. See browser/STATE_TRANSITIONS.md.
+
+Flow gesture refusals use the existing screen-space status bar, never a panel
+inside the zoomed chart. Clear the notice after four seconds, the next pointer
+interaction, Escape, window blur or leaving editing detail. A rejected socket
+move preserves its previous position and creates no source/layout/history work.
+
+All visible unconnected graph crossings use the shared jump painter, including
+Scene links, outer State/flow routes and expanded internal paths. Use rendered
+curves, deterministic connection identities and theme-aware clearance; retain
+purple data colour and local flow drawing scale. A real join keeps its dot.
+Painting order and transient label visibility must not flip bridge ownership
+when selecting a line or action. Keep decoration out of hit testing and source
+geometry, with bounded weak caches and no runtime requests or idle polling.
+
+Flow boundary entries use active/unused green and exits active/unused red,
+following actual external wiring at every zoom. A return that only finishes its
+response has no invented external self-transition. Explicit self-transitions
+remain visible. Normal behaviour check cards follow the same socket convention.
+This is implementation and automated evidence, pending author verification;
+see browser/GRAPH_STYLE.md and browser/FLOW_AUTHOR_CHECKLIST.md.
+
 
 ## Crash diagnostics and memory investigation — 27 November 2026
+
+29 November update: the author directly observed Firefox memory rise by multiple
+gigabytes during a lag and fall on recovery. Treat this as new correlation evidence,
+separate from the older corrected profiler observation, not allocator attribution.
+The supplied session export confirms up to 20.4 s visible-tab delay and 17.1 s
+input queue delay; its normal event ring had lost the slow calls. Diagnostics capture
+version 2 independently retains the worst and five recent stall episodes, nearby
+operations/resources, preview workload counts and Firefox ErrorEvent fallback
+locations, including bounded crash checkpoints. Save/Download and refresh/reopen
+are required to activate it in an existing session. Lag remains unresolved; no
+allocation stacks or worker-internal timing are available from these measurements.
+See browser/DIAGNOSTICS.md for bounds, verification and browser limitations.
+
+Later 29 November, the author's 19:06 Firefox profile confirms collector work in
+the actual Studio content process: 89.97% of page-thread samples contain cycle
+collection, a completed CC visits 72.65 million GC-managed nodes, and major GC
+reports a 4.27 GB post-collection JS heap. The PeepOS worker is waiting throughout.
+The interrupted JS stack is React Flow node dragging; this is not allocator or
+retaining-path attribution. The later blank window has no confirmed crash reason
+in this capture. Read browser/SESSION_PERFORMANCE.md's profile section and the
+sanitized dist-test/browser/firefox-freeze-profile-summary.json before treating
+earlier negative reproductions as representative of the affected session.
+
+The subsequent source investigation reproduced a graph callback retention chain
+in the actual LogicCanvas and Scene flow component functions: node.data callbacks
+retained a rendering scope containing the preceding nodes array, recursively
+keeping old layouts and documents alive. Builders now run outside that scope and
+local helpers use a stable latest-callback bridge. Headless 300-update probes
+retain one layout/document generation instead of 300, and release them on modeled
+unmount; they do not clear or truncate project history. See the repair section in
+browser/SESSION_PERFORMANCE.md for exact measurements, heap path and limits.
+Activate with Save/Download, browser refresh and saved-project reopen. Full author
+Firefox-session acceptance is still separate from this measured leak repair.
+
+30 November correction: the author confirms multiple browser/session reloads
+since the earlier debugged session. Do not dismiss the 09:33 follow-up profile as
+an old unrefreshed session; that was the agent's misinterpretation. Collector
+overload recurred (74.1 million GC-managed nodes visited; 4.25 GB post-GC JS heap).
+Earlier emulator playback remains a candidate despite the worker being idle in
+the capture. Isolated 5,000-update client/emulator probes do not reproduce growing
+snapshot counts. The subsequently supplied 600 MB Firefox heap snapshot identifies
+1,848,696 native timing-detail roots: sampled paths retain devtools property-row
+arrays and formatted strings, matching React 19.2.8 development Performance
+Tracks. Studio now clears new React measure batches through one shared native
+observer, with numeric cleanup status/counters in Diagnostics. Actual Firefox
+React and native Node WeakRef tests verify cleanup; full browser tests/build pass.
+Save/Download then refresh/reopen is required to release the old native buffer.
+This complements the real callback/history repairs; do not dismiss recurrence as
+an old page or claim full author long-session acceptance. Read the affected-heap
+section of browser/SESSION_PERFORMANCE.md and keep diagnostic payloads bounded.
 
 The author reports lag across all workspaces after the browser has been open for
 more than 30 minutes, persisting after preview stops. The later correction
@@ -1174,3 +1379,81 @@ Do not reintroduce full artwork serialization/cloning into ordinary layout edits
 See browser/SESSION_PERFORMANCE.md for measured evidence and qualification limits.
 The original long-session author experience still needs verification; short or
 accelerated tests are not a substitute for more than 30 minutes of actual uptime.
+
+## Emulator stepping — author correction, 29 November 2026
+
+Debugging uses the existing emulator inputs. Keep Logic Step and State Step compact
+in its playback header, reuse Play for Continue, and show the OS execution location
+on the Logic canvas. The separate debug input/event selectors, raw trace/value
+panel and host-receipt console were rejected and removed. Do not reintroduce them.
+Mark the next operation distinctly from committed active States, using returned
+route/node/action identities and existing flow publication mappings. Keep canvas
+layout and source unchanged. Retain only the release belonging to an admitted
+physical press for explicit stepping; do not queue extra presses or retag releases
+after focus changes. See browser/DEBUGGER.md for current implementation and tests.
+
+The author explicitly permits Studio-only SFX audition during debugging. Play a
+cue after the OS reports its SFX action executed; suppress its later committed
+copy. Do not request an OS feature for this presentation behaviour. Earlier
+prohibitions on diagnostic audio copies do not apply to this approved debug-only
+audition. Do not change normal Run timing, source or the OS's transaction rules.
+Inspection must not replay sound; abort/rollback cannot undo sound already heard.
+
+The author also authorizes Studio-only visual stepping for Move and Set Facing.
+Use successful recorded action results to draw a temporary authoring preview;
+do not treat the absence of a pending backend framebuffer as an editor blocker.
+Keep source, execution and committed snapshots unchanged. Clear the temporary
+image on abort/Stop and replace it at commit. Gameplay time remains frozen during
+these action previews; do not invent evaluation results.
+
+The author extends this requirement to all available actions. Visual actions show
+their effects at their own step; nonvisual writes, timer operations and sends show
+compact applied results on the existing Logic marker, not a separate debug console.
+Explicit clips/effects may use a finite Studio drawing clock while gameplay stays
+paused. Repeated inspection must not restart it; Stop/abort/commit must cancel it.
+Do not treat absent partial frame publication as an editor-feature blocker.
+
+## Unified emulator playback — 29 November 2026
+
+Play, Pause and debugger stepping share the same live preview. Pause opens Logic
+inspection without reset; Play completes the paused response and resumes from
+its resulting state. Keep compact step controls beside playback, using the real
+emulator inputs. No separate Debug start or Continue workflow. This is Studio
+host orchestration of the existing public preview/debug API, not a backend change.
+
+Pause and Pause next are separate controls (author clarification, 29 November).
+Global Pause freezes immediately for inspection, including idle State clocks.
+Pause next continues actual-time playback until input or a timer produces logic,
+then disarms and freezes before execution. Pause cancels an armed Pause next.
+Show the playback state explicitly. Disable both step buttons without pending
+work; Logic Step from stopped may start at Scene entry. Paused emulator inputs
+may queue work for stepping. No idle step ticks or speculative time jumps.
+RTC integration is deferred to the upcoming API bundle at the author's request.
+
+Emulator dock cleanup (29 November): Live map belongs in Map workspace controls.
+Remove the limited Active States dock dropdown. Runtime inspection belongs in
+the Logic inspector's Debug view, with all machines/behaviour instances, scoped
+variables and instance properties. Distinguish committed and current-step data;
+read actual preview evidence without re-evaluating actions or mutating source.
+
+Debug objects (29 November): include machine-controlled map objects such as the
+player, not only behaviour instances. Display coordinates in map cells using
+the actual per-axis cell dimensions, retain fractional cells, and show Facing
+as named directions only for semantic Facing bindings. Raw values may remain
+in tooltips. Distinguish runtime coordinates from displayed artwork positions;
+never substitute authored initial properties for unreported current values.
+
+Action-order audit (29 November): see browser/ACTION_ORDER_AUDIT.md. API159
+06d9e76c preserves the tested emitted orders but rejects fixed Clear Down ->
+Facing -> checked Move, and checked Move before its clear check. These remain
+OS dependencies; do not reorder user actions, insert implicit checks or replace
+checked moves with raw writes. The author requires checks to observe state at
+their authored execution point. Studio now reports public execution issues
+before audio preparation. A no-op reusable call did preserve a check in this
+bundle; do not repeat the earlier blanket claim that every call invalidates it.
+
+## Workspace return memory — 1 December 2026
+
+Workspace navigation must not discard unapplied attack/projectile setup or artwork import configuration. The browser uses project-scoped session memory for those drafts, Assets tab/zoom/selection, Map creation and editing choices, and Scene placement view/options. Workspace tabs restore the workspace's selected item and Scene; switching no longer resets Logic/Scene tools. Pointer gestures and running previews are not retained as drafts. Memory is replaced when a different project opens. This is session retention, not autosave: Apply and explicit Save remain separate, and these uncommitted forms are not persisted through browser reload. Regression: tests/run-attack-form-ui.cjs unmounts the full inspector, returns, verifies draft/placement retention and tests project replacement clears drafts.
+
+Movement display regression: App active Scene must come from the already projected displayDoc. Rebuilding workspaceScene without project.flowchart_definitions leaves linked captured actions unrecognized (Choose object). Actual App archive-import/canvas/inspector/instant-conversion/Undo/workspace-return regression is now in tests/browser-movement-editor.cjs.

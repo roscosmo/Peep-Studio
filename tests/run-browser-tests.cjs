@@ -22,7 +22,12 @@ function run(executable, args) {
   await require("../scripts/install-browser-runtime.cjs").verify();
   await run(process.execPath, ['tests/run-browser-scene-tests.cjs']);
   await run(process.execPath, ['tests/run-browser-condition-tests.cjs']);
-  await run(process.execPath, ["--test", "tests/browser-diagnostics.test.cjs"]);
+  await run(process.execPath, ["--test", "tests/browser-diagnostics.test.cjs", "tests/browser-crash-diagnostics.test.cjs"]);
+  await run(process.execPath, ["tests/run-browser-stall-transport-tests.cjs"]);
+  await run(process.execPath, ["--expose-gc", "tests/run-graph-retention.cjs", "--assert"]);
+  await run(process.execPath, ["--expose-gc", "tests/run-graph-retention.cjs", "--overview", "--assert"]);
+  await run(process.execPath, ["--expose-gc", "tests/run-preview-retention.cjs"]);
+  await run(process.execPath, ["--expose-gc", "tests/run-react-timing-retention.cjs"]);
   await run(process.execPath, ["--test", "tests/browser-target-capabilities.test.cjs"]);
   await run(process.execPath, ["--test", "tests/browser-watcher.test.mjs"]);
   // Compile the browser import graph with Vite, as the application does. Keep

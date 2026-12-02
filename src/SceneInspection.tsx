@@ -128,6 +128,7 @@ export function SceneToolIcon({ name, className = "" }: { name: SceneToolIconNam
 }
 
 export type SceneSelection =
+  | { kind: "sceneEntry" }
   | { kind: "project" }
   | { kind: "scene" }
   | { kind: "sceneExit"; id: string }
@@ -2734,6 +2735,8 @@ function sameNodeSet(left: Node[], right: Node[]) {
 const NO_MOVABLE_TIMER_TYPES: readonly string[] = [];
 
 export function StateGraphView({
+  canCreateMachine = false,
+  onCreateMachine,
   timerTypes = [],
   onRequestTimer,
   scene,
@@ -2772,6 +2775,8 @@ export function StateGraphView({
   physicalEventKinds: StateTriggerEventKind[];
   peepOSTriggers: PeepOSTriggerCapability[];
   timerTypes?: string[];
+  canCreateMachine?: boolean;
+  onCreateMachine?: (name: string) => Promise<boolean>;
   onRequestTimer?: (stateId: string, eventType: string) => void;
   onSelect: (selection: SceneSelection) => void;
   onSelectBackground?: () => void;
@@ -2819,6 +2824,8 @@ export function StateGraphView({
   canConnectScenes?: boolean;
 }) {
   const graph = useMemo(() => buildStateGraphModel(scene, editor), [editor, scene]);
+  const [machineForm, setMachineForm] = useState(false);
+  const [machineName, setMachineName] = useState("");
   const flowRef = useRef<ReactFlowInstance | null>(null);
   const didInitialFit = useRef(false);
   const [initialFitComplete, setInitialFitComplete] = useState(false);
@@ -3437,6 +3444,7 @@ export function StateGraphView({
         reconnectable: "target" as const,
         selectable: canEditEntry,
         focusable: canEditEntry,
+        selected: selected.kind === "sceneEntry",
         data: {
           tone: "green",
           targetHandle: graph.entryEdge.targetHandle,
@@ -3446,7 +3454,7 @@ export function StateGraphView({
             point: stateEntryPortPoint({ ...(positionById.get(node.id) ?? node), platformOutputCount: node.platformOutputCount }, port.handle, port.side),
           }))),
           canEdit: canEditEntry,
-          onSelectRoute: () => onSelect({ kind: "scene" }),
+          onSelectRoute: () => onSelect({ kind: "sceneEntry" }),
           onSetEntryTarget: (stateId: string, handle: StateGraphEntryHandle, side: StateGraphEntrySide) => {
             if (scene !== null) {
               onSetEntryConnection(scene.scene_id, stateId, handle, side);
@@ -3535,7 +3543,7 @@ export function StateGraphView({
           return;
         }
         if (edge.data?.route_id === undefined) {
-          onSelect({ kind: "scene" });
+          onSelect({ kind: "sceneEntry" });
           return;
         }
         onSelect({
@@ -3660,6 +3668,12 @@ export function StateGraphView({
         </Panel>
       )}
       <Panel position="top-left" className="state-graph-toolbar">
+        {onCreateMachine && <button className="button secondary" type="button" title="New machine" aria-label="New machine" disabled={!canCreateMachine}
+          onClick={() => { setMachineName(""); setMachineForm(true); }}><Network size={24} /><span className="sr-only">New machine</span></button>}
+        {machineForm && <form className="scene-flow-tool-popover" onSubmit={event => {
+          event.preventDefault(); if (canCreateMachine && machineName.trim()) void onCreateMachine?.(machineName.trim()).then(ok => { if (ok) setMachineForm(false); });
+        }}><strong>New machine</strong><label>Name<input autoFocus aria-label="New machine name" maxLength={96} value={machineName} onChange={event => setMachineName(event.target.value)} /></label>
+          <button type="submit" disabled={!canCreateMachine || !machineName.trim()}>Create</button><button type="button" onClick={() => setMachineForm(false)}>Cancel</button></form>}
         <button
           className="button secondary"
           disabled={!canCreateState}
@@ -3794,6 +3808,7 @@ const NO_READ_ONLY_SCENES: string[] = [];
 
 export function SceneFlowView({
   scenes,
+  projectOpen = scenes.length > 0,
   entrySceneId,
   thumbnails,
   editor,
@@ -3828,6 +3843,7 @@ export function SceneFlowView({
   readOnlySceneIds = NO_READ_ONLY_SCENES,
 }: {
   scenes: SceneDocument[];
+  projectOpen?: boolean;
   entrySceneId: string | null;
   thumbnails: Record<string, Framebuffer>;
   editor?: ProjectEditorData;
@@ -3934,6 +3950,18 @@ export function SceneFlowView({
     [canEdit, readOnlySceneIds, graph.nodes, graph.packageEntry, graph.references, onDeleteLegacyRoute, onDeleteSceneExit, onSelectPackageEntry, onSelectScene, onSelectSceneExit, onSelectSceneReference, onSelectSceneRoute, packageEntrySelected, scenes, selectedReferenceId, selectedRouteId, selectedSceneExitId, selectedSceneId, thumbnails],
   );
   const [nodes, setNodes] = useState<Node[]>(baseNodes);
+  useEffect(() => {
+    if (nodes.length === 0) {
+      didInitialFit.current = false;
+      setInitialFitComplete(true);
+    } else if (flowRef.current && !didInitialFit.current) {
+      didInitialFit.current = true;
+      const frame = window.requestAnimationFrame(() => {
+        void flowRef.current?.fitView({ padding: 0.28, maxZoom: 1 }).then(() => setInitialFitComplete(true));
+      });
+      return () => window.cancelAnimationFrame(frame);
+    }
+  }, [nodes.length]);
   useEffect(() => {
     setNodes((current) => {
       if (sameNodeSet(current, baseNodes)) {
@@ -4152,7 +4180,7 @@ export function SceneFlowView({
   ];
   const debugText = debugLines.join("\n");
 
-  if (scenes.length === 0) {
+  if (!projectOpen) {
     return (
       <div className="graph-empty">
         <Network size={22} aria-hidden="true" />
@@ -4171,6 +4199,10 @@ export function SceneFlowView({
       fitViewOptions={{ padding: 0.28, maxZoom: 1 }}
       onInit={(instance) => {
         flowRef.current = instance;
+        if (nodes.length === 0) {
+          setInitialFitComplete(true);
+          return;
+        }
         if (!didInitialFit.current) {
           didInitialFit.current = true;
           window.requestAnimationFrame(() => {
@@ -4227,6 +4259,7 @@ export function SceneFlowView({
       proOptions={{ hideAttribution: true }}
     >
       <Background gap={18} size={1} />
+      {scenes.length === 0 && <Panel position="top-center"><p>No Scenes yet. Use the New scene palette tool to create one.</p></Panel>}
       <GraphMiniMap
         nodes={[
           ...(graph.packageEntry === undefined ? [] : [graph.packageEntry]),
@@ -4254,7 +4287,7 @@ export function SceneFlowView({
           <button
             className={paletteTool === "reference" ? "active" : ""}
             type="button"
-            disabled={!canEdit}
+            disabled={!canEdit || scenes.length === 0}
             title="Add Go To reference"
             aria-label="Add Go To reference"
             onClick={() => setPaletteTool((current) => current === "reference" ? null : "reference")}
@@ -4601,6 +4634,7 @@ function SceneNodeInspector({
 }
 
 export function SceneAuthoringInspector({
+  allowEntryDeletion = false,
   canConnectScenes = false,
   sceneExitActionKinds = ["play_sfx"],
   routeActionKinds = [],
@@ -4646,6 +4680,7 @@ export function SceneAuthoringInspector({
   canEdit,
   canPreview,
 }: {
+  allowEntryDeletion?: boolean;
   scene: SceneDocument | null;
   scenes: SceneDocument[];
   editor?: ProjectEditorData;
@@ -4740,6 +4775,7 @@ export function SceneAuthoringInspector({
     <>
       {state !== null && scene !== null && (
         <StateInspector
+          allowEntryDeletion={allowEntryDeletion}
           sceneObjectCount={sceneObjects ? scene.objects?.length ?? 0 : undefined}
           canRename={stateCommandAllowed?.("state.rename")}
           canSetEntry={stateCommandAllowed?.("state.set_entry")}
@@ -5240,6 +5276,7 @@ function VariableRangeFields({
 }
 
 function StateInspector({
+  allowEntryDeletion = false,
   sceneObjectCount,
   sceneId,
   state,
@@ -5257,6 +5294,7 @@ function StateInspector({
   canSetEntry = canEdit,
   canDelete = canEdit,
 }: {
+  allowEntryDeletion?: boolean;
   sceneId: string;
   state: StateRecord;
   sceneObjectCount?: number;
@@ -5369,7 +5407,7 @@ function StateInspector({
         </button>
         <button
           className="button state-delete-button"
-          disabled={!canDelete || isEntry}
+          disabled={!canDelete || (isEntry && !allowEntryDeletion)}
           title="Delete selected state"
           type="button"
           onClick={() => void onDeleteState(sceneId, state.state_id)}

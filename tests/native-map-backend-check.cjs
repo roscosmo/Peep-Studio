@@ -1,8 +1,9 @@
+const { deleteMachineEdit } = require('../dist-test/src/deleteMachine');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const { AuthoringSidecar } = require('../dist-electron/authoringSidecar');
 const { StudioProjectSession } = require('../dist-electron/studioProjectSession');
-const { openDungeonProgress, openDungeonProgressWithBackend } = require('../dist-electron/dungeonProgress');
+const { openDungeonProgress } = require('../dist-electron/dungeonProgress');
 const { synchronizeDrafts } = require('../dist-test/src/synchronizeDrafts');
 const { newPlayer, supportsWorldSetupCommand, deletePlacedPlayerCommands } = require('../dist-test/src/mapSetup');
 const { mapAttachmentLayout } = require('../dist-test/src/mapAttachment');
@@ -25,6 +26,12 @@ const session = new StudioProjectSession((op, params) => {
   return backend.requestResult(op, params);
 });
 const studioRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-native-map-'));
+// This suite covers existing legacy projects. The API114 shortcut has its own
+// standalone-map-backend-check suite and must not turn these fixtures incremental.
+const openLegacyProgress = root => openDungeonProgress(root, async path => {
+  const result = await backend.requestResult('project.create', { path, scene_schema_version: 2 });
+  if (!result.ok) throw Error(JSON.stringify(result.error));
+});
 let current, hello, projectPath;
 async function call(op, params = {}) {
   const response = await session.request(op, { ...(current && !['service.hello', 'project.create', 'project.load'].includes(op) ? { project_revision: current.project_revision } : {}), ...params });
@@ -39,7 +46,7 @@ async function edit(change) { return call('studio.map.edit', { ...params(), asse
 function sourceMatches() { assert.deepEqual(JSON.parse(fs.readFileSync(path.join(projectPath, map().source_path))), map().snapshot); }
 (async () => { try {
   hello = await call('service.hello');
-  const opened = await openDungeonProgressWithBackend(studioRoot, firmwareRoot);
+  const opened = await openLegacyProgress(studioRoot);
   projectPath = opened.path; assert(opened.created);
   await call('project.load', { path: projectPath });
   assert.equal(current.document.map_assets?.length ?? 0, 0);
@@ -73,16 +80,31 @@ function sourceMatches() { assert.deepEqual(JSON.parse(fs.readFileSync(path.join
   const draftMap = structuredClone(current.studio_layout.scenes[scene().scene_id].mapAttachment);
   async function syncSetup(value) {
     const sceneId = scene().scene_id;
-    current = await synchronizeDrafts(current, sceneId, { ...current.studio_layout.scenes[sceneId], worldDraft: { value } }, {
+    current = await synchronizeDrafts(current, sceneId, { ...current.studio_layout.scenes[sceneId], worldDraft: { value: value.player ? { map: value.map, objects: { [value.player.objectId]: value.player } } : value } }, {
       apply: p => call('project.apply_commands', p), layout: p => call('studio.layout.set', p),
       supports: (s, kind) => supportsWorldSetupCommand(hello, s.scene_capabilities[sceneId], kind),
     });
   }
   await syncSetup({ map: draftMap, player: { ...newPlayer(scene(), map()), x: 64, y: 64 } });
-  assert(current.studio_layout.scenes[scene().scene_id].worldDraft.value.player);
+  assert(current.studio_layout.scenes[scene().scene_id].worldDraft.value.objects);
+  const firstObject = Object.values(current.studio_layout.scenes[scene().scene_id].worldDraft.value.objects)[0];
+  const secondObject = { ...firstObject, objectId: 'object_2', entityId: 2, name: 'Second', x: 96 };
+  await syncSetup({ map: draftMap, objects: { [firstObject.objectId]: firstObject, object_2: secondObject } });
+  await call('project.save'); await call('project.load', { path: projectPath });
+  assert.equal(Object.keys(current.studio_layout.scenes[scene().scene_id].worldDraft.value.objects).length, 2);
+  assert(!scene().machine_logic, 'unconfigured objects must not create machines');
+  await syncSetup({ map: draftMap, objects: { object_2: { ...secondObject, x: 128 } } });
+  const thirdObject = { ...secondObject, objectId: 'object_3', entityId: 3, name: 'Third' };
+  await syncSetup({ map: draftMap, objects: { object_2: { ...secondObject, x: 128 }, object_3: thirdObject } });
+  await call('project.undo');
+  assert.equal(Object.keys(current.studio_layout.scenes[scene().scene_id].worldDraft.value.objects).length, 1);
+  await call('project.redo'); await call('project.save'); await call('project.load', { path: projectPath });
+  assert.equal(current.studio_layout.scenes[scene().scene_id].worldDraft.value.objects.object_2.x, 128);
+  assert(!scene().machine_logic);
+  console.log('Multiple incomplete objects: independent move/delete/replacement, undo/redo, save/reopen, no implicit machines passed.');
   await syncSetup({ map: draftMap });
   assert(!current.studio_layout.scenes[scene().scene_id].worldDraft);
-  await call('project.undo'); assert(current.studio_layout.scenes[scene().scene_id].worldDraft.value.player);
+  await call('project.undo'); assert(current.studio_layout.scenes[scene().scene_id].worldDraft.value.objects);
   await call('project.redo'); assert(!current.studio_layout.scenes[scene().scene_id].worldDraft);
   await call('project.save'); await call('project.load', { path: projectPath });
   assert(!current.studio_layout.scenes[scene().scene_id].worldDraft);
@@ -98,9 +120,9 @@ function sourceMatches() { assert.deepEqual(JSON.parse(fs.readFileSync(path.join
     source_path: path.posix.join(path.posix.dirname(map().source_path), 'tiles-32.png'),
     frames: [{ frame_id: 'player_frame', pivot_x: 0, pivot_y: 0, source_rect: { x: 32, y: 0, width: 32, height: 32 } }] } }] });
   const value = { map: structuredClone(current.studio_layout.scenes[scene().scene_id].mapAttachment) };
-  value.player = { ...newPlayer(scene(), map()), x: 64, y: 64, artwork: 'frame:player_frame', follow: true };
+  value.player = { ...newPlayer(scene(), map()), owner: "new", x: 64, y: 64, artwork: 'frame:player_frame', follow: true };
   const id = scene().scene_id;
-  current = await synchronizeDrafts(current, id, { ...current.studio_layout.scenes[id], worldDraft: { value } }, {
+  current = await synchronizeDrafts(current, id, { ...current.studio_layout.scenes[id], worldDraft: { value: value.player ? { map: value.map, objects: { [value.player.objectId]: value.player } } : value } }, {
     apply: p => call('project.apply_commands', p), layout: p => call('studio.layout.set', p),
     supports: (s, kind) => supportsWorldSetupCommand(hello, s.scene_capabilities[id], kind),
   });
@@ -109,13 +131,29 @@ function sourceMatches() { assert.deepEqual(JSON.parse(fs.readFileSync(path.join
   await edit({ kind: 'resize', width: 20, height: 16, tileSize: 16 });
   assert.equal(scene().machine_logic.map_scene.cell_width, 16); sourceMatches();
   await call('project.undo'); assert.equal(scene().machine_logic.map_scene.cell_width, 32); sourceMatches();
+  const protectedMap = structuredClone(scene().machine_logic.map_scene);
+  const protectedObjects = structuredClone(scene().objects);
+  const spare = createMachineCommands(scene(), current.document, 'Disposable test machine', { x: 100, y: 100 });
+  await call('project.apply_commands', { commands: spare.commands });
+  const removal = deleteMachineEdit(scene(), current.studio_layout.scenes[scene().scene_id], spare.machineId);
+  await call('project.apply_commands', { commands: removal.commands, studio_layout_edit: { scene_id: scene().scene_id, layout_revision: current.studio_layout_revision, layout: removal.layout } });
+  assert.deepEqual(scene().machine_logic.map_scene, protectedMap);
+  assert.deepEqual(scene().objects, protectedObjects);
+  await call('project.undo'); assert(scene().machine_logic.machines.some(m => m.machine_id === spare.machineId));
+  await call('project.redo'); assert(!scene().machine_logic.machines.some(m => m.machine_id === spare.machineId));
+  await call('project.save'); await call('project.load', { path: projectPath });
+  assert.deepEqual(scene().machine_logic.map_scene, protectedMap);
+  assert.deepEqual(scene().objects, protectedObjects);
+  assert(current.studio_layout.scenes[scene().scene_id].mapAttachment);
+  assert.throws(() => deleteMachineEdit(scene(), current.studio_layout.scenes[scene().scene_id], scene().machine_logic.machines[0].machine_id), /at least one machine/);
+  console.log('Selected machine deletion: public transaction, independent map attachment, preserved objects, undo/redo and save/reopen passed.');
   const complete = structuredClone(current.document);
   await call('project.save'); await call('project.load', { path: projectPath });
   assert.deepEqual(current.document, complete);
   const preview = await call('project.preview_reset', { scene_id: id });
   assert.equal(preview.machine_execution?.rejection, null); assert(preview.world); assert(preview.framebuffer);
   assert(preview.objects.some(o => o.object_id === value.player.objectId));
-  await call('project.apply_commands', { commands: deletePlacedPlayerCommands(scene(), value.player.objectId) });
+  await syncSetup({ map: value.map, objects: { [value.player.objectId]: { ...value.player, x: 96 } }, deleted: [value.player.objectId] });
   assert.equal(scene().objects.length, 0);
   assert.equal(scene().machine_logic.machines.length, complete.scenes[0].machine_logic.machines.length);
   assert.deepEqual(map().snapshot, complete.map_assets[0].snapshot);
@@ -144,14 +182,14 @@ function sourceMatches() { assert.deepEqual(JSON.parse(fs.readFileSync(path.join
   const incomplete = { ...newPlayer(scene(), current.document.map_assets[1]), x: 64, y: 64 };
   await syncSetup({ map: { ...draftMap, asset: 'imported_room' }, player: incomplete });
   assert.equal(scene().machine_logic.map_scene.asset_ref, 'imported_room');
-  assert.deepEqual(current.studio_layout.scenes[id].worldDraft.value.player, incomplete);
-  assert.match(current.studio_layout.scenes[id].worldDraft.problem, /artwork/);
+  assert.deepEqual(current.studio_layout.scenes[id].worldDraft.value.objects[incomplete.objectId], incomplete);
+  assert.match(current.studio_layout.scenes[id].worldDraft.problem, /artwork|machine/);
   assert.equal(scene().objects.length, 0);
   await call('project.undo'); assert.equal(scene().machine_logic.map_scene.asset_ref, draftMap.asset);
   await call('project.redo'); assert.equal(scene().machine_logic.map_scene.asset_ref, 'imported_room');
   await call('project.save'); await call('project.load', { path: projectPath });
   assert.equal(scene().machine_logic.map_scene.asset_ref, 'imported_room');
-  assert.deepEqual(current.studio_layout.scenes[id].worldDraft.value.player, incomplete);
+  assert.deepEqual(current.studio_layout.scenes[id].worldDraft.value.objects[incomplete.objectId], incomplete);
   console.log('Independent map-only public transaction with incomplete Player, undo/redo and reopen passed.');
   // Reproduce the user's saved progress: native 16px terrain + a Player without
   // artwork, then attach imported 32px terrain. No gameplay machine exists yet.
@@ -172,7 +210,7 @@ function sourceMatches() { assert.deepEqual(JSON.parse(fs.readFileSync(path.join
   await syncSetup({ map: replacement, player: draftPlayer });
   const sid = scene().scene_id;
   assert.deepEqual(current.studio_layout.scenes[sid].mapAttachment, replacement);
-  assert.deepEqual(current.studio_layout.scenes[sid].worldDraft.value.player, draftPlayer);
+  assert.deepEqual(current.studio_layout.scenes[sid].worldDraft.value.objects[draftPlayer.objectId], draftPlayer);
   assert.equal(current.document.map_assets.find(m => m.asset_id === 'terrain').snapshot.tilewidth, 32);
   assert.equal(current.document.map_assets.find(m => m.asset_id === originalMap.asset).snapshot.tilewidth, 16);
   assert(!scene().machine_logic); assert.equal(scene().objects.length, 0);
@@ -180,7 +218,7 @@ function sourceMatches() { assert.deepEqual(JSON.parse(fs.readFileSync(path.join
   await call('project.redo');
   await call('project.save'); await call('project.load', { path: projectPath });
   assert.deepEqual(current.studio_layout.scenes[sid].mapAttachment, replacement);
-  assert.deepEqual(current.studio_layout.scenes[sid].worldDraft.value.player, draftPlayer);
+  assert.deepEqual(current.studio_layout.scenes[sid].worldDraft.value.objects[draftPlayer.objectId], draftPlayer);
   const blockedDraft = await session.request('project.preview_reset', { project_revision: current.project_revision, scene_id: sid });
   assert(!blockedDraft.ok, 'the unfinished Player must still be diagnosed at Run');
   await syncSetup({ map: replacement });
@@ -322,7 +360,7 @@ function sourceMatches() { assert.deepEqual(JSON.parse(fs.readFileSync(path.join
   {
   const lifecycleRoot = path.join(studioRoot, 'map-lifecycle');
   fs.mkdirSync(lifecycleRoot);
-  projectPath = (await openDungeonProgressWithBackend(lifecycleRoot, firmwareRoot)).path;
+  projectPath = (await openLegacyProgress(lifecycleRoot)).path;
   await call('project.load', { path: projectPath });
   await call('studio.map.create', params());
   const deletedMap = structuredClone(map());
@@ -339,7 +377,7 @@ function sourceMatches() { assert.deepEqual(JSON.parse(fs.readFileSync(path.join
   assert.equal(current.document.map_assets.length, 0);
   assert(!sceneLayout().mapAttachment);
   assert.equal(sceneLayout().worldDraft.value.map.asset, '');
-  assert.deepEqual(sceneLayout().worldDraft.value.player, draftPlayer);
+  assert.deepEqual(sceneLayout().worldDraft.value.objects[draftPlayer.objectId], draftPlayer);
   await call('project.undo');
   assert.deepEqual(current.studio_layout, beforeDelete); assert.deepEqual(map(), deletedMap); sourceMatches();
   await call('project.redo');
@@ -350,7 +388,7 @@ function sourceMatches() { assert.deepEqual(JSON.parse(fs.readFileSync(path.join
   assert.notEqual(map().asset_id, deletedMap.asset_id, 'retained source files are never overwritten');
   assert.equal(sceneLayout().worldDraft.value.map.asset, map().asset_id);
   assert.equal(sceneLayout().mapAttachment.asset, map().asset_id);
-  assert.deepEqual(sceneLayout().worldDraft.value.player, draftPlayer);
+  assert.deepEqual(sceneLayout().worldDraft.value.objects[draftPlayer.objectId], draftPlayer);
   assert(!sceneLayout().worldDraft.problem, 'old missing-map diagnostic must not survive replacement');
   const replacement = structuredClone(current.document), replacementLayout = structuredClone(current.studio_layout);
   await call('project.undo'); assert.equal(current.document.map_assets.length, 0); assert.deepEqual(current.studio_layout, afterDelete);
@@ -367,16 +405,16 @@ function sourceMatches() { assert.deepEqual(JSON.parse(fs.readFileSync(path.join
   assert.equal(current.document.map_assets.length, 0);
   assert(!sceneLayout().mapAttachment, 'reopening removes the stale attachment immediately');
   assert.equal(sceneLayout().worldDraft.value.map.asset, '', 'no missing-map warning remains after reopening');
-  assert.deepEqual(sceneLayout().worldDraft.value.player, draftPlayer);
+  assert.deepEqual(sceneLayout().worldDraft.value.objects[draftPlayer.objectId], draftPlayer);
   assert(current.dirty, 'the recovered editor metadata must be saved normally');
   assert.equal(fs.readFileSync(path.join(projectPath, '.peep-studio-layout.json'), 'utf8'), legacyLayoutText, 'loading never overwrites the saved metadata');
   await call('project.save'); await call('project.load', { path: projectPath });
   assert(!sceneLayout().mapAttachment);
   assert.equal(sceneLayout().worldDraft.value.map.asset, '');
-  assert.deepEqual(sceneLayout().worldDraft.value.player, draftPlayer);
+  assert.deepEqual(sceneLayout().worldDraft.value.objects[draftPlayer.objectId], draftPlayer);
   await call('studio.map.create', params());
   assert.equal(sceneLayout().worldDraft.value.map.asset, map().asset_id);
-  assert.deepEqual(sceneLayout().worldDraft.value.player, draftPlayer);
+  assert.deepEqual(sceneLayout().worldDraft.value.objects[draftPlayer.objectId], draftPlayer);
   await call('project.save'); await call('project.load', { path: projectPath });
   assert.equal(sceneLayout().mapAttachment.asset, map().asset_id); sourceMatches();
   console.log('Map delete → replace: rejection rollback, retained Player, atomic undo/redo, save/reopen and legacy dangling-binding recovery passed.');

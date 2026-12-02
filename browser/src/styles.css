@@ -4,6 +4,7 @@
   --chrome-text: #fff;
   --graph-route:#4c9ce5;
   --graph-canvas:#e8eeea;
+  --graph-machine-canvas:color-mix(in srgb,#f7faf3 50.196%,var(--graph-canvas));
   --graph-entry:#40c057;
   --graph-output:#fa5252;
   --graph-border:#2c312e;
@@ -123,11 +124,13 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.flow-card .react-flow__handle-target {
-  background: #6bc89b;
+.flow-card .react-flow__handle-target,
+.flow-card .react-flow__handle[data-flow-socket-kind="entry"] {
+  background: var(--flow-socket-colour,var(--flow-entry-disconnected)) !important;
 }
-.flow-card .react-flow__handle-source {
-  background: #4c9ce5;
+.flow-card .react-flow__handle-source,
+.flow-card .react-flow__handle[data-flow-socket-kind="exit"] {
+  background: var(--flow-socket-colour,var(--flow-exit-disconnected)) !important;
 }
 .flow-structure {
   position: absolute;
@@ -1600,7 +1603,7 @@ small {
 
 [data-theme="dark"] :is(.project-pane,.device-dock,.device-controls) {background:#252e29;color:#e0e8e3;}
 [data-theme="dark"] .peep-state {background:#28332d;color:#e0e8e3;border-color:#93aa9c;}
-[data-theme="dark"] .peep-state.runtime-active {border-color:#40c057;}
+[data-theme="dark"] .peep-state.runtime-active {background:#245c38;color:#edfff2;border-color:#61d87b;}
 [data-theme="dark"] :is(.peep-trigger,.trigger-row button) {background:#775d15;color:#fff0b8;}
 [data-theme="dark"] .peep-add {background:#3d3928;color:#e8ddbc;}
 /* Yellow condition surfaces retain dark text in both detail levels. */
@@ -1885,7 +1888,7 @@ html body .wire-arrow-hit:focus-visible {background:transparent;border:0;box-sha
 .flow-socket-grip {position:absolute;width:26px!important;height:26px!important;min-height:26px!important;max-height:26px!important;min-width:26px!important;max-width:26px!important;box-sizing:border-box;padding:0!important;transform:translate(-50%,-50%);border:2px solid #49a4df!important;border-radius:50%!important;background:transparent!important;cursor:grab;z-index:3;touch-action:none;opacity:.6;}
 .flow-socket-grip:hover,.flow-socket-grip:focus {opacity:1;}
 .flow-boundary-core,.flow-expanded .react-flow__handle,.flow-card .react-flow__handle {position:absolute;z-index:4;}
-.flow-boundary-core {width:12px!important;height:12px!important;min-height:12px!important;max-height:12px!important;min-width:12px!important;max-width:12px!important;box-sizing:border-box;padding:0!important;background:#49a4df;border:1px solid white;border-radius:50%;transform:translate(-50%,-50%);}
+.flow-boundary-core {width:12px!important;height:12px!important;min-height:12px!important;max-height:12px!important;min-width:12px!important;max-width:12px!important;box-sizing:border-box;padding:0!important;background:var(--flow-socket-colour,var(--flow-entry-disconnected))!important;border:1px solid white;border-radius:50%;transform:translate(-50%,-50%);}
 
 .flow-stable {position:relative;box-sizing:border-box;}
 .flow-stable>.flow-card {width:100%;height:100%;min-width:0;box-sizing:border-box;}
@@ -1906,7 +1909,26 @@ html body .wire-arrow-hit:focus-visible {background:transparent;border:0;box-sha
 
 .flow-expanded.flow-stable {border-width:2px;border-radius:10px;}
 .flow-stable .flow-canvas-title {visibility:visible;opacity:var(--flow-detail,1);font-size:18px;}
-.flow-stable .react-flow__handle {width:12px!important;height:12px!important;min-width:0!important;min-height:0!important;border:1px solid white!important;background:#49a4df!important;}
+.flow-stable .react-flow__handle {width:12px!important;height:12px!important;min-width:0!important;min-height:0!important;border:1px solid white!important;background:var(--flow-socket-colour,var(--flow-entry-disconnected))!important;}
+[data-flow-socket-kind="entry"] {--flow-socket-colour:var(--flow-entry-disconnected);}
+[data-flow-socket-kind="entry"][data-flow-connected="true"] {--flow-socket-colour:var(--graph-entry);}
+[data-flow-socket-kind="exit"] {--flow-socket-colour:var(--flow-exit-disconnected);}
+[data-flow-socket-kind="exit"][data-flow-connected="true"] {--flow-socket-colour:var(--graph-output);}
+
+/* Socket feedback changes the face outline, never its entry/output meaning or size. */
+.flow-internal:not(.flow-overview) .flow-inner-socket {stroke:transparent;stroke-width:2;}
+.flow-internal:not(.flow-overview) .flow-inner-socket[data-flow-connected="true"] {stroke:var(--flow-node-border);stroke-width:1;}
+.flow-internal:not(.flow-overview) .flow-inner-socket:hover,
+.flow-internal:not(.flow-overview) .flow-inner-socket[data-flow-wire-source="true"],
+.flow-internal:not(.flow-overview) .flow-inner-socket[data-flow-wire-target="valid"] {stroke:var(--flow-selection);stroke-width:2.5;}
+.flow-internal:not(.flow-overview) [data-flow-node][data-flow-wire-target="valid"] {stroke:var(--flow-selection);stroke-width:3;}
+.flow-internal:not(.flow-overview) .flow-inner-socket[data-flow-wire-target="invalid"],
+.flow-internal:not(.flow-overview) [data-flow-node][data-flow-wire-target="invalid"] {stroke:var(--graph-output);stroke-width:2.5;}
+.flow-internal [data-flow-socket]:hover,
+.flow-internal [data-flow-socket]:focus-visible,
+.flow-internal [data-flow-socket][data-flow-wire-source="true"],
+.flow-internal [data-flow-socket][data-flow-wire-target="valid"] {box-shadow:0 0 0 2px var(--flow-selection);}
+.flow-internal [data-flow-socket][data-flow-wire-target="invalid"] {box-shadow:0 0 0 2px var(--graph-output);}
 
 
 .flow-stable .react-flow__handle::after {content:"";position:absolute;inset:-2px;border-radius:50%;background:transparent;}
@@ -1960,16 +1982,17 @@ html body .wire-arrow-hit:focus-visible {background:transparent;border:0;box-sha
 .placement-options .scene-background-control {display:flex;align-items:center;gap:8px;}
 .placement-options .scene-background-control select {width:auto;min-width:96px;min-height:34px;margin:0;}
 
-.flow-edit-error {position:absolute;left:12px;right:12px;bottom:12px;z-index:6;padding:8px;background:var(--panel,#f4f8f5);border:1px solid #c25757;border-radius:6px;font-size:12px;}
 
 /* Flowchart surfaces and data availability use the editor theme, never artwork filters. */
 :root {
  --flow-surface:#edf2ee;--flow-text:#1b332a;--flow-node-border:#5b756a;
  --flow-condition-fill:#ffdf64;--flow-condition-text:#183f35;--flow-action-fill:#e9eeee;
  --flow-unfinished-fill:#ffb5b5;--flow-selection:#168ac0;--flow-input:#83d299;--flow-output:#48a2cf;
+ --flow-entry-disconnected:#b2f2bb;--flow-exit-disconnected:#ffc9c9;
  --graph-data:#7859b9;--graph-data-bg:#f3eaff;--graph-data-text:#4f3484;
 }
 :root[data-theme="dark"] {
+ --graph-canvas:#1c2420;--graph-machine-canvas:color-mix(in srgb,#252e29 50.196%,var(--graph-canvas));
  --flow-surface:#28332d;--flow-text:#e0e8e3;--flow-node-border:#93aa9c;
  --flow-condition-fill:#66551f;--flow-condition-text:#fff0b0;--flow-action-fill:#34433c;
  --flow-unfinished-fill:#643d3d;--flow-selection:#64b6e9;
@@ -2102,3 +2125,90 @@ html body .wire-arrow-hit:focus-visible {background:transparent;border:0;box-sha
 .inspector .placement-artwork-picker .placement-artwork-toggle {display:flex;align-items:center;gap:10px;width:100%;min-width:0;padding:0;margin:0;border:0;background:transparent;color:inherit;text-align:left;}
 .placement-artwork-toggle .placement-current-name {flex:1;}
 .placement-artwork-chevron {flex:none;}
+
+/* Layer tabs sit outside the graph; shared States stay fixed while responses fade. */
+.logic-layer-controls{position:absolute;top:10px;left:130px;right:12px;z-index:8;padding:4px 6px;background:var(--panel,#f5f8f5);color:inherit;border:1px solid var(--line,#a8b8ad);border-radius:8px;font-size:12px;box-shadow:0 2px 5px #00000008}
+.logic-layer-strip{display:flex;align-items:center;gap:3px;min-width:0}
+.logic-layer-symbol{flex:none;margin:0 5px;opacity:.65}
+.logic-layer-tabs{display:flex;align-items:stretch;gap:2px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:thin;overscroll-behavior-x:contain}
+.logic-layer-tabs [role=tab]{flex:none;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-height:36px;padding:6px 12px;border:0;border-bottom:3px solid transparent;border-radius:5px 5px 0 0;background:transparent;color:inherit;opacity:.65;transition:background-color 150ms,opacity 150ms,border-color 150ms}
+.logic-layer-tabs [role=tab][aria-selected=true]{opacity:1;background:color-mix(in srgb,var(--accent,#34775a) 13%,transparent);border-bottom-color:var(--accent,#34775a);font-weight:600}
+.logic-layer-tabs [role=tab]:hover{opacity:1}
+.logic-layer-controls .logic-layer-icon{display:inline-flex;align-items:center;justify-content:center;flex:none;width:32px;height:36px;min-width:32px;padding:0;border:0;border-radius:5px;background:transparent;color:inherit}
+.logic-layer-icon[aria-pressed=true],.logic-layer-icon[aria-expanded=true]{box-shadow:inset 0 0 0 1px var(--line);background:color-mix(in srgb,var(--accent,#34775a) 10%,transparent)}
+.logic-layer-controls button:focus-visible{outline:2px solid var(--accent,#34775a);outline-offset:-2px}
+.logic-layer-details{display:flex;align-items:center;gap:6px;padding:6px 2px 2px;border-top:1px solid var(--line);margin-top:4px}
+.logic-layer-details input{flex:1;min-width:60px;width:130px;margin:0}
+.logic-layer-details button{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.react-flow[data-layer-phase] :is(.react-flow__node-flow,.react-flow__node-behaviorDecision,.react-flow__node-stagedAction,.react-flow__edge:not([data-id^="entry:"]),.react-flow__edgelabel-renderer,.peep-input,.peep-output,.peep-stems,.peep-trigger){transition:opacity 90ms ease-out}
+.react-flow[data-layer-phase=out] :is(.react-flow__node-flow,.react-flow__node-behaviorDecision,.react-flow__node-stagedAction,.react-flow__edge:not([data-id^="entry:"]),.react-flow__edgelabel-renderer,.peep-input,.peep-output,.peep-stems,.peep-trigger){opacity:0;pointer-events:none}
+.react-flow[data-layer-phase=in] :is(.react-flow__node-flow,.react-flow__node-behaviorDecision,.react-flow__node-stagedAction,.react-flow__edge:not([data-id^="entry:"]),.react-flow__edgelabel-renderer,.peep-input,.peep-output,.peep-stems,.peep-trigger){animation:logic-layer-reveal 150ms ease-out both}
+@keyframes logic-layer-reveal{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.logic-layer-tabs [role=tab],.react-flow[data-layer-phase] :is(.react-flow__node-flow,.react-flow__node-behaviorDecision,.react-flow__node-stagedAction,.react-flow__edge,.react-flow__edgelabel-renderer,.peep-input,.peep-output,.peep-stems,.peep-trigger){transition:none;animation:none}}
+
+.trigger-selection-mode{display:flex;align-items:center;gap:8px;margin:8px 0;flex-wrap:wrap}
+.trigger-selection-mode small{font-size:11px;color:inherit;opacity:.75}
+.trigger-selection-mode button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--accent,#34775a)}
+.selected-trigger-list{max-height:220px;overflow:auto;margin:12px 0}
+.selected-trigger-list label{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:8px;margin:6px 0;min-height:28px;text-align:left}
+.selected-trigger-list input[type=checkbox]{width:14px;height:14px;min-height:14px;padding:0;margin:0;flex:none}
+
+.state-input-controls{margin:16px 0}.state-input-controls p,.state-input-controls small{font-size:11px}
+.state-input-choice{display:flex;align-items:center;gap:8px;margin:7px 0}.state-input-choice>strong{display:flex;align-items:center;justify-content:center;width:30px;height:30px;flex:none;border:1px solid var(--line);border-radius:50%;font-size:16px}
+.state-input-choice>div{display:flex;flex-wrap:wrap;gap:3px}.state-input-choice button{padding:4px 7px;font-size:11px;min-height:30px}.state-input-choice button[aria-pressed=true]{background:color-mix(in srgb,var(--accent,#34775a) 22%,var(--panel,#fff));box-shadow:inset 0 0 0 1px var(--accent,#34775a)}
+
+.peep-state .peep-input:has(.peep-input-gesture){overflow:visible}.peep-input-gesture{position:absolute;left:50%;top:-9px;transform:translateX(-50%);font-size:8px;line-height:12px;padding:0 3px;border-radius:3px;background:var(--panel,#fff);color:inherit;border:1px solid var(--line);white-space:nowrap;pointer-events:none}
+
+.state-input-choice button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:48px;min-height:42px;padding:3px}.state-input-choice button b{font-size:16px;line-height:18px}.state-input-choice button small{font-size:9px;line-height:12px}
+.state-input-gestures{display:flex;gap:3px;margin:10px 0}.state-input-gestures button{flex:1;min-width:0;padding:5px 2px;font-size:11px}.state-input-gestures button[aria-pressed=true],.state-input-device button[aria-pressed=true]{background:color-mix(in srgb,var(--accent,#34775a) 22%,var(--panel,#fff));box-shadow:inset 0 0 0 1px var(--accent,#34775a)}
+
+.state-input-device{container-type:inline-size;margin:12px 0}.state-input-device button:disabled{opacity:.25}
+.object-attacks .attack-editor{border:0;padding:0;margin:16px 0;min-width:0}.object-attacks .attack-editor>legend{font-weight:600;padding:0;margin-bottom:8px}.object-attacks .attack-artwork{border:0;border-top:1px solid var(--line);padding:12px 0;margin:12px 0;min-width:0}.object-attacks .attack-artwork>legend{font-weight:600;padding:0 6px 0 0}.object-attacks details{margin:12px 0}.object-attacks summary{cursor:pointer}.object-attacks .attack-facing{font-size:12px;color:var(--muted);margin:8px 0}.object-attacks .check-field{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:8px}.object-attacks .check-field input[type=checkbox]{width:18px;height:18px;min-height:18px;flex:0 0 18px;margin:0;padding:0}
+.object-attacks .attack-apply-status {padding:10px 12px;border:1px solid var(--border);border-left:4px solid #cf9c30;border-radius:6px;background:var(--panel);font-weight:600;}
+/* Transparent sprite pixels must reveal the map in either theme, including hover. */
+.map-object,
+[data-theme="dark"] .map-object,
+[data-theme="dark"] .map-object:hover:not(:disabled) {background:transparent;}
+/* Keep the emulator mounted; its floating portal is independent of this pane. */
+.studio.project-closed > .project-pane {display:none;}
+.view-tool-icon {display:inline-block;width:22px;height:22px;object-fit:contain;vertical-align:middle;image-rendering:pixelated;flex:none;}
+/* Source icons are high-resolution artwork, not low-resolution sprite frames. */
+.view-tool-icon {width:36px;height:36px;image-rendering:auto;}
+.map-display-controls button,
+.map-grid-controls > button,
+.sheet-toolbar[aria-label="Sprite display"] button {min-width:48px;min-height:48px;padding:5px;flex-shrink:0;}
+.map-layer-controls > div > button:first-child {min-height:48px;display:inline-flex;align-items:center;gap:8px;padding:5px 9px;}
+.palette button img[src$="machine.png"],
+.palette button img[src$="action.png"],
+.palette button img[src$="flow.png"],
+.palette button img[src$="exit.png"],
+.palette button img[src$="object.png"],
+.palette button img[src$="camera.png"] {image-rendering:auto;object-fit:contain;}
+/* Grid is landscape artwork; size its visible height rather than squeezing it into a square. */
+.view-tool-icon.view-tool-grid {width:52px;height:36px;}
+.view-tool-icon.view-tool-camera {width:44px;height:44px;}
+.map-options > button[aria-label="Live map"] {min-width:48px;min-height:48px;padding:5px;flex-shrink:0;}
+/* Equal-size map toolbar units, including split controls. Labels remain accessible. */
+.map-options {align-items:center;gap:8px;}
+.map-options > button[aria-label="Live map"],
+.map-options .map-display-controls > button,
+.map-options > .map-grid-controls,
+.map-options .map-layer-controls > div {box-sizing:border-box;width:76px;min-width:76px;height:56px;min-height:56px;flex:0 0 76px;}
+.map-options .map-display-controls {gap:8px;}
+.map-options > button[aria-label="Live map"],
+.map-options .map-display-controls > button {display:flex;align-items:center;justify-content:center;padding:4px;}
+.map-options > .map-grid-controls {gap:0;border:1px solid var(--line);border-radius:7px;}
+.map-options .map-grid-controls > button,
+.map-options .map-layer-controls > div > button:first-child {display:flex;align-items:center;justify-content:center;flex:1;min-width:0;width:50px;height:54px;min-height:0;padding:3px;border:0;background:transparent;}
+.map-options .map-grid-settings > summary {box-sizing:border-box;min-width:24px;width:24px;min-height:54px;height:54px;border:0;border-left:1px solid var(--line);border-radius:0 6px 6px 0;}
+.map-options .map-layer-controls > div > button:last-child {width:24px;min-width:24px;padding:3px;}
+.map-options .view-tool-grid {width:46px;height:36px;}
+.map-options .view-tool-camera {width:44px;height:44px;}
+
+/* Live map stays visibly active in both themes, including hover. */
+.map-options > button[aria-label="Live map"][aria-pressed="true"] {
+  background:#c8e9db;border-color:#268365;box-shadow:inset 0 0 0 1px #268365;
+}
+[data-theme="dark"] .map-options > button[aria-label="Live map"][aria-pressed="true"] {
+  background:#35624e;border-color:#83d5af;box-shadow:inset 0 0 0 1px #83d5af;
+}

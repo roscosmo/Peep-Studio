@@ -1,5 +1,6 @@
 import type { MapAsset } from "./worldAuthoring";
 import type { CompiledAssetFrame, ProjectDocument, SceneDocument } from "./types";
+import { objectHandle, objectVisuals, placedObjects } from "./independentObjects";
 export function mapActorAnimation(document: ProjectDocument, animationId?: string) {
   const clip = document.animations?.find(a => a.animation_id === animationId);
   if (!clip || clip.frame_refs.length < 2 || clip.frame_duration_ms?.length !== clip.frame_refs.length) return null;
@@ -9,7 +10,9 @@ export function mapActorAnimation(document: ProjectDocument, animationId?: strin
 }
 /** Authored appearance only. Do not evaluate runtime presentation selectors here. */
 export function mapActorArtwork(document: ProjectDocument, scene: SceneDocument | undefined, assetId: string, entityId: number) {
-  return (scene?.machine_logic?.world_positions ?? [])
+  const entity = scene?.world?.map?.asset_ref === assetId ? placedObjects(scene).find(o => objectHandle(o) === entityId) : undefined;
+  const bindings = entity ? objectVisuals(entity).map(b => ({ ...b, asset_id: assetId, entity_ref: `object:${entityId}` })) : scene?.machine_logic?.world_positions ?? [];
+  return bindings
     .filter(binding => binding.asset_id === assetId && binding.entity_ref === `object:${entityId}`)
     .flatMap(binding => {
       const object = scene?.objects?.find(o => o.object_id === binding.object_ref);

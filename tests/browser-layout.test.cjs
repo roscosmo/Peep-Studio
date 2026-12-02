@@ -383,3 +383,78 @@ test("action positions on every branch survive layout serialization and history"
   history.finish("undo");assert.deepEqual(history.layout,emptyLayout());
   history.finish("redo");assert.deepEqual(history.layout,layout);
 });
+
+
+test('Logic layers preserve wiring, shared positions, history and archive metadata',async()=>{
+ const {moveTriggerLayer,removeLogicLayer,routeLayer}=require('../dist-test/browser-model/logicLayers.js');
+ const {readLayout}=require('../dist-test/browser-model/layout.js');
+ const doc=structuredClone(document),s=doc.document.scenes[0];
+ s.machine_logic.routes=[{route_id:'short',machine_ref:'main',from_states:['start'],response:{root:'action',nodes:[{node_id:'action',kind:'actions',actions:[{kind:'sfx.play',sfx_ref:'sound'}],next:'end'},{node_id:'end',kind:'return',target_state:'start'}]}},{route_id:'long',machine_ref:'main',from_states:['start']}];
+ const source=JSON.stringify(doc),initial={...emptyLayout(),logicLayers:{main:{layers:[{id:'base',name:'Main'},{id:'layer_1',name:'Long and diagonals'}],routes:{}}}};
+ const journal=new EditHistory();journal.reset(initial);
+ const moved=moveTriggerLayer(initial,'main','short','layer_1');journal.record('layout',moved);
+ assert.equal(routeLayer(initial,'main','short'),'base');assert.equal(routeLayer(moved,'main','short'),'layer_1');assert.equal(routeLayer(moved,'main','long'),'base');
+ assert.deepEqual(statePositions(doc,s,moved),statePositions(doc,s,initial));
+ assert.equal(journal.peek('undo').kind,'layout');journal.finish('undo');assert.deepEqual(journal.layout,initial);journal.finish('redo');assert.deepEqual(journal.layout,moved);
+ assert.deepEqual(pruneLayout(moved,doc).logicLayers,moved.logicLayers);
+ const written=saveArchive(blankZip(),moved),reopened=await openArchive(written);assert.deepEqual(reopened.layout,moved);
+ assert.deepEqual((await openArchive(reopened.archive)).layout,emptyLayout(),'Studio sidecar is removed from the runtime import');
+ const together=moveTriggerLayer(moved,'main','long','layer_1');assert.equal(routeLayer(together,'main','long'),'layer_1');
+ const removed=removeLogicLayer(together.logicLayers.main,'layer_1');assert.deepEqual(removed.routes,{short:'base',long:'base'});assert.equal(removed.layers.length,1);
+ assert.equal(JSON.stringify(doc),source,'Layer operations preserve authored action order and connections byte-for-byte');
+ assert.throws(()=>readLayout({...initial,logicLayers:{main:{layers:[{id:'base',name:'Main'}],routes:{short:'missing'}}}}),/Invalid trigger layer/);
+});
+
+
+test('unused diagonal layer assignments round-trip without creating source responses',async()=>{
+ const {moveControlLayer,controlLayer,removeLogicLayer}=require('../dist-test/browser-model/logicLayers.js');
+ const {readLayout}=require('../dist-test/browser-model/layout.js');
+ const initial={...emptyLayout(),logicLayers:{main:{layers:[{id:'base',name:'Main'},{id:'layer_1',name:'Diagonals'}],routes:{}}}};
+ let moved=initial;
+ for(const source of ['UP_LEFT','UP_RIGHT','DOWN_LEFT','DOWN_RIGHT'])moved=moveControlLayer(moved,'main','start','draft:JOY_'+source+':press','layer_1');
+ assert.equal(controlLayer(moved,'main','start','draft:JOY_UP_LEFT:press'),'layer_1');
+ assert.equal(controlLayer(moved,'main','other','draft:JOY_UP_LEFT:press'),'base','Controls are scoped to each State');
+ assert.deepEqual(pruneLayout(moved,document).logicLayers,moved.logicLayers);
+ assert.deepEqual((await openArchive(saveArchive(blankZip(),moved))).layout,moved);
+ const removed=removeLogicLayer(moved.logicLayers.main,'layer_1');assert.ok(Object.values(removed.controls.start).every(layer=>layer==='base'));
+ const exposed={...moved,scenes:{main:{machines:{},states:{},exposed:{start:['JOY_UP_LEFT:press','JOY_DOWN_RIGHT:press']}}}};
+ assert.deepEqual(readLayout(exposed),exposed,'Diagonal controller exposure can be saved');
+ assert.throws(()=>readLayout({...initial,logicLayers:{main:{...initial.logicLayers.main,controls:{start:{'draft:JOY_UP_LEFT:press':'missing'}}}}}),/Invalid control layer/);
+ assert.deepEqual(initial.logicLayers.main.routes,{});
+});
+
+
+test('mixed trigger batches move as one layout history step and keep State-scoped controls distinct',async()=>{
+ const {toggleTriggerPick,moveTriggerSelection}=require('../dist-test/browser-model/triggerSelection.js');
+ const base={...emptyLayout(),logicLayers:{main:{layers:[{id:'base',name:'Main'},{id:'layer_1',name:'Inputs'}],routes:{}}}};
+ const authored={stateId:'start',routeId:'response_1'},a={stateId:'start',routeId:'draft:JOY_UP_LEFT:press'},b={stateId:'other',routeId:a.routeId};
+ let picks=toggleTriggerPick([],authored);picks=toggleTriggerPick(picks,a);picks=toggleTriggerPick(picks,b);assert.equal(picks.length,3);
+ assert.equal(toggleTriggerPick(picks,{...authored,stateId:'other'}).length,2,'One response identity is never duplicated across States');
+ const before=JSON.stringify(base),moved=moveTriggerSelection(base,'main',picks,'layer_1');
+ const history=new EditHistory();history.reset(base);history.record('layout',moved);
+ assert.equal(moved.logicLayers.main.routes.response_1,'layer_1');
+ assert.equal(moved.logicLayers.main.controls.start[a.routeId],'layer_1');assert.equal(moved.logicLayers.main.controls.other[b.routeId],'layer_1');
+ history.finish('undo');assert.deepEqual(history.layout,base);assert.equal(history.canUndo,false,'The entire move has one undo step');
+ history.finish('redo');assert.deepEqual(history.layout,moved);
+ assert.deepEqual((await openArchive(saveArchive(blankZip(),moved))).layout,moved);
+ assert.equal(JSON.stringify(base),before);
+});
+
+
+test('input visibility preserves source, legacy layers and shared wiring through archive reopen',async()=>{
+ const {inputLayers,toggleInputLayer,inputRouteVisible}=require('../dist-test/browser-model/inputVisibility.js');
+ const {readLayout}=require('../dist-test/browser-model/layout.js');
+ const s={...structuredClone(scene),objects:[],joystick_policy:'four_way',joystick_profile:'neutral_gesture_v1',input_actions:[{action_id:'a',logical_source:'BUTTON_A',event_kind:'short_press'}]};
+ s.machine_logic.routes=[{route_id:'short',event_ref:'a',from_states:['start'],response:{root:'end',nodes:[{node_id:'end',kind:'return',target_state:'start'}]}}];
+ const before=JSON.stringify(s),base={...emptyLayout(),logicLayers:{main:{layers:[{id:'base',name:'Main'},{id:'layer_1',name:'Other'}],routes:{short:'layer_1'}}}};
+ assert.deepEqual(inputLayers(s,base,'start','BUTTON_A:short_press'),['layer_1']);
+ const both=toggleInputLayer(s,base,'start','BUTTON_A:short_press','base');
+ assert.deepEqual(inputLayers(s,both,'start','BUTTON_A:short_press'),['layer_1','base']);
+ const hidden=toggleInputLayer(s,both,'start','BUTTON_A:short_press','layer_1');
+ assert.equal(inputRouteVisible(s,hidden,'start','short','layer_1'),false);assert.equal(inputRouteVisible(s,hidden,'start','short','base'),true);
+ const long=toggleInputLayer(s,hidden,'start','BUTTON_A:hold','layer_1');
+ assert.deepEqual(inputLayers(s,long,'start','BUTTON_A:hold'),['layer_1']);
+ const reopened=(await openArchive(saveArchive(blankZip(),long))).layout;assert.deepEqual(reopened,long);
+ assert.equal(JSON.stringify(s),before);
+ assert.throws(()=>readLayout({...base,logicLayers:{main:{...base.logicLayers.main,inputs:{start:{'BUTTON_A:press':['unknown']}}}}}),/Invalid input visibility/);
+});

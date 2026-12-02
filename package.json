@@ -10,6 +10,7 @@
     "browser:dev": "npm run browser:verify && vite --config browser/vite.config.mts",
     "browser:build": "npm run browser:verify && tsc -p browser/tsconfig.json && vite build --config browser/vite.config.mts",
     "test:browser": "node tests/run-browser-tests.cjs",
+    "test:browser:debugger": "npm run browser:verify && node tests/run-browser-debugger.cjs",
     "test:browser:authoring": "npm run browser:build && node tests/run-browser-authoring-ui.cjs",
     "test:browser:api154": "npm run browser:build && node tests/run-browser-api154-ui.cjs",
     "test:browser:flow-overhaul": "npm run browser:build && node tests/run-browser-flow-overhaul-ui.cjs",

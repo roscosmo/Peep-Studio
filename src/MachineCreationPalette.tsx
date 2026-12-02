@@ -5,7 +5,9 @@ import { triggerNames } from "./triggerSketch";
 import { SceneToolIcon } from "./SceneInspection";
 import type { SceneMachineDeclaration } from "./types";
 
-export function MachineCreationPalette({ machines, selectedMachine, disabled, canAddMachine, onMachine, onState, hasExecutionScopes = false, canAddCheck = false, canAddAction = false, onAction, actionSelected = false, triggerKinds = [], onTrigger }: {
+export function MachineCreationPalette({ machines, selectedMachine, disabled, canAddMachine, onMachine, onState, onPlaceMachine, onPlaceState, stateSelected = false, machineSelected = false, hasExecutionScopes = false, canAddCheck = false, canAddAction = false, onAction, actionSelected = false, triggerKinds = [], onTrigger }: {
+  onPlaceState?: () => void; stateSelected?: boolean;
+  onPlaceMachine?: () => void; machineSelected?: boolean;
   hasExecutionScopes?: boolean;
   triggerKinds?: TriggerSketch["kind"][]; onTrigger?: (kind: TriggerSketch["kind"]) => void;
   onAction?: () => void; actionSelected?: boolean;
@@ -30,8 +32,10 @@ export function MachineCreationPalette({ machines, selectedMachine, disabled, ca
         draggable={!disabled && canAddAction} onDragStart={event => { event.dataTransfer.setData("application/x-peep-action", "variable"); event.dataTransfer.effectAllowed = "copy"; }}>
         <svg width="26" height="24" viewBox="0 0 26 24" aria-hidden="true"><polygon points="13,1 25,12 13,23 1,12" fill="#e7eeea" stroke="#759ac5" strokeWidth="2" /></svg>
       </button>
-      <button type="button" title="New machine" aria-label="New machine" disabled={disabled || !canAddMachine} onClick={() => choose("machine")}><Boxes size={24} /></button>
-      <button type="button" title="Add state" aria-label="Add state" disabled={disabled || !machines.length} onClick={() => choose("state")}><SceneToolIcon name="newState" className="graph-panel-button-icon" /></button>
+      <button type="button" title="New machine: select, then click the canvas" aria-label="New machine" aria-pressed={machineSelected} disabled={disabled || !canAddMachine}
+        draggable={!!onPlaceMachine && !disabled && canAddMachine} onDragStart={event => event.dataTransfer.setData("application/x-peep-machine", "machine")}
+        onClick={() => onPlaceMachine ? onPlaceMachine() : choose("machine")}><Boxes size={24} /></button>
+      <button type="button" title="Add state" aria-label="Add state" aria-pressed={stateSelected} disabled={disabled || !machines.length} onClick={() => onPlaceState ? onPlaceState() : choose("state")}><SceneToolIcon name="newState" className="graph-panel-button-icon" /></button>
       <button type="button" title="Drag a check onto empty canvas, then connect and edit it. Temporary artwork." aria-label="Conditional check palette tool" disabled={disabled || !canAddCheck}
         draggable={!disabled && canAddCheck} onDragStart={event => { event.dataTransfer.setData("application/x-peep-check", "check"); event.dataTransfer.effectAllowed = "copy"; }}>
         <svg width="26" height="24" viewBox="0 0 26 24" aria-hidden="true"><polygon points="7,2 19,2 25,12 19,22 7,22 1,12" fill="#dbeaff" stroke="#759ac5" strokeWidth="2" /></svg>
@@ -46,7 +50,6 @@ export function MachineCreationPalette({ machines, selectedMachine, disabled, ca
         {machines.map(machine => <option key={machine.machine_id} value={machine.machine_id}>{machine.display_name}</option>)}
       </select></label>}
       <label>Name<input autoFocus aria-label={tool === "machine" ? "New machine name" : "New State name"} maxLength={96} value={name} disabled={disabled} onChange={event => setName(event.target.value)} /></label>
-      {tool === "machine" && <small>Includes an initial Start State.</small>}
       {tool === "machine" && hasExecutionScopes && <label>Group<select aria-label="New machine group" value={scope} onChange={event => setScope(event.target.value as "" | "gameplay" | "menu")} disabled={disabled}>
         <option value="">Choose group…</option><option value="gameplay">Gameplay</option><option value="menu">Menu</option>
       </select></label>}

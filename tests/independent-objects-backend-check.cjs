@@ -1,0 +1,52 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const {AuthoringSidecar}=require('../dist-electron/authoringSidecar');
+const {StudioProjectSession}=require('../dist-electron/studioProjectSession');
+const {nativeTilesPng}=require('../dist-electron/nativeMaps');
+const {newProjectParameters}=require('../dist-test/src/projectCreation');
+const {attachMapCommand}=require('../dist-test/src/sceneMapAttachment');
+const {placeObjectCommand,moveObjectCommands,removeObjectCommands,objectArtworkCommands,objectHandle}=require('../dist-test/src/independentObjects');
+const {firmwareRoot}=require('./backend-paths.cjs');
+const backend=new AuthoringSidecar(firmwareRoot,()=>{}),session=new StudioProjectSession((op,p)=>backend.requestResult(op,p));
+const root=path.join(fs.mkdtempSync(path.join(os.tmpdir(),'studio-independent-objects-')),'Objects.peepproj');
+let current;
+async function call(op,params={}){const response=await session.request(op,{...(current&&op!=='project.load'?{project_revision:current.project_revision}:{}),...params});
+ assert(response.ok,JSON.stringify(response));if(response.result.document)current=response.result;return response.result;}
+const edit=commands=>call('project.apply_commands',{commands});
+const main=()=>current.document.scenes.find(s=>s.scene_id==='main'),map=()=>current.document.map_assets[0];
+(async()=>{try{
+ const hello=await call('service.hello');await call('project.create',newProjectParameters(root,hello));
+ for(const kind of ['scene.entity.add','scene.entity.set','scene.entity.remove','object.add','object.set_defaults','object.bind_animation','object.clear_animation'])
+  assert(current.scene_capabilities.main.supported_commands.includes(kind),kind);
+ await edit([{kind:'map.create',asset_id:'world',width:8,height:6,tile_width:16,tile_height:16}]);
+ await edit([attachMapCommand(main(),map(),hello.authoring_foundation.native_layers)]);
+ await edit([{kind:'scene.add',display_name:'Other',scene_schema_version:2}]);
+ const other=current.document.scenes.find(s=>s.scene_id!=='main');
+ await edit([attachMapCommand(other,map(),hello.authoring_foundation.native_layers)]);
+ await call('project.save');const baseline=structuredClone(current.document);
+ const source=path.join(root,current.document.project.scene_sources.find(p=>p.includes('main'))),saved=fs.readFileSync(source,'utf8');
+ await edit([placeObjectCommand(main(),map(),{x:32,y:48})]);
+ const object=main().world.entities[0];assert.deepEqual(object.position,{x:2,y:3});assert.equal(object.visual_ref,null);assert.equal(object.position_writer,null);
+ assert.deepEqual(main().objects,[]);assert(!main().machine_logic);assert.deepEqual(main().states,[]);
+ const added=structuredClone(current.document);await call('project.undo');assert.deepEqual(current.document,baseline);await call('project.redo');assert.deepEqual(current.document,added);
+ await edit(moveObjectCommands(main(),map(),[{id:objectHandle(object),x:64,y:64}]));assert.deepEqual(main().world.entities[0].position,{x:4,y:4});
+ await edit([{kind:'scene.entity.set',scene_id:'main',entity_id:object.entity_id,changes:{display_name:'Player'}}]);
+ await edit([placeObjectCommand(main(),map(),{x:16,y:16})]);assert.equal(main().world.entities.length,2);
+ const placed=structuredClone(current.document);await edit(removeObjectCommands(main(),[objectHandle(object)]));assert.equal(main().world.entities.length,1);
+ assert.deepEqual(current.document.map_assets,baseline.map_assets);assert.deepEqual(current.document.scenes.find(s=>s.scene_id===other.scene_id),baseline.scenes.find(s=>s.scene_id===other.scene_id));
+ assert.equal(fs.readFileSync(source,'utf8'),saved,'object edits must not autosave');
+ await call('project.undo');assert.deepEqual(current.document,placed);await call('project.redo');
+ await edit([placeObjectCommand(main(),map(),{x:0,y:0})]);assert.equal(main().world.entities.length,2,'deleting does not prevent placing a replacement');
+ const imagePath='assets/object-test.png';fs.mkdirSync(path.join(root,'assets'),{recursive:true});fs.writeFileSync(path.join(root,imagePath),nativeTilesPng(16));
+ await edit([{kind:'asset.upsert',asset:{asset_id:'object_test',asset_type:'masked_1bpp',source_format:'png',source_path:imagePath,
+  frames:[0,1].map(n=>({frame_id:`test_${n}`,pivot_x:0,pivot_y:0,source_rect:{x:n*16,y:0,width:16,height:16}}))}}]);
+ const target=main().world.entities[0];await edit(objectArtworkCommands(current.document,main(),target,'frame:test_0'));
+ assert.equal(main().objects.length,1);assert.equal(main().world.entities[0].visual_ref,main().objects[0].object_id);
+ await edit(objectArtworkCommands(current.document,main(),main().world.entities[0],'frame:test_1'));assert.equal(main().objects[0].defaults.visual_ref,'test_1');
+ const illustrated=structuredClone(current.document);await edit(removeObjectCommands(main(),[objectHandle(main().world.entities[0])]));
+ assert.deepEqual(main().objects,illustrated.scenes.find(s=>s.scene_id==='main').objects,'entity removal must preserve visual source');
+ await call('project.undo');assert.deepEqual(current.document,illustrated);
+ assert(!main().machine_logic);assert.deepEqual(main().states,[]);assert.deepEqual(main().routes,[]);assert.deepEqual(current.document.map_assets,baseline.map_assets);
+ assert.equal(fs.readFileSync(source,'utf8'),saved);
+ const final=structuredClone(current.document);await call('project.save');await call('project.load',{path:root});assert.deepEqual(current.document,final);
+ console.log('Independent object public workflow passed: placement, movement, rename, delete/recreate, artwork, Scene isolation, no gameplay generation, undo/redo and explicit save/reopen.');
+}finally{backend.stop();}})().catch(e=>{console.error(e);process.exitCode=1;});

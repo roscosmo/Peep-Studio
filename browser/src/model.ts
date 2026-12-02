@@ -1,3 +1,4 @@
+import {continuationNext,retargetContinuation} from './continuations';
 export type Point = { x: number; y: number };
 export type FlowDefinition = {
   flowchart_id: string;
@@ -271,8 +272,8 @@ export function linearResponse(route: Route) {
       let blocked:string|undefined;
       if(node.kind==='call'){
         const exits=node.continuations as Record<string,string>|undefined;
-        if(!exits||typeof exits.out!=='string'||Object.keys(exits).some(k=>k!=='out'&&k!=='blocked'))return null;
-        calls.push(node);pass=exits.out;blocked=exits.blocked;
+        if(!exits||!continuationNext(exits.out)||Object.keys(exits).some(k=>k!=='out'&&k!=='blocked'))return null;
+        calls.push(node);pass=continuationNext(exits.out);blocked=continuationNext(exits.blocked);
       }else{
         decision=node;pass=(node[node.kind==='target'?'when_found':'when_true'] as {next:string})?.next;blocked=(node[node.kind==='target'?'when_missing':'when_false'] as {next:string})?.next;
         if(typeof pass!=='string'||typeof blocked!=='string')return null;
@@ -403,9 +404,9 @@ export function connectRoute(
     if((n.kind==='target'||n.kind==='decision')&&(n[n.kind==='target'?'when_found':'when_true'] as {next:string}).next==='unconnected')(n[n.kind==='target'?'when_found':'when_true'] as {next:string}).next=terminal.node_id;
     if (
       n.kind === "call" &&
-      (n.continuations as Record<string, string>).out === "unconnected"
+      continuationNext((n.continuations as Record<string, unknown>).out) === "unconnected"
     )
-      (n.continuations as Record<string, string>).out = terminal.node_id;
+      (n.continuations as Record<string, unknown>).out = retargetContinuation((n.continuations as Record<string, unknown>).out,terminal.node_id);
   });
   return {
     kind: "scene.response.set",
@@ -428,11 +429,10 @@ export function disconnectRoute(scene: Scene, id: string): Command {
   if (last)
     response.nodes.find((n) => n.node_id === last.node_id)!.next =
       "unconnected";
-  else if (chain.calls.length)
-    (
-      response.nodes.find((n) => n.node_id === chain.calls[0].node_id)!
-        .continuations as Record<string, string>
-    ).out = "unconnected";
+  else if (chain.calls.length) {
+    const exits=response.nodes.find(n=>n.node_id===chain.calls[0].node_id)!.continuations as Record<string,unknown>;
+    exits.out=retargetContinuation(exits.out,'unconnected');
+  }
   else if(chain.decision){const node=response.nodes.find(n=>n.node_id===chain.decision!.node_id)!;(node[node.kind==='target'?'when_found':'when_true'] as {next:string}).next="unconnected";}
   else response.root = "unconnected";
   return {

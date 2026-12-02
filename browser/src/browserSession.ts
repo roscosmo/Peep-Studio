@@ -34,5 +34,7 @@ export function getBrowserSession(): BrowserSession {
     ready: runtime.initialize(),
   };
   page[sessionKey] = session;
+  // Page teardown/BFCache must silence locally, without waiting on the worker.
+  globalThis.addEventListener('pagehide',()=>session.preview.silence());
   return session;
 }

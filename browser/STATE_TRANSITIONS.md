@@ -1,5 +1,37 @@
 # Individual State transitions — 28 November 2026
 
+## Save and Download layout correction
+
+Studio's archive validator previously rejected valid `output:`, `scene-ending:`
+and `pending-scene:` connection IDs created by the editor. Moving such a line
+could therefore block Save and Download with "Invalid transition layout."
+Related checks for action positions, endpoint pins and arrow ordering had the
+same outdated prefix lists. They now share a safe editor-key shape check,
+independent of runtime capabilities or the connection's feature name.
+
+Geometry and configuration remain exact; no line or authored content is deleted
+to make the ZIP pass. Finite coordinates, valid fractions/ports and distinct
+arrow-order entries remain checked. A malformed record identifies its Scene,
+metadata field and connection key. Endpoint pins belong to the response and
+target, so a custom flow output is no longer mistaken for a source State and
+dropped during reopening or an unrelated edit.
+
+Focused archive checks cover every current edge kind, mixed layouts, history,
+repeated Save/reopen and malformed metadata. Run:
+
+```powershell
+node tests/run-browser-transition-layout-tests.cjs
+node tests/run-browser-layout-download-ui.cjs
+```
+
+The download journey starts from New through normal controls, moves a custom
+output's route/arrow, configures and slides an action, writes the actual toolbar
+download inside the disposable test area, then reopens those bytes in a fresh
+worker. Reports and ZIPs are in `dist-test/browser/layout-download/`. Author
+verification remains separate.
+
+## Individual connection editing
+
 The outer canvas previously selected a route ID for every line in a response.
 Its inspector consequently offered Delete trigger, which removed all connected
 branches. Connection selection now carries the specific edge identity to the

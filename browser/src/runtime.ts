@@ -1,5 +1,5 @@
 import pin from "../runtime-release.json";
-import {setTargetAuthoring} from './targetCapabilities';
+import {setTargetAuthoring,setBehaviorPresentation} from './targetCapabilities';
 import {diagnostics,authoredPath,type TraceMeta} from './diagnostics';
 export class PublicError extends Error {
   constructor(
@@ -72,6 +72,11 @@ export class BrowserRuntime {
     const body=request as {operation?:string;params?:Record<string,unknown>}|undefined;
     const operation=body?.operation??kind;
     const trace=diagnostics.begin(`${kind}.${operation}`,{...meta,revision:typeof body?.params?.project_revision==='number'?body.params.project_revision:meta.revision,path:body?.params?authoredPath(body.params):meta.path});
+    const params=body?.params;
+    if(operation==='project.preview_advance'||operation==='project.preview_debug'){
+      if(typeof params?.elapsed_ms==='number')trace.metrics?.({elapsedMs:params.elapsed_ms});
+    }
+    if(Array.isArray(params?.commands))trace.metrics?.({commandCount:params.commands.length});
     const job = this.tail.then(
       () =>
         new Promise((resolve, reject) => {
@@ -92,6 +97,18 @@ export class BrowserRuntime {
     );
     const measured=job.then((result:any)=>{
       if(kind==='rpc'&&result.ok===false)throw new PublicError(result.error.code,result.error.message,result.error.details,trace.id);
+      if(kind==='rpc'&&operation.startsWith('project.preview_')){
+        // Fixed numeric shape only: never stringify, traverse, or retain the payload.
+        const reply=result.result;
+        if(reply&&typeof reply==='object'){
+          const metrics:Record<string,number>={};
+          for(const [field,key] of [['objects','replyObjects'],['instances','replyInstances'],['machines','replyMachines'],['timer_events','replyTimerEvents'],['audio_commands','replyAudioCommands']] as const)if(Array.isArray(reply[field]))metrics[key]=reply[field].length;
+          if(typeof reply.framebuffer?.data_base64==='string')metrics.replyFramebufferChars=reply.framebuffer.data_base64.length;
+          for(const [field,key] of [['executed','replyDebugSteps'],['queued_deliveries','replyDebugQueued'],['locations','replyDebugLocations']] as const)if(Array.isArray(reply.debugger?.[field]))metrics[key]=reply.debugger[field].length;
+          trace.metrics?.(metrics);
+          for(const [key,value] of Object.entries(metrics)){diagnostics.gauge('preview.'+key,value);diagnostics.maxGauge('preview.max'+key.slice(5),value);}
+        }
+      }
       trace.finish();return result;
     }).catch(error=>{trace.finish('error',error instanceof PublicError?error.code:'CLIENT_ERROR');if(error instanceof PublicError&&!error.operationId)throw new PublicError(error.code,error.message.replace(error.code+': ',''),error.details,trace.id);throw error;});
     this.tail = measured.catch(() => undefined);
@@ -107,6 +124,7 @@ export class BrowserRuntime {
     )
       throw Error("Browser runtime does not match the pinned contracts.");
     setTargetAuthoring(result.hello.target_authoring);
+    setBehaviorPresentation(result.hello.scene_machines?.instance_behaviors?.presentation);
     return result.hello;
   }
   async rpc<T = any>(

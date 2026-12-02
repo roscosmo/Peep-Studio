@@ -1,3 +1,4 @@
+import {useWorkspaceState} from './workspaceMemory';
 import {FontWorkspace} from "./FontWorkspace";
 import type {FontAsset} from "./fontAuthoring";
 import {spriteName,renameSprite} from "./spriteNames";
@@ -30,16 +31,16 @@ export function AssetsWorkspace({fonts,importFont,renameFont,removeFont,placeTex
   artworkSources:Record<string,ArtworkSource>;
   busy: boolean; place: (frame: string) => void;
 }) {
-  const [tab,setTab]=useState("sprites");
+  const [tab,setTab]=useWorkspaceState('assets:'+'tab',"sprites");
   const tabs=<nav className="asset-tabs" aria-label="Asset type"><button aria-pressed={tab==="sprites"} onClick={()=>setTab("sprites")}>Sprites</button><button aria-pressed={tab==="fonts"} onClick={()=>setTab("fonts")}>Fonts</button><button aria-pressed={tab==="audio"} onClick={()=>setTab("audio")}>Audio</button></nav>;
   const animation=doc.document.animations?.find(a=>a.animation_id===animationId);
   const file = useRef<HTMLInputElement>(null);
-  const [draft, setDraft] = useState<ImportDraft | null>(null);
-  const [colour,setColour]=useState(false);
+  const [draft, setDraft] = useWorkspaceState<ImportDraft | null>('assets:draft',null);
+  const [colour,setColour]=useWorkspaceState('assets:'+'colour',false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [zoom, setZoom] = useState(2);
-  const [group, setGroup] = useState<string[]>([]);
+  const [zoom, setZoom] = useWorkspaceState('assets:zoom',2);
+  const [group, setGroup] = useWorkspaceState<string[]>('assets:group',[]);
   const anchor = useRef<string | null>(null);
   const frames = doc.document.compiled_asset_frames ?? [];
   const assets = doc.document.assets ?? [];
@@ -79,7 +80,7 @@ export function AssetsWorkspace({fonts,importFont,renameFont,removeFont,placeTex
     <header><h2>{draft ? "Import spritesheet" : "Sprites"}</h2><div className="sheet-toolbar">
       <button aria-label="Zoom sheet out" onClick={()=>setZoom(z=>sheetZoomStep(z,-1))}><Minus size={16}/></button><span>{Math.round(zoom*100)}%</span>
       <button aria-label="Zoom sheet in" onClick={()=>setZoom(z=>sheetZoomStep(z,1))}><Plus size={16}/></button>
-      {!draft && <div className="sheet-toolbar" role="group" aria-label="Sprite display"><button aria-pressed={!colour} onClick={()=>setColour(false)}>Dither</button><button aria-pressed={colour} disabled={!assets.some(a=>artworkSources[a.asset_id])} onClick={()=>setColour(true)}>Colour</button></div>}
+      {!draft && <div className="sheet-toolbar" role="group" aria-label="Sprite display"><button aria-label="Colour artwork" title={colour?'Colour view · switch to dither':'Dither view · switch to colour'} aria-pressed={colour} disabled={!colour&&!assets.some(a=>artworkSources[a.asset_id])} onClick={()=>setColour(!colour)}><img className="view-tool-icon" src={`${import.meta.env.BASE_URL}tool-icons/${colour?'colour':'dither'}.png`} alt=""/></button></div>}
       {!draft && <button disabled={busy||loading} onClick={()=>file.current?.click()}><ImagePlus size={18}/>{loading?"Reading image…":"Import PNG"}</button>}
     </div></header>
     <input hidden ref={file} type="file" accept="image/png" onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(f)void choose(f);}}/>
