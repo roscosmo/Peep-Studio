@@ -149,8 +149,8 @@ def apply_command(scenes, command):
     graph = _command_scene(scenes, command['scene_id']).get('machine_logic', {})
     source = graph.get('instance_behaviors', {})
     behavior = next((b for b in source.get('behaviors', []) if b['behavior_id'] == command['behavior_ref']), None)
-    if source.get('version') != 3 or behavior is None:
-        raise ProjectCommandError('DESTINATION_INVALID', 'Requires an existing version-3 behavior')
+    if source.get('version') not in (3, 4) or behavior is None:
+        raise ProjectCommandError('DESTINATION_INVALID', 'Requires an existing v3/v4 Prefab behavior')
     row = command.get('destination')
     ref = row.get('destination_id') if setting and type(row) is dict else command.get('destination_id')
     if type(ref) is not str or not ref:

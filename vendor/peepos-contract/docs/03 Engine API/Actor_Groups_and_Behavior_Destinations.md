@@ -105,10 +105,13 @@ uses these public operations for both Patrol direction responses and preserves
 move-both-then-check-both turn ordering.
 
 Move requires a clear check on every selected path. The check cannot cross an
-event or helper call, survive movement, or survive a write to coordinates,
+event or legacy helper call, survive movement, or survive a write to coordinates,
 occupancy properties or a facing used by that destination. Boolean property
 writes conservatively invalidate actor-aware checks because they can affect
 solidity. Facing changes do not invalidate a fixed-cardinal/explicit-cell check.
+Typed calls expand in diagram order and preserve checks across unrelated actions;
+no-op helpers preserve proof. Ordinary and Behavior Animated Move use the same
+dependency rules as checked Move. See [[Studio_API164_Action_Placement_Audit]].
 Authors still decide facing, rejection behavior and turn consumption. Low-level
 coordinate writes remain available and do not acquire implicit collision checks.
 

@@ -146,9 +146,11 @@ the response. Existing legacy routes without response graphs remain readable.
 ## Boundaries and lowering
 
 Existing callable Scene flowcharts have decisions/actions/returns but cannot
-select the caller's State, and shared behaviors exclude those callable flows.
-Event responses therefore have their own explicit contract. They are not callable
-flows and do not broaden the existing flowchart action set.
+select the caller's State. Terminal-order responses may call bounded reusable
+flows in ordinary machines and Prefab Behaviors. Event responses still have
+their own explicit contract: a call returns to the response and does not grant
+the flow an independent State, timer or lifetime. Prefab-local callable flows
+may Start, Restart or Cancel declared Prefab timers, but cannot wait for expiry.
 
 At most 32 nodes, 32 terminal paths, eight decisions and eight actions per path.
 All nodes must be reachable and acyclic. Decisions must precede actions: no

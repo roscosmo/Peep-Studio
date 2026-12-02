@@ -400,8 +400,9 @@ def _validate(project, scene, *, _extra_actions=()):
         elif kind in action_properties:
             if kind == 'object.select_visual':
                 shape(action, {'kind', 'object_ref'}, {'animation_ref', 'visual_ref'})
-                if not isinstance(owner, tuple) or ('animation_ref' in action) == ('visual_ref' in action):
-                    fail('select_visual requires a flowchart owner and exactly one visual')
+                if (owner not in machines and not isinstance(owner, tuple)) or \
+                        ('animation_ref' in action) == ('visual_ref' in action):
+                    fail('select_visual requires a declared owner and exactly one visual')
                 ident(action.get('animation_ref', action.get('visual_ref')))
             for prop in action_properties[kind]:
                 if kind == 'object.set_position' and prop not in action:

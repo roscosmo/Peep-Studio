@@ -19,7 +19,7 @@ CAPABILITY = dict(version=10, operation='project.preview_debug',
     startup_profile='terminal_order_machine_scene_activated', initial_machine_setup='atomic',
     legacy_entry_graph_stepping=False,
     time_batch_commit='atomic', max_elapsed_ms=600000, host_receipts='explicit_no_auto_ack',
-    commands=['start','startup','input','advance','suspend','resume','host','step','continue','inspect','mode','breakpoints','abort','stop'],
+    commands=['start','startup','input','button_edge','advance','suspend','resume','host','step','continue','inspect','mode','breakpoints','abort','stop'],
     bound_parameter_inspection=True, raw_operands=False,
     flow_inspection='typed_bindings_and_caller_outputs', parameter_values='variable_literal_object_property',
     spatial_operands='evaluated_world_predicates_and_destination_moves',
@@ -195,7 +195,8 @@ class Session:
     def effects(self):
         if self.transaction == 'startup':return dict(entry_events=deepcopy(self.committed.entry_audio_events))
         if isinstance(self.input_result, tuple):
-            return dict(timer_events=[asdict(e) for e in self.input_result], **self.host_result)
+            field = 'input_events' if self.transaction == 'button_edge' else 'timer_events'
+            return {field: [asdict(e) for e in self.input_result], **self.host_result}
         return deepcopy(self.host_result)
 
     def hit(self):

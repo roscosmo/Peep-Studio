@@ -32,18 +32,15 @@ missing-file refusal and validation-to-install continuation. Hardware acceptance
 of the confirmed-install path is pending. The user confirmed listing, cancel,
 and Resume on hardware.
 
-The scan-to-install callback can start another asynchronous validation job under
-the same workflow sequence. Completion of the old scan must not finish the UI
-workflow while that new job owns storage. The storage service records the
-completed kind before invoking the callback and retains the workflow if the
-callback transfers ownership to an active different-kind job of the same
-sequence. Normal terminal failures and stale-sequence checks remain unchanged.
-The triggering hardware capture showed workflow 4 ended with TX_NOT_DONE,
-STAGED_INSTALL abandoned and install/erase counts zero. The native continuation
-regression now services both real admission tokens through success, scan failure,
-install-validation failure and cancellation, checking no premature or duplicate
-terminal result. The Debug build passes; successful hardware installation is
-still required.
+Install confirmation uses one detached validation transaction. Its successful
+container, semantic and initial-output result remains bound to the same staged
+source and is carried directly into the persistent writer; Storage does not
+retire it and submit the same bytes for a second validation/display pass. A
+standalone Scan remains non-mutating. Missing or stale validation receipts,
+cancelled ownership, source identity changes and writer failures still refuse
+installation. Native continuation coverage checks one validation token, one
+persistent write and one terminal result across success and failure paths.
+Hardware timing of this single-pass path remains to be measured.
 
 For execution-level USB bring-up and regression recovery steps, use [[USB_MSC_Bring-up_and_Recovery_Runbook]].
 
@@ -281,13 +278,15 @@ The current writer leaves `PENDING` after an error; the reader also recognizes
 
 Single-slot replacement order is mandatory:
 
-### Installed launch receipt (installation and launch connected; hardware acceptance pending)
+### Installed launch receipt
 
-Installation will retain the validated per-Scene preparation budgets instead of
-requiring installed launch to repeat all-Scene semantics and the complete map
-payload sweep. The `PS_LaunchReceipt` codec alone is **not** authorization to
-launch. Until transaction persistence and installed-loader consumption are wired,
-the existing full validation path remains active; no launch improvement is claimed.
+Installation retains validated per-Scene preparation budgets and, from
+compatibility revision 25, a semantic startup proof. The proof is authority only
+after Storage binds it to the matching committed `VALID` transaction. Runtime
+still parses the mounted container/index, compares its declared digest with the
+proof, validates the core catalog/media needed for startup, then loads and admits
+the selected entry Scene through the live output path. It does not repeat the
+full package payload hash, all-Scene semantics or complete map payload sweep.
 
 The fixed 512-byte little-endian `PLR1` payload contains:
 
@@ -295,7 +294,7 @@ The fixed 512-byte little-endian `PLR1` payload contains:
 |---|---|
 | 0 | Four-byte magic `PLR1` |
 | 4 | Payload size, 512 |
-| 8 | Validator/layout compatibility revision, currently 2 |
+| 8 | Validator/layout compatibility revision, currently 25 |
 | 12 | Committed installation generation |
 | 16 | Package byte count |
 | 20, 24, 28 | Scene count, entry Scene, audio cue count |
@@ -311,19 +310,43 @@ The format covers the existing eight-Scene target limit, not a new gameplay
 limit; a compile-time check prevents silently exceeding the wire capacity.
 Pointers, source epochs, leases, activation and live game state are never stored.
 CRC is corruption detection, not authentication or evidence of successful install.
+The final committed index record, exact generation/size/SHA/profile binding and
+current compatibility decoder together provide the startup proof.
 
 Compatibility revision is a protocol constant, not a tuning knob or build ID.
 Changes to validation guarantees or retained native layouts require a revision
 bump. Target-profile changes independently invalidate the receipt. Routine builds
-with unchanged contracts do not. Missing/incompatible receipts require explicit
-revalidation/reinstall, not fabricated validation results.
+with unchanged contracts do not.
 
-Revision 2 enables the explicitly owned terrain-preparation graphics borrow.
-For this development upgrade, the accepted policy is a one-time package reinstall:
-revision-1 receipt-bearing installations remain unavailable until normal Package
-Install validates them again and writes a revision-2 receipt. Reboot alone does
-not migrate a receipt. No automatic re-inspection fallback or weakening of
-corruption/identity checks is introduced. Keep the source egg for reinstallation.
+Revision 26 accounts for the prefab-timer retained instance/receiver layout.
+An incompatible revision or target profile requires explicit reinstall. Storage
+retains the newest committed record and package bytes, refuses publication for
+launch, and reports `PS_STATUS_REINSTALL_REQUIRED`. Boot and Play show
+`REINSTALL REQUIRED` / `OS UPDATED`; there is no automatic revalidation or
+receipt rewrite for incompatible installs. The user can return to Install and
+install the same source egg to validate it and persist current budgets. No
+older journal record is substituted, and failed/interrupted installation retains
+the existing transaction guarantees.
+
+This supersedes the revision-25 incompatible-receipt full-verification fallback.
+Legacy format-2 installations retain their existing full-verification route.
+Corrupt or identity-mismatched current receipts never grant the fast path;
+their existing full-verification handling is unchanged. Storage I/O errors
+remain fail-closed. Revision 25 introduced the committed semantic startup proof;
+revision 26 retains that proof model and selected-Scene live admission checks.
+
+Revision-26 native qualification: older/future receipts refuse without flash
+writes, retain package bytes and never select an older journal record;
+reinstalling the same egg creates an accepted current receipt. Boot and Play
+both route to the specific message, defer under Power overlays, and do not carry
+the message into unrelated later failures. Existing interrupted-write tests pass.
+The Debug build and bounded Storage/Runtime stack checks pass (checked paths
+plus reserve: 3488/3584 and 3856/6144 bytes respectively; external leaves are
+covered by reserve rather than measured). On 2026-11-29 the user confirmed
+the revision-26 reinstall-required message, successful reinstall and launch,
+short START, shell resume and return to STOP2. This qualifies the incompatible
+receipt recovery workflow; it is not an install-latency or current measurement.
+
 
 The receipt-bearing Storage API writes transaction-record format 3. The existing
 256-byte body and commit marker at offset 256 are unchanged. Body offsets 68,
@@ -339,8 +362,8 @@ the final VALID marker. Intermediate scans cannot overwrite the pinned draft.
 No erase range, flash layout, timeout or owner is changed.
 
 Scan first selects the newest structurally valid journal record, THEN checks its
-receipt. Corrupt, missing, incompatible or mismatched receipts disable availability
-without selecting an older VALID record. A newer PENDING still blocks an older
+receipt. Incompatible receipts disable availability without selecting an older
+VALID record; corrupt/mismatched proofs cannot authorize the fast path. A newer PENDING still blocks an older
 VALID. Format 2 remains readable for ordinary callers but `ReadReceipt` refuses
 it. The read API rescans and preserves caller output on refusal. Index probe API
 4 adds receipt descriptor/status evidence. Runtime must not consume probe fields
@@ -351,17 +374,22 @@ simulated flash operation, including partial program/erase failures. They check
 that any available result is the intact old or completely committed new package,
 plus corruption/incompatibility/no-stale-fallback, receipt identity, generation
 wrap and the ordinary format-2 path. These are transaction-model tests, not proof
-of physical power-cut behavior. Successful map installation inspection now copies
+of physical power-cut behavior. Successful map installation inspection copies
 its checked per-Scene budgets and package digest into a pointer-free Runtime-owned
 draft before inspection scratch is retired. The draft is bound to that validation
 request token. Storage accepts it only after the same request completes successfully
-and its readers retire; missing or stale draft tokens refuse installation. Ordinary
-non-map installation retains the format-2 writer.
+and its readers retire; missing or stale draft tokens refuse installation. An
+ordinary machine candidate similarly records exact immutable image bytes for
+each Scene after complete READY validation and initial-output preflight. Both
+routes use the format-3 receipt writer. Compatibility revision 24 introduces
+ordinary budgets; older receipts require reinstall and never gain authority by
+being decoded under the new firmware.
 
-Storage mount now decodes the receipt before parking flash and publishes a copied
-receipt with the exact mount epoch/generation/size. Runtime retrieval refuses
+Storage mount decodes a compatible receipt for either route before parking flash
+and publishes a copied receipt with the exact mount epoch/generation/size.
+Runtime retrieval refuses
 while publication is being replaced, on lock contention, or for any different
-source identity. Ordinary/legacy publication and abort invalidate receipt access;
+source identity. Legacy publication and abort invalidate receipt access;
 a cancelled remount preserves the previous publication. Format-2 packages have
 no receipt and retain full launch inspection during this migration. A malformed
 format-3 receipt is not treated as a legacy package.
@@ -375,11 +403,14 @@ scratch release/closure; release retains only the pinned parent/catalog. Native
 tests supply the trusted receipt boundary explicitly; they are not proof that an
 unvalidated map can be installed.
 
-Installed map launch now obtains this mount-bound copy at verified CATALOG and
+Installed launch obtains this mount-bound copy at verified CATALOG and
 uses RECEIPT_MEDIA through the aggregate's distinct RECEIPT phase. It does not
 reserve an all-Scene inspection arena. Selected-Scene loading uses the saved
 budgets and still decodes/prepares the Scene, checks actual layout against those
-budgets, preflights output, and publishes through the existing host path. The
+budgets, preflights output, and publishes through the existing host path. Ordinary
+machine launch recomputes every Scene's immutable image size against the receipt,
+then verifies media and loads only the entry Scene. Checked-map launch retains its
+aggregate payload and binding checks. The
 same immutable copy remains lent across retained-parent room changes/restarts
 until package retirement. Aggregate block/tile inspection counters remain zero
 on receipt launch, rather than claiming work that did not run. Wrong digest or

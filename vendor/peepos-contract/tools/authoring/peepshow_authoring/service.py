@@ -39,6 +39,7 @@ from .project import (
     save_project,
 )
 from .preview import PreviewError, StateScenePreview
+from .button_gesture_preview import POLICY as BUTTON_GESTURE_POLICY
 from .scene_object_authoring import (
     OBJECT_COMMANDS, COMMON_SCENE_COMMANDS, STATE_MANAGEMENT_COMMANDS, LOCAL_GRAPH_COMMANDS,
     SCENE_CONNECTION_COMMANDS, execution_model,
@@ -67,7 +68,7 @@ from .protocol import (
 from . import authoring_foundation, execution_semantics, target_authoring
 from .preview_debug import CAPABILITY as PREVIEW_DEBUG_CAPABILITY
 
-SERVICE_API_VERSION = 159
+SERVICE_API_VERSION = 168
 
 # Copy source/preview capabilities; do not broaden their grammars or mutate the
 # legacy guards used by non-map exports. Public builds negotiate a map subset.
@@ -102,6 +103,7 @@ SERVICE_OPERATIONS = (
     "project.preview_state",
     "project.preview_scene_base",
     "project.preview_input",
+    "project.preview_button_edge",
     "project.preview_joystick_sample",
     "project.preview_advance",
     "project.preview_set_local_time",
@@ -229,8 +231,9 @@ def _scene_capabilities(bundle: ProjectBundle, _export_ready=None) -> dict[str, 
             facilities['world_properties']['position_bindings'].update(field='world.entities[].visual_ref / visual_bindings',
                 schema=CAPABILITY['schemas']['world'], commands=['scene.entity.set'])
             facilities['instance_behaviors'].update(schema=CAPABILITY['actor_editing']['instance_schema'],
-                spatial_schema=CAPABILITY['actor_editing']['instance_schema'], source_versions=[3],
-                schemas_by_version={'3':CAPABILITY['actor_editing']['instance_schema']})
+                spatial_schema=CAPABILITY['actor_editing']['instance_schema'], source_versions=[3, 4],
+                schemas_by_version={'3':CAPABILITY['actor_editing']['instance_schema'],
+                    '4':CAPABILITY['actor_editing']['instance_schema']})
             facilities['instance_behaviors']['target_bindings']['entity_namespace'] = 'entity_id'
             facilities['map_scene'].update(field='world.map', schema=CAPABILITY['schemas']['world'],
                 imported_object_layer_required=False)
@@ -576,7 +579,7 @@ class AuthoringService:
             "build_issues": build_readiness_issues(bundle),
             "execution_issues": authoring_foundation.execution_issues(bundle),
             "target_issues": target_authoring.public_issues(bundle),
-            "execution_semantics": execution_semantics.report(bundle.project),
+            "execution_semantics": execution_semantics.report(bundle.project, bundle.scenes),
             "machine_participation": participation_report(bundle),
             "world_authoring": world_report(bundle),
             "document": bundle.normalized() if bundle.valid else None,
@@ -703,6 +706,14 @@ class AuthoringService:
                 "export_profile_id": V2_EXPORT_PROFILE_ID,
                 "export_requires_project_readiness": True,
                 "commands": list(OBJECT_COMMANDS + COMMON_SCENE_COMMANDS),
+                "stacking": {
+                    "field": "z_order", "command": "object.set_z_order",
+                    "command_schema": "schemas/authoring/object-z-order-command-v1.schema.json",
+                    "minimum": 0, "maximum": 255,
+                    "lower_values_draw_first": True,
+                    "live_preview": True, "undo_redo": True, "save_reopen": True,
+                    "preview_export_device_semantics": "identical",
+                },
                 "state_management_commands": list(STATE_MANAGEMENT_COMMANDS),
                 "absolute_axes": {"x": "right", "y": "down"},
                 "relative_axes": {"dx": "right", "dy": "up"},
@@ -790,7 +801,6 @@ class AuthoringService:
                     "BUTTON_B",
                     "BUTTON_L",
                     "BUTTON_R",
-                    "BUTTON_START",
                     "JOY_LEFT",
                     "JOY_RIGHT",
                     "JOY_UP",
@@ -800,7 +810,22 @@ class AuthoringService:
                     "JOY_DOWN_LEFT",
                     "JOY_DOWN_RIGHT",
                 ],
-                "logical_input_events": ["press", "release", "hold", "repeat"],
+                "system_reserved_inputs": {
+                    "BUTTON_START": {
+                        "owner": "PeepOS",
+                        "firmware_owned": True,
+                        "requires_newly_authored_package": False,
+                        "short_release": "enter_or_resume_shell",
+                        "inactive_focus": "restore_package_interaction",
+                        "long_hold": "shell_fallback_and_hardware_emergency_path",
+                        "package_events": [],
+                        "legacy_wire_id": 5,
+                        "legacy_source_policy": "load_save_with_authored_path_readiness_error",
+                        "diagnostic_code": "INPUT_SOURCE_SYSTEM_RESERVED",
+                    }
+                },
+                "button_gestures": BUTTON_GESTURE_POLICY,
+                "logical_input_events": ["press", "release", "hold", "repeat", "short_press"],
                 "joystick_policies": ["four_way", "eight_way"],
                 "joystick_profiles": {
                     "default": "legacy_events", "supported": ["legacy_events", "neutral_gesture_v1"],
@@ -847,6 +872,18 @@ class AuthoringService:
                     },
                 },
                 "system_actions": ["exit_to_shell"],
+                "system_action_status": {
+                    "exit_to_shell": {
+                        "status": "deprecated_for_pause",
+                        "replacement": "pausing_menu_component",
+                        "installed_machine_export": False,
+                        "compatibility_source_preserved": True,
+                        "offer_for_new_authoring": False,
+                        "hardware_shell_control": "BUTTON_START",
+                        "requires_authored_shell_action": False,
+                        "preview_shell_simulation_required": False,
+                    }
+                },
             },
             "state_scene_graph": {
                 "compiled_format": "STG1",
@@ -1127,15 +1164,17 @@ class AuthoringService:
 
     def _validate(self, params: dict[str, Any]) -> dict[str, Any]:
         from .map_colour import diagnostics as map_colour_diagnostics
+        from .checked_destination_analysis import report as checked_destination_report
         bundle = self._current_bundle(params)
         return {
             "project_revision": self._project_revision,
             "valid": bundle.valid,
-            "execution_semantics": execution_semantics.report(bundle.project),
+            "execution_semantics": execution_semantics.report(bundle.project, bundle.scenes),
             "issues": _issues(bundle),
             "execution_issues": authoring_foundation.execution_issues(bundle),
             "target_issues": target_authoring.public_issues(bundle),
             "map_colour_issues": map_colour_diagnostics(bundle),
+            "checked_destination_analysis": checked_destination_report(bundle),
             "build_issues": build_readiness_issues(bundle),
             "semantic_sha256": (
                 hashlib.sha256(bundle.canonical_bytes()).hexdigest() if bundle.valid else None
@@ -1525,6 +1564,16 @@ class AuthoringService:
                 "project must validate before preview",
                 details={"issues": _issues(bundle)},
             )
+        reserved_inputs = execution_semantics.system_reserved_input_issues(
+            bundle.project, bundle.scenes
+        )
+        if reserved_inputs:
+            raise ProtocolError(
+                "PREVIEW_NOT_READY",
+                "Remove or replace Platform-reserved package input bindings before Run",
+                details={"issues": reserved_inputs,
+                         "project_revision": self._project_revision},
+            )
         target_problems = ([] if self._allow_target_unsupported else
                            target_authoring.public_issues(bundle))
         if target_problems:
@@ -1658,6 +1707,7 @@ class AuthoringService:
         try:
             if command == 'startup':session.startup()
             elif command == 'input':session.submit(payload['logical_source'], payload.get('event_kind','press'), payload.get('focus_generation'))
+            elif command == 'button_edge':session.begin('button_edge', lambda p: p.iterate_button_edge(**{k:payload[k] for k in ('logical_source','edge','focus_generation')}))
             elif command == 'joystick_sample':session.begin('input', lambda p: p.iterate_joystick_sample(**{k:payload[k] for k in ('x','y','direction','dominant','sequence','focus_generation')}))
             elif command == 'advance':session.advance_time(payload['elapsed_ms'])
             elif command in ('suspend','resume'):session.lifecycle(command, {k:v for k,v in payload.items() if k in ('focus_generation','held_sources')})
@@ -1672,7 +1722,7 @@ class AuthoringService:
         if command != 'inspect':session.revision += 1
         self._preview = session.committed
         # Publish effects only on the call that actually settles the transaction.
-        settled = session.outcome == 'committed' and (was_pending or command in ('startup','input','joystick_sample','advance','suspend','resume','host'))
+        settled = session.outcome == 'committed' and (was_pending or command in ('startup','input','button_edge','joystick_sample','advance','suspend','resume','host'))
         result = session.input_result if settled and session.transaction == 'input' else None
         response = self._preview_result(self._preview.snapshot(result))
         if settled:response.update(session.effects())
@@ -1706,6 +1756,18 @@ class AuthoringService:
         except PreviewError as exc:
             raise ProtocolError("PREVIEW_INPUT_FAILED", str(exc)) from exc
         return self._preview_result(preview.snapshot(result))
+
+    def _preview_button_edge(self, params):
+        from .preview_steps import drain
+        fields = {'logical_source', 'edge', 'focus_generation'}
+        preview = self._current_preview(params, fields)
+        try:
+            events = drain(preview.iterate_button_edge(**{k: params[k] for k in fields}))
+        except PreviewError as exc:
+            raise ProtocolError('PREVIEW_INPUT_FAILED', str(exc)) from exc
+        snapshot = preview.snapshot()
+        snapshot['input_events'] = [asdict(event) for event in events]
+        return self._preview_result(snapshot)
 
     def _preview_joystick_sample(self, params):
         fields = {"x", "y", "direction", "dominant", "focus_generation", "sequence"}
@@ -1828,6 +1890,7 @@ class AuthoringService:
             "project.preview_state": self._preview_state,
             "project.preview_scene_base": self._preview_scene_base,
             "project.preview_input": self._preview_input,
+            "project.preview_button_edge": self._preview_button_edge,
             "project.preview_joystick_sample": self._preview_joystick_sample,
             "project.preview_advance": self._preview_advance,
             "project.preview_set_local_time": self._preview_set_local_time,

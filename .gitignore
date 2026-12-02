@@ -11,3 +11,6 @@ dist-browser/
 authoring/Dungeon authoring.peepproj/
 
 dist-website/
+
+# Local downloaded runtime release archives
+.runtime-download/

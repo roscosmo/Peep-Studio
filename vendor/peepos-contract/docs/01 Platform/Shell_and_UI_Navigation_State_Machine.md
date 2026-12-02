@@ -7,6 +7,18 @@ Shell settings, first setup, calibration, and package-management ownership are d
 
 ## Scope
 
+### Incompatible installed receipt (2026-11-29)
+
+Boot and explicit Play show `REINSTALL REQUIRED` / `OS UPDATED` when the newest
+committed installation has an incompatible receipt revision or target profile.
+The package browser has no Play/Resume action in this state. B returns through
+normal package navigation; Install validates the selected source egg and writes
+a fresh receipt. Stored package bytes are preserved, no automatic revalidation
+is attempted, and an older journal entry is never substituted. Receipt revision
+26 invalidates the pre-prefab-timer retained layouts. Native coverage passes.
+On 2026-11-29 the user confirmed the reinstall-required message, successful
+reinstall and launch, short START shell entry, shell resume and return to STOP2.
+
 ### Landing / pause page (2026-11-23)
 
 HOME is the shell-owned landing page, using the supplied landing reference.
@@ -31,6 +43,15 @@ to STOP2, and waking to increment the displayed minute. The user reported all
 requested checks pass. This is functional acceptance, not a current measurement.
 
 ### System grid (2026-11-23)
+
+Time editor update (2026-11-24): the Time/date icon opens an hours/minutes-only
+draft editor, initially selecting hours. HH:MM stays visible with a fixed
+selection underline. Left/right or L/R switches fields; up/down adjusts;
+A saves and B cancels. Date is retained internally, with no date controls;
+explicit Save zeros seconds. Loading/saving, matching owner acknowledgements,
+late-reply suppression and STOP2 eligibility retain the existing policy.
+Historical year-first controls are superseded by this layout. See
+[[HW6_System_Time_Bringup]] for the storage/retention audit and verification.
 
 The System menu is a Platform-owned 3x2 icon grid: Joystick, Time/date,
 Sound / USB Flash, Install, Shutdown. This replaces the scrolling SYSTEM list
@@ -100,9 +121,10 @@ Key events:
 Rules:
 - When a valid installed package is available, normal boot launches its declared
   entry scene. The PeepOS shell is not the default landing experience.
-- Eggless boot, package-load failure, and an explicit package `exit_to_shell`
-  action may enter the PeepOS shell. Low-battery recovery retries normal boot
-  package arbitration.
+- Eggless boot, package-load failure, short START, and a compatibility-source
+  package `exit_to_shell` action may enter the PeepOS shell. `exit_to_shell` is
+  deprecated as a pause mechanism; authored pausing menus own that job.
+  Low-battery recovery retries normal boot package arbitration.
 - Shell navigation must not depend on a healthy package runtime. Visible HOME,
   MENU, SETTINGS, TIME, DIAGNOSTICS, CALIBRATION and PACKAGES pages own button and joystick input
   even when the runtime class is NONE or the package lifecycle is ERROR.
@@ -136,11 +158,11 @@ Rules:
   Preparation failure shows the shell fault page rather than resuming the game.
   Hardware check: user confirmed menu shutdown succeeds and the next boot
   restarts the installed egg. This does not establish a measured shipment current.
-- Holding `START` for the system-menu threshold enters PeepOS without
-  resetting the package. `thRuntime` suspends the package state in RAM, then
-  the system root exposes `RESUME`, system navigation, and package management.
-  `B` at that root and the explicit `RESUME` action both resume the suspended
-  package.
+- A short `START` release enters PeepOS without resetting the package.
+  `thRuntime` suspends the package state in RAM, then the system root exposes
+  `RESUME`, system navigation, and package management. Short `START`, `B` at
+  that root, and the explicit `RESUME` action all resume the suspended package.
+  The existing system-menu hold threshold remains a fallback entry gesture.
 - MSC entry and package installation discard a suspended package before storage
   may replace package bytes. Package scanning is non-destructive and may leave
   the resume action available.
@@ -301,7 +323,9 @@ remain separate from the validated control path.
 
 The earlier START prep/warning/imminent/cancel scaffold is retired. Its historical
 hardware checks do not validate the replacement SYSTEM / SHUT DOWN transaction.
-START now opens the shell only; the PMIC's independent emergency hold remains.
+START is Platform-owned. Short release enters or resumes the shell, the retained
+hold threshold remains a shell-entry fallback, and the PMIC's independent
+emergency hold remains. No START lifecycle event is delivered to a package.
 
 ## Validation Cases
 

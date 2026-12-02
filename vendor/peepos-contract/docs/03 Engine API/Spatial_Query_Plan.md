@@ -9,6 +9,12 @@ Preserve existing projects and the canonical dungeon. Coordinate with
 
 ## Authoring corrections before new implementation
 
+2026-11-29 next design: [[Checked_Destination_Values_Plan]] specifies successful
+query values passed through flow outputs and consumed by instant/Animated Move.
+Facing-relative endpoints will be captured at check time under an explicit new
+contract; existing query-ID semantics remain unchanged. Self-checking Move is
+on hold. Read that plan for sequencing and public/device acceptance.
+
 First complete the [API143 authoring audit corrections](Studio_API143_Authoring_Audit.md):
 preserve shared flowchart links during duplication, add safe live authored inversion,
 and remove repeated unrelated work from live visibility edits. Qualify the packaged

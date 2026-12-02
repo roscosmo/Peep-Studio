@@ -58,7 +58,9 @@ def issues(behavior):
             error(path, item.message)
         if definition == 'start_action' and row.get('move_ref') not in moves:
             error(path + '.move_ref', 'Choose an existing local Animated Move')
-    # Check the exact response path; never reuse a clear result after a write.
+    from .destination_proof import dependencies, after_action
+    reads = dependencies(graph, behavior)
+    # Check the exact response path; unrelated writes preserve spatial facts.
     for ri, route in enumerate(graph.get('routes', [])):
         path = f'.machine_logic.routes[{ri}]'
         if not any(row.get('kind') == 'movement.start' for row, _ in _walk(route, path)):
@@ -90,10 +92,8 @@ def issues(behavior):
                     if action.get('kind') == 'movement.start':
                         move = moves.get(action.get('move_ref'), {})
                         if move.get('destination_ref') not in proven:
-                            error(path + f'.response.nodes[{identity}].actions[{ai}]', 'Check the destination clear on every path after the last write')
-                        proven.clear()
-                    elif action.get('kind') in ('property.set', 'property.add', 'facing.set', 'destination.move', 'run_flowchart', 'flow.call', 'call_flow'):
-                        proven.clear()
+                            error(path + f'.response.nodes[{identity}].actions[{ai}]', 'Check the destination clear on every path after the last position/occupancy/used-facing write, move or effect-unknown call')
+                    proven = after_action(proven, action, reads)
                 pending.append((node.get('next'), frozenset(proven), visited))
             elif kind == 'probability':
                 for port in ('when_true','when_false'):

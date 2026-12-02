@@ -1,6 +1,10 @@
 # Peep Studio API152 capability audit
 
-Status: current implementation audit, not a future design proposal.
+Status: historical API152 implementation audit, with later integration updates.
+
+For current action ordering, flow contexts and movement-validation findings at
+API164, read [[Studio_API164_Action_Placement_Audit]]. Its supported/restricted
+matrix supersedes this document's older action-placement table where specified.
 
 API153 now implements Phase 1 of the integration plan below. For current Studio
 palette and compatibility-source behavior, read

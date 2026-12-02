@@ -9,6 +9,7 @@ from .callable_flows import CAPABILITY as CALLABLE_CAPABILITY
 from .flow_library import CAPABILITY as FLOW_LIBRARY_CAPABILITY
 from .behavior_library import CAPABILITY as BEHAVIOR_LIBRARY_CAPABILITY
 from .preview_debug import CAPABILITY as PREVIEW_DEBUG_CAPABILITY
+from .checked_destination_contract import CAPABILITY as CHECKED_DESTINATION_CAPABILITY
 
 LEGACY = 'api120_v1'
 PLANNED = 'authoring_v2'
@@ -82,6 +83,7 @@ CAPABILITY['contracts'][STARTUP] = {
 
 
 CAPABILITY['contracts'][TERMINAL] = {
+    'checked_destination_values': deepcopy(CHECKED_DESTINATION_CAPABILITY),
     'gameplay_groups': deepcopy(GROUP_CAPABILITY),
     'targeted_inputs': deepcopy(TARGET_CAPABILITY),
     'probability': deepcopy(PROBABILITY_CAPABILITY),
@@ -96,7 +98,16 @@ CAPABILITY['contracts'][TERMINAL] = {
         'path_limits':'existing_node_action_decision_and_whole_chain_budgets'},
     'map_and_shared_behavior_preview':True, 'map_preview_requires':'all_scenes_map_bound',
     'checked_destination_proof':'same_executed_response_path',
-    'destination_invalidators':['world_write','property_write','facing_write','flow_call','move','group_dispatch'],
+    'destination_invalidators':['dependent_position_write','dependent_occupancy_write','used_facing_write','effect_unknown_flow_call','move','group_dispatch','receiver_input_apply'],
+    'destination_proof_dependencies':{
+        'fixed_direction_reads_facing':False,
+        'implicit_facing_on_move':False,
+        'unrelated_writes_preserve_check':True,
+        'typed_calls':'expanded_actions_in_authored_order',
+        'legacy_calls':'conservative_barrier',
+        'queued_send':'preserves_check_until_sender_terminal',
+        'behavior_boolean_writes':'conservative_occupancy_dependency',
+        'move_without_prior_check':False},
     'trigger_precedence':'explicit_state_full_override_shared_overlap_error',
     'shared_trigger_scope':'explicit_route_field_only_unannotated_unchanged',
     'shared_triggers':deepcopy(SHARED_TRIGGER_CAPABILITY),
@@ -117,17 +128,42 @@ CAPABILITY['contracts'][TERMINAL] = {
 from .map_export_discovery import terminal_contract
 CAPABILITY['contracts'][TERMINAL] = terminal_contract(CAPABILITY['contracts'][TERMINAL])
 
-def issues(project):
+def system_reserved_input_issues(project, scenes=None):
+    problems = []
+    if scenes is None:
+        scenes = project.get('scenes', [])
+    if isinstance(scenes, (list, tuple)):
+        for scene_index, scene in enumerate(scenes):
+            if not isinstance(scene, dict):
+                continue
+            scene_id = scene.get('scene_id', scene_index)
+            actions = scene.get('input_actions', [])
+            if not isinstance(actions, list):
+                continue
+            for action_index, action in enumerate(actions):
+                if not isinstance(action, dict) or action.get('logical_source') != 'BUTTON_START':
+                    continue
+                action_id = action.get('action_id', action_index)
+                problems.append(dict(
+                    code='INPUT_SOURCE_SYSTEM_RESERVED',
+                    path=f'scenes[{scene_id}].input_actions[{action_id}].logical_source',
+                    message='BUTTON_START is owned by PeepOS for shell enter/resume; remove or replace this package binding.',
+                ))
+    return problems
+
+
+def issues(project, scenes=None):
     value = project.get(FIELD, LEGACY)
-    if value in (LEGACY, STARTUP, TERMINAL):
-        return []
-    return [dict(code='EXECUTION_SEMANTICS_UNSUPPORTED', path='project.' + FIELD,
-        message=f'Unsupported execution semantics {value!r}; accepted contracts are {LEGACY}, {STARTUP}, {TERMINAL}. '
-                'No fallback or implicit migration is performed.')]
+    problems = []
+    if value not in (LEGACY, STARTUP, TERMINAL):
+        problems.append(dict(code='EXECUTION_SEMANTICS_UNSUPPORTED', path='project.' + FIELD,
+            message=f'Unsupported execution semantics {value!r}; accepted contracts are {LEGACY}, {STARTUP}, {TERMINAL}. '
+                    'No fallback or implicit migration is performed.'))
+    return problems + system_reserved_input_issues(project, scenes)
 
 
-def report(project):
-    problems = issues(project)
+def report(project, scenes=None):
+    problems = issues(project, scenes)
     return dict(effective=project.get(FIELD, LEGACY),
                 source='explicit' if FIELD in project else 'implicit_api120_compatibility',
                 supported=not problems, issues=problems)

@@ -230,6 +230,8 @@ def execution_issues(bundle):
             result.update(c.get("destination_ref") for c in conditions if c.get("kind") == "destination.clear")
             return result
 
+        from .destination_proof import dependencies, after_action
+        reads = dependencies(graph, world=world)
         def actions(rows, proven, path):
             result = set(proven)
             for index, action in enumerate(rows):
@@ -237,10 +239,8 @@ def execution_issues(bundle):
                 if kind == "movement.start":
                     move = moves.get(action.get("move_ref"))
                     if move and move.get("destination_ref") not in result:
-                        issue(path + f"[{index}]", "Animated Move requires a clear destination check on every path after the last world/Facing write or call")
-                    result.clear()
-                elif kind.startswith("world.") or kind in ("facing.set", "destination.move", "run_flowchart", "flow.call", "call_flow"):
-                    result.clear()
+                        issue(path + f"[{index}]", "Animated Move requires a clear destination check on every path after the last position/occupancy/used-facing write, move or effect-unknown call")
+                result = after_action(result, action, reads)
             return result
 
         for ri, route in enumerate(graph.get("routes", [])):

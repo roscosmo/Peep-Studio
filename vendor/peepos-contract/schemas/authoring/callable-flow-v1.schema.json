@@ -55,7 +55,8 @@
               "destination",
               "event",
               "selected_target",
-              "gameplay_group"
+              "gameplay_group",
+              "checked_destination"
             ]
           },
           "access": {
@@ -93,6 +94,9 @@
           "label": {
             "type": "string",
             "maxLength": 128
+          },
+          "values": {
+            "$ref": "checked-destination-v1.schema.json#/$defs/declarations"
           }
         }
       }

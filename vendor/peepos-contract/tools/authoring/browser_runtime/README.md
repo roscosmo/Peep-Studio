@@ -131,6 +131,28 @@ SHA256SUMS.txt covers delivered files; the archive has an adjacent .zip.sha256.
 Verify the release hash before deploying; hashes served beside a compromised
 artifact are not independent authenticity proof.
 
+## Game-design contract pack
+
+Each qualified prerelease also publishes a smaller, read-only contract pack for
+game-design and narrative agents. It is built from
+`contracts/game-design-manifest.json` at the same full source commit as the
+browser backend and contains the current public capability contract, schemas,
+mechanic index, actual `service.hello`, logic-only canonical examples and a
+ready-to-use agent prompt. It does not contain firmware, binary artwork/audio,
+Peep Studio source or a runnable backend.
+
+The release assets are:
+
+- `peepos-game-design-api<API>-<SHA12>.zip`
+- `peepos-game-design-api<API>-<SHA12>.zip.sha256`
+- `peepos-game-design-api<API>-<SHA12>.metadata.json`
+
+Check the ZIP hash and metadata before use. The metadata records the complete
+PeepOS commit, API/protocol versions and every included file hash. A worktree
+candidate is useful for local review but is deliberately rejected by release
+publication; only the committed pack paired with the browser artifact is
+publishable.
+
 This distribution introduces no new gameplay or firmware semantics. Desktop worker
 acceptance results are supplied separately; no fresh Android, browser audio-device,
 full combat hardware or Studio UX qualification is implied by packaging.
@@ -301,3 +323,33 @@ semantic alignment lowering and byte-identical browser/native egg compilation.
 Physical HW6 appearance is not implied by browser qualification. Read
 `Studio_API159_Visual_Placement_and_Scene_Backgrounds.md` from the pinned
 contract snapshot.
+
+## API160 ordinary response State and local-time conditions
+
+Ordinary `terminal_order_v1` responses may use machine-State, local-time
+availability and local-time-range decision nodes in public preview and map
+package export. The installed path uses RSP1 revision 13 and one copied
+local-time snapshot per external event chain; no browser-only relay or scratch
+variable is generated.
+
+The API160 release qualifier uses only public worker operations. It checks
+discovery, atomic response editing, diagram-order preview, undo/redo, ZIP
+save/reopen and byte-identical browser/native egg compilation. Reusable
+behaviours remain excluded from these State/time operands, and physical HW6
+qualification remains pending. Read
+`Studio_API160_Ordinary_Response_State_Time_Conditions.md` from the pinned
+contract snapshot.
+
+## API161 current canonical virtual pet
+
+API161 adds installed non-map `terminal_order_v1` response packages and a new
+canonical pet authored directly from an empty project using public operations.
+The historical pet remains unchanged as a regression and hardware-evidence
+reference.
+
+The API161 release qualifier imports the committed current pet into the actual
+packaged worker, checks discovery and readiness, performs public edit
+undo/redo, saves and reopens the project archive, runs the feeding response and
+compares the browser-built egg byte-for-byte with the native build. Physical
+HW6 qualification remains pending. Read
+`Studio_API161_Current_Canonical_Pet.md` from the pinned contract snapshot.

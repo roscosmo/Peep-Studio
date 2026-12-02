@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/instance-behaviors-v4.schema.json",
+  "title": "Reusable Prefabs with independent instance timers",
+  "description": "Author-facing Prefab source. Each behavior definition is shared; each placed instance owns independent State, properties and timer state. Gameplay groups remain separate targeting/ordering membership and do not own Prefab artwork or logic.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "behaviors", "instances", "bridges"],
+  "properties": {
+    "version": {"const": 4},
+    "behavior_links": {"$ref": "behavior-library-v1.schema.json#/$defs/links"},
+    "behaviors": {"type": "array", "items": {"$ref": "#/$defs/prefab"}},
+    "instances": {"type": "array", "items": {"$ref": "instance-behaviors-v3.schema.json#/$defs/instance"}},
+    "bridges": {"type": "array", "items": {"oneOf": [
+      {"$ref": "instance-behaviors-v1.schema.json#/$defs/bridge"},
+      {"$ref": "interaction-v1.schema.json#/$defs/bridge"}
+    ]}},
+    "outgoing": {"type": "array", "items": {"$ref": "instance-behaviors-v3.schema.json#/$defs/outgoing"}}
+  },
+  "$defs": {
+    "name": {"type": "string", "minLength": 1},
+    "timer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["binding_id", "event_type", "configuration"],
+      "properties": {
+        "binding_id": {"$ref": "#/$defs/name"},
+        "event_type": {"const": "time.scene_elapsed"},
+        "configuration": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["delay_ms", "start_policy"],
+          "properties": {
+            "delay_ms": {"type": "integer", "minimum": 10, "maximum": 86400000},
+            "start_policy": {"const": "action"}
+          }
+        }
+      }
+    },
+    "prefab": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["behavior_id", "properties", "collision_queries", "timers", "states", "machine_logic"],
+      "properties": {
+        "behavior_id": {"$ref": "#/$defs/name"},
+        "interface": {"$ref": "behavior-interface-v1.schema.json"},
+        "properties": {"type": "array", "items": {"$ref": "instance-behaviors-v3.schema.json#/$defs/property"}},
+        "distance_queries": {"$ref": "distance-queries-v1.schema.json#/$defs/shared"},
+        "collision_queries": {"type": "array", "items": {"$ref": "instance-behaviors-v2.schema.json#/$defs/query"}},
+        "adjacency_queries": {"type": "array", "items": {"$ref": "instance-behaviors-v3.schema.json#/$defs/adjacencyQuery"}},
+        "animated_moves": {"$ref": "behavior-animated-move-v1.schema.json"},
+        "destinations": {"type": "array", "maxItems": 128, "items": {"$ref": "behavior-destination-v1.schema.json"}},
+        "timers": {"type": "array", "maxItems": 16, "items": {"$ref": "#/$defs/timer"}},
+        "states": {"type": "array", "items": {"type": "object"}},
+        "machine_logic": {
+          "type": "object",
+          "description": "One-role Prefab behavior graph. API167 object.set_visibility accepts Self or a named owned visual binding (instance-behaviors-v3 definitions visibilityAction and API168 persistentVisualAction), including writable visual parameters in callable flows; it does not deactivate the instance. timer_receivers must explicitly address every local timer. Routes and callable flows may Start, Restart or Cancel those timers; flows do not wait inside a call. Timer expiry is an ordinary addressed event and follows the same response ordering and rollback rules.",
+          "properties": {
+            "timer_receivers": {"type": "object", "additionalProperties": {"$ref": "#/$defs/name"}},
+            "flowchart_links": {"$ref": "flow-library-v1.schema.json#/$defs/links"},
+            "flowcharts": {"type": "array", "maxItems": 16, "items": {"$ref": "callable-flow-v1.schema.json"}},
+            "routes": {"type": "array", "items": {"type": "object"}}
+          }
+        }
+      }
+    }
+  }
+}

@@ -16,6 +16,12 @@ commit/camera timing and the concurrent-player/patrol example in the grid plan.
 
 ## Authoring model
 
+[[Checked_Destination_Values_Plan]] records API165's opt-in extension: the same
+branch-scoped checked value feeds instant or Animated Move, including through
+callable flows. Public preview/export are connected; new-path hardware testing
+and publication remain pending. Existing descriptor syntax keeps its behavior. Actions retain line ordering and have no outcome exits; arrival remains
+a separate event. Self-checking Move is deferred.
+
 The controller remains ordinary event -> condition -> branch actions -> State
 terminal logic. An author checks a destination, then uses an Animated Move action
 for that same destination. The action owns the finite visual transition; it does

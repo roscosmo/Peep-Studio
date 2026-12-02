@@ -14,10 +14,18 @@
   "$id": "https://peepshow.dev/schema/authoring/incremental-machine-v1.schema.json",
   "title": "incremental-machine-v1",
   "properties": {
-    "projectiles": {"$ref": "incremental-projectile-v1.schema.json"},
-    "animated_moves": {"$ref": "incremental-animated-move-v1.schema.json"},
-    "presentation_groups": {"$ref": "coordinated-presentation-v1.schema.json"},
-    "flowchart_links": {"$ref": "flow-library-v1.schema.json#/$defs/links"},
+    "projectiles": {
+      "$ref": "incremental-projectile-v1.schema.json"
+    },
+    "animated_moves": {
+      "$ref": "incremental-animated-move-v1.schema.json"
+    },
+    "presentation_groups": {
+      "$ref": "coordinated-presentation-v1.schema.json"
+    },
+    "flowchart_links": {
+      "$ref": "flow-library-v1.schema.json#/$defs/links"
+    },
     "model": {
       "$ref": "machine-logic-v1.schema.json#/properties/model"
     },
@@ -77,59 +85,6 @@
       "additionalProperties": {
         "type": "string",
         "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
-      }
-    },
-    "routes": {
-      "type": "array",
-      "items": {
-        "allOf": [
-          {
-            "$ref": "machine-logic-v1.schema.json#/properties/routes/items"
-          },
-          {
-            "type": "object",
-            "required": [
-              "route_id",
-              "machine_ref",
-              "event_ref",
-              "from_states"
-            ],
-            "properties": {
-              "route_id": {
-                "type": "string",
-                "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
-              },
-              "machine_ref": {
-                "type": "string",
-                "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
-              },
-              "event_ref": {
-                "type": "string",
-                "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
-              },
-              "from_states": {
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
-                },
-                "uniqueItems": true
-              },
-              "target_state": {
-                "type": "string",
-                "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
-              },
-              "target_scene": {
-                "type": "string",
-                "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
-              },
-              "scene_exit_ref": {
-                "type": "string",
-                "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
-              }
-            }
-          }
-        ]
       }
     },
     "layout": {
@@ -213,7 +168,9 @@
     "world_positions": {
       "$ref": "machine-logic-v1.schema.json#/properties/world_positions"
     },
-    "distance_queries": {"$ref": "distance-queries-v1.schema.json"},
+    "distance_queries": {
+      "$ref": "distance-queries-v1.schema.json"
+    },
     "collision_queries": {
       "$ref": "machine-logic-v1.schema.json#/properties/collision_queries"
     },
@@ -228,6 +185,138 @@
     },
     "map_scene": {
       "$ref": "machine-logic-v1.schema.json#/properties/map_scene"
+    },
+    "checked_destinations": {
+      "$ref": "checked-destination-v1.schema.json"
+    },
+    "routes": {}
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "checked_destinations"
+        ]
+      },
+      "then": {
+        "properties": {
+          "routes": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "response": {
+                      "$ref": "incremental-checked-response-v1.schema.json"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "route_id",
+                    "machine_ref",
+                    "event_ref",
+                    "from_states"
+                  ],
+                  "properties": {
+                    "route_id": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+                    },
+                    "machine_ref": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+                    },
+                    "event_ref": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+                    },
+                    "from_states": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+                      },
+                      "uniqueItems": true
+                    },
+                    "target_state": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+                    },
+                    "target_scene": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+                    },
+                    "scene_exit_ref": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "routes": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "machine-logic-v1.schema.json#/properties/routes/items"
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "route_id",
+                    "machine_ref",
+                    "event_ref",
+                    "from_states"
+                  ],
+                  "properties": {
+                    "route_id": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+                    },
+                    "machine_ref": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+                    },
+                    "event_ref": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+                    },
+                    "from_states": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+                      },
+                      "uniqueItems": true
+                    },
+                    "target_state": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+                    },
+                    "target_scene": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+                    },
+                    "scene_exit_ref": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
     }
-  }
+  ]
 }

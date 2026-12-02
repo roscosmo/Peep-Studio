@@ -1,0 +1,145 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/checked-destination-v1.schema.json",
+  "title": "Checked destination values v1 contract fragments",
+  "description": "Incremental public editing and source data-flow validation. The root is the machine_logic.checked_destinations opt-in; $defs describe complete source fragments, not runtime values. Unfinished response graphs save using the draft schema. Preview and device execution remain unavailable.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version"],
+  "properties": {"version": {"type": "integer", "const": 1}},
+  "$defs": {
+    "id": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z][a-z0-9_.-]*$"},
+    "reference": {
+      "oneOf": [
+        {"type": "object", "additionalProperties": false, "required": ["checked_destination_ref"], "properties": {"checked_destination_ref": {"$ref": "#/$defs/id"}}},
+        {"type": "object", "additionalProperties": false, "required": ["parameter_ref"], "properties": {"parameter_ref": {"$ref": "#/$defs/id"}}}
+      ]
+    },
+    "values": {
+      "type": "object", "minProperties": 1, "maxProperties": 8,
+      "propertyNames": {"$ref": "#/$defs/id"},
+      "additionalProperties": {"$ref": "#/$defs/reference"}
+    },
+    "edge": {
+      "type": "object", "additionalProperties": false, "required": ["next"],
+      "properties": {
+        "next": {"$ref": "#/$defs/id"},
+        "label": {"type": "string", "maxLength": 128},
+        "values": {"$ref": "#/$defs/values"}
+      }
+    },
+    "clear_edge": {
+      "type": "object", "additionalProperties": false, "required": ["next", "value_id"],
+      "properties": {
+        "next": {"$ref": "#/$defs/id"},
+        "value_id": {"$ref": "#/$defs/id"},
+        "label": {"type": "string", "maxLength": 128},
+        "values": {"$ref": "#/$defs/values"}
+      }
+    },
+    "destination_binding": {
+      "oneOf": [
+        {"$ref": "#/$defs/id"},
+        {"type": "object", "additionalProperties": false, "required": ["parameter_ref"], "properties": {"parameter_ref": {"$ref": "#/$defs/id"}}}
+      ]
+    },
+    "check_node": {
+      "type": "object", "additionalProperties": false,
+      "required": ["node_id", "kind", "destination_ref", "when_clear", "when_blocked"],
+      "properties": {
+        "node_id": {"$ref": "#/$defs/id"},
+        "kind": {"const": "destination.check"},
+        "label": {"type": "string", "maxLength": 128},
+        "destination_ref": {"$ref": "#/$defs/destination_binding"},
+        "when_clear": {"$ref": "#/$defs/clear_edge"},
+        "when_blocked": {"$ref": "#/$defs/edge"}
+      }
+    },
+    "move_action": {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "checked_destination"],
+      "properties": {
+        "kind": {"const": "destination.move_checked"},
+        "checked_destination": {"$ref": "#/$defs/reference"}
+      }
+    },
+    "animated_move_action": {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "checked_destination", "duration_ms", "completion"],
+      "properties": {
+        "kind": {"const": "movement.start_checked"},
+        "checked_destination": {"$ref": "#/$defs/reference"},
+        "duration_ms": {"type": "integer", "minimum": 1, "maximum": 2147483647},
+        "clip": {"$ref": "animated-move-v1.schema.json#/$defs/clip"},
+        "completion": {"oneOf": [
+          {"$ref": "animated-move-v1.schema.json#/$defs/completion"},
+          {"$ref": "behavior-animated-move-v1.schema.json#/$defs/completion"}
+        ]}
+      }
+    },
+    "parameter": {
+      "type": "object", "additionalProperties": false,
+      "required": ["parameter_id", "type", "access"],
+      "properties": {
+        "parameter_id": {"$ref": "#/$defs/id"},
+        "type": {"const": "checked_destination"},
+        "access": {"enum": ["read", "write"]}
+      }
+    },
+    "value_declaration": {
+      "type": "object", "additionalProperties": false, "required": ["value_id", "type"],
+      "properties": {
+        "value_id": {"$ref": "#/$defs/id"},
+        "type": {"const": "checked_destination"}
+      }
+    },
+    "declarations": {"type": "array", "minItems": 1, "maxItems": 8, "items": {"$ref": "#/$defs/value_declaration"}},
+    "output": {
+      "type": "object", "additionalProperties": false, "required": ["output_id"],
+      "properties": {
+        "output_id": {"$ref": "#/$defs/id"},
+        "label": {"type": "string", "maxLength": 128},
+        "values": {"$ref": "#/$defs/declarations"}
+      }
+    },
+    "return_node": {
+      "type": "object", "additionalProperties": false,
+      "required": ["node_id", "kind", "output_ref"],
+      "properties": {
+        "node_id": {"$ref": "#/$defs/id"},
+        "kind": {"const": "return"},
+        "output_ref": {"$ref": "#/$defs/id"},
+        "values": {"$ref": "#/$defs/values"}
+      }
+    },
+    "call_continuation": {
+      "oneOf": [
+        {"$ref": "#/$defs/id"},
+        {
+          "type": "object", "additionalProperties": false, "required": ["next", "bindings"],
+          "properties": {
+            "next": {"$ref": "#/$defs/id"},
+            "bindings": {
+              "description": "Callee output value ID to fresh caller-local value ID; this is a name binding, not a value literal.",
+              "type": "object", "minProperties": 1, "maxProperties": 8,
+              "propertyNames": {"$ref": "#/$defs/id"},
+              "additionalProperties": {"$ref": "#/$defs/id"}
+            },
+            "values": {"$ref": "#/$defs/values"}
+          }
+        }
+      ]
+    },
+    "join_node": {
+      "description": "Explicit binding merge. Each selected incoming edge supplies values for every input; this is not a branching action.",
+      "type": "object", "additionalProperties": false,
+      "required": ["node_id", "kind", "inputs", "next"],
+      "properties": {
+        "node_id": {"$ref": "#/$defs/id"},
+        "kind": {"const": "value_join"},
+        "inputs": {"$ref": "#/$defs/declarations"},
+        "next": {"$ref": "#/$defs/id"}
+      }
+    }
+  }
+}

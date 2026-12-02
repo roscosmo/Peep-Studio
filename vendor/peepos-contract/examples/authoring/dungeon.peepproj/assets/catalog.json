@@ -1,0 +1,1531 @@
+{
+  "schema_id": "peepshow.authoring.assets",
+  "schema_version": 1,
+  "assets": [
+    {
+      "asset_id": "player",
+      "asset_type": "masked_1bpp",
+      "source_format": "png",
+      "source_path": "assets/player-D1234-U1234-R1234-L1234.png",
+      "frames": [
+        {
+          "frame_id": "player.down.1",
+          "pivot_x": 0,
+          "pivot_y": 0,
+          "source_rect": {
+            "x": 0,
+            "y": 0,
+            "width": 32,
+            "height": 32
+          }
+        },
+        {
+          "frame_id": "player.down.2",
+          "pivot_x": 0,
+          "pivot_y": 0,
+          "source_rect": {
+            "x": 32,
+            "y": 0,
+            "width": 32,
+            "height": 32
+          }
+        },
+        {
+          "frame_id": "player.down.3",
+          "pivot_x": 0,
+          "pivot_y": 0,
+          "source_rect": {
+            "x": 64,
+            "y": 0,
+            "width": 32,
+            "height": 32
+          }
+        },
+        {
+          "frame_id": "player.down.4",
+          "pivot_x": 0,
+          "pivot_y": 0,
+          "source_rect": {
+            "x": 96,
+            "y": 0,
+            "width": 32,
+            "height": 32
+          }
+        },
+        {
+          "frame_id": "player.up.1",
+          "pivot_x": 0,
+          "pivot_y": 0,
+          "source_rect": {
+            "x": 0,
+            "y": 32,
+            "width": 32,
+            "height": 32
+          }
+        },
+        {
+          "frame_id": "player.up.2",
+          "pivot_x": 0,
+          "pivot_y": 0,
+          "source_rect": {
+            "x": 32,
+            "y": 32,
+            "width": 32,
+            "height": 32
+          }
+        },
+        {
+          "frame_id": "player.up.3",
+          "pivot_x": 0,
+          "pivot_y": 0,
+          "source_rect": {
+            "x": 64,
+            "y": 32,
+            "width": 32,
+            "height": 32
+          }
+        },
+        {
+          "frame_id": "player.up.4",
+          "pivot_x": 0,
+          "pivot_y": 0,
+          "source_rect": {
+            "x": 96,
+            "y": 32,
+            "width": 32,
+            "height": 32
+          }
+        },
+        {
+          "frame_id": "player.right.1",
+          "pivot_x": 0,
+          "pivot_y": 0,
+          "source_rect": {
+            "x": 0,
+            "y": 64,
+            "width": 32,
+            "height": 32
+          }
+        },
+        {
+          "frame_id": "player.right.2",
+          "pivot_x": 0,
+          "pivot_y": 0,
+          "source_rect": {
+            "x": 32,
+            "y": 64,
+            "width": 32,
+            "height": 32
+          }
+        },
+        {
+          "frame_id": "player.right.3",
+          "pivot_x": 0,
+          "pivot_y": 0,
+          "source_rect": {
+            "x": 64,
+            "y": 64,
+            "width": 32,
+            "height": 32
+          }
+        },
+        {
+          "frame_id": "player.right.4",
+          "pivot_x": 0,
+          "pivot_y": 0,
+          "source_rect": {
+            "x": 96,
+            "y": 64,
+            "width": 32,
+            "height": 32
+          }
+        },
+        {
+          "frame_id": "player.left.1",
+          "pivot_x": 0,
+          "pivot_y": 0,
+          "source_rect": {
+            "x": 0,
+            "y": 96,
+            "width": 32,
+            "height": 32
+          }
+        },
+        {
+          "frame_id": "player.left.2",
+          "pivot_x": 0,
+          "pivot_y": 0,
+          "source_rect": {
+            "x": 32,
+            "y": 96,
+            "width": 32,
+            "height": 32
+          }
+        },
+        {
+          "frame_id": "player.left.3",
+          "pivot_x": 0,
+          "pivot_y": 0,
+          "source_rect": {
+            "x": 64,
+            "y": 96,
+            "width": 32,
+            "height": 32
+          }
+        },
+        {
+          "frame_id": "player.left.4",
+          "pivot_x": 0,
+          "pivot_y": 0,
+          "source_rect": {
+            "x": 96,
+            "y": 96,
+            "width": 32,
+            "height": 32
+          }
+        }
+      ]
+    },
+    {
+      "asset_id": "patrol",
+      "asset_type": "masked_1bpp",
+      "source_format": "png",
+      "source_path": "assets/Patrol-R1234-L1234.png",
+      "frames": [
+        {
+          "frame_id": "patrol.right.1",
+          "pivot_x": 0,
+          "pivot_y": 0,
+          "source_rect": {
+            "x": 0,
+            "y": 0,
+            "width": 32,
+            "height": 32
+          }
+        },
+        {
+          "frame_id": "patrol.right.2",
+          "pivot_x": 0,
+          "pivot_y": 0,
+          "source_rect": {
+            "x": 32,
+            "y": 0,
+            "width": 32,
+            "height": 32
+          }
+        },
+        {
+          "frame_id": "patrol.right.3",
+          "pivot_x": 0,
+          "pivot_y": 0,
+          "source_rect": {
+            "x": 64,
+            "y": 0,
+            "width": 32,
+            "height": 32
+          }
+        },
+        {
+          "frame_id": "patrol.right.4",
+          "pivot_x": 0,
+          "pivot_y": 0,
+          "source_rect": {
+            "x": 96,
+            "y": 0,
+            "width": 32,
+            "height": 32
+          }
+        },
+        {
+          "frame_id": "patrol.left.1",
+          "pivot_x": 0,
+          "pivot_y": 0,
+          "source_rect": {
+            "x": 0,
+            "y": 32,
+            "width": 32,
+            "height": 32
+          }
+        },
+        {
+          "frame_id": "patrol.left.2",
+          "pivot_x": 0,
+          "pivot_y": 0,
+          "source_rect": {
+            "x": 32,
+            "y": 32,
+            "width": 32,
+            "height": 32
+          }
+        },
+        {
+          "frame_id": "patrol.left.3",
+          "pivot_x": 0,
+          "pivot_y": 0,
+          "source_rect": {
+            "x": 64,
+            "y": 32,
+            "width": 32,
+            "height": 32
+          }
+        },
+        {
+          "frame_id": "patrol.left.4",
+          "pivot_x": 0,
+          "pivot_y": 0,
+          "source_rect": {
+            "x": 96,
+            "y": 32,
+            "width": 32,
+            "height": 32
+          }
+        }
+      ]
+    },
+    {
+      "asset_id": "chest",
+      "asset_type": "masked_1bpp",
+      "source_format": "png",
+      "source_path": "assets/chest-opening-1234.png",
+      "frames": [
+        {
+          "frame_id": "chest.open.1",
+          "pivot_x": 0,
+          "pivot_y": 0,
+          "source_rect": {
+            "x": 0,
+            "y": 0,
+            "width": 32,
+            "height": 32
+          }
+        },
+        {
+          "frame_id": "chest.open.2",
+          "pivot_x": 0,
+          "pivot_y": 0,
+          "source_rect": {
+            "x": 32,
+            "y": 0,
+            "width": 32,
+            "height": 32
+          }
+        },
+        {
+          "frame_id": "chest.open.3",
+          "pivot_x": 0,
+          "pivot_y": 0,
+          "source_rect": {
+            "x": 64,
+            "y": 0,
+            "width": 32,
+            "height": 32
+          }
+        },
+        {
+          "frame_id": "chest.open.4",
+          "pivot_x": 0,
+          "pivot_y": 0,
+          "source_rect": {
+            "x": 96,
+            "y": 0,
+            "width": 32,
+            "height": 32
+          }
+        }
+      ]
+    },
+    {
+      "asset_id": "potion",
+      "asset_type": "masked_1bpp",
+      "source_format": "png",
+      "source_path": "assets/potion-1234.png",
+      "frames": [
+        {
+          "frame_id": "potion.idle.1",
+          "pivot_x": 0,
+          "pivot_y": 0,
+          "source_rect": {
+            "x": 0,
+            "y": 0,
+            "width": 24,
+            "height": 24
+          }
+        },
+        {
+          "frame_id": "potion.idle.2",
+          "pivot_x": 0,
+          "pivot_y": 0,
+          "source_rect": {
+            "x": 24,
+            "y": 0,
+            "width": 24,
+            "height": 24
+          }
+        },
+        {
+          "frame_id": "potion.idle.3",
+          "pivot_x": 0,
+          "pivot_y": 0,
+          "source_rect": {
+            "x": 48,
+            "y": 0,
+            "width": 24,
+            "height": 24
+          }
+        },
+        {
+          "frame_id": "potion.idle.4",
+          "pivot_x": 0,
+          "pivot_y": 0,
+          "source_rect": {
+            "x": 72,
+            "y": 0,
+            "width": 24,
+            "height": 24
+          }
+        }
+      ]
+    },
+    {
+      "asset_id": "shield",
+      "asset_type": "masked_1bpp",
+      "source_format": "png",
+      "source_path": "assets/shield-1234.png",
+      "frames": [
+        {
+          "frame_id": "shield.idle.1",
+          "pivot_x": 0,
+          "pivot_y": 0,
+          "source_rect": {
+            "x": 0,
+            "y": 0,
+            "width": 24,
+            "height": 24
+          }
+        },
+        {
+          "frame_id": "shield.idle.2",
+          "pivot_x": 0,
+          "pivot_y": 0,
+          "source_rect": {
+            "x": 24,
+            "y": 0,
+            "width": 24,
+            "height": 24
+          }
+        },
+        {
+          "frame_id": "shield.idle.3",
+          "pivot_x": 0,
+          "pivot_y": 0,
+          "source_rect": {
+            "x": 48,
+            "y": 0,
+            "width": 24,
+            "height": 24
+          }
+        },
+        {
+          "frame_id": "shield.idle.4",
+          "pivot_x": 0,
+          "pivot_y": 0,
+          "source_rect": {
+            "x": 72,
+            "y": 0,
+            "width": 24,
+            "height": 24
+          }
+        }
+      ]
+    },
+    {
+      "asset_id": "door",
+      "asset_type": "masked_1bpp",
+      "source_format": "png",
+      "source_path": "assets/door.png",
+      "frames": [
+        {
+          "frame_id": "door.closed",
+          "pivot_x": 0,
+          "pivot_y": 0,
+          "source_rect": {
+            "x": 0,
+            "y": 0,
+            "width": 32,
+            "height": 32
+          }
+        },
+        {
+          "frame_id": "door.open",
+          "pivot_x": 0,
+          "pivot_y": 0,
+          "source_rect": {
+            "x": 32,
+            "y": 0,
+            "width": 32,
+            "height": 32
+          }
+        }
+      ]
+    },
+    {
+      "asset_id": "progress",
+      "asset_type": "masked_1bpp",
+      "source_path": "assets/progress.png",
+      "source_format": "png",
+      "frames": [
+        {
+          "frame_id": "progress.0",
+          "source_rect": {
+            "x": 0,
+            "y": 0,
+            "width": 168,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "progress.1",
+          "source_rect": {
+            "x": 168,
+            "y": 0,
+            "width": 168,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "progress.2",
+          "source_rect": {
+            "x": 336,
+            "y": 0,
+            "width": 168,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        }
+      ]
+    },
+    {
+      "asset_id": "journey",
+      "asset_type": "masked_1bpp",
+      "source_path": "assets/journey.png",
+      "source_format": "png",
+      "frames": [
+        {
+          "frame_id": "journey.0",
+          "source_rect": {
+            "x": 0,
+            "y": 0,
+            "width": 168,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "journey.1",
+          "source_rect": {
+            "x": 168,
+            "y": 0,
+            "width": 168,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "journey.2",
+          "source_rect": {
+            "x": 336,
+            "y": 0,
+            "width": 168,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        }
+      ]
+    }
+  ],
+  "animations": [
+    {
+      "animation_id": "player.down",
+      "frame_refs": [
+        "player.down.1",
+        "player.down.2",
+        "player.down.3",
+        "player.down.4"
+      ],
+      "frame_duration_ms": [
+        250,
+        250,
+        250,
+        250
+      ],
+      "loop_policy": "loop"
+    },
+    {
+      "animation_id": "player.up",
+      "frame_refs": [
+        "player.up.1",
+        "player.up.2",
+        "player.up.3",
+        "player.up.4"
+      ],
+      "frame_duration_ms": [
+        250,
+        250,
+        250,
+        250
+      ],
+      "loop_policy": "loop"
+    },
+    {
+      "animation_id": "player.right",
+      "frame_refs": [
+        "player.right.1",
+        "player.right.2",
+        "player.right.3",
+        "player.right.4"
+      ],
+      "frame_duration_ms": [
+        250,
+        250,
+        250,
+        250
+      ],
+      "loop_policy": "loop"
+    },
+    {
+      "animation_id": "player.left",
+      "frame_refs": [
+        "player.left.1",
+        "player.left.2",
+        "player.left.3",
+        "player.left.4"
+      ],
+      "frame_duration_ms": [
+        250,
+        250,
+        250,
+        250
+      ],
+      "loop_policy": "loop"
+    },
+    {
+      "animation_id": "patrol.right",
+      "frame_refs": [
+        "patrol.right.1",
+        "patrol.right.2",
+        "patrol.right.3",
+        "patrol.right.4"
+      ],
+      "frame_duration_ms": [
+        250,
+        250,
+        250,
+        250
+      ],
+      "loop_policy": "loop"
+    },
+    {
+      "animation_id": "patrol.left",
+      "frame_refs": [
+        "patrol.left.1",
+        "patrol.left.2",
+        "patrol.left.3",
+        "patrol.left.4"
+      ],
+      "frame_duration_ms": [
+        250,
+        250,
+        250,
+        250
+      ],
+      "loop_policy": "loop"
+    },
+    {
+      "animation_id": "chest.open",
+      "frame_refs": [
+        "chest.open.1",
+        "chest.open.2",
+        "chest.open.3",
+        "chest.open.4"
+      ],
+      "frame_duration_ms": [
+        250,
+        250,
+        250,
+        250
+      ],
+      "loop_policy": "hold_last"
+    },
+    {
+      "animation_id": "potion.idle",
+      "frame_refs": [
+        "potion.idle.1",
+        "potion.idle.2",
+        "potion.idle.3",
+        "potion.idle.4"
+      ],
+      "frame_duration_ms": [
+        250,
+        250,
+        250,
+        250
+      ],
+      "loop_policy": "loop"
+    },
+    {
+      "animation_id": "shield.idle",
+      "frame_refs": [
+        "shield.idle.1",
+        "shield.idle.2",
+        "shield.idle.3",
+        "shield.idle.4"
+      ],
+      "frame_duration_ms": [
+        250,
+        250,
+        250,
+        250
+      ],
+      "loop_policy": "loop"
+    }
+  ],
+  "map_assets": [
+    {
+      "asset_id": "world",
+      "import_version": 1,
+      "source_path": "map.tmj",
+      "snapshot": {
+        "compressionlevel": -1,
+        "height": 12,
+        "infinite": false,
+        "layers": [
+          {
+            "data": [
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              4,
+              4,
+              4,
+              4,
+              2,
+              2,
+              6,
+              6,
+              6,
+              6,
+              6,
+              6,
+              2,
+              2,
+              2,
+              2,
+              4,
+              4,
+              4,
+              4,
+              2,
+              2,
+              6,
+              6,
+              6,
+              6,
+              6,
+              6,
+              2,
+              2,
+              2,
+              2,
+              4,
+              4,
+              4,
+              4,
+              2,
+              2,
+              6,
+              6,
+              6,
+              6,
+              6,
+              6,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              6,
+              6,
+              6,
+              6,
+              6,
+              6,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              5,
+              5,
+              5,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              5,
+              5,
+              5,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              5,
+              5,
+              5,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2
+            ],
+            "height": 12,
+            "id": 1,
+            "name": "Background 1",
+            "opacity": 1,
+            "type": "tilelayer",
+            "visible": true,
+            "width": 16,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "data": [
+              9,
+              10,
+              11,
+              89,
+              90,
+              0,
+              0,
+              9,
+              10,
+              11,
+              0,
+              91,
+              92,
+              9,
+              10,
+              11,
+              20,
+              21,
+              22,
+              100,
+              101,
+              95,
+              96,
+              20,
+              21,
+              22,
+              97,
+              102,
+              103,
+              20,
+              21,
+              22,
+              31,
+              32,
+              33,
+              29,
+              30,
+              0,
+              0,
+              31,
+              32,
+              33,
+              0,
+              0,
+              0,
+              31,
+              32,
+              33,
+              0,
+              0,
+              0,
+              40,
+              41,
+              0,
+              0,
+              0,
+              45,
+              46,
+              47,
+              71,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              168,
+              0,
+              0,
+              0,
+              56,
+              57,
+              58,
+              82,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              149,
+              88,
+              155,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              160,
+              0,
+              166,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              171,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              155,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              139,
+              140,
+              141,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              51,
+              0,
+              5,
+              5,
+              149,
+              0,
+              5,
+              0,
+              51,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              62,
+              0,
+              5,
+              170,
+              160,
+              168,
+              5,
+              0,
+              62,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              5,
+              0,
+              171,
+              0,
+              5,
+              49,
+              50,
+              61,
+              0,
+              0,
+              0
+            ],
+            "height": 12,
+            "id": 2,
+            "name": "Background 2",
+            "opacity": 1,
+            "type": "tilelayer",
+            "visible": true,
+            "width": 16,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "draworder": "topdown",
+            "id": 4,
+            "name": "Actors",
+            "objects": [
+              {
+                "height": 32,
+                "id": 2,
+                "name": "player_spawn",
+                "rotation": 0,
+                "type": "",
+                "visible": true,
+                "width": 32,
+                "x": 32,
+                "y": 128,
+                "properties": [
+                  {
+                    "name": "Facing",
+                    "type": "int",
+                    "value": 3
+                  },
+                  {
+                    "name": "Moved",
+                    "type": "bool",
+                    "value": false
+                  },
+                  {
+                    "name": "Turns",
+                    "type": "int",
+                    "value": 0
+                  }
+                ]
+              },
+              {
+                "height": 32,
+                "id": 3,
+                "name": "door",
+                "rotation": 0,
+                "type": "",
+                "visible": true,
+                "width": 32,
+                "x": 32,
+                "y": 320,
+                "properties": [
+                  {
+                    "name": "Opened",
+                    "type": "bool",
+                    "value": false
+                  }
+                ]
+              },
+              {
+                "height": 32,
+                "id": 4,
+                "name": "chest",
+                "rotation": 0,
+                "type": "",
+                "visible": true,
+                "width": 32,
+                "x": 448,
+                "y": 320,
+                "properties": [
+                  {
+                    "name": "Opened",
+                    "type": "bool",
+                    "value": false
+                  }
+                ]
+              },
+              {
+                "height": 32,
+                "id": 5,
+                "name": "patrol",
+                "rotation": 0,
+                "type": "",
+                "visible": true,
+                "width": 32,
+                "x": 192,
+                "y": 224,
+                "properties": [
+                  {
+                    "name": "Facing",
+                    "type": "int",
+                    "value": 1
+                  }
+                ]
+              },
+              {
+                "height": 32,
+                "id": 6,
+                "name": "potion",
+                "rotation": 0,
+                "type": "",
+                "visible": true,
+                "width": 32,
+                "x": 192,
+                "y": 96,
+                "properties": []
+              },
+              {
+                "height": 32,
+                "id": 7,
+                "name": "shield",
+                "rotation": 0,
+                "type": "",
+                "visible": true,
+                "width": 32,
+                "x": 448,
+                "y": 96,
+                "properties": []
+              },
+              {
+                "height": 32,
+                "id": 8,
+                "name": "patrol_b",
+                "rotation": 0,
+                "type": "",
+                "visible": true,
+                "width": 32,
+                "x": 416,
+                "y": 96,
+                "properties": [
+                  {
+                    "name": "Facing",
+                    "type": "int",
+                    "value": 1
+                  }
+                ]
+              }
+            ],
+            "opacity": 1,
+            "type": "objectgroup",
+            "visible": true,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "data": [
+              13,
+              13,
+              13,
+              13,
+              13,
+              13,
+              13,
+              13,
+              13,
+              13,
+              13,
+              13,
+              13,
+              13,
+              13,
+              13,
+              13,
+              13,
+              13,
+              13,
+              13,
+              13,
+              13,
+              13,
+              13,
+              13,
+              13,
+              13,
+              13,
+              13,
+              13,
+              13,
+              0,
+              0,
+              0,
+              13,
+              13,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              13,
+              13,
+              0,
+              0,
+              0,
+              13,
+              13,
+              13,
+              13,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              13,
+              0,
+              0,
+              0,
+              13,
+              13,
+              13,
+              13,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              13,
+              13,
+              13,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              13,
+              0,
+              13,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              13,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              13,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              13,
+              13,
+              13,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              13,
+              0,
+              0,
+              0,
+              13,
+              0,
+              0,
+              0,
+              13,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              13,
+              0,
+              0,
+              13,
+              13,
+              13,
+              0,
+              0,
+              13,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              13,
+              0,
+              0,
+              13,
+              13,
+              13,
+              0,
+              0,
+              0
+            ],
+            "height": 12,
+            "id": 3,
+            "name": "Collision",
+            "opacity": 1,
+            "type": "tilelayer",
+            "visible": true,
+            "width": 16,
+            "x": 0,
+            "y": 0
+          }
+        ],
+        "nextlayerid": 5,
+        "nextobjectid": 9,
+        "orientation": "orthogonal",
+        "renderorder": "right-down",
+        "tiledversion": "1.11.2",
+        "tileheight": 32,
+        "tilesets": [
+          {
+            "firstgid": 1,
+            "name": "Test_map_tileset",
+            "image": "canvas.png",
+            "tilewidth": 32,
+            "tileheight": 32,
+            "tilecount": 176,
+            "columns": 11,
+            "imagewidth": 352,
+            "imageheight": 512
+          }
+        ],
+        "tilewidth": 32,
+        "type": "map",
+        "version": "1.10",
+        "width": 16,
+        "properties": [
+          {
+            "name": "PlayerPatrolDeltaX",
+            "type": "int",
+            "value": 0
+          },
+          {
+            "name": "PlayerPatrolDeltaY",
+            "type": "int",
+            "value": 0
+          }
+        ]
+      },
+      "edits": []
+    }
+  ],
+  "audio_assets": [
+    {
+      "asset_id": "dungeon_confirm",
+      "asset_type": "sampled_sfx",
+      "source_path": "assets/dungeon_confirm.wav",
+      "source_format": "wav"
+    },
+    {
+      "asset_id": "dungeon_test",
+      "asset_type": "sampled_sfx",
+      "source_path": "assets/dungeon_test_4s.wav",
+      "source_format": "wav"
+    }
+  ],
+  "audio_cues": [
+    {
+      "cue_id": "dungeon_confirm.cue",
+      "display_name": "dungeon_confirm",
+      "asset_ref": "dungeon_confirm",
+      "priority": 96,
+      "volume": 160
+    },
+    {
+      "cue_id": "dungeon_test.cue",
+      "display_name": "dungeon_test",
+      "asset_ref": "dungeon_test",
+      "priority": 96,
+      "volume": 160
+    }
+  ]
+}

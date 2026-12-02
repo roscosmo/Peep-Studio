@@ -76,7 +76,7 @@
             "JOY_DOWN_RIGHT"
           ]
         },
-        "event_kind": { "enum": ["press", "release", "hold", "repeat"] }
+        "event_kind": { "enum": ["press", "release", "hold", "repeat", "short_press"] }
       }
     },
     "event_binding": {

@@ -70,8 +70,8 @@ def lower_scene(graph):
 def lower_behavior(behavior, version):
     result = deepcopy(behavior)
     names = {p['name'] for p in result['properties'] if declaration(p, local=True)}
-    if names and version != 3:
-        raise ImportedPropertyError('behavior facing semantic requires source version 3')
+    if names and version < 3:
+        raise ImportedPropertyError('behavior facing semantic requires source version 3 or later')
     for prop in result['properties']:
         prop.pop('semantic', None)
     transform(result['machine_logic']['routes'], names, local=True)

@@ -55,12 +55,20 @@ presentation path; no additional camera machine is required.
 
 For checked movement, author a destination decision and put `destination.move`
 on its Clear branch (or the false branch of Blocked). A move requires proof on
-the executed response path. For this increment, **any** world/property/facing
-write, inline flow call or previous move invalidates that proof: check again
-after such work. This deliberately conservative rule avoids retaining stale
-coordinates or occupancy between nodes. It is local to the response; queued
-sends do not interrupt it. Bounds remain blocking and invalid references remain
-execution errors. Existing contracts retain their earlier proof rules.
+the executed response path. Writes to the selected actor's coordinates, queried
+occupancy, or a Facing value explicitly read by the destination invalidate that
+proof. Unrelated Health/variable/Facing writes preserve it. Fixed-direction and
+explicit-cell movement neither read nor change Facing implicitly. Reference
+aliases to the same world field count as the same dependency.
+
+Previous moves, legacy inline calls, synchronous group dispatch and receiver
+`input.apply` remain conservative proof barriers. Typed calls are expanded and
+their actual actions are checked in order; an empty helper does not invalidate
+a check. Behavior Boolean writes remain conservative occupancy dependencies.
+Proof is local to the response; queued sends do not interrupt it. Bounds remain
+blocking, invalid references remain execution errors, and Move without a prior
+Clear check is not introduced. These API164 corrections are qualified separately
+in [[Studio_API164_Action_Placement_Audit]].
 
 Incremental destination declarations use
 `schemas/authoring/incremental-destination-v1.schema.json`: `entity_ref` accepts

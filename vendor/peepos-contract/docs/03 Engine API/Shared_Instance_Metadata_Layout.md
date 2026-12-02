@@ -1435,3 +1435,38 @@ orphan terrain and nonzero padding rejection. Four source-lease tests and the
 exact-Debug planning stack regression also passed. FW0 Debug builds with RAM
 751216 bytes, ROM 1000880 bytes and SRAM4 15480 bytes. No hardware result is
 claimed for this integration.
+
+
+## ISM1 revision 8: prefab visual visibility (API167)
+
+Revision 8 retains the revision-7 header and table layout. It is selected only
+when a shared behavior maps `object.set_visibility` to an owned Scene effect.
+Absent interaction fallback endpoints encode NONE/NONE. This is an admission
+version: firmware supporting only revisions 1..7 rejects these packages before
+playback. Existing packages without this feature retain their existing encoding.
+
+The ordinary OBJ2 visibility opcode (3) is reused. Instance staging validates
+its decoded operation, owning Scene effect writer and `visible` property writer
+before applying it to the private presentation transaction. Other PS_MP_OBJECT
+operations remain refused in this shared presentation path. Abort leaves the live
+object bank untouched; commit follows the existing whole-chain transaction.
+No new retained record or receipt workspace field is added, so the receipt
+compatibility revision does not change for this extension.
+
+## ISM1 revision 9: persistent prefab appearance (API168)
+
+Revision 9 retains the revision-8 layout and is selected when a shared behaviour
+uses `object.set_inversion`, `object.set_frame`, `object.clear_frame` or
+`object.select_visual`. It reuses
+OBJ2 opcodes 6, 4 and 5 respectively. Instance staging decodes the operation and
+checks the owning Scene effect writer and the specific `inverted` (mask 16) or
+`visual_ref` (mask 4) writer. `select_visual` reuses PS_MP_VISUAL descriptors
+and their existing admitted asset/ownership checks. Position opcodes remain refused. The ordinary object
+journal supplies authored ordering and rollback; no new retained storage is added.
+
+Static frame references must resolve to admitted sprites with matching dimensions.
+Set/clear frame cannot compete with an existing presentation selector. Existing
+clip/effect overlays preserve the persistent underlying appearance. The source
+contract is in [Reusable Behavior Presentation](Reusable_Behavior_Presentation.md).
+Firmware accepting only through revision 8 refuses new revision-9 packages at
+admission; visibility-only and older packages retain their previous versions.

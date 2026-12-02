@@ -48,7 +48,8 @@
             "press",
             "release",
             "hold",
-            "repeat"
+            "repeat",
+            "short_press"
           ]
         },
         "focus_generation": {
@@ -616,6 +617,44 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 4294967295
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "command",
+        "debug_revision",
+        "logical_source",
+        "edge",
+        "focus_generation"
+      ],
+      "properties": {
+        "command": {
+          "const": "button_edge"
+        },
+        "debug_revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "logical_source": {
+          "enum": [
+            "BUTTON_A",
+            "BUTTON_B",
+            "BUTTON_L",
+            "BUTTON_R"
+          ]
+        },
+        "edge": {
+          "enum": [
+            "down",
+            "up"
+          ]
+        },
+        "focus_generation": {
+          "type": "integer",
+          "minimum": 0
         }
       }
     }

@@ -1,5 +1,13 @@
 # Peep Studio Scoped Timer Handoff
 
+Historical API23 handoff: the setup/merge instructions and unsupported-feature
+list below describe that baseline, not current Studio integration. Studio now
+consumes pinned contract snapshots and published browser artifacts; it must not
+access or modify the PeepOS checkout. For current Prefab timers and their HW6
+evidence use [[Prefab_Instance_Behavior_and_Group_Contract]]; for calendar limits
+and timer Pause next use [[Studio_Machine_Calendar_Export_API68]] and
+[[Preview_Debugger_Foundation]].
+
 Status: `backend_ready_studio_consumption_pending`
 
 Recorded: `2026-09-09`. OS baseline: `c982593` (`feat: add scene-owned timers

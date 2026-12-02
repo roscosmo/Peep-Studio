@@ -6,6 +6,47 @@ Display is Platform-owned. Engine and Reference Game code request scene/frame pr
 
 ## Hardware Path
 
+### Shared shell theme and Time loading (2026-11-24)
+
+Time waiting visual follow-up: `ps_shell_time.inc` publishes two full-scene
+phases from the renderer's immutable retained editor frame. Phase one clears
+only the scale-three colon cell (72,48), 24x24; the digits, selection underline,
+status and frame remain unchanged. Another page invalidates the source before
+it can be borrowed again. The descriptor uses the landing colon cadence knob,
+static candidate-row data in ROM, and the existing LPBAM packer. The complete
+cycle admits in 2/18 payload slots and 1168 payload bytes. No framebuffer or
+SRAM4 allocation is added. Native tests check colon-only damage, full-cycle
+admission, source retirement, awake eligibility and paused-host sleep admission.
+These are host/build results; physical blink and STOP2 acceptance are pending.
+
+Legacy shell pages now share black background, white content and an eight-pixel
+tiled frame derived from the existing shell artwork. The frame repeats the
+outer stripe tiles without importing the grid's interior title/label panels.
+Time, Sound, Install/browser, calibration, shell diagnostics, shell errors,
+power/USB messages and activation presentation use this finish. The authored
+landing/grid keep their existing layouts. Package presentation and boot-logo
+rendering use their own existing composition paths.
+
+`DisplayRenderer_ApplyShellTheme` finishes the frame in place before recording
+the retained cursor base. It adds no framebuffer, heap, timer or wake request.
+Shell text uses the interior bounds; Time uses integer scale 3 to fit HH:MM
+inside the border. Theme state is retired when the cursor base is invalidated.
+Themed list selection redraws bounded page content rather than modifying a
+retained frame with the old polarity. Cursor phases preserve white outlines
+and clear their interior to black; ordinary package cursor polarity is retained.
+
+The reported opening flash of 00:00 came from publishing the initial midnight
+draft while the Power read was pending. Loading and read-error states now draw
+--:-- rather than unconfirmed digits. An explicitly unset editable draft remains
+labelled NOT SET. Successful reads display the copied owner snapshot as before.
+
+Native checks compare all Time focus/status glyphs, border pixels and interior
+polarity, exercise both cursor polarities and inspect representative Time,
+Volume, Install and shutdown list layouts. Complete landing/grid LPBAM cycles,
+sleep admission and shell/Resume regressions pass. The Debug build passes;
+RAM increases by eight bytes and SRAM4 remains unchanged. Physical page-layout,
+loading-transition, sleep/wake and Resume revalidation remains pending.
+
 ### Firmware-owned landing / pause artwork (2026-11-23)
 
 `tools/gen_shell_landing.py` retains the landing project in `assets/shell`,

@@ -79,9 +79,11 @@ names and wire IDs:
 | `JOY_DOWN_LEFT` | 12 |
 | `JOY_DOWN_RIGHT` | 13 |
 
-Wire ID 5 is `BUTTON_START`. Packages may bind only its release-qualified short
-`press`; long START gestures remain Platform-owned and START never publishes
-release, hold, or repeat package events. Joystick direction sources are distinct logical inputs; firmware must
+Wire ID 5 remains reserved as legacy `BUTTON_START` package-format identity.
+API164 does not admit it for new authoring or package execution: all physical
+START gestures are Platform-owned and no START lifecycle event is published to
+packages. Existing source remains loadable and savable but strict Run/build
+reports `INPUT_SOURCE_SYSTEM_RESERVED` at the authored binding path. Joystick direction sources are distinct logical inputs; firmware must
 not translate them into fake L/R button events. The shell may map left/up to
 previous and right/down to next as its own focus policy.
 
@@ -226,7 +228,7 @@ Binding examples:
 ```text
 A press -> confirm
 B press -> cancel
-START press -> menu
+START short release -> PeepOS shell enter/resume (system policy, not a package binding)
 L+R chord -> custom_action_1
 encoder delta -> scroll
 joystick direction -> move
@@ -248,7 +250,6 @@ Rules:
 
 Normal package-visible buttons:
 
-- `START`
 - `A`
 - `B`
 - `L`
@@ -257,12 +258,13 @@ Normal package-visible buttons:
 Reserved:
 
 - `BOOT`
-- Start shipping/power-intent behavior
+- `START` shell, interaction activation, and emergency power behavior
 
 Rules:
 
-- `START` may be package input only while not consumed by system/power policy.
-- long Start hold near shipping threshold is no longer normal package input.
+- `START` is never package input. Short release enters/resumes the shell while
+  active and restores package interaction under the declared inactive policy.
+- long Start hold remains Platform-owned.
 - `BOOT` may never be bound by normal packages.
 - button chords are logical button masks, not electrical timing controls.
 - repeat requests are focus policy; Platform may clamp repeat cadence.
@@ -482,3 +484,11 @@ Related:
 ## Shared analog/eight-direction extension (specified, not implemented)
 
 See [[Shared_Joystick_Input_Contract]] for the opt-in coherent vector and gesture contract. Existing joystick_policy and input IDs remain unchanged. The conceptual joystick_vector source above is not evidence of an implemented public analog gameplay operand; eight_way input bindings do not establish eight-direction map movement.
+
+## API166 accepted-edge lifecycle extension
+
+[[Button_Gesture_Lifecycle_Contract]] adds A/B/L/R `short_press=7` without
+renumbering existing events. `hold` remains the public name for Long Press.
+Use the versioned discovery `state_scene_presentation.button_gestures` policy;
+Studio must not classify button duration independently. API165 does not provide
+this extension. See that contract for qualification status and compatibility.

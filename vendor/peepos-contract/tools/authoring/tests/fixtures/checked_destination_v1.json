@@ -1,0 +1,53 @@
+{
+  "contract_version": 1,
+  "status": "contract_only_not_accepted",
+  "opt_in": {"version": 1},
+  "fragments": [
+    {"definition": "check_node", "value": {
+      "node_id": "check_ahead", "kind": "destination.check", "destination_ref": "player_ahead",
+      "when_clear": {"next": "return_clear", "value_id": "clear_cell", "label": "Clear"},
+      "when_blocked": {"next": "return_blocked", "label": "Blocked"}
+    }},
+    {"definition": "parameter", "value": {"parameter_id": "step", "type": "checked_destination", "access": "write"}},
+    {"definition": "parameter", "value": {"parameter_id": "step", "type": "checked_destination", "access": "read"}},
+    {"definition": "output", "value": {"output_id": "clear", "values": [{"value_id": "step", "type": "checked_destination"}]}},
+    {"definition": "output", "value": {"output_id": "blocked"}},
+    {"definition": "return_node", "value": {"node_id": "return_clear", "kind": "return", "output_ref": "clear", "values": {"step": {"checked_destination_ref": "clear_cell"}}}},
+    {"definition": "return_node", "value": {"node_id": "return_blocked", "kind": "return", "output_ref": "blocked"}},
+    {"definition": "return_node", "value": {"node_id": "forward", "kind": "return", "output_ref": "clear", "values": {"step": {"parameter_ref": "step"}}}},
+    {"definition": "call_continuation", "value": {"next": "move", "bindings": {"step": "player_step"}}},
+    {"definition": "call_continuation", "value": "bump"},
+    {"definition": "reference", "value": {"checked_destination_ref": "player_step"}},
+    {"definition": "move_action", "value": {"kind": "destination.move_checked", "checked_destination": {"checked_destination_ref": "player_step"}}},
+    {"definition": "move_action", "value": {"kind": "destination.move_checked", "checked_destination": {"parameter_ref": "step"}}},
+    {"definition": "animated_move_action", "value": {
+      "kind": "movement.start_checked", "checked_destination": {"parameter_ref": "step"},
+      "duration_ms": 250, "completion": {"machine_ref": "player", "event_ref": "arrived"},
+      "clip": {"object_ref": "player_art", "animation_ref": "walk", "timing": "preserve", "repeat": {"mode": "until_arrival"}}
+    }},
+    {"definition": "animated_move_action", "value": {
+      "kind": "movement.start_checked", "checked_destination": {"parameter_ref": "step"},
+      "duration_ms": 250, "completion": {"event_ref": "arrived"}
+    }},
+    {"definition": "edge", "value": {"next": "merge", "values": {"chosen_step": {"checked_destination_ref": "left_step"}}}},
+    {"definition": "edge", "value": {"next": "merge", "values": {"chosen_step": {"checked_destination_ref": "right_step"}}}},
+    {"definition": "join_node", "value": {"node_id": "merge", "kind": "value_join", "inputs": [{"value_id": "chosen_step", "type": "checked_destination"}], "next": "move"}}
+  ],
+  "compatibility": {
+    "destination_parameter": {"parameter_id": "step", "type": "destination", "access": "write"},
+    "clear_condition": {"kind": "destination.clear", "destination_ref": "step"},
+    "move_action": {"kind": "destination.move", "destination_ref": "step"},
+    "animated_action": {"kind": "movement.start", "move_ref": "step_right"},
+    "used_facing_change": "still_requires_recheck",
+    "fixed_direction_facing_change": "preserves_check"
+  },
+  "semantic_acceptance_pending": [
+    "capture ahead then change Facing: consume original endpoint",
+    "borrow and forward through nested linked calls: preserve instance identity",
+    "consume a write parameter: invalidate every alias",
+    "join different checked endpoints for same owned actor: select executed path",
+    "reject a missing branch value, wrong actor, stale occupancy or double use",
+    "reject consuming a read-only parameter even after forwarding it",
+    "Animated Move commits occupancy now, delivers arrival once after final receipt"
+  ]
+}

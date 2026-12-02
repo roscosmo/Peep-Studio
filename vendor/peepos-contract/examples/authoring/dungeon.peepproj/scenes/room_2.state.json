@@ -1,0 +1,2461 @@
+{
+  "schema_id": "peepshow.authoring.state_scene",
+  "schema_version": 2,
+  "scene_id": "room_2",
+  "display_name": "Room 2",
+  "scene_type": "STATE_SCENE",
+  "entry_state": "start",
+  "variables": [],
+  "input_actions": [
+    {
+      "action_id": "left",
+      "logical_source": "JOY_LEFT",
+      "event_kind": "press"
+    },
+    {
+      "action_id": "right",
+      "logical_source": "JOY_RIGHT",
+      "event_kind": "press"
+    },
+    {
+      "action_id": "up",
+      "logical_source": "JOY_UP",
+      "event_kind": "press"
+    },
+    {
+      "action_id": "down",
+      "logical_source": "JOY_DOWN",
+      "event_kind": "press"
+    },
+    {
+      "action_id": "interact",
+      "logical_source": "BUTTON_A",
+      "event_kind": "press"
+    },
+    {
+      "action_id": "back",
+      "logical_source": "BUTTON_B",
+      "event_kind": "press"
+    }
+  ],
+  "scene_exits": [
+    {
+      "scene_exit_id": "to_restart",
+      "display_name": "Restart Scene",
+      "target_scene": "room_2"
+    },
+    {
+      "scene_exit_id": "to_room_1",
+      "display_name": "Next room",
+      "target_scene": "room_1"
+    }
+  ],
+  "routes": [],
+  "reactive_wait_default": {
+    "policy_id": "room_2_wait_policy",
+    "hold_fallback_allowed": true,
+    "event_interests": []
+  },
+  "interaction_policy": {
+    "policy_id": "room_2_interaction",
+    "mode": "continuous",
+    "meaningful_activity_actions": []
+  },
+  "objects": [
+    {
+      "object_id": "player",
+      "kind": "sprite",
+      "width": 32,
+      "height": 32,
+      "layer": "SCENE",
+      "z_order": 0,
+      "defaults": {
+        "x": 0,
+        "y": 0,
+        "visible": true,
+        "visual_ref": "player.down.1"
+      },
+      "animation_ref": "player.down"
+    },
+    {
+      "object_id": "door",
+      "kind": "sprite",
+      "width": 32,
+      "height": 32,
+      "layer": "SCENE",
+      "z_order": 1,
+      "defaults": {
+        "x": 0,
+        "y": 0,
+        "visible": true,
+        "visual_ref": "door.closed"
+      }
+    },
+    {
+      "object_id": "chest",
+      "kind": "sprite",
+      "width": 32,
+      "height": 32,
+      "layer": "SCENE",
+      "z_order": 2,
+      "defaults": {
+        "x": 0,
+        "y": 0,
+        "visible": true,
+        "visual_ref": "chest.open.1"
+      }
+    },
+    {
+      "object_id": "patrol",
+      "kind": "sprite",
+      "width": 32,
+      "height": 32,
+      "layer": "SCENE",
+      "z_order": 3,
+      "defaults": {
+        "x": 0,
+        "y": 0,
+        "visible": true,
+        "visual_ref": "patrol.right.1"
+      },
+      "animation_ref": "patrol.right"
+    },
+    {
+      "object_id": "patrol_b",
+      "kind": "sprite",
+      "width": 32,
+      "height": 32,
+      "layer": "SCENE",
+      "z_order": 3,
+      "defaults": {
+        "x": 0,
+        "y": 0,
+        "visible": true,
+        "visual_ref": "patrol.right.1"
+      },
+      "animation_ref": "patrol.right"
+    },
+    {
+      "object_id": "potion",
+      "kind": "sprite",
+      "width": 24,
+      "height": 24,
+      "layer": "SCENE",
+      "z_order": 6,
+      "defaults": {
+        "x": 0,
+        "y": 0,
+        "visible": true,
+        "visual_ref": "potion.idle.1"
+      },
+      "animation_ref": "potion.idle"
+    },
+    {
+      "object_id": "shield",
+      "kind": "sprite",
+      "width": 24,
+      "height": 24,
+      "layer": "SCENE",
+      "z_order": 6,
+      "defaults": {
+        "x": 0,
+        "y": 0,
+        "visible": true,
+        "visual_ref": "shield.idle.1"
+      },
+      "animation_ref": "shield.idle"
+    },
+    {
+      "object_id": "progress",
+      "kind": "sprite",
+      "width": 168,
+      "height": 16,
+      "layer": "UI",
+      "z_order": 0,
+      "defaults": {
+        "x": 0,
+        "y": 128,
+        "visible": true,
+        "visual_ref": "journey.0"
+      }
+    },
+    {
+      "object_id": "menu_root_panel",
+      "kind": "filled_rect",
+      "width": 168,
+      "height": 144,
+      "layer": "UI",
+      "z_order": 100,
+      "defaults": {
+        "x": 0,
+        "y": 0,
+        "visible": true,
+        "inverted": true
+      }
+    },
+    {
+      "object_id": "menu_equipment_panel",
+      "kind": "filled_rect",
+      "width": 168,
+      "height": 144,
+      "layer": "UI",
+      "z_order": 101,
+      "defaults": {
+        "x": 0,
+        "y": 0,
+        "visible": true,
+        "inverted": true
+      }
+    },
+    {
+      "object_id": "menu_equipment_label",
+      "kind": "text",
+      "width": 144,
+      "height": 8,
+      "layer": "UI",
+      "z_order": 102,
+      "defaults": {
+        "x": 24,
+        "y": 24,
+        "visible": true
+      },
+      "text": "Equipment",
+      "font_id": "peepshow.system.8x8.basic.v1",
+      "scale": 1,
+      "alignment": "left"
+    },
+    {
+      "object_id": "menu_equipment_mark",
+      "kind": "filled_rect",
+      "width": 4,
+      "height": 4,
+      "layer": "UI",
+      "z_order": 103,
+      "defaults": {
+        "x": 8,
+        "y": 26,
+        "visible": false
+      }
+    },
+    {
+      "object_id": "menu_confirm_label",
+      "kind": "text",
+      "width": 144,
+      "height": 8,
+      "layer": "UI",
+      "z_order": 104,
+      "defaults": {
+        "x": 24,
+        "y": 56,
+        "visible": true
+      },
+      "text": "Apply and resume",
+      "font_id": "peepshow.system.8x8.basic.v1",
+      "scale": 1,
+      "alignment": "left"
+    },
+    {
+      "object_id": "menu_confirm_mark",
+      "kind": "filled_rect",
+      "width": 4,
+      "height": 4,
+      "layer": "UI",
+      "z_order": 105,
+      "defaults": {
+        "x": 8,
+        "y": 58,
+        "visible": false
+      }
+    },
+    {
+      "object_id": "menu_cancel_label",
+      "kind": "text",
+      "width": 144,
+      "height": 8,
+      "layer": "UI",
+      "z_order": 106,
+      "defaults": {
+        "x": 24,
+        "y": 88,
+        "visible": true
+      },
+      "text": "Cancel and resume",
+      "font_id": "peepshow.system.8x8.basic.v1",
+      "scale": 1,
+      "alignment": "left"
+    },
+    {
+      "object_id": "menu_cancel_mark",
+      "kind": "filled_rect",
+      "width": 4,
+      "height": 4,
+      "layer": "UI",
+      "z_order": 107,
+      "defaults": {
+        "x": 8,
+        "y": 90,
+        "visible": false
+      }
+    },
+    {
+      "object_id": "menu_sword_blade",
+      "kind": "filled_rect",
+      "width": 4,
+      "height": 28,
+      "layer": "UI",
+      "z_order": 108,
+      "defaults": {
+        "x": 46,
+        "y": 44,
+        "visible": true
+      }
+    },
+    {
+      "object_id": "menu_sword_hilt",
+      "kind": "filled_rect",
+      "width": 20,
+      "height": 4,
+      "layer": "UI",
+      "z_order": 109,
+      "defaults": {
+        "x": 38,
+        "y": 64,
+        "visible": true
+      }
+    },
+    {
+      "object_id": "menu_shield",
+      "kind": "sprite",
+      "width": 24,
+      "height": 24,
+      "layer": "UI",
+      "z_order": 110,
+      "defaults": {
+        "x": 108,
+        "y": 44,
+        "visible": true,
+        "visual_ref": "shield.idle.1"
+      },
+      "animation_ref": "shield.idle"
+    },
+    {
+      "object_id": "menu_sword_mark",
+      "kind": "filled_rect",
+      "width": 4,
+      "height": 4,
+      "layer": "UI",
+      "z_order": 111,
+      "defaults": {
+        "x": 46,
+        "y": 88,
+        "visible": false
+      }
+    },
+    {
+      "object_id": "menu_sword_chosen",
+      "kind": "filled_rect",
+      "width": 20,
+      "height": 2,
+      "layer": "UI",
+      "z_order": 112,
+      "defaults": {
+        "x": 38,
+        "y": 76,
+        "visible": false
+      }
+    },
+    {
+      "object_id": "menu_shield_mark",
+      "kind": "filled_rect",
+      "width": 4,
+      "height": 4,
+      "layer": "UI",
+      "z_order": 113,
+      "defaults": {
+        "x": 118,
+        "y": 88,
+        "visible": false
+      }
+    },
+    {
+      "object_id": "menu_shield_chosen",
+      "kind": "filled_rect",
+      "width": 20,
+      "height": 2,
+      "layer": "UI",
+      "z_order": 114,
+      "defaults": {
+        "x": 110,
+        "y": 76,
+        "visible": false
+      }
+    },
+    {
+      "object_id": "menu_items_label",
+      "kind": "text",
+      "width": 144,
+      "height": 8,
+      "layer": "UI",
+      "z_order": 125,
+      "defaults": {
+        "x": 24,
+        "y": 120,
+        "visible": true
+      },
+      "text": "Items",
+      "font_id": "peepshow.system.8x8.basic.v1",
+      "scale": 1,
+      "alignment": "left"
+    },
+    {
+      "object_id": "menu_items_mark",
+      "kind": "filled_rect",
+      "width": 4,
+      "height": 4,
+      "layer": "UI",
+      "z_order": 126,
+      "defaults": {
+        "x": 8,
+        "y": 122,
+        "visible": false
+      }
+    },
+    {
+      "object_id": "menu_items_panel",
+      "kind": "filled_rect",
+      "width": 168,
+      "height": 144,
+      "layer": "UI",
+      "z_order": 124,
+      "defaults": {
+        "x": 0,
+        "y": 0,
+        "visible": true,
+        "inverted": true
+      }
+    },
+    {
+      "object_id": "menu_potion",
+      "kind": "sprite",
+      "width": 24,
+      "height": 24,
+      "layer": "UI",
+      "z_order": 125,
+      "defaults": {
+        "x": 72,
+        "y": 44,
+        "visible": true,
+        "visual_ref": "potion.idle.1"
+      },
+      "animation_ref": "potion.idle"
+    },
+    {
+      "object_id": "menu_potion_count",
+      "kind": "text",
+      "width": 40,
+      "height": 8,
+      "layer": "UI",
+      "z_order": 126,
+      "defaults": {
+        "x": 76,
+        "y": 84,
+        "visible": true
+      },
+      "text": "0",
+      "font_id": "peepshow.system.8x8.basic.v1",
+      "scale": 1,
+      "alignment": "left"
+    }
+  ],
+  "states": [
+    {
+      "state_id": "start",
+      "display_name": "Playing",
+      "object_overrides": []
+    },
+    {
+      "state_id": "caught",
+      "display_name": "Caught",
+      "object_overrides": []
+    }
+  ],
+  "machine_logic": {
+    "model": "scene_machines_v1",
+    "seed": 1,
+    "machines": [
+      {
+        "machine_id": "player",
+        "display_name": "Player",
+        "states": [
+          "start",
+          "caught"
+        ],
+        "entry_state": "start",
+        "variable_writes": [
+          {
+            "scope": "package",
+            "variable_ref": "shield_equipped"
+          }
+        ],
+        "object_writes": [
+          {
+            "object_ref": "chest",
+            "properties": [
+              "visual_ref"
+            ]
+          }
+        ],
+        "effect_writes": [
+          "player",
+          "patrol",
+          "patrol_b"
+        ]
+      }
+    ],
+    "events": [
+      {
+        "event_id": "caught",
+        "display_name": "Caught"
+      },
+      {
+        "event_id": "door_opened",
+        "display_name": "Door opened"
+      }
+    ],
+    "input_receivers": {
+      "left": "player",
+      "right": "player",
+      "up": "player",
+      "down": "player",
+      "interact": "player",
+      "back": "player"
+    },
+    "timer_receivers": {},
+    "routes": [
+      {
+        "route_id": "left",
+        "machine_ref": "player",
+        "event_ref": "left",
+        "from_states": [
+          "start"
+        ],
+        "response": {
+          "root": "clear",
+          "nodes": [
+            {
+              "node_id": "clear",
+              "kind": "decision",
+              "label": "Is the cell left of Player clear?",
+              "condition": {
+                "kind": "destination.clear",
+                "destination_ref": "step_left"
+              },
+              "when_true": {
+                "label": "Clear",
+                "next": "move"
+              },
+              "when_false": {
+                "label": "Blocked",
+                "next": "face_only"
+              }
+            },
+            {
+              "node_id": "move",
+              "kind": "actions",
+              "actions": [
+                {
+                  "kind": "facing.set",
+                  "reference_ref": "facing",
+                  "direction": "left"
+                },
+                {
+                  "kind": "destination.move",
+                  "destination_ref": "step_left"
+                },
+                {
+                  "kind": "run_flowchart",
+                  "flowchart_ref": "finish_turn"
+                }
+              ],
+              "next": "stay"
+            },
+            {
+              "node_id": "face_only",
+              "kind": "actions",
+              "actions": [
+                {
+                  "kind": "facing.set",
+                  "reference_ref": "facing",
+                  "direction": "left"
+                }
+              ],
+              "next": "stay"
+            },
+            {
+              "node_id": "stay",
+              "kind": "return"
+            }
+          ]
+        }
+      },
+      {
+        "route_id": "right",
+        "machine_ref": "player",
+        "event_ref": "right",
+        "from_states": [
+          "start"
+        ],
+        "response": {
+          "root": "clear",
+          "nodes": [
+            {
+              "node_id": "clear",
+              "kind": "decision",
+              "label": "Is the cell right of Player clear?",
+              "condition": {
+                "kind": "destination.clear",
+                "destination_ref": "step_right"
+              },
+              "when_true": {
+                "label": "Clear",
+                "next": "move"
+              },
+              "when_false": {
+                "label": "Blocked",
+                "next": "face_only"
+              }
+            },
+            {
+              "node_id": "move",
+              "kind": "actions",
+              "actions": [
+                {
+                  "kind": "facing.set",
+                  "reference_ref": "facing",
+                  "direction": "right"
+                },
+                {
+                  "kind": "destination.move",
+                  "destination_ref": "step_right"
+                },
+                {
+                  "kind": "run_flowchart",
+                  "flowchart_ref": "finish_turn"
+                }
+              ],
+              "next": "stay"
+            },
+            {
+              "node_id": "face_only",
+              "kind": "actions",
+              "actions": [
+                {
+                  "kind": "facing.set",
+                  "reference_ref": "facing",
+                  "direction": "right"
+                }
+              ],
+              "next": "stay"
+            },
+            {
+              "node_id": "stay",
+              "kind": "return"
+            }
+          ]
+        }
+      },
+      {
+        "route_id": "up",
+        "machine_ref": "player",
+        "event_ref": "up",
+        "from_states": [
+          "start"
+        ],
+        "response": {
+          "root": "clear",
+          "nodes": [
+            {
+              "node_id": "clear",
+              "kind": "decision",
+              "label": "Is the cell up of Player clear?",
+              "condition": {
+                "kind": "destination.clear",
+                "destination_ref": "step_up"
+              },
+              "when_true": {
+                "label": "Clear",
+                "next": "move"
+              },
+              "when_false": {
+                "label": "Blocked",
+                "next": "face_only"
+              }
+            },
+            {
+              "node_id": "move",
+              "kind": "actions",
+              "actions": [
+                {
+                  "kind": "facing.set",
+                  "reference_ref": "facing",
+                  "direction": "up"
+                },
+                {
+                  "kind": "destination.move",
+                  "destination_ref": "step_up"
+                },
+                {
+                  "kind": "run_flowchart",
+                  "flowchart_ref": "finish_turn"
+                }
+              ],
+              "next": "stay"
+            },
+            {
+              "node_id": "face_only",
+              "kind": "actions",
+              "actions": [
+                {
+                  "kind": "facing.set",
+                  "reference_ref": "facing",
+                  "direction": "up"
+                }
+              ],
+              "next": "stay"
+            },
+            {
+              "node_id": "stay",
+              "kind": "return"
+            }
+          ]
+        }
+      },
+      {
+        "route_id": "down",
+        "machine_ref": "player",
+        "event_ref": "down",
+        "from_states": [
+          "start"
+        ],
+        "response": {
+          "root": "clear",
+          "nodes": [
+            {
+              "node_id": "clear",
+              "kind": "decision",
+              "label": "Is the cell down of Player clear?",
+              "condition": {
+                "kind": "destination.clear",
+                "destination_ref": "step_down"
+              },
+              "when_true": {
+                "label": "Clear",
+                "next": "move"
+              },
+              "when_false": {
+                "label": "Blocked",
+                "next": "face_only"
+              }
+            },
+            {
+              "node_id": "move",
+              "kind": "actions",
+              "actions": [
+                {
+                  "kind": "facing.set",
+                  "reference_ref": "facing",
+                  "direction": "down"
+                },
+                {
+                  "kind": "destination.move",
+                  "destination_ref": "step_down"
+                },
+                {
+                  "kind": "run_flowchart",
+                  "flowchart_ref": "finish_turn"
+                }
+              ],
+              "next": "stay"
+            },
+            {
+              "node_id": "face_only",
+              "kind": "actions",
+              "actions": [
+                {
+                  "kind": "facing.set",
+                  "reference_ref": "facing",
+                  "direction": "down"
+                }
+              ],
+              "next": "stay"
+            },
+            {
+              "node_id": "stay",
+              "kind": "return"
+            }
+          ]
+        }
+      },
+      {
+        "route_id": "interact",
+        "machine_ref": "player",
+        "event_ref": "interact",
+        "from_states": [
+          "start"
+        ],
+        "response": {
+          "root": "act",
+          "nodes": [
+            {
+              "node_id": "act",
+              "kind": "actions",
+              "actions": [
+                {
+                  "kind": "interact_ahead",
+                  "entity_ref": "object:2",
+                  "facing_ref": "facing"
+                }
+              ],
+              "next": "done"
+            },
+            {
+              "node_id": "done",
+              "kind": "return"
+            }
+          ]
+        }
+      },
+      {
+        "route_id": "caught",
+        "machine_ref": "player",
+        "event_ref": "caught",
+        "from_states": [
+          "start"
+        ],
+        "response": {
+          "root": "act",
+          "nodes": [
+            {
+              "node_id": "act",
+              "kind": "actions",
+              "actions": [
+                {
+                  "kind": "object.play_effect",
+                  "object_ref": "player",
+                  "effect": "invert",
+                  "duration_ms": 2400,
+                  "step_ms": 120,
+                  "amplitude": 0
+                },
+                {
+                  "kind": "object.play_effect",
+                  "object_ref": "patrol",
+                  "effect": "shake",
+                  "duration_ms": 2400,
+                  "step_ms": 120,
+                  "amplitude": 4
+                },
+                {
+                  "kind": "object.play_effect",
+                  "object_ref": "patrol_b",
+                  "effect": "shake",
+                  "duration_ms": 2400,
+                  "step_ms": 120,
+                  "amplitude": 4
+                },
+                {
+                  "kind": "play_sfx",
+                  "cue_ref": "dungeon_test.cue"
+                }
+              ],
+              "next": "done"
+            },
+            {
+              "node_id": "done",
+              "kind": "return",
+              "target_state": "caught"
+            }
+          ]
+        }
+      },
+      {
+        "route_id": "restart",
+        "machine_ref": "player",
+        "event_ref": "back",
+        "from_states": [
+          "caught"
+        ],
+        "response": {
+          "root": "done",
+          "nodes": [
+            {
+              "node_id": "done",
+              "kind": "return",
+              "scene_exit_ref": "to_restart",
+              "target_scene": "room_2"
+            }
+          ]
+        }
+      },
+      {
+        "route_id": "open_equipment",
+        "machine_ref": "player",
+        "event_ref": "back",
+        "from_states": [
+          "start"
+        ],
+        "response": {
+          "root": "act",
+          "nodes": [
+            {
+              "node_id": "act",
+              "kind": "actions",
+              "actions": [
+                {
+                  "kind": "menu.open",
+                  "menu_ref": "equipment"
+                }
+              ],
+              "next": "done"
+            },
+            {
+              "node_id": "done",
+              "kind": "return"
+            }
+          ]
+        }
+      },
+      {
+        "route_id": "next_room",
+        "machine_ref": "player",
+        "event_ref": "door_opened",
+        "from_states": [
+          "start"
+        ],
+        "response": {
+          "root": "done",
+          "nodes": [
+            {
+              "node_id": "done",
+              "kind": "return",
+              "scene_exit_ref": "to_room_1",
+              "target_scene": "room_1"
+            }
+          ]
+        }
+      }
+    ],
+    "layout": {},
+    "world_references": [
+      {
+        "reference_id": "player_x",
+        "target": {
+          "asset_id": "world",
+          "owner_id": "object:2",
+          "field": "entity_x",
+          "value_type": "int32"
+        },
+        "writer": {
+          "kind": "machine",
+          "id": "player"
+        }
+      },
+      {
+        "reference_id": "player_y",
+        "target": {
+          "asset_id": "world",
+          "owner_id": "object:2",
+          "field": "entity_y",
+          "value_type": "int32"
+        },
+        "writer": {
+          "kind": "machine",
+          "id": "player"
+        }
+      },
+      {
+        "reference_id": "facing",
+        "target": {
+          "asset_id": "world",
+          "owner_id": "object:2",
+          "field": "property",
+          "value_type": "int32",
+          "property_id": "Facing"
+        },
+        "writer": {
+          "kind": "machine",
+          "id": "player"
+        },
+        "semantic": "facing"
+      },
+      {
+        "reference_id": "turns",
+        "target": {
+          "asset_id": "world",
+          "owner_id": "object:2",
+          "field": "property",
+          "value_type": "int32",
+          "property_id": "Turns"
+        },
+        "writer": {
+          "kind": "flow",
+          "id": "finish_turn"
+        }
+      },
+      {
+        "reference_id": "camera_x",
+        "target": {
+          "asset_id": "world",
+          "owner_id": "map",
+          "field": "camera_x",
+          "value_type": "int32"
+        }
+      },
+      {
+        "reference_id": "camera_y",
+        "target": {
+          "asset_id": "world",
+          "owner_id": "map",
+          "field": "camera_y",
+          "value_type": "int32"
+        }
+      },
+      {
+        "reference_id": "door_x",
+        "target": {
+          "asset_id": "world",
+          "owner_id": "object:3",
+          "field": "entity_x",
+          "value_type": "int32"
+        }
+      },
+      {
+        "reference_id": "door_y",
+        "target": {
+          "asset_id": "world",
+          "owner_id": "object:3",
+          "field": "entity_y",
+          "value_type": "int32"
+        }
+      },
+      {
+        "reference_id": "door_open",
+        "target": {
+          "asset_id": "world",
+          "owner_id": "object:3",
+          "field": "property",
+          "value_type": "bool",
+          "property_id": "Opened"
+        },
+        "writer": {
+          "kind": "machine",
+          "id": "player"
+        }
+      },
+      {
+        "reference_id": "chest_x",
+        "target": {
+          "asset_id": "world",
+          "owner_id": "object:4",
+          "field": "entity_x",
+          "value_type": "int32"
+        }
+      },
+      {
+        "reference_id": "chest_y",
+        "target": {
+          "asset_id": "world",
+          "owner_id": "object:4",
+          "field": "entity_y",
+          "value_type": "int32"
+        }
+      },
+      {
+        "reference_id": "chest_open",
+        "target": {
+          "asset_id": "world",
+          "owner_id": "object:4",
+          "field": "property",
+          "value_type": "bool",
+          "property_id": "Opened"
+        },
+        "writer": {
+          "kind": "machine",
+          "id": "player"
+        }
+      },
+      {
+        "reference_id": "patrol_x",
+        "target": {
+          "asset_id": "world",
+          "owner_id": "object:5",
+          "field": "entity_x",
+          "value_type": "int32"
+        },
+        "writer": {
+          "kind": "machine",
+          "id": "player"
+        }
+      },
+      {
+        "reference_id": "patrol_y",
+        "target": {
+          "asset_id": "world",
+          "owner_id": "object:5",
+          "field": "entity_y",
+          "value_type": "int32"
+        },
+        "writer": {
+          "kind": "machine",
+          "id": "player"
+        }
+      },
+      {
+        "reference_id": "patrol_facing",
+        "target": {
+          "asset_id": "world",
+          "owner_id": "object:5",
+          "field": "property",
+          "value_type": "int32",
+          "property_id": "Facing"
+        },
+        "writer": {
+          "kind": "machine",
+          "id": "player"
+        },
+        "semantic": "facing"
+      },
+      {
+        "reference_id": "patrol_b.patrol_x",
+        "target": {
+          "asset_id": "world",
+          "owner_id": "object:9",
+          "field": "entity_x",
+          "value_type": "int32"
+        },
+        "writer": {
+          "kind": "machine",
+          "id": "player"
+        }
+      },
+      {
+        "reference_id": "patrol_b.patrol_y",
+        "target": {
+          "asset_id": "world",
+          "owner_id": "object:9",
+          "field": "entity_y",
+          "value_type": "int32"
+        },
+        "writer": {
+          "kind": "machine",
+          "id": "player"
+        }
+      },
+      {
+        "reference_id": "patrol_b.patrol_facing",
+        "target": {
+          "asset_id": "world",
+          "owner_id": "object:9",
+          "field": "property",
+          "value_type": "int32",
+          "property_id": "Facing"
+        },
+        "writer": {
+          "kind": "machine",
+          "id": "player"
+        },
+        "semantic": "facing"
+      }
+    ],
+    "world_positions": [
+      {
+        "object_ref": "player",
+        "asset_id": "world",
+        "entity_ref": "object:2",
+        "offset_x": 0,
+        "offset_y": 0
+      },
+      {
+        "object_ref": "door",
+        "asset_id": "world",
+        "entity_ref": "object:3",
+        "offset_x": 0,
+        "offset_y": 0
+      },
+      {
+        "object_ref": "chest",
+        "asset_id": "world",
+        "entity_ref": "object:4",
+        "offset_x": 0,
+        "offset_y": 0
+      },
+      {
+        "object_ref": "patrol",
+        "asset_id": "world",
+        "entity_ref": "object:5",
+        "offset_x": 0,
+        "offset_y": 0
+      },
+      {
+        "object_ref": "patrol_b",
+        "asset_id": "world",
+        "entity_ref": "object:9",
+        "offset_x": 0,
+        "offset_y": 0
+      },
+      {
+        "object_ref": "potion",
+        "asset_id": "world",
+        "entity_ref": "object:6",
+        "offset_x": 4,
+        "offset_y": 4
+      },
+      {
+        "object_ref": "shield",
+        "asset_id": "world",
+        "entity_ref": "object:7",
+        "offset_x": 4,
+        "offset_y": 4
+      }
+    ],
+    "map_scene": {
+      "version": 1,
+      "asset_ref": "world",
+      "background_layers": [
+        1,
+        2
+      ],
+      "object_layer": 4,
+      "collision_layer": 3,
+      "cell_width": 32,
+      "cell_height": 32,
+      "occupancy": [
+        {
+          "entity_ref": "object:2",
+          "x_ref": "player_x",
+          "y_ref": "player_y"
+        },
+        {
+          "entity_ref": "object:3",
+          "x_ref": "door_x",
+          "y_ref": "door_y",
+          "solid_when": {
+            "reference_ref": "chest_open",
+            "equals": false
+          }
+        },
+        {
+          "entity_ref": "object:4",
+          "x_ref": "chest_x",
+          "y_ref": "chest_y"
+        },
+        {
+          "entity_ref": "object:5",
+          "x_ref": "patrol_x",
+          "y_ref": "patrol_y"
+        },
+        {
+          "entity_ref": "object:9",
+          "x_ref": "patrol_b.patrol_x",
+          "y_ref": "patrol_b.patrol_y"
+        }
+      ],
+      "visibility": {
+        "world": true,
+        "layers": []
+      },
+      "camera": {
+        "mode": "follow",
+        "target_ref": "object:2",
+        "offset": {
+          "x": 20,
+          "y": 8
+        },
+        "clamp": true
+      },
+      "local_entities": [
+        {
+          "id": 9,
+          "name": "patrol_b",
+          "x": 416,
+          "y": 96,
+          "width": 32,
+          "height": 32,
+          "properties": [
+            {
+              "name": "Facing",
+              "type": "int",
+              "value": 1
+            }
+          ]
+        }
+      ]
+    },
+    "destinations": [
+      {
+        "destination_id": "step_left",
+        "entity_ref": "object:2",
+        "cell": {
+          "kind": "adjacent",
+          "direction": "left"
+        },
+        "include_actors": true
+      },
+      {
+        "destination_id": "step_right",
+        "entity_ref": "object:2",
+        "cell": {
+          "kind": "adjacent",
+          "direction": "right"
+        },
+        "include_actors": true
+      },
+      {
+        "destination_id": "step_up",
+        "entity_ref": "object:2",
+        "cell": {
+          "kind": "adjacent",
+          "direction": "up"
+        },
+        "include_actors": true
+      },
+      {
+        "destination_id": "step_down",
+        "entity_ref": "object:2",
+        "cell": {
+          "kind": "adjacent",
+          "direction": "down"
+        },
+        "include_actors": true
+      }
+    ],
+    "flowcharts": [
+      {
+        "flowchart_id": "finish_turn",
+        "display_name": "Finish player turn",
+        "variable_writes": [],
+        "object_writes": [],
+        "root": "advance",
+        "nodes": [
+          {
+            "node_id": "advance",
+            "kind": "actions",
+            "actions": [
+              {
+                "kind": "world.add",
+                "reference_ref": "turns",
+                "value": 1
+              },
+              {
+                "kind": "send_event",
+                "instance_ref": "patrol",
+                "event_ref": "turn"
+              },
+              {
+                "kind": "send_event",
+                "instance_ref": "patrol_b",
+                "event_ref": "turn"
+              },
+              {
+                "kind": "send_event",
+                "instance_ref": "patrol",
+                "event_ref": "check_target"
+              },
+              {
+                "kind": "send_event",
+                "instance_ref": "patrol_b",
+                "event_ref": "check_target"
+              }
+            ],
+            "next": "done"
+          },
+          {
+            "node_id": "done",
+            "kind": "return"
+          }
+        ]
+      }
+    ],
+    "presentation_selectors": [
+      {
+        "selector_id": "player",
+        "object_ref": "player",
+        "rules": [
+          {
+            "when": {
+              "kind": "facing.compare",
+              "reference_ref": "facing",
+              "operator": "eq",
+              "direction": "left"
+            },
+            "animation_ref": "player.left"
+          },
+          {
+            "when": {
+              "kind": "facing.compare",
+              "reference_ref": "facing",
+              "operator": "eq",
+              "direction": "right"
+            },
+            "animation_ref": "player.right"
+          },
+          {
+            "when": {
+              "kind": "facing.compare",
+              "reference_ref": "facing",
+              "operator": "eq",
+              "direction": "up"
+            },
+            "animation_ref": "player.up"
+          },
+          {
+            "animation_ref": "player.down"
+          }
+        ]
+      },
+      {
+        "selector_id": "patrol",
+        "object_ref": "patrol",
+        "rules": [
+          {
+            "when": {
+              "kind": "facing.compare",
+              "reference_ref": "patrol_facing",
+              "operator": "eq",
+              "direction": "left"
+            },
+            "animation_ref": "patrol.left"
+          },
+          {
+            "animation_ref": "patrol.right"
+          }
+        ]
+      },
+      {
+        "selector_id": "door",
+        "object_ref": "door",
+        "rules": [
+          {
+            "when": {
+              "kind": "world.compare",
+              "reference_ref": "door_open",
+              "operator": "eq",
+              "value": true
+            },
+            "visual_ref": "door.open"
+          },
+          {
+            "visual_ref": "door.closed"
+          }
+        ]
+      },
+      {
+        "selector_id": "patrol_b.patrol",
+        "object_ref": "patrol_b",
+        "rules": [
+          {
+            "when": {
+              "kind": "facing.compare",
+              "reference_ref": "patrol_b.patrol_facing",
+              "operator": "eq",
+              "direction": "left"
+            },
+            "animation_ref": "patrol.left"
+          },
+          {
+            "animation_ref": "patrol.right"
+          }
+        ]
+      },
+      {
+        "selector_id": "progress",
+        "object_ref": "progress",
+        "rules": [
+          {
+            "when": {
+              "machine_ref": "player",
+              "state_ref": "caught"
+            },
+            "visual_ref": "journey.2"
+          },
+          {
+            "when": {
+              "kind": "world.compare",
+              "reference_ref": "door_open",
+              "operator": "eq",
+              "value": true
+            },
+            "visual_ref": "progress.2"
+          },
+          {
+            "when": {
+              "kind": "world.compare",
+              "reference_ref": "chest_open",
+              "operator": "eq",
+              "value": true
+            },
+            "visual_ref": "progress.1"
+          },
+          {
+            "visual_ref": "journey.0"
+          }
+        ]
+      }
+    ],
+    "instance_behaviors": {
+      "version": 3,
+      "behaviors": [
+        {
+          "behavior_id": "chest",
+          "properties": [
+            {
+              "name": "Opened",
+              "value_type": "bool",
+              "writable": true,
+              "field": "property",
+              "owner": "self"
+            }
+          ],
+          "states": [
+            {
+              "state_id": "closed",
+              "display_name": "Closed",
+              "object_overrides": []
+            },
+            {
+              "state_id": "opened",
+              "display_name": "Opened",
+              "object_overrides": []
+            }
+          ],
+          "machine_logic": {
+            "model": "scene_machines_v1",
+            "seed": 1,
+            "machines": [
+              {
+                "machine_id": "self",
+                "display_name": "Chest",
+                "states": [
+                  "closed",
+                  "opened"
+                ],
+                "entry_state": "closed",
+                "variable_writes": [],
+                "object_writes": []
+              }
+            ],
+            "events": [
+              {
+                "event_id": "interact",
+                "display_name": "Interact"
+              },
+              {
+                "event_id": "opened",
+                "display_name": "Opened"
+              }
+            ],
+            "input_receivers": {},
+            "timer_receivers": {},
+            "routes": [
+              {
+                "route_id": "open",
+                "machine_ref": "self",
+                "event_ref": "interact",
+                "from_states": [
+                  "closed"
+                ],
+                "response": {
+                  "root": "act",
+                  "nodes": [
+                    {
+                      "node_id": "act",
+                      "kind": "actions",
+                      "actions": [
+                        {
+                          "kind": "property.set",
+                          "property_ref": "Opened",
+                          "value": true
+                        },
+                        {
+                          "kind": "emit_output",
+                          "event_ref": "opened"
+                        }
+                      ],
+                      "next": "done"
+                    },
+                    {
+                      "node_id": "done",
+                      "kind": "return",
+                      "target_state": "opened"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "collision_queries": [],
+          "interface": {
+            "inputs": [
+              "interact"
+            ],
+            "outputs": [
+              "opened"
+            ]
+          }
+        },
+        {
+          "behavior_id": "door",
+          "properties": [
+            {
+              "name": "Opened",
+              "value_type": "bool",
+              "writable": true,
+              "field": "property",
+              "owner": "self"
+            }
+          ],
+          "states": [
+            {
+              "state_id": "locked",
+              "display_name": "Locked",
+              "object_overrides": []
+            },
+            {
+              "state_id": "unlocked",
+              "display_name": "Unlocked",
+              "object_overrides": []
+            },
+            {
+              "state_id": "opened",
+              "display_name": "Opened",
+              "object_overrides": []
+            }
+          ],
+          "machine_logic": {
+            "model": "scene_machines_v1",
+            "seed": 1,
+            "machines": [
+              {
+                "machine_id": "self",
+                "display_name": "Door",
+                "states": [
+                  "locked",
+                  "unlocked",
+                  "opened"
+                ],
+                "entry_state": "locked",
+                "variable_writes": [],
+                "object_writes": []
+              }
+            ],
+            "events": [
+              {
+                "event_id": "interact",
+                "display_name": "Interact"
+              },
+              {
+                "event_id": "unlock",
+                "display_name": "Unlock"
+              },
+              {
+                "event_id": "opened",
+                "display_name": "Opened"
+              }
+            ],
+            "input_receivers": {},
+            "timer_receivers": {},
+            "routes": [
+              {
+                "route_id": "unlock",
+                "machine_ref": "self",
+                "event_ref": "unlock",
+                "from_states": [
+                  "locked"
+                ],
+                "response": {
+                  "root": "done",
+                  "nodes": [
+                    {
+                      "node_id": "done",
+                      "kind": "return",
+                      "target_state": "unlocked"
+                    }
+                  ]
+                }
+              },
+              {
+                "route_id": "open",
+                "machine_ref": "self",
+                "event_ref": "interact",
+                "from_states": [
+                  "unlocked"
+                ],
+                "response": {
+                  "root": "act",
+                  "nodes": [
+                    {
+                      "node_id": "act",
+                      "kind": "actions",
+                      "actions": [
+                        {
+                          "kind": "property.set",
+                          "property_ref": "Opened",
+                          "value": true
+                        },
+                        {
+                          "kind": "emit_output",
+                          "event_ref": "opened"
+                        }
+                      ],
+                      "next": "done"
+                    },
+                    {
+                      "node_id": "done",
+                      "kind": "return",
+                      "target_state": "opened"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "collision_queries": [],
+          "interface": {
+            "inputs": [
+              "interact",
+              "unlock"
+            ],
+            "outputs": [
+              "opened"
+            ]
+          }
+        },
+        {
+          "behavior_id": "patrol",
+          "properties": [
+            {
+              "name": "X",
+              "field": "entity_x",
+              "value_type": "int32",
+              "writable": true,
+              "owner": "self"
+            },
+            {
+              "name": "Y",
+              "field": "entity_y",
+              "value_type": "int32",
+              "writable": true,
+              "owner": "self"
+            },
+            {
+              "name": "Facing",
+              "field": "property",
+              "value_type": "int32",
+              "writable": true,
+              "owner": "self",
+              "semantic": "facing"
+            },
+            {
+              "name": "TargetX",
+              "field": "entity_x",
+              "value_type": "int32",
+              "writable": false,
+              "owner": "target"
+            },
+            {
+              "name": "TargetY",
+              "field": "entity_y",
+              "value_type": "int32",
+              "writable": false,
+              "owner": "target"
+            }
+          ],
+          "states": [
+            {
+              "state_id": "right",
+              "display_name": "Right",
+              "object_overrides": []
+            },
+            {
+              "state_id": "left",
+              "display_name": "Left",
+              "object_overrides": []
+            }
+          ],
+          "machine_logic": {
+            "model": "scene_machines_v1",
+            "seed": 1,
+            "machines": [
+              {
+                "machine_id": "self",
+                "display_name": "Patrol",
+                "states": [
+                  "right",
+                  "left"
+                ],
+                "entry_state": "right",
+                "variable_writes": [],
+                "object_writes": []
+              }
+            ],
+            "events": [
+              {
+                "event_id": "turn",
+                "display_name": "Turn"
+              },
+              {
+                "event_id": "check_target",
+                "display_name": "Check Target"
+              },
+              {
+                "event_id": "caught",
+                "display_name": "Caught"
+              }
+            ],
+            "input_receivers": {},
+            "timer_receivers": {},
+            "routes": [
+              {
+                "route_id": "right_turn",
+                "machine_ref": "self",
+                "event_ref": "turn",
+                "from_states": [
+                  "right"
+                ],
+                "response": {
+                  "root": "clear",
+                  "nodes": [
+                    {
+                      "node_id": "clear",
+                      "kind": "decision",
+                      "label": "Is the cell to the right clear?",
+                      "condition": {
+                        "kind": "destination.clear",
+                        "destination_ref": "right"
+                      },
+                      "when_true": {
+                        "label": "Clear",
+                        "next": "move"
+                      },
+                      "when_false": {
+                        "label": "Blocked",
+                        "next": "reverse"
+                      }
+                    },
+                    {
+                      "node_id": "move",
+                      "kind": "actions",
+                      "actions": [
+                        {
+                          "kind": "destination.move",
+                          "destination_ref": "right"
+                        },
+                        {
+                          "kind": "facing.set",
+                          "property_ref": "Facing",
+                          "direction": "right"
+                        }
+                      ],
+                      "next": "stay"
+                    },
+                    {
+                      "node_id": "reverse",
+                      "kind": "actions",
+                      "actions": [
+                        {
+                          "kind": "facing.set",
+                          "property_ref": "Facing",
+                          "direction": "left"
+                        }
+                      ],
+                      "next": "change"
+                    },
+                    {
+                      "node_id": "stay",
+                      "kind": "return"
+                    },
+                    {
+                      "node_id": "change",
+                      "kind": "return",
+                      "target_state": "left"
+                    }
+                  ]
+                }
+              },
+              {
+                "route_id": "left_turn",
+                "machine_ref": "self",
+                "event_ref": "turn",
+                "from_states": [
+                  "left"
+                ],
+                "response": {
+                  "root": "clear",
+                  "nodes": [
+                    {
+                      "node_id": "clear",
+                      "kind": "decision",
+                      "label": "Is the cell to the left clear?",
+                      "condition": {
+                        "kind": "destination.clear",
+                        "destination_ref": "left"
+                      },
+                      "when_true": {
+                        "label": "Clear",
+                        "next": "move"
+                      },
+                      "when_false": {
+                        "label": "Blocked",
+                        "next": "reverse"
+                      }
+                    },
+                    {
+                      "node_id": "move",
+                      "kind": "actions",
+                      "actions": [
+                        {
+                          "kind": "destination.move",
+                          "destination_ref": "left"
+                        },
+                        {
+                          "kind": "facing.set",
+                          "property_ref": "Facing",
+                          "direction": "left"
+                        }
+                      ],
+                      "next": "stay"
+                    },
+                    {
+                      "node_id": "reverse",
+                      "kind": "actions",
+                      "actions": [
+                        {
+                          "kind": "facing.set",
+                          "property_ref": "Facing",
+                          "direction": "right"
+                        }
+                      ],
+                      "next": "change"
+                    },
+                    {
+                      "node_id": "stay",
+                      "kind": "return"
+                    },
+                    {
+                      "node_id": "change",
+                      "kind": "return",
+                      "target_state": "right"
+                    }
+                  ]
+                }
+              },
+              {
+                "route_id": "check_player",
+                "machine_ref": "self",
+                "event_ref": "check_target",
+                "from_states": [
+                  "right",
+                  "left"
+                ],
+                "response": {
+                  "root": "adjacent",
+                  "nodes": [
+                    {
+                      "node_id": "adjacent",
+                      "kind": "decision",
+                      "label": "Is the player beside this patrol?",
+                      "condition": {
+                        "kind": "adjacency.compare",
+                        "query_ref": "beside_player",
+                        "operator": "eq",
+                        "value": true
+                      },
+                      "when_true": {
+                        "label": "Beside player",
+                        "next": "caught"
+                      },
+                      "when_false": {
+                        "label": "Not beside player",
+                        "next": "stay"
+                      }
+                    },
+                    {
+                      "node_id": "caught",
+                      "kind": "actions",
+                      "actions": [
+                        {
+                          "kind": "emit_output",
+                          "event_ref": "caught"
+                        }
+                      ],
+                      "next": "stay"
+                    },
+                    {
+                      "node_id": "stay",
+                      "kind": "return"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "collision_queries": [],
+          "interface": {
+            "inputs": [
+              "turn",
+              "check_target"
+            ],
+            "outputs": [
+              "caught"
+            ]
+          },
+          "adjacency_queries": [
+            {
+              "query_id": "beside_player",
+              "x": "X",
+              "y": "Y",
+              "target_x": "TargetX",
+              "target_y": "TargetY",
+              "cell_width": 32,
+              "cell_height": 32
+            }
+          ],
+          "destinations": [
+            {
+              "destination_id": "right",
+              "cell": {
+                "kind": "adjacent",
+                "direction": "right"
+              },
+              "include_actors": true
+            },
+            {
+              "destination_id": "left",
+              "cell": {
+                "kind": "adjacent",
+                "direction": "left"
+              },
+              "include_actors": true
+            }
+          ]
+        }
+      ],
+      "instances": [
+        {
+          "instance_id": "door",
+          "behavior_ref": "door",
+          "writer_ref": "player",
+          "entity": {
+            "asset_id": "world",
+            "field": "entity_x",
+            "owner_id": "object:3",
+            "value_type": "int32"
+          },
+          "target": null
+        },
+        {
+          "instance_id": "chest",
+          "behavior_ref": "chest",
+          "writer_ref": "player",
+          "entity": {
+            "asset_id": "world",
+            "field": "entity_x",
+            "owner_id": "object:4",
+            "value_type": "int32"
+          },
+          "target": null,
+          "output_responses": [
+            {
+              "event_ref": "opened",
+              "response": {
+                "root": "feedback",
+                "nodes": [
+                  {
+                    "node_id": "feedback",
+                    "kind": "actions",
+                    "actions": [
+                      {
+                        "kind": "object.play_clip",
+                        "object_ref": "chest",
+                        "animation_ref": "chest.open",
+                        "end_policy": "hold_last"
+                      },
+                      {
+                        "kind": "play_sfx",
+                        "cue_ref": "dungeon_confirm.cue"
+                      },
+                      {
+                        "kind": "send_event",
+                        "instance_ref": "door",
+                        "event_ref": "unlock"
+                      }
+                    ],
+                    "next": "done"
+                  },
+                  {
+                    "node_id": "done",
+                    "kind": "return"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "instance_id": "patrol",
+          "behavior_ref": "patrol",
+          "writer_ref": "player",
+          "entity": {
+            "asset_id": "world",
+            "field": "entity_x",
+            "owner_id": "object:5",
+            "value_type": "int32"
+          },
+          "target": {
+            "asset_id": "world",
+            "field": "entity_x",
+            "owner_id": "object:2",
+            "value_type": "int32"
+          }
+        },
+        {
+          "instance_id": "patrol_b",
+          "behavior_ref": "patrol",
+          "writer_ref": "player",
+          "entity": {
+            "asset_id": "world",
+            "field": "entity_x",
+            "owner_id": "object:9",
+            "value_type": "int32"
+          },
+          "target": {
+            "asset_id": "world",
+            "field": "entity_x",
+            "owner_id": "object:2",
+            "value_type": "int32"
+          }
+        }
+      ],
+      "bridges": [],
+      "outgoing": [
+        {
+          "instance_ref": "door",
+          "event_ref": "opened",
+          "machine_ref": "player",
+          "target_event_ref": "door_opened"
+        },
+        {
+          "instance_ref": "patrol",
+          "event_ref": "caught",
+          "machine_ref": "player",
+          "target_event_ref": "caught"
+        },
+        {
+          "instance_ref": "patrol_b",
+          "event_ref": "caught",
+          "machine_ref": "player",
+          "target_event_ref": "caught"
+        }
+      ]
+    },
+    "interactables": [
+      {
+        "instance_ref": "chest",
+        "input_event_ref": "interact",
+        "approach_sides": [
+          "below"
+        ]
+      },
+      {
+        "instance_ref": "door",
+        "input_event_ref": "interact",
+        "approach_sides": [
+          "above",
+          "below",
+          "left",
+          "right"
+        ]
+      }
+    ]
+  },
+  "menu_component": {
+    "version": 2,
+    "menu_id": "equipment",
+    "mode": "pause",
+    "root_page": "root",
+    "input_map": {
+      "previous": [
+        "left",
+        "up"
+      ],
+      "next": [
+        "right",
+        "down"
+      ],
+      "activate": [
+        "interact"
+      ],
+      "back": [
+        "back"
+      ]
+    },
+    "hide_world": true,
+    "wrap": false,
+    "root_back": "cancel",
+    "apply_owner": "player",
+    "presentation": {
+      "kind": "objects",
+      "bindings": [
+        {
+          "object_ref": "menu_root_panel",
+          "page_ref": "root"
+        },
+        {
+          "object_ref": "menu_equipment_panel",
+          "page_ref": "equipment"
+        },
+        {
+          "object_ref": "menu_equipment_label",
+          "page_ref": "root",
+          "entry_ref": "equipment"
+        },
+        {
+          "object_ref": "menu_equipment_mark",
+          "page_ref": "root",
+          "entry_ref": "equipment",
+          "when_selected": {
+            "visible": true
+          }
+        },
+        {
+          "object_ref": "menu_confirm_label",
+          "page_ref": "root",
+          "entry_ref": "confirm"
+        },
+        {
+          "object_ref": "menu_confirm_mark",
+          "page_ref": "root",
+          "entry_ref": "confirm",
+          "when_selected": {
+            "visible": true
+          }
+        },
+        {
+          "object_ref": "menu_cancel_label",
+          "page_ref": "root",
+          "entry_ref": "cancel"
+        },
+        {
+          "object_ref": "menu_cancel_mark",
+          "page_ref": "root",
+          "entry_ref": "cancel",
+          "when_selected": {
+            "visible": true
+          }
+        },
+        {
+          "object_ref": "menu_sword_blade",
+          "page_ref": "equipment",
+          "entry_ref": "sword"
+        },
+        {
+          "object_ref": "menu_sword_hilt",
+          "page_ref": "equipment",
+          "entry_ref": "sword"
+        },
+        {
+          "object_ref": "menu_shield",
+          "page_ref": "equipment",
+          "entry_ref": "shield"
+        },
+        {
+          "object_ref": "menu_sword_mark",
+          "page_ref": "equipment",
+          "entry_ref": "sword",
+          "when_selected": {
+            "visible": true
+          }
+        },
+        {
+          "object_ref": "menu_sword_chosen",
+          "page_ref": "equipment",
+          "entry_ref": "sword",
+          "when_chosen": {
+            "visible": true
+          }
+        },
+        {
+          "object_ref": "menu_shield_mark",
+          "page_ref": "equipment",
+          "entry_ref": "shield",
+          "when_selected": {
+            "visible": true
+          }
+        },
+        {
+          "object_ref": "menu_shield_chosen",
+          "page_ref": "equipment",
+          "entry_ref": "shield",
+          "when_chosen": {
+            "visible": true
+          }
+        },
+        {
+          "object_ref": "menu_items_label",
+          "page_ref": "root",
+          "entry_ref": "items"
+        },
+        {
+          "object_ref": "menu_items_mark",
+          "page_ref": "root",
+          "entry_ref": "items",
+          "when_selected": {
+            "visible": true
+          }
+        },
+        {
+          "object_ref": "menu_items_panel",
+          "page_ref": "items"
+        },
+        {
+          "object_ref": "menu_potion",
+          "page_ref": "items",
+          "entry_ref": "potion"
+        },
+        {
+          "object_ref": "menu_potion_count",
+          "page_ref": "items",
+          "entry_ref": "potion",
+          "quantity_item_ref": "potion"
+        }
+      ]
+    },
+    "drafts": [
+      {
+        "draft_id": "equipment",
+        "source": {
+          "variable_scope": "package",
+          "variable_ref": "shield_equipped"
+        }
+      }
+    ],
+    "pages": [
+      {
+        "page_id": "root",
+        "title": "Pause",
+        "entries": [
+          {
+            "entry_id": "equipment",
+            "label": "Equipment",
+            "kind": "submenu",
+            "page_ref": "equipment"
+          },
+          {
+            "entry_id": "confirm",
+            "label": "Apply and resume",
+            "kind": "action",
+            "operation": "confirm"
+          },
+          {
+            "entry_id": "cancel",
+            "label": "Cancel and resume",
+            "kind": "action",
+            "operation": "cancel"
+          },
+          {
+            "entry_id": "items",
+            "label": "Items",
+            "kind": "submenu",
+            "page_ref": "items"
+          }
+        ]
+      },
+      {
+        "page_id": "equipment",
+        "title": "Equipment",
+        "initial_draft": "equipment",
+        "entries": [
+          {
+            "entry_id": "sword",
+            "label": "Sword",
+            "kind": "choice",
+            "draft_ref": "equipment",
+            "value": false
+          },
+          {
+            "entry_id": "shield",
+            "label": "Shield",
+            "kind": "choice",
+            "draft_ref": "equipment",
+            "value": true,
+            "inventory_item_ref": "shield"
+          }
+        ],
+        "neighbors": {
+          "sword": {
+            "right": "shield",
+            "down": "shield"
+          },
+          "shield": {
+            "left": "sword",
+            "up": "sword"
+          }
+        }
+      },
+      {
+        "page_id": "items",
+        "title": "Items",
+        "entries": [
+          {
+            "entry_id": "potion",
+            "label": "Potion",
+            "kind": "inventory",
+            "inventory_item_ref": "potion"
+          }
+        ]
+      }
+    ],
+    "navigation_sfx": "dungeon_confirm.cue",
+    "scope": {
+      "machines": [],
+      "objects": [
+        "menu_root_panel",
+        "menu_equipment_panel",
+        "menu_equipment_label",
+        "menu_equipment_mark",
+        "menu_confirm_label",
+        "menu_confirm_mark",
+        "menu_cancel_label",
+        "menu_cancel_mark",
+        "menu_sword_blade",
+        "menu_sword_hilt",
+        "menu_shield",
+        "menu_sword_mark",
+        "menu_sword_chosen",
+        "menu_shield_mark",
+        "menu_shield_chosen",
+        "menu_items_label",
+        "menu_items_mark",
+        "menu_items_panel",
+        "menu_potion",
+        "menu_potion_count"
+      ]
+    }
+  },
+  "pickups": [
+    {
+      "pickup_id": "potion",
+      "object_ref": "potion",
+      "collector_ref": "player",
+      "item_ref": "potion",
+      "quantity": 1
+    },
+    {
+      "pickup_id": "shield",
+      "object_ref": "shield",
+      "collector_ref": "player",
+      "item_ref": "shield",
+      "quantity": 1
+    }
+  ]
+}

@@ -208,7 +208,8 @@ def install(scene, catalogs, template, placement, *, position=None):
     g = scene['machine_logic']
     require('execution_scopes' not in g, 'Explicit execution-scope assemblies are unsupported')
     config, source = g['map_scene'], g['instance_behaviors']
-    require(source['version'] == 3 and not source['bridges'], 'Templates require V3 direct behavior inputs')
+    require(source['version'] in (3, 4) and not source['bridges'],
+            'Prefab templates require v3/v4 direct behavior inputs')
     require(template['grid'] == dict(width=config['cell_width'], height=config['cell_height']),
             'Template grid differs from destination map grid')
     body = resolved(template, placement)

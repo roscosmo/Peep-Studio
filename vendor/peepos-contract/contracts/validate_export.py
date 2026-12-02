@@ -11,6 +11,7 @@ from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = "contracts/export-manifest.json"
+GAME_DESIGN_PROFILE = "contracts/game-design-manifest.json"
 
 def git(*args):
     return subprocess.check_output(["git", "-c", "safe.directory=" + ROOT.as_posix(),
@@ -94,6 +95,62 @@ def validate_manifest(manifest):
         raise ValueError("read_first must be exported")
     return set(files)
 
+def validate_game_design_profile(profile, exported):
+    if profile.get("profile_version") != 1 or profile.get("profile_id") != "peepos.game_design":
+        raise ValueError("Unsupported game-design profile")
+    files = profile.get("files")
+    prefixes = profile.get("include_prefixes", [])
+    if not isinstance(files, list) or not files or not isinstance(prefixes, list):
+        raise ValueError("Game-design files and include_prefixes must be explicit arrays")
+    selected = set()
+    for path in files:
+        safe_path(path)
+        if path not in exported:
+            raise ValueError("Game-design file is not in the master export: " + path)
+        if path in selected:
+            raise ValueError("Duplicate game-design path: " + path)
+        selected.add(path)
+    for prefix in prefixes:
+        safe_path(prefix.removesuffix("/"))
+        if not prefix.endswith("/"):
+            raise ValueError("Game-design include prefix must end in '/': " + prefix)
+        matches = {path for path in exported if path.startswith(prefix)}
+        if not matches:
+            raise ValueError("Game-design include prefix matched no exported files: " + prefix)
+        selected.update(matches)
+    if profile.get("read_first") not in selected:
+        raise ValueError("Game-design read_first must be selected")
+    if profile.get("reference_closure") != "json_refs_from_master_export":
+        raise ValueError("Game-design reference closure policy is unsupported")
+    topics = profile.get("topics")
+    if not isinstance(topics, dict) or not topics:
+        raise ValueError("Game-design topics must be a nonempty object")
+    for name, topic in topics.items():
+        if not isinstance(name, str) or not name or not isinstance(topic, dict):
+            raise ValueError("Invalid game-design topic")
+        for field in ("documents", "schemas"):
+            paths = topic.get(field, [])
+            if not isinstance(paths, list) or any(path not in selected for path in paths):
+                raise ValueError(f"Game-design topic {name} has an unselected {field} path")
+        pointers = topic.get("discovery_paths")
+        if (not isinstance(pointers, list) or not pointers
+                or any(not isinstance(pointer, str) or not pointer.startswith("/") for pointer in pointers)):
+            raise ValueError(f"Game-design topic {name} has invalid discovery_paths")
+    return selected
+
+def resolve_game_design_profile(profile, exported, read):
+    selected = validate_game_design_profile(profile, exported)
+    pending = list(selected)
+    while pending:
+        source = pending.pop()
+        if not source.endswith(".json"):
+            continue
+        for target in references(source, read(source), exported):
+            if target not in selected:
+                selected.add(target)
+                pending.append(target)
+    return selected
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--revision", default="HEAD", help="Commit to validate; manifest and files read from this commit")
@@ -131,6 +188,9 @@ def main():
         return git("cat-file", "blob", entries[path][2])
     manifest = json.loads(read(MANIFEST))
     selected = validate_manifest(manifest)
+    if GAME_DESIGN_PROFILE in selected:
+        profile = json.loads(read(GAME_DESIGN_PROFILE))
+        resolve_game_design_profile(profile, selected, read)
     for path in sorted(selected):
         missing = references(path, read(path), available) - selected
         if missing:

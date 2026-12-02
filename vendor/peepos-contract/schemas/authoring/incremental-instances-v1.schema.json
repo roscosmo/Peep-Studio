@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://peepshow.dev/schema/authoring/incremental-instances-v1.schema.json",
-  "title": "Shared behaviors bound to independent Scene entities",
-  "description": "Editable and previewable v3 source envelope, including opt-in input/output roles and facing semantics. Project validation additionally checks graph semantics, complete Target X/Y pairs, same-map identities, exclusive writers and bounded event routing. No general device export grant.",
+  "title": "Reusable Prefabs bound to independent Scene entities",
+  "description": "Editable v3/v4 Prefab source. Definitions share artwork/behavior contracts; placements own independent State, properties and, in v4, timer state. Gameplay groups are separate runtime membership and never own Prefab content.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -16,7 +16,10 @@
       "$ref": "behavior-library-v1.schema.json#/$defs/links"
     },
     "version": {
-      "const": 3
+      "enum": [
+        3,
+        4
+      ]
     },
     "behaviors": {
       "type": "array",
@@ -241,6 +244,41 @@
         }
       }
     },
+    "timer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "binding_id",
+        "event_type",
+        "configuration"
+      ],
+      "properties": {
+        "binding_id": {
+          "$ref": "#/$defs/name"
+        },
+        "event_type": {
+          "const": "time.scene_elapsed"
+        },
+        "configuration": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "delay_ms",
+            "start_policy"
+          ],
+          "properties": {
+            "delay_ms": {
+              "type": "integer",
+              "minimum": 10,
+              "maximum": 86400000
+            },
+            "start_policy": {
+              "const": "action"
+            }
+          }
+        }
+      }
+    },
     "behavior": {
       "type": "object",
       "additionalProperties": false,
@@ -264,7 +302,9 @@
             "$ref": "#/$defs/property"
           }
         },
-        "distance_queries": {"$ref": "distance-queries-v1.schema.json#/$defs/shared"},
+        "distance_queries": {
+          "$ref": "distance-queries-v1.schema.json#/$defs/shared"
+        },
         "collision_queries": {
           "type": "array",
           "items": {
@@ -277,12 +317,21 @@
             "$ref": "#/$defs/adjacencyQuery"
           }
         },
-        "animated_moves": {"$ref": "incremental-behavior-animated-move-v1.schema.json"},
+        "animated_moves": {
+          "$ref": "incremental-behavior-animated-move-v1.schema.json"
+        },
         "destinations": {
           "type": "array",
           "maxItems": 128,
           "items": {
             "$ref": "behavior-destination-v1.schema.json"
+          }
+        },
+        "timers": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/timer"
           }
         },
         "states": {
@@ -293,16 +342,13 @@
         },
         "machine_logic": {
           "type": "object",
-          "description": "Existing one-role named-event graph. Local property operations, named facing operations, collision/adjacency checks, internal self sends and declared emit_output. No physical input bindings, timers or presentation actions. Shared project validation enforces interface and property semantics.",
+          "description": "One-role Prefab behavior graph. v4 permits fixed one-shot action-started local timers controlled by Start/Restart/Cancel in routes or callable flows. No physical input bindings. Shared project validation enforces interface, timer and property semantics.",
           "properties": {
             "routes": {
               "type": "array",
               "items": {
                 "type": "object",
                 "properties": {
-                  "response": {
-                    "$ref": "behavior-response-v1.schema.json"
-                  },
                   "guards": {
                     "type": "array",
                     "items": {
@@ -399,8 +445,46 @@
                   }
                 }
               }
+            },
+            "checked_destinations": {
+              "$ref": "checked-destination-v1.schema.json"
             }
-          }
+          },
+          "allOf": [
+            {
+              "if": {
+                "required": [
+                  "checked_destinations"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "routes": {
+                    "items": {
+                      "properties": {
+                        "response": {
+                          "$ref": "incremental-checked-response-v1.schema.json"
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "else": {
+                "properties": {
+                  "routes": {
+                    "items": {
+                      "properties": {
+                        "response": {
+                          "$ref": "behavior-response-v1.schema.json"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
         }
       }
     },

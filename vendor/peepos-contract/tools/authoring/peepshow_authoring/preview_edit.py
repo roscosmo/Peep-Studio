@@ -4,7 +4,7 @@ from copy import deepcopy
 from .processing_cache import fingerprint
 
 CAPABILITY = {
-    'version': 4,
+    'version': 5,
     'operations': ['project.apply_commands', 'project.undo', 'project.redo'],
     'preserves': ['project.editor', 'scene.display_name'],
     'response_field': 'preview_update',
@@ -19,11 +19,12 @@ CAPABILITY = {
         'partial_compilation': False,
     },
     'live_visual_patch': {
-        'properties': ['x', 'y', 'visible', 'inverted'],
+        'properties': ['x', 'y', 'visible', 'inverted', 'z_order'],
         'inversion_default': False,
         'inversion_runtime_writers': 'restart_required_even_if_value_matches_default',
         'temporary_effects': 'preserve_phase_and_composition',
         'source': 'object.defaults',
+        'definition_properties': ['z_order'],
         'scope': 'active_scene_screen_objects',
         'snapshot_field': 'preview_snapshot',
         'reason_field': 'preview_update_reason',
@@ -113,11 +114,16 @@ def visual_candidate(before, after, player, *, reasons=None):
     for ref, old in old_objects.items():
         a, b = old['defaults'], new_objects[ref]['defaults']
         changed = {k for k in a.keys() | b.keys() if a.get(k) != b.get(k)}
+        patch = {}
         if changed:
             if not changed <= {'x', 'y', 'visible', 'inverted'} or any(
                     k != 'inverted' and (k not in a or k not in b) for k in changed):
                 return None
-            patches[ref] = {k: b.get(k, False) for k in changed}
+            patch['defaults'] = {k: b.get(k, False) for k in changed}
+        if old.get('z_order') != new_objects[ref].get('z_order'):
+            patch['z_order'] = new_objects[ref]['z_order']
+        if patch:
+            patches[ref] = patch
     if not patches:
         return None
     # Prove that there are no other executable changes, including assets,
@@ -127,14 +133,21 @@ def visual_candidate(before, after, player, *, reasons=None):
         if scene['scene_id'] == scene_id:
             for obj in scene['objects']:
                 if obj['object_id'] in patches:
-                    obj['defaults'] = deepcopy(old_objects[obj['object_id']]['defaults'])
+                    patch = patches[obj['object_id']]
+                    if 'defaults' in patch:
+                        obj['defaults'] = deepcopy(old_objects[obj['object_id']]['defaults'])
+                    if 'z_order' in patch:
+                        obj['z_order'] = old_objects[obj['object_id']]['z_order']
     if not same_execution_except_scenes(before, after):
         return None
     if tuple({k: v for k, v in s.items() if k != 'display_name'} for s in before.scenes) != tuple(
             {k: v for k, v in s.items() if k != 'display_name'} for s in restored):
         return None
     active = set(player._machine_states.values()) if hasattr(player, '_machine_states') else {player._state()['state_id']}
-    for ref, values in patches.items():
+    for ref, patch in patches.items():
+        values = patch.get('defaults', {})
+        if not values:
+            continue
         world = getattr(player, '_world_context', None)
         if world is not None and world.position(ref) is not None:
             return refuse('world_object')
@@ -160,9 +173,17 @@ def visual_candidate(before, after, player, *, reasons=None):
         if source is not None:
             for obj in source.get('objects', []):
                 if obj['object_id'] in patches:
-                    obj['defaults'] = deepcopy(new_objects[obj['object_id']]['defaults'])
-    for ref, values in patches.items():
-        candidate._object_definitions[ref]['defaults'] = deepcopy(new_objects[ref]['defaults'])
+                    patch = patches[obj['object_id']]
+                    if 'defaults' in patch:
+                        obj['defaults'] = deepcopy(new_objects[obj['object_id']]['defaults'])
+                    if 'z_order' in patch:
+                        obj['z_order'] = new_objects[obj['object_id']]['z_order']
+    for ref, patch in patches.items():
+        values = patch.get('defaults', {})
+        if 'defaults' in patch:
+            candidate._object_definitions[ref]['defaults'] = deepcopy(new_objects[ref]['defaults'])
+        if 'z_order' in patch:
+            candidate._object_definitions[ref]['z_order'] = new_objects[ref]['z_order']
         for key, value in values.items():
             if key in new_objects[ref]['defaults']:
                 candidate._object_live[ref][key] = value

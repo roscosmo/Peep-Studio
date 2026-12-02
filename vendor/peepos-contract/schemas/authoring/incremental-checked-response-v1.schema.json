@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/incremental-checked-response-v1.schema.json",
+  "title": "Incremental checked destination response",
+  "description": "Incomplete graphs save; semantic validation and execution admission are separate. Only explicitly opted-in owning graphs select this schema.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "root",
+    "nodes"
+  ],
+  "properties": {
+    "root": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "nodes": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "required": [
+          "node_id",
+          "kind"
+        ],
+        "properties": {
+          "node_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  }
+}

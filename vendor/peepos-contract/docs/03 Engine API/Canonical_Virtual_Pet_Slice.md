@@ -3,7 +3,33 @@
 Agreed design, 2026-10-01. This document describes the next shared example,
 not a claim that every behavior is implemented or hardware validated.
 
-## Current Source Status (2026-10-12)
+## Current Source Status (API161, 2026-11-26)
+
+`examples/authoring/canonical_pet.peepproj` is now the current authoring
+reference. It is created directly from an empty project by
+`tools/authoring/author_canonical_pet.py` using public authoring operations;
+it is not converted from a completed legacy project.
+
+The current source uses `terminal_order_v1` response graphs, ordinary machine
+ownership, State and local-time decisions, relative timers, object visual
+selection, effects, clips, audio and bounded presentation bindings. Public
+authoring, strict preview, save/reopen and package build are qualified. The
+non-map installed package carries MGS1 v2 plus RSB1/RSP1 revision 14. Native
+installed-runtime tests and the packaged API161 browser worker are required
+release evidence. Physical HW6 qualification is still pending and must not be
+inferred from those tests.
+
+The current presentation keeps poop markers static while the pet, eating and
+play visuals animate. This is an authored presentation choice made to remain
+inside the exact display-packer budget; it is not a restriction on timer or
+poop-count semantics.
+
+`examples/authoring/virtual_pet.peepproj` remains unchanged as a legacy
+regression and historical hardware reference. Historical evidence and artifact
+identities below refer to that legacy source unless explicitly labelled
+API161/current.
+
+## Historical legacy source status (2026-10-12)
 
 Authoring review, 2026-10-31: [[Pet_Authoring_Review]] adds a public from-empty
 recipe that reproduces this source and its exact exported egg. The existing

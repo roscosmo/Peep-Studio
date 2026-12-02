@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peepshow.dev/schema/authoring/object-z-order-command-v1.schema.json",
+  "title": "Set a native Scene object's stacking order",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["kind", "scene_id", "object_id", "z_order"],
+  "properties": {
+    "kind": {"const": "object.set_z_order"},
+    "scene_id": {"type": "string", "pattern": "^[a-z][a-z0-9_.-]{0,63}$"},
+    "object_id": {"type": "string", "pattern": "^[a-z][a-z0-9_.-]{0,63}$"},
+    "z_order": {"type": "integer", "minimum": 0, "maximum": 255},
+    "command_id": {"type": "string"}
+  }
+}

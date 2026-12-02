@@ -1,0 +1,198 @@
+{
+  "profile_version": 1,
+  "profile_id": "peepos.game_design",
+  "read_first": "contracts/game_design/README.md",
+  "reference_closure": "json_refs_from_master_export",
+  "files": [
+    "contracts/README.md",
+    "contracts/game_design/README.md",
+    "contracts/game_design/CAPABILITY_REVIEW_TEMPLATE.md",
+    "contracts/game_design/DESIGN_AGENT_PROMPT.md",
+    "docs/01 Platform/Audio/Audio_Contract.md",
+    "docs/01 Platform/Authority_and_Invariants.md",
+    "docs/01 Platform/Input/Button_Input_Contract.md",
+    "docs/01 Platform/Input/Joystick_Hall_Input_Contract.md",
+    "docs/01 Platform/Power/Power_and_Sleep_Policy.md",
+    "docs/01 Platform/Rendering/Display_and_Rendering_Contract.md",
+    "docs/03 Engine API/Animated_Move_Design.md",
+    "docs/03 Engine API/Checked_Destination_Values_Plan.md",
+    "docs/03 Engine API/Authorable_Dungeon_Design.md",
+    "docs/03 Engine API/Bounded_Random_Delay_Timers.md",
+    "docs/03 Engine API/Callable_Flowcharts_Contract.md",
+    "docs/03 Engine API/Combat_Example_Authoring_Workflow.md",
+    "docs/03 Engine API/Composable_Logic_and_Menu_Design.md",
+    "docs/03 Engine API/Content_Parameter_Schema_Contract.md",
+    "docs/03 Engine API/Dungeon_Quest_Chapter_1_Plan.md",
+    "docs/03 Engine API/Dungeon_Weapons_Authoring_Slice.md",
+    "docs/03 Engine API/Enemy_Groups_and_Combat_Plan.md",
+    "docs/03 Engine API/Game_Authoring_API_Contract.md",
+    "docs/03 Engine API/Input_Active_Gameplay_Plan.md",
+    "docs/03 Engine API/Local_Time_Flowchart_Conditions.md",
+    "docs/03 Engine API/Menu_Component_Contract.md",
+    "docs/03 Engine API/Projectile_Launch_Contract.md",
+    "docs/03 Engine API/Reusable_Behavior_Presentation.md",
+    "docs/03 Engine API/Runtime_Logic_State_API_Contract.md",
+    "docs/03 Engine API/Spatial_Query_Plan.md",
+    "docs/03 Engine API/State_Scene_World_Entity_and_Turn_Contract.md",
+    "docs/03 Engine API/Studio_API152_Capability_Audit.md",
+    "docs/03 Engine API/Studio_API153_Target_Authoring_Contract.md",
+    "docs/03 Engine API/Studio_API154_Objectless_Map_Contract.md",
+    "docs/03 Engine API/Studio_API155_Scene_Lifecycle_Contract.md",
+    "docs/03 Engine API/Studio_API156_Targeted_Scene_Thumbnails.md",
+    "docs/03 Engine API/Studio_API157_Received_Values_and_Callable_Bindings.md",
+    "docs/03 Engine API/Studio_API158_Branch_Convergence.md",
+    "docs/03 Engine API/Studio_API159_Visual_Placement_and_Scene_Backgrounds.md",
+    "docs/03 Engine API/Studio_API160_Ordinary_Response_State_Time_Conditions.md",
+    "docs/03 Engine API/Studio_API161_Current_Canonical_Pet.md",
+    "docs/03 Engine API/Studio_API163_Object_Stacking.md",
+    "docs/03 Engine API/Studio_API164_System_Start_Ownership.md",
+    "docs/03 Engine API/Target_Profile_Schema_Contract.md",
+    "docs/04 Game Design/Game_Documentation_Boundary.md",
+    "docs/06 Assets Pipeline/Asset_Pipeline_and_Package_Tooling_Contract.md",
+    "docs/11 Development Tools/Authoring_Project_Schema_Contract.md",
+    "docs/11 Development Tools/Preview_Debugger_API134_GUI_Handoff.md",
+    "examples/authoring/canonical_pet.peepproj/assets/catalog.json",
+    "examples/authoring/canonical_pet.peepproj/construction.json",
+    "examples/authoring/canonical_pet.peepproj/project.json",
+    "examples/authoring/canonical_pet.peepproj/scenes/pet.state.json",
+    "examples/authoring/dungeon.peepproj/assets/catalog.json",
+    "examples/authoring/dungeon.peepproj/project.json",
+    "examples/authoring/dungeon.peepproj/scenes/room_1.state.json",
+    "examples/authoring/dungeon.peepproj/scenes/room_2.state.json",
+    "schemas/package/PeepPkg_V1_Binary_Layout.md",
+    "schemas/package/PeepPkg_V2_Development_Layout.md",
+    "tools/authoring/browser_runtime/README.md",
+    "tools/authoring/peepshow_authoring/target_profiles/target_profile.schema.json"
+  ],
+  "include_prefixes": [
+    "schemas/authoring/"
+  ],
+  "topics": {
+    "logic_and_ordering": {
+      "documents": [
+        "docs/03 Engine API/Game_Authoring_API_Contract.md",
+        "docs/03 Engine API/Runtime_Logic_State_API_Contract.md",
+        "docs/03 Engine API/State_Scene_World_Entity_and_Turn_Contract.md",
+        "docs/03 Engine API/Studio_API158_Branch_Convergence.md"
+      ],
+      "schemas": [
+        "schemas/authoring/event-response-v1.schema.json",
+        "schemas/authoring/incremental-machine-v1.schema.json"
+      ],
+      "discovery_paths": [
+        "/execution_semantics",
+        "/scene_machines",
+        "/state_scene_graph"
+      ]
+    },
+    "flows_reuse_and_groups": {
+      "documents": [
+        "docs/03 Engine API/Callable_Flowcharts_Contract.md",
+        "docs/03 Engine API/Reusable_Behavior_Presentation.md",
+        "docs/03 Engine API/Enemy_Groups_and_Combat_Plan.md"
+      ],
+      "schemas": [
+        "schemas/authoring/callable-flow-v1.schema.json",
+        "schemas/authoring/instance-behaviors-v3.schema.json",
+        "schemas/authoring/gameplay-groups-v1.schema.json"
+      ],
+      "discovery_paths": [
+        "/gameplay_groups",
+        "/group_aggregation",
+        "/scene_machines"
+      ]
+    },
+    "input_and_time": {
+      "documents": [
+        "docs/01 Platform/Input/Button_Input_Contract.md",
+        "docs/01 Platform/Input/Joystick_Hall_Input_Contract.md",
+        "docs/03 Engine API/Bounded_Random_Delay_Timers.md",
+        "docs/03 Engine API/Local_Time_Flowchart_Conditions.md",
+        "docs/03 Engine API/Studio_API160_Ordinary_Response_State_Time_Conditions.md"
+      ],
+      "schemas": [
+        "schemas/authoring/joystick-profile-command-v1.schema.json",
+        "schemas/authoring/targeted-input-v1.schema.json"
+      ],
+      "discovery_paths": [
+        "/targeted_inputs",
+        "/timer_source_layout",
+        "/scene_machines"
+      ]
+    },
+    "maps_spatial_and_motion": {
+      "documents": [
+        "docs/03 Engine API/Spatial_Query_Plan.md",
+        "docs/03 Engine API/Animated_Move_Design.md",
+        "docs/03 Engine API/Studio_API154_Objectless_Map_Contract.md",
+        "docs/03 Engine API/Studio_API159_Visual_Placement_and_Scene_Backgrounds.md"
+      ],
+      "schemas": [
+        "schemas/authoring/animated-move-v1.schema.json",
+        "schemas/authoring/distance-queries-v1.schema.json",
+        "schemas/authoring/map-scene-v1.schema.json",
+        "schemas/authoring/scene-collision-queries-v1.schema.json"
+      ],
+      "discovery_paths": [
+        "/scene_creation",
+        "/scene_machines",
+        "/tiled_import"
+      ]
+    },
+    "presentation_audio_and_menus": {
+      "documents": [
+        "docs/01 Platform/Audio/Audio_Contract.md",
+        "docs/01 Platform/Rendering/Display_and_Rendering_Contract.md",
+        "docs/03 Engine API/Menu_Component_Contract.md",
+        "docs/03 Engine API/Studio_API159_Visual_Placement_and_Scene_Backgrounds.md",
+        "docs/03 Engine API/Studio_API163_Object_Stacking.md"
+      ],
+      "schemas": [
+        "schemas/authoring/coordinated-presentation-v1.schema.json",
+        "schemas/authoring/menu-component-v2.schema.json",
+        "schemas/authoring/object-z-order-command-v1.schema.json",
+        "schemas/authoring/scene-object-model-v2.schema.json"
+      ],
+      "discovery_paths": [
+        "/menu_component",
+        "/scene_object_authoring",
+        "/state_scene_audio",
+        "/state_scene_presentation"
+      ]
+    },
+    "combat_and_projectiles": {
+      "documents": [
+        "docs/03 Engine API/Combat_Example_Authoring_Workflow.md",
+        "docs/03 Engine API/Dungeon_Weapons_Authoring_Slice.md",
+        "docs/03 Engine API/Projectile_Launch_Contract.md"
+      ],
+      "schemas": [
+        "schemas/authoring/group-aggregate-v1.schema.json",
+        "schemas/authoring/probability-v1.schema.json",
+        "schemas/authoring/projectile-v1.schema.json"
+      ],
+      "discovery_paths": [
+        "/gameplay_groups",
+        "/group_aggregation",
+        "/probability",
+        "/scene_machines"
+      ]
+    },
+    "target_truth_and_examples": {
+      "documents": [
+        "docs/03 Engine API/Studio_API152_Capability_Audit.md",
+        "docs/03 Engine API/Studio_API153_Target_Authoring_Contract.md",
+        "docs/03 Engine API/Studio_API161_Current_Canonical_Pet.md",
+        "docs/03 Engine API/Dungeon_Quest_Chapter_1_Plan.md"
+      ],
+      "schemas": [
+        "schemas/authoring/peepshow-project-v1.schema.json"
+      ],
+      "discovery_paths": [
+        "/package_export",
+        "/target_authoring",
+        "/target_profiles"
+      ]
+    }
+  }
+}

@@ -34,6 +34,8 @@ CAPABILITY = dict(field='behaviors[].machine_logic.routes[].response',
 def lower_behavior(behavior, version, *, ordinary=False, source_map=None, terminal_order=False):
     result = deepcopy(behavior)
     graph = result.get('machine_logic', {})
+    for r in graph.get('routes', []):
+        for n in r.get('response', {}).get('nodes', []):n.pop('_checked', None)
     routes = graph.get('routes', [])
     expanded = []
     used = {r.get('route_id') for r in routes if type(r) is dict and type(r.get('route_id')) is str}
@@ -46,7 +48,7 @@ def lower_behavior(behavior, version, *, ordinary=False, source_map=None, termin
         def check(ok, message):
             if not ok:
                 raise ValueError(f'{path}: {message}')
-        check(version == 3, 'requires source version 3')
+        check(version >= 3, 'requires source version 3 or later')
         check(set(route) == {'route_id', 'machine_ref', 'event_ref', 'from_states', 'response'},
               'response replaces route guards/actions/destination; put these inside its nodes')
         check(type(route['from_states']) is list and all(type(s) is str for s in route['from_states']),
@@ -202,7 +204,12 @@ SCENE_CAPABILITY = dict(CAPABILITY, field='machine_logic.routes[].response',
     scene_terminal_fields=['scene_exit_ref','target_scene'], scene_restart='explicit_self_scene_exit',
     conditions=['variable_compare','world.compare','facing.compare','collision.compare','distance.compare','destination.clear','destination.blocked','inventory.compare',
                 'machine_state','time_available','time_of_day_range'],
-    state_time_conditions=response_conditions.CAPABILITY)
+    state_time_conditions=response_conditions.CAPABILITY,
+    non_map_terminal_package=dict(
+        author_save=True, strict_preview=True, build=True, installed_runtime=True,
+        container='MGS1_v2_RSB1_RSP1', response_program_revision=14,
+        ordinary_machine_only=True,
+        hardware_validation='native_and_browser_qualified_hardware_pending'))
 SCENE_CAPABILITY.pop('source_version')  # Version 3 belongs to shared behavior source only.
 
 
@@ -249,8 +256,8 @@ def apply_command(scenes, command):
     if 'behavior_ref' in command:
         ref = command['behavior_ref']
         source = graph.get('instance_behaviors', {})
-        if type(ref) is not str or source.get('version') != 3:
-            reject('Shared response editing requires an explicit behavior_ref and version-3 behavior source')
+        if type(ref) is not str or source.get('version') not in (3, 4):
+            reject('Prefab response editing requires an explicit behavior_ref and v3/v4 Prefab source')
         behavior = next((b for b in source['behaviors'] if b['behavior_id'] == ref), None)
         if behavior is None:
             reject('Unknown behavior_ref: ' + ref)

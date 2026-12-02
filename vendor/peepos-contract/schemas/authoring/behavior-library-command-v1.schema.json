@@ -18,7 +18,7 @@
           "type": "string"
         },
         "definition": {
-          "$ref": "instance-behaviors-v3.schema.json#/$defs/behavior"
+          "$ref": "behavior-library-v1.schema.json#/$defs/definition"
         }
       }
     },
@@ -120,6 +120,52 @@
           "type": "string",
           "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
         }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "definition_ref", "timer"],
+      "properties": {
+        "kind": {"const": "project.prefab.timer.set"},
+        "command_id": {"type": "string"},
+        "definition_ref": {"type": "string", "pattern": "^[a-z][a-z0-9_.-]{0,63}$"},
+        "timer": {"$ref": "instance-behaviors-v4.schema.json#/$defs/timer"}
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "definition_ref", "timer_id"],
+      "properties": {
+        "kind": {"const": "project.prefab.timer.remove"},
+        "command_id": {"type": "string"},
+        "definition_ref": {"type": "string", "pattern": "^[a-z][a-z0-9_.-]{0,63}$"},
+        "timer_id": {"type": "string", "pattern": "^[a-z][a-z0-9_.-]{0,63}$"}
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "scene_id", "behavior_ref", "timer"],
+      "properties": {
+        "kind": {"const": "scene.prefab.timer.set"},
+        "command_id": {"type": "string"},
+        "scene_id": {"type": "string", "pattern": "^[a-z][a-z0-9_.-]{0,63}$"},
+        "behavior_ref": {"type": "string", "pattern": "^[a-z][a-z0-9_.-]{0,63}$"},
+        "timer": {"$ref": "instance-behaviors-v4.schema.json#/$defs/timer"}
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "scene_id", "behavior_ref", "timer_id"],
+      "properties": {
+        "kind": {"const": "scene.prefab.timer.remove"},
+        "command_id": {"type": "string"},
+        "scene_id": {"type": "string", "pattern": "^[a-z][a-z0-9_.-]{0,63}$"},
+        "behavior_ref": {"type": "string", "pattern": "^[a-z][a-z0-9_.-]{0,63}$"},
+        "timer_id": {"type": "string", "pattern": "^[a-z][a-z0-9_.-]{0,63}$"}
       }
     }
   ]

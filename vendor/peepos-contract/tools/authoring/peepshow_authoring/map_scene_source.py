@@ -43,7 +43,7 @@ def validate_scene(bundle, scene):
     from .machine_wire import require
     graph = scene.get('machine_logic', {})
     source = graph.get('map_scene')
-    spatial = graph.get('instance_behaviors', {}).get('version') in (2, 3)
+    spatial = graph.get('instance_behaviors', {}).get('version') in (2, 3, 4)
     if source is None:
         require(not spatial, 'Spatial instance source requires map_scene bindings')
         return

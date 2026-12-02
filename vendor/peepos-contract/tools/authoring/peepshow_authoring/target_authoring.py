@@ -16,7 +16,7 @@ from typing import Any
 from .target_profile import TARGET_PROFILE_ID
 
 
-CAPABILITY_VERSION = 1
+CAPABILITY_VERSION = 3
 ISSUE_CODE = "TARGET_AUTHORING_UNSUPPORTED"
 
 
@@ -44,9 +44,29 @@ def capability() -> dict[str, Any]:
     """Return the versioned, machine-readable HW6 authoring surface."""
     installed = deepcopy(INSTALLED)
     host_only = deepcopy(HOST_ONLY)
-    return {
+    state_time_installed = deepcopy(installed)
+    state_time_installed.update(
+        hardware_qualification="native_and_browser_qualified_hardware_pending",
+        build_projection="rsp1_v13_transaction_snapshot")
+    result = {
         "version": CAPABILITY_VERSION,
         "target_profile_id": TARGET_PROFILE_ID,
+        "reference_projects": {
+            "current_canonical_pet": {
+                "path": "examples/authoring/canonical_pet.peepproj",
+                "authored_from_empty": True,
+                "author_save": True,
+                "strict_preview": True,
+                "build_supported": True,
+                "installed_runtime": True,
+                "browser_qualification": "required_for_api161_release",
+                "hardware_qualification": "pending",
+            },
+            "legacy_virtual_pet": {
+                "path": "examples/authoring/virtual_pet.peepproj",
+                "role": "preserved_regression_and_historical_hardware_reference",
+            },
+        },
         "policy": {
             "palette_rule": "offer_only_author_save_true",
             "strict_preview_rule": "all_reachable_semantics_require_strict_preview_true",
@@ -111,6 +131,17 @@ def capability() -> dict[str, Any]:
                 "ordinary_response": installed,
                 "shared_behavior": host_only,
             },
+            "prefab_timers": {
+                "shared_behavior": _support(
+                    author=True, preview=True, build=True, installed=True,
+                    hardware="trap_subset_confirmed_hw6_2026_11_29",
+                    projection="instance_behaviors_v4_independent_deadlines"),
+                "typed_callable_flow_inside_shared_behavior": _support(
+                    author=True, preview=True, build=True, installed=True,
+                    hardware="native_and_browser_qualified_hardware_pending",
+                    projection="bounded_call_expands_into_prefab_timer_controls"),
+                "periodic_or_random_delay": host_only,
+            },
             "runtime_camera": {"all_contexts": host_only},
             "world_layer_group_visibility": {"all_contexts": host_only},
         },
@@ -120,7 +151,7 @@ def capability() -> dict[str, Any]:
                 "legacy_fixed_flowchart": installed,
                 "shared_behavior": installed,
             },
-            "machine_state_and_local_time_in_ordinary_responses": host_only,
+            "machine_state_and_local_time_in_ordinary_responses": state_time_installed,
             "inventory_compare": host_only,
             "probability": {
                 "ordinary_response": installed,
@@ -173,6 +204,46 @@ def capability() -> dict[str, Any]:
             "requirements_are_build_readiness_not_palette_support": True,
         },
     }
+    # The old combined categories are retained for readers, but may not be
+    # interpreted as support for every member action. Per-action rows win.
+    actions = result['actions']
+    feedback = deepcopy(actions['play_sfx_play_clip_and_effects'])
+    for name in ('play_sfx', 'object.play_clip', 'object.cancel_clip', 'object.play_effect'):
+        actions[name] = deepcopy(feedback)
+    actions['object.set_visibility'] = {context:deepcopy(installed) for context in (
+        'ordinary_response','legacy_fixed_flowchart','shared_behavior',
+        'typed_callable_flow','actor_output_response')}
+    for context in ('shared_behavior','typed_callable_flow'):
+        actions['object.set_visibility'][context]['hardware_qualification']='visibility_fixture_confirmed_hw6_2026_12_02'
+    actions['object.set_visibility']['semantics'] = 'visual_only; Self_or_owned_named_binding_in_prefabs; no_deactivation'
+    for name in ('object.set_inversion','object.set_frame','object.clear_frame','object.select_visual'):
+        actions[name] = {context:deepcopy(installed) for context in (
+            'ordinary_response','shared_behavior','typed_callable_flow')}
+        actions[name]['binding'] = 'Self_or_owned_named_visual; property_specific_write_authority'
+        actions[name]['shared_behavior']['hardware_qualification'] = 'appearance_fixture_confirmed_hw6_2026_12_02'
+        actions[name]['typed_callable_flow']['hardware_qualification'] = 'appearance_fixture_confirmed_hw6_2026_12_02'
+        actions[name]['selector_compatible'] = name == 'object.set_inversion'
+    actions['object.play_effect']['legacy_fixed_flowchart'] = deepcopy(host_only)
+    actions['send_event'] = {context:deepcopy(installed) for context in (
+        'ordinary_response','legacy_fixed_flowchart','shared_behavior',
+        'typed_callable_flow','actor_output_response')}
+    actions['typed_send_and_input_apply'] = {context:deepcopy(installed) for context in (
+        'ordinary_response','shared_behavior','typed_callable_flow')}
+    actions['typed_send_and_input_apply']['actor_output_response'] = deepcopy(host_only)
+    actions['typed_send_and_input_apply']['limits'] = {
+        'declared_receiver_and_payload_required':True,
+        'dynamic_outgoing_payload_forwarding':False}
+    actions['variables_objects_world_and_facing']['actor_output_response'] = deepcopy(host_only)
+    actions['variables_objects_world_and_facing']['actor_output_exceptions'] = ['object.set_visibility']
+    for category, names in (
+        ('play_sfx_play_clip_and_effects',['play_sfx','object.play_clip','object.cancel_clip','object.play_effect']),
+        ('send_and_typed_input',['send_event','typed_send_and_input_apply'])):
+        actions[category]['deprecated_aggregate'] = True
+        actions[category]['use_per_action_fields'] = names
+    actions['play_sfx_play_clip_and_effects']['legacy_fixed_flowchart'] = dict(
+        deepcopy(host_only), supported_subset=['play_sfx','object.play_clip','object.cancel_clip'])
+    result['policy']['action_support_resolution'] = 'per_action_fields_override_deprecated_aggregates'
+    return result
 
 
 def _fingerprint(value: Any) -> str:
@@ -215,13 +286,6 @@ def _response_issues(response: Any, path: str) -> list[dict[str, str]]:
                 result.append(_issue(
                     "inventory_compare", node_path + ".condition",
                     "Inventory predicates are not available on the selected target.", condition))
-            if ({"machine_ref", "state_ref"} <= set(condition)
-                    or "time_available" in condition
-                    or "time_of_day_range" in condition):
-                result.append(_issue(
-                    "ordinary_response_state_or_time_condition", node_path + ".condition",
-                    "Machine-State and local-time decision operands in ordinary responses are not available on the selected target.",
-                    condition))
         for value, value_path in _walk(node, node_path):
             if not isinstance(value, dict):
                 continue

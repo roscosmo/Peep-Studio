@@ -3,12 +3,16 @@
   "$id": "https://peepshow.dev/schema/authoring/behavior-library-v1.schema.json",
   "title": "Project linked shared behaviors",
   "$defs": {
+    "definition": {
+      "oneOf": [
+        {"$ref": "instance-behaviors-v3.schema.json#/$defs/behavior"},
+        {"$ref": "instance-behaviors-v4.schema.json#/$defs/prefab"}
+      ]
+    },
     "definitions": {
       "type": "array",
       "maxItems": 64,
-      "items": {
-        "$ref": "instance-behaviors-v3.schema.json#/$defs/behavior"
-      }
+      "items": {"$ref": "#/$defs/definition"}
     },
     "links": {
       "type": "array",

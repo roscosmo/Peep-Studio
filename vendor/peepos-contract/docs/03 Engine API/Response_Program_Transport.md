@@ -570,3 +570,63 @@ The continuation record is 48 bytes of fixed dispatch workspace, not an allocati
 per actor or per frame. Each retained response-program view also gains a pointer
 and resume flag (8 bytes on Cortex-M33); existing sizeof-based Scene plans account
 for this. No heap, thread, peripheral or power-policy change is added.
+
+## Checked destinations: RSP1 v15 (2026-11-30)
+
+API165 connects public checked-value source lowering, preview and package export
+to this transport. See [[Checked_Destination_Values_Plan]] for source semantics,
+worker qualification and remaining hardware/publication limits. Existing RSP1
+revisions retain their semantics and encoding. RSB1 envelopes are unchanged.
+
+All four new kinds use an empty, unguarded, same-owner operand, State=255,
+flags=0 and reserved +14=0. Slots are 0..7 and are response-local.
+
+| Kind | Operation | +4 / +6 | +10 | +12 |
+| --- | --- | --- | --- | --- |
+| 19 | Check and capture | Clear / blocked successors | Terrain predicate index | Destination slot |
+| 20 | Instant consume | Next / NONE | Zero | Source slot |
+| 21 | Animated Move consume | Next / NONE | AMV1 descriptor index | Source slot |
+| 22 | Alias/flow-output transfer | Next / NONE | Source slot | Destination slot |
+
+Native admission proves that the clear branch dominates every alias and consumer,
+that no executed path defines a slot twice, and that a move cannot consume a
+permission twice. Mutually exclusive predecessors may bind one join slot. Alias
+operations share the original identity; they do not create another permission.
+Consumption invalidates all outstanding checked destinations conservatively.
+Group continuations and input.apply do not carry checked permission onward.
+Capture costs one decision; either movement costs one action. Existing node,
+action, decision and whole-chain limits remain mandatory.
+
+Capture records the activation, terrain-turn token, predicate, resolved actor,
+origin and exact cell. Facing is resolved once. A later Facing change does not
+redirect consumption. Dependency-bearing world writes invalidate the capture,
+including a write that restores the old value. Actor-aware checks depend on actor
+positions and solidity; terrain-only checks do not acquire unrelated actor
+dependencies. Defensive consumption validates origin, identity, resident terrain,
+occupancy/corners and current writer permission without resolving Facing again.
+No new flash read is submitted by capture or consumption.
+
+Instant movement writes through the existing prospective world journal. Animated
+consumption enters the existing movement transaction with the captured endpoint:
+logical destination reservation, per-actor Busy state, visual timeline and final
+Display receipt/arrival semantics remain unchanged. A failed action or terminal
+cannot publish the staged coordinates or new flight. Shared-instance execution
+uses the actual instance's query mapping and owner; AMV1 references retain their
+installed per-instance association.
+
+One optional `ps_response_captures_t` workspace is allocated in the Scene arena
+when its bundle contains v15: 284 bytes on Cortex-M33, shared by sequential
+receivers. It is reset for each response/continuation; no capture survives an
+event, wait or group boundary. Each response view gains two pointers (8 bytes on
+Cortex-M33). The common bundle planner accounts for both changes in inspection,
+runtime loading and receipts. Receipt compatibility is revision 27; incompatible
+installed receipts require explicit reinstall, with no automatic revalidation.
+
+Regression coverage includes real RSP1 admission/execution against resident
+terrain and the world journal: check-facing/turn/instant move, the same sequence
+with Animated Move, aliases, blocked branches, write-and-restore invalidation,
+other-actor invalidation, absent writer permission, and terminal failure after
+either movement. Encoder tests cover both consumers and malformed bindings;
+bundle tests cover optional shared storage and exact capacity boundaries.
+This is native software qualification; browser qualification is recorded in the
+checked-destination plan. Physical hardware qualification remains pending.

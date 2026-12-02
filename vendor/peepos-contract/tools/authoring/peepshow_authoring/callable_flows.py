@@ -8,7 +8,7 @@ CAPABILITY = dict(field='machine_logic.flowcharts', discriminator='parameters_an
     schema='schemas/authoring/callable-flow-v1.schema.json',
     commands=['scene.flowcharts.set', 'scene.machines.set', 'scene.response.set'],
     invocation='response_call_node', call_node_kind='call', call_fields=['flowchart_ref','arguments','continuations'],
-    types=['int32','boolean','direction','variable','object','visual','actor','property','facing','destination','event','selected_target','gameplay_group'],
+    types=['int32','boolean','direction','variable','object','visual','actor','property','facing','destination','event','selected_target','gameplay_group','checked_destination'],
     value_arguments=['literal','current_received_argument'], reference_access=['read','write'],
     actor_members=['x','y'], outputs='stable_identity_caller_continuation',
     maximum_depth=MAX_DEPTH, maximum_expanded_response_nodes=MAX_NODES,
@@ -22,6 +22,7 @@ CAPABILITY = dict(field='machine_logic.flowcharts', discriminator='parameters_an
     runtime_encoded=False, build_projection='expand_bounded_calls_to_terminal_response_program', build_supported=True,
     received_value_parameters=['int32','boolean'], received_value_actions=['input.apply'],
     received_value_checks=['input.compare'], dynamic_event_payload_forwarding=False,
+    visual_actions=['object.play_effect','object.play_clip','object.cancel_clip','object.set_visibility','object.set_inversion','object.set_frame','object.clear_frame','object.select_visual'],
     writable_bindings=dict(visual='ordinary object or reusable-behavior Self visual binding',
                            facing='ordinary named Facing reference or reusable-behavior Facing property'),
     trace_field='machine_execution.trace[].terminal_response.node_path',
@@ -46,6 +47,8 @@ def prepare(bundle, *, debug_calls=None):
         for graph, behavior, path in graphs:
             try:
                 expand(graph, scene, behavior, bundle.project, path, debug_calls=debug_calls)
+                from .checked_destination_lowering import lower as lower_checked
+                lower_checked(graph, behavior)
             except (CallError, KeyError, TypeError, AttributeError) as exc:
                 issues.append(ValidationIssue('FLOW_CALL_INVALID', getattr(exc,'path',path), str(exc)))
     return replace(bundle, scenes=tuple(scenes), issues=tuple(issues))
@@ -54,7 +57,7 @@ def prepare(bundle, *, debug_calls=None):
 def expand(graph, scene, behavior, project, path, *, debug_calls=None):
     flows = {f['flowchart_id']: f for f in graph.get('flowcharts', []) if 'parameters' in f or 'outputs' in f}
     calls = any(n.get('kind') == 'call' for r in graph.get('routes', []) for n in r.get('response', {}).get('nodes', []))
-    if not flows and not calls:
+    if not flows and not calls and not graph.get("checked_destinations"):
         return
     def fail(where, message):
         raise CallError(where, message)
@@ -93,12 +96,20 @@ def expand(graph, scene, behavior, project, path, *, debug_calls=None):
             result[key] = resolve(child, environment, where)
         if 'facing_ref' in value:
             expression = value['facing_ref']
-            if (not isinstance(expression, dict) or set(expression) != {'parameter_ref'} or
+            if isinstance(expression, str):
+                # Concrete query fields in the caller are not helper parameters.
+                # Ordinary reference/ownership validation still applies later.
+                result['facing_ref'] = expression
+            elif (not isinstance(expression, dict) or set(expression) != {'parameter_ref'} or
                     expression['parameter_ref'] not in environment or
                     environment[expression['parameter_ref']][0]['type'] != 'facing'):
                 fail(where, 'facing_ref requires a typed Facing parameter')
-            actual = environment[expression['parameter_ref']][1]
-            result['property_ref' if behavior is not None else 'reference_ref'] = deepcopy(actual)
+            else:
+                actual = environment[expression['parameter_ref']][1]
+                key = ('property_ref' if behavior is not None else 'reference_ref') if value.get('kind', '').startswith('facing.') else 'facing_ref'
+                if key in result:
+                    fail(where, 'Facing binding must not override a concrete reference')
+                result[key] = deepcopy(actual)
         if 'binding' in value:
             binding = resolve(value['binding'], environment, where)
             if not isinstance(binding,dict) or set(binding) & set(result):
@@ -152,6 +163,9 @@ def expand(graph, scene, behavior, project, path, *, debug_calls=None):
                          (kind in ('int32','boolean') and received))
                 if not valid or access!='read':
                     fail(at, 'Value parameters require a typed read-only literal or current received argument')
+            elif kind=='checked_destination':
+                if not isinstance(actual,dict) or set(actual)!={'checked_destination_ref'}:
+                    fail(at, 'Checked parameter requires a branch-local checked value')
             elif kind=='selected_target':
                 if access!='read' or type(actual) is not str :
                     fail(at, 'Selected target is a read-only response reference')
@@ -191,7 +205,7 @@ def expand(graph, scene, behavior, project, path, *, debug_calls=None):
                     if actual not in {v['object_id'] for v in scene.get('objects',[])}:
                         fail(at, 'Unknown visual object')
                     owns_effect=actual in owner.get('effect_writes',[])
-                    owns_clip=any(w['object_ref']==actual and 'visual_ref' in w.get('properties',[])
+                    owns_clip=any(w['object_ref']==actual and any(p in w.get('properties',[]) for p in ('visual_ref','visible','inverted'))
                                   for w in owner.get('object_writes',[]))
                     if not (owns_effect or owns_clip):
                         fail(at, 'Caller does not own writable visual '+actual)
@@ -239,8 +253,9 @@ def expand(graph, scene, behavior, project, path, *, debug_calls=None):
                  'facing_ref' if kind.startswith('facing.') and 'facing_ref' in action else
                  ('property_ref' if 'property_ref' in action else 'reference_ref') if kind.startswith(('world.','facing.')) else
                  'property_ref' if kind.startswith('property.') else
+                 'checked_destination' if kind in ('destination.move_checked','movement.start_checked') else
                  'destination_ref' if kind=='destination.move' else None)
-        if field is None:
+        if field is None or (field=='checked_destination' and isinstance(action.get(field),dict) and 'checked_destination_ref' in action[field]):
             return
         refs=list(parameter_refs(action.get(field)))
         if not refs:
@@ -249,12 +264,12 @@ def expand(graph, scene, behavior, project, path, *, debug_calls=None):
             fail(where, 'Cannot write through a read-only parameter')
         if kind.startswith('object.'):
             if any(env[ref][0]['type']=='visual' for ref in refs) and kind not in (
-                    'object.play_effect','object.play_clip','object.cancel_clip'):
-                fail(where, 'Visual parameters are limited to effects and clip playback')
+                    'object.play_effect','object.play_clip','object.cancel_clip','object.set_visibility','object.set_inversion','object.set_frame','object.clear_frame','object.select_visual'):
+                fail(where, 'Visual parameters allow admitted visibility, persistent appearance, effects and clip actions')
 
     for route in graph.get('routes',[]):
         response=route.get('response')
-        if not response or not any(n.get('kind')=='call' for n in response['nodes']):
+        if not response or not (graph.get('checked_destinations') or any(n.get('kind')=='call' for n in response['nodes'])):
             continue
         where=path+'.routes['+route['route_id']+'].response'
         expanded=[]
@@ -266,6 +281,23 @@ def expand(graph, scene, behavior, project, path, *, debug_calls=None):
             used.add(node['node_id']);expanded.append(node)
         def instantiate(body, env, prefix, stack, exits=None):
             nodes=deepcopy(body['nodes'])
+            # Value identities are local to this invocation, including values
+            # returned into the caller and explicit join inputs.
+            def rename(value):
+                if isinstance(value,list): return [rename(v) for v in value]
+                if not isinstance(value,dict): return value
+                return {k:(prefix+v if k in ('checked_destination_ref','value_id') else rename(v))
+                        for k,v in value.items()}
+            nodes=rename(nodes)
+            def edge_name(edge): return edge if isinstance(edge,str) else edge['next']
+            def destination(edge):
+                target=ids[edge_name(edge)]
+                if isinstance(edge,dict) and edge.get('values'):
+                    name=prefix+'checked.edge.'+str(len(expanded))
+                    append(dict(node_id=name,kind='actions',actions=[dict(kind='_checked.alias',
+                        source=resolve(expr,env,where),target=prefix+key) for key,expr in edge['values'].items()],next=target))
+                    return name
+                return target
             # Captures belong to the invocation, not the reusable definition.
             captures={n['target_id']:prefix+n['target_id'] for n in nodes if n['kind']=='target'}
             for n in nodes:
@@ -293,13 +325,14 @@ def expand(graph, scene, behavior, project, path, *, debug_calls=None):
                 reached.add(current);node=local[current];kind=node['kind']
                 if kind=='group' and (behavior is not None or exits is not None):
                     fail(where, 'Group dispatch is supported only in ordinary response bodies')
-                if kind in ('actions','group','send_input','input.apply'): edges=[node['next']]
+                if kind in ('actions','group','send_input','input.apply','value_join'): edges=[node['next']]
+                elif kind=='destination.check':edges=[node[p]['next'] for p in ('when_clear','when_blocked')]
                 elif kind=='target':edges=[node[p]['next'] for p in ('when_found','when_missing')]
                 elif kind in ('decision','probability','group.aggregate','input.compare'):edges=[node[p]['next'] for p in ('when_true','when_false')]
                 elif kind=='call':edges=list(node['continuations'].values())
                 elif kind=='return':edges=[]
                 else:fail(where, 'Only actions, decisions, calls and returns are supported; no waits')
-                pending.extend((edge,visited|{current}) for edge in edges)
+                pending.extend((edge_name(edge),visited|{current}) for edge in edges)
             if reached!=set(local):fail(where, 'All nodes in a called graph must be reachable')
             call_entries={}
             for node in nodes:
@@ -317,7 +350,8 @@ def expand(graph, scene, behavior, project, path, *, debug_calls=None):
                 outputs=[o['output_id'] for o in flow.get('outputs',[])]
                 if not 1<=len(outputs)<=8 or len(set(outputs))!=len(outputs) or set(node['continuations'])!=set(outputs):
                     fail(at, 'Connect every declared output exactly once')
-                targets={out:ids.get(target) for out,target in node['continuations'].items()}
+                targets={out:destination(target) for out,target in node['continuations'].items()}
+                output_bindings={out:({k:prefix+v for k,v in target.get('bindings',{}).items()} if isinstance(target,dict) else {}) for out,target in node['continuations'].items()}
                 if None in targets.values():
                     fail(at, 'Output continuation must name a caller node')
                 actuals=bind(flow,node['arguments'],env,at)
@@ -330,15 +364,16 @@ def expand(graph, scene, behavior, project, path, *, debug_calls=None):
                         continuations=deepcopy(targets),
                         returns={ids[node['node_id']]+'/'+ref+'/'+n['node_id']:n['output_ref']
                                  for n in flow['nodes'] if n['kind']=='return'}))
-                call_entries[ids[node['node_id']]]=instantiate(flow,actuals,ids[node['node_id']]+'/'+ref+'/',stack+(ref,),targets)
+                call_entries[ids[node['node_id']]]=instantiate(flow,actuals,ids[node['node_id']]+'/'+ref+'/',stack+(ref,),(targets,output_bindings))
             for node in nodes:
                 if node['kind']=='call':
                     continue
                 nid=ids[node['node_id']]; at=where+'.nodes['+nid+']'
                 if node['kind']=='return' and exits is not None:
-                    if set(node)!={'node_id','kind','output_ref'} or node['output_ref'] not in exits:
+                    targets,output_bindings=exits
+                    if set(node)-{'node_id','kind','output_ref','values'} or node['output_ref'] not in targets:
                         fail(at, 'Callable return must select a declared output, never a caller State')
-                    append(dict(node_id=nid,kind='actions',actions=[],next=exits[node['output_ref']]))
+                    append(dict(node_id=nid,kind='actions',actions=[dict(kind='_checked.alias',source=resolve(expr,env,at),target=output_bindings[node['output_ref']][key]) for key,expr in node.get('values',{}).items()],next=targets[node['output_ref']]))
                     continue
                 if exits is not None:
                     for action in node.get('actions',[]):
@@ -367,10 +402,15 @@ def expand(graph, scene, behavior, project, path, *, debug_calls=None):
                         result['property_ref']=binding
                     else:
                         fail(at, 'Input application requires a writable variable or property binding')
-                if node['kind'] in ('actions','group','send_input','input.apply'):result['next']=ids.get(node['next'],node['next'])
+                if node['kind']=='value_join':
+                    result=dict(node_id=nid,kind='actions',actions=[],next=destination(node['next']))
+                if node['kind'] in ('actions','group','send_input','input.apply'):result['next']=destination(node['next'])
+                if node['kind']=='destination.check':
+                    for port in ('when_clear','when_blocked'):result[port]['next']=destination(node[port])
                 if node['kind'] in ('decision','target','probability','group.aggregate','input.compare'):
                     for port in (('when_found','when_missing') if node['kind']=='target' else ('when_true','when_false')):
-                        result[port]['next']=ids.get(node[port]['next'],node[port]['next'])
+                        result[port]['next']=destination(node[port])
+                        result[port].pop('values',None)
                 append(result)
             # Resolve control-only call and return nodes without introducing events.
             aliases.update(call_entries)
@@ -384,7 +424,7 @@ def expand(graph, scene, behavior, project, path, *, debug_calls=None):
             return value
         for node in expanded:
             if 'next' in node:node['next']=target(node['next'])
-            for port in ('when_true','when_false','when_found','when_missing'):
+            for port in ('when_true','when_false','when_found','when_missing','when_clear','when_blocked'):
                 if port in node:node[port]['next']=target(node[port]['next'])
         route['response']=dict(root=target(root),nodes=expanded)
     if 'flowcharts' in graph:

@@ -15,7 +15,7 @@
         "scope_host": {"$ref": "#/$defs/negotiation"}}}, {"not": {"required": ["debug_mode", "state_id"]}}], "unevaluatedProperties": false}}},
     {"properties": {"operation": {"const": "project.preview_input"}, "params": {"allOf": [
       {"$ref": "#/$defs/session"}, {"type": "object", "required": ["logical_source", "focus_generation"], "properties": {
-        "logical_source": {"type": "string"}, "event_kind": {"enum": ["press", "release", "hold", "repeat"]},
+        "logical_source": {"type": "string"}, "event_kind": {"enum": ["press", "release", "hold", "repeat", "short_press"]},
         "focus_generation": {"type": "integer", "minimum": 0}}}], "unevaluatedProperties": false}}},
     {"properties": {"operation": {"enum": ["project.preview_input_snapshot", "project.preview_resume"]}, "params": {
       "allOf": [{"$ref": "#/$defs/session"}, {"$ref": "#/$defs/snapshot"}], "unevaluatedProperties": false}}},

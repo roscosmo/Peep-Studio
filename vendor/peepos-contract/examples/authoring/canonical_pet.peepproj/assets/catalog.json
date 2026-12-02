@@ -1,0 +1,504 @@
+{
+  "schema_id": "peepshow.authoring.assets",
+  "schema_version": 1,
+  "assets": [
+    {
+      "asset_id": "status_icon",
+      "asset_type": "masked_1bpp",
+      "source_format": "png",
+      "source_path": "assets/status_icon.png",
+      "frames": [
+        {
+          "frame_id": "icon.status",
+          "source_rect": {
+            "x": 0,
+            "y": 0,
+            "width": 19,
+            "height": 19
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        }
+      ]
+    },
+    {
+      "asset_id": "status_hearts",
+      "asset_type": "masked_1bpp",
+      "source_format": "png",
+      "source_path": "assets/status_hearts.png",
+      "frames": [
+        {
+          "frame_id": "hearts.0",
+          "source_rect": {
+            "x": 0,
+            "y": 0,
+            "width": 56,
+            "height": 14
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "hearts.1",
+          "source_rect": {
+            "x": 56,
+            "y": 0,
+            "width": 56,
+            "height": 14
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "hearts.2",
+          "source_rect": {
+            "x": 112,
+            "y": 0,
+            "width": 56,
+            "height": 14
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "hearts.3",
+          "source_rect": {
+            "x": 168,
+            "y": 0,
+            "width": 56,
+            "height": 14
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "hearts.4",
+          "source_rect": {
+            "x": 224,
+            "y": 0,
+            "width": 56,
+            "height": 14
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        }
+      ]
+    },
+    {
+      "asset_id": "cat",
+      "asset_type": "masked_1bpp",
+      "source_format": "png",
+      "source_path": "assets/cat_6x.png",
+      "frames": [
+        {
+          "frame_id": "cat.idle1",
+          "source_rect": {
+            "x": 0,
+            "y": 0,
+            "width": 96,
+            "height": 96
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "cat.idle2",
+          "source_rect": {
+            "x": 96,
+            "y": 0,
+            "width": 96,
+            "height": 96
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "cat.sleep1",
+          "source_rect": {
+            "x": 192,
+            "y": 0,
+            "width": 96,
+            "height": 96
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "cat.sleep2",
+          "source_rect": {
+            "x": 288,
+            "y": 0,
+            "width": 96,
+            "height": 96
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "cat.eat1",
+          "source_rect": {
+            "x": 384,
+            "y": 0,
+            "width": 96,
+            "height": 96
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "cat.eat2",
+          "source_rect": {
+            "x": 480,
+            "y": 0,
+            "width": 96,
+            "height": 96
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "cat.eat3",
+          "source_rect": {
+            "x": 576,
+            "y": 0,
+            "width": 96,
+            "height": 96
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "cat.eat4",
+          "source_rect": {
+            "x": 672,
+            "y": 0,
+            "width": 96,
+            "height": 96
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "cat.play1",
+          "source_rect": {
+            "x": 768,
+            "y": 0,
+            "width": 96,
+            "height": 96
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "cat.play2",
+          "source_rect": {
+            "x": 864,
+            "y": 0,
+            "width": 96,
+            "height": 96
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "cat.play3",
+          "source_rect": {
+            "x": 960,
+            "y": 0,
+            "width": 96,
+            "height": 96
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "cat.play4",
+          "source_rect": {
+            "x": 1056,
+            "y": 0,
+            "width": 96,
+            "height": 96
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        }
+      ]
+    },
+    {
+      "asset_id": "food",
+      "asset_type": "masked_1bpp",
+      "source_format": "png",
+      "source_path": "assets/food_3x.png",
+      "frames": [
+        {
+          "frame_id": "food.1",
+          "source_rect": {
+            "x": 0,
+            "y": 0,
+            "width": 24,
+            "height": 24
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "food.2",
+          "source_rect": {
+            "x": 24,
+            "y": 0,
+            "width": 24,
+            "height": 24
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "food.3",
+          "source_rect": {
+            "x": 48,
+            "y": 0,
+            "width": 24,
+            "height": 24
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "food.4",
+          "source_rect": {
+            "x": 72,
+            "y": 0,
+            "width": 24,
+            "height": 24
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        }
+      ]
+    },
+    {
+      "asset_id": "poop",
+      "asset_type": "masked_1bpp",
+      "source_format": "png",
+      "source_path": "assets/poop_2x.png",
+      "frames": [
+        {
+          "frame_id": "poop.1",
+          "source_rect": {
+            "x": 0,
+            "y": 0,
+            "width": 20,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "poop.2",
+          "source_rect": {
+            "x": 20,
+            "y": 0,
+            "width": 20,
+            "height": 16
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        }
+      ]
+    },
+    {
+      "asset_id": "menu_icons",
+      "asset_type": "masked_1bpp",
+      "source_format": "png",
+      "source_path": "assets/icons_1bpp.png",
+      "frames": [
+        {
+          "frame_id": "icon.feed",
+          "source_rect": {
+            "x": 0,
+            "y": 0,
+            "width": 19,
+            "height": 19
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "icon.play",
+          "source_rect": {
+            "x": 19,
+            "y": 0,
+            "width": 19,
+            "height": 19
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "icon.clean",
+          "source_rect": {
+            "x": 38,
+            "y": 0,
+            "width": 19,
+            "height": 19
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        },
+        {
+          "frame_id": "icon.light",
+          "source_rect": {
+            "x": 57,
+            "y": 0,
+            "width": 19,
+            "height": 19
+          },
+          "pivot_x": 0,
+          "pivot_y": 0
+        }
+      ]
+    }
+  ],
+  "animations": [
+    {
+      "animation_id": "cat.play",
+      "frame_refs": [
+        "cat.play1",
+        "cat.play2",
+        "cat.play3",
+        "cat.play4",
+        "cat.play1",
+        "cat.play2",
+        "cat.play3",
+        "cat.play4",
+        "cat.play1",
+        "cat.play2",
+        "cat.play3",
+        "cat.play4"
+      ],
+      "frame_duration_ms": [
+        250,
+        250,
+        250,
+        250,
+        250,
+        250,
+        250,
+        250,
+        250,
+        250,
+        250,
+        250
+      ],
+      "loop_policy": "loop"
+    },
+    {
+      "animation_id": "poop.idle",
+      "frame_refs": [
+        "poop.1",
+        "poop.2"
+      ],
+      "frame_duration_ms": [
+        1000,
+        1000
+      ],
+      "loop_policy": "loop"
+    },
+    {
+      "animation_id": "cat.idle",
+      "frame_refs": [
+        "cat.idle1",
+        "cat.idle2"
+      ],
+      "frame_duration_ms": [
+        1000,
+        1000
+      ],
+      "loop_policy": "loop"
+    },
+    {
+      "animation_id": "cat.sleep",
+      "frame_refs": [
+        "cat.sleep1",
+        "cat.sleep2"
+      ],
+      "frame_duration_ms": [
+        1000,
+        1000
+      ],
+      "loop_policy": "loop"
+    },
+    {
+      "animation_id": "cat.eat",
+      "frame_refs": [
+        "cat.eat1",
+        "cat.eat2",
+        "cat.eat3",
+        "cat.eat4"
+      ],
+      "frame_duration_ms": [
+        250,
+        250,
+        250,
+        250
+      ],
+      "loop_policy": "loop"
+    },
+    {
+      "animation_id": "food.eaten",
+      "frame_refs": [
+        "food.1",
+        "food.2",
+        "food.3",
+        "food.4"
+      ],
+      "frame_duration_ms": [
+        1500,
+        1500,
+        1500,
+        1500
+      ],
+      "loop_policy": "loop"
+    }
+  ],
+  "audio_assets": [
+    {
+      "asset_id": "cleaning",
+      "asset_type": "sampled_sfx",
+      "source_path": "assets/cleaning.wav",
+      "source_format": "wav"
+    },
+    {
+      "asset_id": "eating",
+      "asset_type": "sampled_sfx",
+      "source_path": "assets/eating.wav",
+      "source_format": "wav"
+    },
+    {
+      "asset_id": "happy",
+      "asset_type": "sampled_sfx",
+      "source_path": "assets/happy.wav",
+      "source_format": "wav"
+    }
+  ],
+  "audio_cues": [
+    {
+      "cue_id": "cleaning",
+      "asset_ref": "cleaning",
+      "priority": 96,
+      "volume": 224
+    },
+    {
+      "cue_id": "eating",
+      "asset_ref": "eating",
+      "priority": 96,
+      "volume": 224
+    },
+    {
+      "cue_id": "happy",
+      "asset_ref": "happy",
+      "priority": 96,
+      "volume": 224
+    }
+  ]
+}

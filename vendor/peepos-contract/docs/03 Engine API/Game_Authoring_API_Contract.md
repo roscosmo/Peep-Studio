@@ -163,20 +163,24 @@ Compile boundary:
 An Authoring Kit may compile into one or more scenes. Every generated scene declares exactly one canonical scene type.
 
 Timer ownership in reusable behavior follows
-[[Time_And_Power_Intent_API_Contract]] and
-[[Runtime_Logic_State_API_Contract]]. A prefab-local timer belongs to each live
-entity/behavior instance, not the shared definition. The compiler resolves
-distinct local timer and expiry-handler references for each instance; scene
-selection changes do not implicitly reset them. Removing an instance cancels
-its timers. Independent event branches may perform bounded actions without a
-state transition. The executable subset now includes state-entry timers and
-scene-owned one-shots with independent handlers and Start/Restart/Cancel
-actions. A scene-owned expiry and independent handler application passed the
-target RTC/STOP2 test recorded in [[Time_And_Power_Intent_API_Contract]];
-GUI-authored export and the remaining target control/lifetime checks are
-still pending. [[Peep_Studio_Scoped_Timer_Handoff]] defines the GUI merge and
-implementation work. Prefab instance ownership remains a future increment,
-not a currently exported capability.
+[[Time_And_Power_Intent_API_Contract]],
+[[Runtime_Logic_State_API_Contract]] and
+[[Prefab_Instance_Behavior_and_Group_Contract]]. A Prefab declares timers, but
+each placed instance owns its independent live deadline and generation. API162
+supports fixed one-shot, action-started Prefab timers with Start/Restart/Cancel
+in responses and bounded callable flows. Authoring, strict preview, package
+export and installed execution are implemented. The HW6 trap subset now confirms
+relative-timer wake from STOP2, shell pause/resume of remaining delay and
+animation, reboot reset and open-pit re-entry effects; see
+[[Prefab_Timer_Trap_Hardware_Fixture]] for limits. This is not blanket calendar
+or all-mode timer hardware qualification. Groups remain
+separate targeting/messaging/aggregation/turn membership and never own Prefab
+artwork, Behavior or timers.
+
+Native Scene-object stacking is authored explicitly. API163
+`object.set_z_order` changes one existing object's 0..255 `z_order` without
+recreating it or changing gameplay state. Preview, package export and installed
+rendering consume the same order; see [[Studio_API163_Object_Stacking]].
 
 Example:
 
@@ -906,13 +910,18 @@ Tools may author:
 - fallback bindings for unavailable optional inputs
 
 The current bounded STATE subset exposes `BUTTON_A`, `BUTTON_B`, `BUTTON_L`,
-`BUTTON_R`, `BUTTON_START`, `JOY_LEFT`, `JOY_RIGHT`, `JOY_UP`, `JOY_DOWN`,
+`BUTTON_R`, `JOY_LEFT`, `JOY_RIGHT`, `JOY_UP`, `JOY_DOWN`,
 `JOY_UP_LEFT`, `JOY_UP_RIGHT`, `JOY_DOWN_LEFT`, and `JOY_DOWN_RIGHT`. Each
 binding may select `press`, `release`, `hold`, or `repeat`; omitted event kind
 means `press`. A STATE scene declares `joystick_policy` as `four_way` or
-`eight_way`. `BUTTON_START` accepts `press` only because its long gesture is
-owned by PeepOS. Normalized-vector consumption remains a PROGRAM capability,
-not a STATE binding.
+`eight_way`. `BUTTON_START` is Platform-reserved in API164 and is absent from
+the authorable list. Legacy source retains wire identity 5 for lossless editing,
+but strict Run/build reports `INPUT_SOURCE_SYSTEM_RESERVED` until the binding is
+removed or replaced. Normalized-vector consumption remains a PROGRAM
+capability, not a STATE binding.
+
+The versioned migration and discovery policy is specified by
+[[Studio_API164_System_Start_Ownership]].
 
 Runtime may consume:
 

@@ -1,0 +1,56 @@
+{
+  "schema_id": "peepshow.authoring.project",
+  "schema_version": 1,
+  "project_id": "project.canonical_pet",
+  "project_name": "canonical_pet",
+  "package": {
+    "package_id": "dev.peepshow.canonical_pet",
+    "display_name": "canonical_pet",
+    "version": "0.1.0"
+  },
+  "selected_target_profile": "hw6_fw0_development",
+  "entry_scene": "pet",
+  "scene_sources": [
+    "scenes/pet.state.json"
+  ],
+  "validation": {
+    "build_profile": "development",
+    "ruleset_version": 1
+  },
+  "authoring_mode": "incremental_v1",
+  "variable_model": "scoped_v1",
+  "package_variables": [
+    {
+      "variable_id": "hunger",
+      "value_type": "int32",
+      "initial": 0,
+      "minimum": 0,
+      "maximum": 100
+    },
+    {
+      "variable_id": "poop_count",
+      "value_type": "int32",
+      "initial": 0,
+      "minimum": 0,
+      "maximum": 3
+    },
+    {
+      "variable_id": "unhappiness",
+      "value_type": "int32",
+      "initial": 0,
+      "minimum": 0,
+      "maximum": 100
+    },
+    {
+      "variable_id": "care_mistakes",
+      "value_type": "int32",
+      "initial": 0,
+      "minimum": 0,
+      "maximum": 2147483647
+    }
+  ],
+  "execution_semantics": "terminal_order_v1",
+  "asset_sources": [
+    "assets/catalog.json"
+  ]
+}

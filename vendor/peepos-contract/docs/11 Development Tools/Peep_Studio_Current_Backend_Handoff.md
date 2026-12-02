@@ -1,5 +1,67 @@
 # Peep Studio Current Backend Handoff
 
+## API165 checked destinations (software connected; publication pending)
+
+Read [[Checked_Destination_Values_Plan]]. Clear produces a branch-scoped typed
+value; ordered line actions consume it for instant or Animated Move. Actions do
+not gain exits. Flows explicitly bind writable parameters, return values and join
+compatible branch values. Facing is resolved at capture, not again at consumption.
+Studio owns contextual presentation; PeepOS owns scope, freshness, ownership and
+execution. Use `project.validate.checked_destination_analysis` for available values.
+Do not invent hidden coordinates, relay events, implicit checks or action reordering.
+
+Discovery now reports author/save, preview and installed export support, with
+hardware validation explicitly untested. Existing commands retain atomic revisions,
+Undo/Redo and unfinished Save/reopen. Source errors block Run/build with authored
+paths; the blanket intermediate execution-unavailable gate is removed. Eight
+capture/alias slots per expanded response and 32 expanded nodes remain bounded.
+New packages use RSP1 v15 and require matching firmware/receipt compatibility 27.
+
+The actual browser-worker qualification uses public operations and native/browser
+package equality. A local worktree candidate is not a published runtime: Studio
+must wait for the pinned release and matching contracts before enabling it.
+Self-checking Move remains deferred. The existing dungeon is unchanged.
+
+## API164 action-order corrections (2026-11-29; pending publication)
+
+Read [[Studio_API164_Action_Placement_Audit]] before extending action palettes or
+working around rejected action sequences. The worktree corrects fixed-direction/
+Facing false rejection in ordinary and reusable checked/Animated Move, plus the
+typed-call/concrete-Facing reference failure. It records the historical failures,
+current qualification and remaining action/context limits. Target authoring
+registry version 3 adds per-action feedback/Send support and marks misleading
+combined categories deprecated. Per-action entries take precedence.
+All 60 local packaged-worker cases passed, including expected refusals,
+Undo/Redo, fresh-worker ZIP reopen, preview and native/browser build equality.
+Installed native inspection and retained-receipt tests passed for ordinary and
+reusable movement. See the audit for the candidate hash and qualification limits.
+Studio must preserve authored order and must not insert checks, substitute raw
+coordinate writes or create relay handlers to conceal these OS limitations.
+The published `30c6e40` worker still has the old behavior. These corrections need
+a newly committed, qualified runtime artifact; editing Python does not update
+Studio's bundled worker. They do not introduce unchecked Move, callable Animated
+Move/projectiles, composable Menu actions or a new hardware qualification claim.
+
+## API164 START and shell clarification (2026-11-29)
+
+Read [[Studio_API164_System_Start_Ownership]] for current behavior. Physical
+START belongs to PeepOS and applies to compatible older eggs as well as newly
+authored packages. No generated START handler or `exit_to_shell` action is needed.
+Use pausing Menus for authored pause screens; preserve legacy shell actions but
+do not offer them for new authoring. Browser Pause All/Pause Next are debugger
+controls and do not require a simulated OS shell. Discovery publishes these
+distinctions explicitly. Firmware receipt revision 26 requires reinstalling
+incompatible installed eggs, independently of their authoring API version.
+
+The API164 publication at source `a35d8cdaeef36e6921d1843a1bcdbaa38a40dae8`
+failed the target-authoring qualification because it asserted registry version 1
+while the current registry is version 2. The qualifier now admits the two known
+versions and retains its capability/workflow assertions. Local worker
+qualification is not a published release: commit, push and rerun publication
+before giving Studio a new pinned artifact.
+
+## Earlier handoffs
+
 API152 extends ordered gameplay groups with caller continuations. Read
 [[Gameplay_Groups_Contract]] for the public semantics and limits. Studio can keep
 actions/decisions after a group and explicit State destinations, including self-

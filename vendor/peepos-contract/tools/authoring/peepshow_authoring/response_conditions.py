@@ -1,8 +1,4 @@
-"""Ordinary response State/time predicates on the existing host transaction.
-
-The private guard preserves a labelled branch's truth value through structural
-projection. It is not a saved source operand or a device execution grant.
-"""
+"""Ordinary response State/time predicates on one bounded transaction snapshot."""
 from .flowcharts import predicate_leaves, evaluate
 
 GUARD_KIND = 'response.predicate'
@@ -15,8 +11,10 @@ CAPABILITY = dict(
         end_exclusive=True, midnight_wrap=True, unavailable_range_result=False,
         reconciliation_field='time_reconcile', automatic_polling=False),
     composition='connected_decision_nodes', inverse='when_false',
-    host_preview=True, runtime=False, export=False, runtime_encoded=False,
-    build_projection='host_guard_lowering_only', build_supported=False)
+    host_preview=True, runtime=True, export=True, runtime_encoded=True,
+    response_program_revision=13, installed_contexts=['ordinary_response'],
+    shared_behavior=False, build_projection='versioned_response_predicate', build_supported=True,
+    hardware_validation='native_and_browser_qualified_hardware_pending')
 
 
 def is_condition(value):
@@ -59,6 +57,8 @@ def matches(player, guards, evidence=None):
 
 
 def uses_local_time(graph):
+    if graph.get('_response_local_time'):
+        return True
     for route in graph.get('routes', []):
         conditions = [n.get('condition', {}) for n in route.get('response', {}).get('nodes', [])]
         conditions += [g['condition'] for g in route.get('guards', []) if is_guard(g)]

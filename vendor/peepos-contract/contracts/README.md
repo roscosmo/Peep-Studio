@@ -1,6 +1,7 @@
-# PeepOS contract snapshot for Studio
+# PeepOS contract snapshots
 
 Read this file first, then the
+[API160 ordinary response State/time contract](../docs/03%20Engine%20API/Studio_API160_Ordinary_Response_State_Time_Conditions.md),
 [API159 visual placement and Scene background contract](../docs/03%20Engine%20API/Studio_API159_Visual_Placement_and_Scene_Backgrounds.md),
 which defines semantic cell alignment, white/black non-map canvases and
 full-viewport map base colour. Then read the
@@ -41,6 +42,28 @@ It separates connected device execution from pending physical qualification and
 from the remaining distance/ranged-query work.
 For API143 live authored inversion and explicit preview restart reasons, read
 [the live visual editing contract](../docs/11%20Development%20Tools/Live_Visual_Editing_API119.md).
+
+## Game-design audience
+
+`contracts/game-design-manifest.json` defines a smaller read-only mechanics
+profile for chat and game-design agents. It selects only files already approved
+by this master export, adds all public authoring schemas from that approved set,
+and resolves JSON schema references from that set. Its document list is curated
+to current mechanics rather than recursively importing every linked historical
+handoff. The full master snapshot retains that wider reference closure. The
+profile does not grant a new capability or provide write access to this checkout.
+
+`contracts/build_game_design_pack.py` generates a deterministic ZIP containing
+the selected contracts, logic-only canonical pet and dungeon examples, actual
+public `service.hello` discovery, a mechanic index, per-file hashes and pinned
+source metadata. Committed browser-backend releases attach that ZIP and its
+checksum beside the runnable worker. Worktree builds are marked as candidates
+and cannot be published by the release tool.
+
+Inside the pack, read `START_HERE.md` and `DESIGN_AGENT_PROMPT.md` first. The
+design agent must keep author/save, strict preview, package build, installed
+runtime and physical hardware evidence separate, and must report unsupported or
+uncertain mechanics instead of inventing hidden relays or scratch properties.
 
 For API150 Animated Move design and lifecycle detail, read
 [the Animated Move contract](../docs/03%20Engine%20API/Animated_Move_Design.md).

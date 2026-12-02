@@ -397,6 +397,28 @@ margin, energy superiority, or final profile selection.
 
 ## Reactive Transaction Policy
 
+### Animated Time editor (2026-11-24)
+
+The Time editor publishes a Display-owned two-phase colon program using the
+same waiting-animation compiler and colon cadence knob as the landing page.
+UI read/save transactions still block sleep until completion. Settled Time,
+including the explicit NOT SET draft, selects LPBAM and is eligible for the
+shell waiting scheduler. Paused-host final admission accepts the started Time
+program only with the existing matching page/render readiness receipt and
+drained package owners; package retirement remains strict.
+
+The captured failure before this change showed TIME=12, a completed time read,
+held-frame readiness, requested/selected LPBAM=2, LPBAM readiness zero, and
+blockers 0x3000 with 971 edge requests/959 misses. Time had no waiting program;
+the default animated backend and package-retained fallback restriction kept it
+awake. The supplied program addresses that mismatch without replacing existing
+Power/RTC scheduling or adding a software timer. Only the colon changes; the
+draft does not tick or contribute a calendar/minute wake deadline.
+
+Host checks admit the entire cycle and exercise final RTC admission after its
+Display start with a paused package. Physical Time blink, STOP2 current, wake
+editing and Resume still require target verification.
+
 ### Shell landing minute refresh (2026-11-23)
 
 The visible non-eggless HOME clock contributes one Power-owned next-minute

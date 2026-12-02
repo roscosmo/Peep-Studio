@@ -64,7 +64,7 @@
         "animated_moves": {"$ref": "behavior-animated-move-v1.schema.json"},
         "destinations": {"type": "array", "maxItems": 128, "items": {"$ref": "behavior-destination-v1.schema.json"}},
         "states": {"type": "array", "items": {"type": "object"}},
-        "machine_logic": {"type": "object", "description": "Existing one-role named-event graph. Local property operations, named facing operations, collision/adjacency checks, internal self sends and declared emit_output. Direct play_sfx and own-visual object.play_effect/play_clip/cancel_clip are supported. No completion callbacks, physical input bindings or timers. Shared project validation enforces interface and property semantics.",
+        "machine_logic": {"type": "object", "description": "Existing one-role named-event graph. Local property operations, named facing operations, collision/adjacency checks, internal self sends and declared emit_output. Direct play_sfx and own-visual object.play_effect/play_clip/cancel_clip/set_visibility are supported. Visibility is visual-only, instance-local, and uses Self or a named owned visual binding. No completion callbacks, physical input bindings or timers. Shared project validation enforces interface and property semantics.",
           "properties": {"flowchart_links": {"$ref": "flow-library-v1.schema.json#/$defs/links"}, "flowcharts": {"type": "array", "maxItems": 16, "items": {"$ref": "callable-flow-v1.schema.json"}}, "routes": {"type": "array", "items": {"type": "object", "properties": {
             "trigger_scope": {"$ref": "shared-trigger-v1.schema.json"},
             "response": {"$ref": "behavior-response-v1.schema.json"},
@@ -81,6 +81,228 @@
             ]}}
           }}}}}
       }
+    },
+    "visibilityAction": {
+      "description": "API167: visual-only Self or named instance visual visibility. Does not deactivate the instance, alter collision, targeting or timers. Typed callable visual parameters are resolved before ownership admission.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "object_ref",
+        "visible"
+      ],
+      "properties": {
+        "kind": {
+          "const": "object.set_visibility"
+        },
+        "object_ref": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/name"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "parameter_ref"
+              ],
+              "properties": {
+                "parameter_ref": {
+                  "$ref": "#/$defs/name"
+                }
+              }
+            }
+          ]
+        },
+        "visible": {
+          "type": "boolean"
+        }
+      }
+    },
+    "persistentVisualAction": {
+      "description": "API168: instance-owned persistent appearance. Base selection conflicts with presentation selectors. Admitted frame or animation selection; no deactivation.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "object_ref",
+            "mode"
+          ],
+          "properties": {
+            "kind": {
+              "const": "object.set_inversion"
+            },
+            "object_ref": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/name"
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "parameter_ref"
+                  ],
+                  "properties": {
+                    "parameter_ref": {
+                      "$ref": "#/$defs/name"
+                    }
+                  }
+                }
+              ]
+            },
+            "mode": {
+              "enum": [
+                "normal",
+                "inverted",
+                "toggle"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "object_ref",
+            "frame_ref"
+          ],
+          "properties": {
+            "kind": {
+              "const": "object.set_frame"
+            },
+            "object_ref": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/name"
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "parameter_ref"
+                  ],
+                  "properties": {
+                    "parameter_ref": {
+                      "$ref": "#/$defs/name"
+                    }
+                  }
+                }
+              ]
+            },
+            "frame_ref": {
+              "$ref": "#/$defs/name"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "object_ref"
+          ],
+          "properties": {
+            "kind": {
+              "const": "object.clear_frame"
+            },
+            "object_ref": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/name"
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "parameter_ref"
+                  ],
+                  "properties": {
+                    "parameter_ref": {
+                      "$ref": "#/$defs/name"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "object_ref",
+            "visual_ref"
+          ],
+          "properties": {
+            "kind": {
+              "const": "object.select_visual"
+            },
+            "object_ref": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/name"
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "parameter_ref"
+                  ],
+                  "properties": {
+                    "parameter_ref": {
+                      "$ref": "#/$defs/name"
+                    }
+                  }
+                }
+              ]
+            },
+            "visual_ref": {
+              "$ref": "#/$defs/name"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "object_ref",
+            "animation_ref"
+          ],
+          "properties": {
+            "kind": {
+              "const": "object.select_visual"
+            },
+            "object_ref": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/name"
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "parameter_ref"
+                  ],
+                  "properties": {
+                    "parameter_ref": {
+                      "$ref": "#/$defs/name"
+                    }
+                  }
+                }
+              ]
+            },
+            "animation_ref": {
+              "$ref": "#/$defs/name"
+            }
+          }
+        }
+      ]
     },
     "instance": {
       "type": "object", "additionalProperties": false,

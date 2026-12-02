@@ -2,6 +2,69 @@
 
 ## Scope and Status
 
+### Current audit and simplified Time page (2026-11-24)
+
+This section supersedes the historical editor controls below. The user requested
+hours/minutes only, with no date controls. Entry selects hours. Both fields stay
+visible as a large 24-hour HH:MM; an underline identifies the selected pair.
+The page uses the common black/white tiled shell frame. During the asynchronous
+entry read, HH:MM is masked as --:--; a read failure also keeps those dashes.
+This prevents the initial midnight draft briefly appearing as confirmed time.
+Joystick left/right or L/R switches the pair; up/down wraps hours 0..23 or
+minutes 0..59. A saves directly from either field; B discards the draft and
+returns to System. There are no separate Save/Cancel fields, year/month/day or
+second controls, repeated numeric value, LOCAL TIME label or persistent warning
+footer. Only loading/unset/saving/saved/error states add a status line.
+
+Save preserves the draft's internal date and sets seconds to zero when queuing
+the owner transaction. Valid owner time seeds the date; unavailable time keeps
+the existing internal default 2000-01-01. This hidden date is an epoch for the
+clock/calendar model, not a claim that the real date was set. As before, the
+draft does not tick while editing; reopening requests current time. Only a
+successful matching owner completion displays SAVED. In-flight saves cannot
+be cancelled or duplicated. Stale sessions and overlays retain their existing
+protection. The draft stays fixed while a Display-owned LPBAM colon blinks at
+the landing clock's cadence. Settled editing is eligible for STOP2 with that
+autonomous program; loading/saving still blocks entry. No minute refresh or
+additional RTC wake is scheduled for the editor. Hardware acceptance is pending.
+
+Audit findings from the current production sources:
+
+- `ps_system_time.c` maps a continuous raw RTC millisecond source to local civil
+  time using raw/local anchors, validity and a generation. Supported internal
+  dates are 2000..2099, with leap-day validation. There is no timezone, DST,
+  network sync or drift compensation in this mapping. User edits do not write
+  the raw RTC or reset relative gameplay elapsed timers.
+- `PS_HW6_SystemTime_Request/Take` serializes copied requests through UI/Power;
+  Power alone reads time then date and completes the transaction. A successful
+  queue send is not proof that time was set. Bad source/readback status must
+  not appear as SAVED. Source regression and range exhaustion invalidate time.
+- `ps_hw6_time_retention.c` uses DR0 for the RTC lifetime/configuration cookie,
+  DR1..DR8 for a versioned eight-word mapping: raw anchor (64 bits), local
+  seconds, generation, last raw observation (64 bits), and CRC32. It invalidates
+  the commit word first, writes and reads back the payload, then commits last.
+  A damaged/interrupted record may lose the setting but cannot be accepted as
+  a complete valid record. These are backup registers, not flash or FileX.
+- Startup retains the raw RTC only for qualified continuously powered NRST/
+  software resets with a valid cookie and initialized calendar. Brownout,
+  option-byte, low-power and watchdog reset flags are conservatively unsafe.
+  On a cold lifetime the private RTC epoch is initialized to 2001-01-01 so HAL
+  recognizes INITS; this is separate from the default local date. Power restores
+  and validates the mapping, and its first read checks live source continuity.
+- STOP2 retains the powered RTC source. The landing minute refresh uses Power's
+  shared RTC deadline selector; the colon uses Display-owned LPBAM. The editor
+  adds no polling, timer, wake source, heap or persistence mechanism.
+- Previously confirmed hardware: time advances across STOP2 and NRST; full
+  power-down/shipment loses time because HW6 does not power the RTC/oscillator
+  then. Software-reset retention and precision/drift remain model-tested or
+  unmeasured rather than newly established hardware facts.
+
+Verification covers the production arithmetic, retention record/reset adapter,
+owner transactions and updated router/raster editor. The owner fixture now
+isolates the separately tested landing notification bridge instead of trying
+to include its whole RTOS context. Firmware builds with unchanged RAM/SRAM4.
+Hardware acceptance of the simplified controls remains pending.
+
 Latest increment: `ps_calendar_timer` provides tested one-shot/daily calendar
 deadline arithmetic, now connected to a single power-owned bench registration.
 The existing RTC arbiter can select CALENDAR=4; no gameplay handler or public

@@ -5,6 +5,11 @@ increments connected the bounded calls to installed execution. API157 adds typed
 received-value forwarding and writable visual/Facing bindings. Existing
 fixed-reference flows and old execution contracts retain their behaviour.
 
+Planned extension: [[Checked_Destination_Values_Plan]] defines branch-scoped
+captured destinations, typed flow inputs/outputs and Animated Move consumption.
+It is not current API support. The `destination` parameter below still binds a
+destination definition ID, not a returned captured clearance value.
+
 ## Public source and editing
 
 Typed definitions live in `machine_logic.flowcharts`, alongside legacy flows.
@@ -140,6 +145,12 @@ API157 details, including received `input.compare`/`input.apply`, visual/Facing
 ownership and browser qualification, are in
 [[Studio_API157_Received_Values_and_Callable_Bindings]].
 
+API164 action-order corrections preserve concrete caller `facing_ref` fields
+when a response contains typed calls. A concrete query reference is not a helper
+parameter expression. Actual typed Facing parameters still require the declared
+type/access and caller ownership; expansion never grants write permission.
+See [[Studio_API164_Action_Placement_Audit]] for qualification and context limits.
+
 Public-command tests cover bindings, two call sites, output-selected continuations,
 nesting/recursion, read-only/type/ownership refusals, graphical visibility,
 actor movement, shared properties, checked destinations, event ordering,
@@ -148,3 +159,11 @@ pet/dungeon compatibility fixtures remain active.
 
 Related: [[Terminal_Order_Execution]], [[Shared_Trigger_Precedence]],
 [[Authoring_Foundations_Contract]], [[Execution_Semantics_Versioning]].
+
+API165 adds the opt-in `checked_destination` parameter/output type. Read access
+permits forwarding; write access permits consumption by `destination.move_checked`
+or `movement.start_checked`. Return bindings and explicit value joins preserve
+single-use identity; aliasing never grants additional moves. These forms compile
+through ordinary and shared callable expansion into RSP1 v15 and the preview
+transaction. Existing `movement.start` descriptor-call restrictions are not silently
+relaxed. See [[Checked_Destination_Values_Plan]] for syntax, bounds and qualification.

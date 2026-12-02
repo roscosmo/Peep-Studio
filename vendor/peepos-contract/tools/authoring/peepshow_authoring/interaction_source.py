@@ -62,8 +62,8 @@ def lower(graph):
     if not rows and not has_action:
         return
     source, map_scene = graph.get('instance_behaviors'), graph.get('map_scene')
-    if not isinstance(source, dict) or source.get('version') != 3 or not isinstance(map_scene, dict):
-        fail('interactables', 'requires a map Scene and version 3 behavior instances')
+    if not isinstance(source, dict) or source.get('version') not in (3, 4) or not isinstance(map_scene, dict):
+        fail('interactables', 'requires a map Scene and v3/v4 Prefab instances')
     refs = {name: (ref, kind) for name, ref, kind in declarations(graph)}
     ref_rows = {r['reference_id']: r for r in graph['world_references']}
     instances = source.get('instances', [])

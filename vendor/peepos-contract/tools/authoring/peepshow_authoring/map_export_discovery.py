@@ -15,7 +15,11 @@ def annotate(machine, menu, inventory):
 
     device(machine['map_scene'], all_scenes_map_bound=True, background_layers=2,
            base_colours=['white', 'black'])
-    device(machine['instance_behaviors'], source_versions=[1, 2, 3], independent_state=True)
+    device(machine['instance_behaviors'], source_versions=[1, 2, 3, 4], independent_state=True,
+           preferred_authoring_term='Prefab')
+    device(machine['instance_behaviors']['timers'], source_version=4,
+           fixed=True, one_shot=True, start_policy='action', per_instance=True,
+           exact_storage=True, pause='menu_and_shell', scene_restart='reset')
     device(machine['event_responses'], ordinary=True, shared=True)
     device(machine['event_addressing'], queued=True)
     device(machine['facing'], cardinal=True, diagonal=True)

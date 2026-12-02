@@ -126,6 +126,26 @@ records. The snapshots are not atomic and cannot prove clock continuity between
 the two samples. HAL ticks do not measure wall time across suspended ticks or
 debugger pauses. Preserve evidence before reset; this probe is RAM-only.
 
+### Installed Package Launch Timing Capture
+
+`g_ps_package_launch_timing_probe` retains one installed launch's candidate
+phase time, verifier calls, productive/unchanged Runtime turns, read submissions,
+outstanding-read wait time, and ordinary entry-image loading subphases. The
+entry-image detail separates candidate preparation, media release, loader start,
+image-read waits, image readiness, and synchronous Scene preparation. It observes
+the existing bounded verifier; it does not poll Storage, extend the launch
+deadline, or authorize package work.
+Read-wait time includes owner scheduling and Storage service and is not physical
+flash time by itself.
+
+For a one-shot TraceX correlation, source
+`__fw0_package_launch_trace_enable.gdb` before selecting Play. Runtime starts
+the filtered capture when installed verification begins and freezes it at
+playback-ready or launch fault. After the result, halt and source
+`__fw0_package_launch_trace_capture.gdb`. Tracing adds overhead, so use the
+retained phase/read probe as the primary attribution and TraceX only for event
+ordering. Reset clears both records.
+
 - SWD (required)
 - SWO structured events (preferred)
 - TraceX/Tracealyzer snapshot/ring-buffer traces for RTOS and owner-thread bring-up evidence

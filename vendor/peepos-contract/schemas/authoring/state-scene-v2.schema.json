@@ -22,7 +22,7 @@
     "variables": {"$ref": "scoped-variables-v1.schema.json#/$defs/variables"},
     "input_actions": {"$ref": "state-scene-v1.schema.json#/properties/input_actions"},
     "scene_exits": {"$ref": "state-scene-v1.schema.json#/properties/scene_exits"},
-    "event_bindings": {"$ref": "state-scene-v1.schema.json#/properties/event_bindings"},
+    "event_bindings": {"type": "array", "maxItems": 16, "items": {"$ref": "#/$defs/event_binding"}},
     "event_handlers": {"type": "array", "maxItems": 16, "items": {"$ref": "#/$defs/handler"}},
     "routes": {"type": "array", "maxItems": 128, "items": {"$ref": "#/$defs/route"}},
     "reactive_wait_default": {
@@ -40,6 +40,46 @@
   },
   "$defs": {
     "id": {"$ref": "scene-object-model-v2.schema.json#/$defs/id"},
+    "event_binding": {
+      "type": "object", "additionalProperties": false,
+      "required": ["binding_id", "event_type", "configuration"],
+      "properties": {
+        "binding_id": {"$ref": "#/$defs/id"},
+        "event_type": {"enum": ["time.state_entry_elapsed", "time.scene_elapsed", "time.local_schedule"]},
+        "configuration": {"type": "object"}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"event_type": {"const": "time.local_schedule"}}},
+          "then": {"properties": {"configuration": {
+            "type": "object", "additionalProperties": false,
+            "required": ["mode", "time_of_day_seconds"],
+            "properties": {
+              "mode": {"enum": ["daily", "weekly"]},
+              "time_of_day_seconds": {"type": "integer", "minimum": 0, "maximum": 86399},
+              "day_offset": {"type": "integer", "minimum": 0, "maximum": 6},
+              "weekday": {"type": "integer", "minimum": 0, "maximum": 6},
+              "weekdays": {"type": "array", "minItems": 1, "maxItems": 7, "uniqueItems": true,
+                "items": {"type": "integer", "minimum": 0, "maximum": 6}}
+            }
+          }}},
+          "else": {"properties": {"configuration": {
+            "type": "object", "additionalProperties": false,
+            "required": ["delay_ms"],
+            "properties": {
+              "delay_ms": {"type": "integer", "minimum": 10, "maximum": 86400000},
+              "delay_max_ms": {"type": "integer", "minimum": 10, "maximum": 86400000},
+              "mode": {"enum": ["one_shot", "periodic"]},
+              "start_policy": {"enum": ["scene_entry", "action"]}
+            }
+          }}}
+        },
+        {
+          "if": {"properties": {"event_type": {"const": "time.state_entry_elapsed"}}},
+          "then": {"properties": {"configuration": {"not": {"required": ["start_policy"]}}}}
+        }
+      ]
+    },
     "guards": {"type": "array", "maxItems": 8, "items": {"$ref": "scoped-variables-v1.schema.json#/$defs/guard"}},
     "actions": {"type": "array", "maxItems": 8, "items": {"$ref": "#/$defs/action"}},
     "action": {

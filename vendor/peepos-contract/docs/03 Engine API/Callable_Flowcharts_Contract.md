@@ -329,7 +329,10 @@ when the host can short-circuit a pure read. Exhaustion rejects the private tran
 The existing 32 queued events, 64 delivered events and eight SFX limits still apply.
 
 Supported flowchart actions are declared in `action_kinds`. Variable operations
-retain existing typing and clamping; timer controls target authored scene timers.
+retain existing typing and clamping. Timer controls target authored Scene timers
+in ordinary flows and the current placed instance's declared Prefab timers when
+the call occurs inside a Prefab Behavior. They never target another instance's
+timer and never wait inside the call.
 `object.select_visual` is restricted to flowchart-owned sprite `visual_ref`.
 It accepts a same-size frame or looping clip within existing clip bounds.
 No automatic conversion of selectors or entry calls is performed.

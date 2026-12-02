@@ -22,7 +22,7 @@ from .scene_objects import (
 
 
 OBJECT_COMMANDS = (
-    "object.add", "object.delete", "object.rename", "object.set_defaults", "object.set_kind",
+    "object.add", "object.delete", "object.rename", "object.set_defaults", "object.set_z_order", "object.set_kind",
     "object.bind_animation", "object.clear_animation", "object.set_text",
     "object_override.set", "object_override.clear",
     "object_actions.set",
@@ -206,6 +206,7 @@ def apply_object_command(scenes, command):
         "object.rename": {"object_id", "display_name"},
         "object.set_text": {"object_id", "text", "font_id", "scale", "alignment", "width", "height"},
         "object.set_defaults": {"object_id", "properties"},
+        "object.set_z_order": {"object_id", "z_order"},
         "object.set_kind": {"object_id", "object_kind"},
         "object.bind_animation": {"object_id", "animation_ref"},
         "object.clear_animation": {"object_id"},
@@ -264,6 +265,11 @@ def apply_object_command(scenes, command):
             if not isinstance(values, dict) or not values or values.keys() - PROPERTY_KEYS:
                 raise ProjectCommandError("OBJECT_PROPERTY_INVALID", "properties must select x, y, visible or visual_ref")
             obj["defaults"].update(deepcopy(values))
+        elif kind == "object.set_z_order":
+            z_order = command["z_order"]
+            if type(z_order) is not int or not 0 <= z_order <= 255:
+                raise ProjectCommandError("OBJECT_Z_ORDER_INVALID", "z_order must be an integer from 0 through 255")
+            obj["z_order"] = z_order
         elif kind == "object.set_kind":
             object_kind = command["object_kind"]
             families = (

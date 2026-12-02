@@ -93,7 +93,8 @@ def property_defaults(a):
 def assembly(scene, catalogs, identity):
     graph = scene.get('machine_logic', {})
     source = graph.get('instance_behaviors', {})
-    require(source.get('version') == 3 and 'map_scene' in graph, 'Actor placement requires a V3 shared instance in a map Scene')
+    require(source.get('version') in (3, 4) and 'map_scene' in graph,
+            'Actor placement requires a v3/v4 Prefab instance in a map Scene')
     instance = next((i for i in source['instances'] if i['instance_id'] == identity), None)
     require(instance is not None, 'Unknown actor instance: ' + str(identity))
     entity = instance['entity']['owner_id']

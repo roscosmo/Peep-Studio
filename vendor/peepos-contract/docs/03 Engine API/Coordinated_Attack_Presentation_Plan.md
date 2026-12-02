@@ -615,3 +615,27 @@ See [[Coordinated_Attack_Hardware_Test]] for the playable fixture and device che
 Follow-camera and interruption policies and acceptance tests. Reuse coordinated
 clip/receipt/lifecycle foundations, but add and qualify position interpolation
 explicitly. Attack support does not advertise Animated Move or projectile travel.
+
+## API166 preview correction (2026-12-01)
+
+The supplied Dungeon project exposed two preview defects. Ordinary world and
+Animated Move base projection overwrote coordinated attachment coordinates.
+Projection now applies those base positions first, followed by the captured
+presentation attachment using the current visual camera; parent visibility
+masks and effects still apply afterward.
+
+A receipted member with no individual completion event could finish before its
+peers, produce an empty event list and be incorrectly reported as a missing
+framebuffer receipt. Internal completion progress is now distinguished from
+an emitted gameplay event. Whole-group completion still waits for all member
+receipts, and a genuinely unavailable receipt remains an error.
+
+The exact incoming Dungeon archive passed direct packaged-worker playback in
+50 ms increments through its 750 ms sword and 1000 ms body completion. Forward
+placement and temporary visibility restoration passed without changing its
+source. Candidate evidence: `build/browser-api166-sword-fix-v2.sword-regression.json`.
+This is local candidate qualification, not a published artifact. API remains
+166; firmware and package encoding are unchanged. No new hardware pass is
+claimed. Public fixture regression tests cover all eight offsets, unequal
+members without individual handlers, existing impact/group ordering and
+menu/shell resume; the release workflow now runs this suite.

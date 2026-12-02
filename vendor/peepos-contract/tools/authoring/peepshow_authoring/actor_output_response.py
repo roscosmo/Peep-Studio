@@ -28,8 +28,8 @@ def lower(scene):
     result = deepcopy(scene)
     graph = result['machine_logic']
     source = graph['instance_behaviors']
-    if source.get('version') != 3:
-        raise ImportedPropertyError('Actor output responses require instance source version 3')
+    if source.get('version') not in (3, 4):
+        raise ImportedPropertyError('Actor output responses require Prefab source version 3 or 4')
     used, pending = set(), [graph]
     while pending:
         value = pending.pop()

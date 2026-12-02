@@ -39,6 +39,8 @@ def lower(graph, *, query_ids=None):
     def fail(path, message):
         raise DestinationError(f'{path}: {message}')
 
+    from .destination_proof import dependencies as proof_dependencies, after_action
+    reads = proof_dependencies(graph)
     rows = graph.pop('destinations', [])
     if type(rows) is not list or len(rows) > 128:
         fail('destinations', 'requires at most 128 declarations')
@@ -115,11 +117,6 @@ def lower(graph, *, query_ids=None):
     # Position/solidity writes invalidate clear results; a facing write also
     # invalidates destinations that depend on it. Single-writer validation still
     # verifies each generated move belongs to its enclosing machine/flow.
-    dependencies = set()
-    for occupant in source.get('occupancy', []):
-        dependencies.update((occupant.get('x_ref'), occupant.get('y_ref')))
-        dependencies.add(occupant.get('solid_when', {}).get('reference_ref'))
-
     def destination(item, path):
         ref = item.get('destination_ref')
         if set(item) != {'kind', 'destination_ref'} or type(ref) is not str or ref not in destinations:
@@ -166,11 +163,8 @@ def lower(graph, *, query_ids=None):
                     else:
                         dynamic_moves[id(replacement)] = query_id
                 proven.clear()
-            elif kind == 'run_flowchart' or (type(kind) is str and kind.startswith('world.') and item.get('reference_ref') in dependencies):
-                proven.clear()
-            elif kind == 'facing.set' or (type(kind) is str and kind.startswith('world.')):
-                proven.difference_update(name for name, (facing, _, _) in facing_refs.items()
-                                         if facing == item.get('reference_ref'))
+            else:
+                proven = after_action(proven, item, reads)
         items[:] = expanded
         return proven
 

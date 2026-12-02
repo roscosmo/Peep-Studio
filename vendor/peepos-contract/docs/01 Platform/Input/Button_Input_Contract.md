@@ -10,7 +10,7 @@ No button is a universal accept/back/action key at the Platform layer.
 
 | Button | MCU Pin | CubeMX Signal | Electrical Behavior | Owner | Normal Game Input |
 |---|---|---|---|---|---|
-| `BTN_START` | `PA4` | `EXTI4` | pullup, button pulls down through BAT54 into ADP5360 `MR` path, active low | `thInput` / `thPower` policy | yes |
+| `BTN_START` | `PA4` | `EXTI4` | pullup, button pulls down through BAT54 into ADP5360 `MR` path, active low | `thInput` / `thUI` / `thPower` policy | no; Platform-reserved |
 | `BTN_A` | `PB5` | `EXTI5` | pulldown, 0.1 uF debounce cap, active high | `thInput` | yes |
 | `BTN_B` | `PB6` | `EXTI6` | pulldown, 0.1 uF debounce cap, active high | `thInput` | yes |
 | `BTN_L` | `PB7` | `EXTI7` | pulldown, 0.1 uF debounce cap, active high | `thInput` | yes |
@@ -55,7 +55,7 @@ edge arrives while press debounce is still pending, the release is latched and
 the tap emits exactly one generic press impulse when the debounce interval
 expires, then returns to released.
 
-FW0 button API version 14 emits validated A/B/L/R `PRESS`, `RELEASE`, one-shot `HOLD`, and bounded `REPEAT` records from the physical FSM. `thInput` drains those records in lifecycle order and applies focus policy. Shell, installer, system overlays, and a resumable system root remain press-only UI focus; non-press lifecycle records are consumed without becoming duplicate UI commands. An active package runtime receives all four event kinds and assigns meaning through declared STATE bindings. START remains separate: a release-qualified short press may reach the package, a two-second hold opens the system menu, and shipping holds remain system-owned. START never repeats.
+FW0 button API version 14 emits validated A/B/L/R `PRESS`, `RELEASE`, one-shot `HOLD`, and bounded `REPEAT` records from the physical FSM. `thInput` drains those records in lifecycle order and applies focus policy. Shell, installer, system overlays, and a resumable system root remain press-only UI focus; non-press lifecycle records are consumed without becoming duplicate UI commands. An active package runtime receives all four event kinds and assigns meaning through declared STATE bindings. START remains separate and Platform-owned: a release-qualified short press enters or resumes the PeepOS shell, a two-second hold remains a shell-entry fallback, and the independent hardware emergency hold remains enabled. START never reaches package input and never repeats.
 
 RTOS probe version 21 extends this policy with the first focus resolver. Shell and installer classes, system overlays such as shutdown and MSC transfer screens, and the resumable system root all target `thUI`. The resumable root is explicit: `resume_available=1` plus `SUSPENDED` lifecycle gives `thUI` focus while the retained package owns no input. Package runtime classes `LP_GRAPH`, `LP_MODULE`, and `RT_SCENE` target `thRuntime` through a stub input message that records the generic logical press without assigning game meaning. Unsupported classes, not-ready runtime state, locks, invalid buttons, unsupported events, and queue-send failures remain counted as policy suppressions. Shell-side validation on HW6 unit 001 showed normal menu navigation still delivered all 8 logical presses to `thUI` with `input policy api/event/deliv/supp/lock = 1 / 8 / 8 / 0 / 0`, `input policy ui/runtime/overlay = 8 / 0 / 0`, last target/reason/status `1 / 1 / 0x0`, and runtime input count/button `0 / 0`. Runtime-side validation then queued the reactive package stub, entered `LP_MODULE / REACTIVE / RUNNING` (`runtime class prev/current/return = 1 / 3 / 1`, `runtime exec/lifecycle = 1 / 2`), and a physical A press reported target/reason/status `2 / 8 / 0x0`, `input policy ui/runtime/overlay = 8 / 1 / 0`, `runtime input count/button = 1 / 1`, and last runtime input `event/button/mask/status = 1 / 1 / 0x1 / 0x0`.
 
@@ -88,7 +88,8 @@ Validated HW6 unit 001 FW0 evidence `EV-HW6-20260820-P1-REACTIVELPBAM-075` prove
 An EXTI START press is not yet an accepted, timed gesture. If `thInput` finds
 that press still pending, with no release edge, but the live pin is released and
 the configured stable-sample count confirms release, it retires the pending
-press without publishing package START, a shell request, or shipping intent.
+press without publishing a short-START lifecycle request, shell request, or
+shipping intent.
 The existing synthetic-release counter records this recovery. An explicitly
 edge-paired quick tap retains its existing short-press behavior; an accepted
 press still uses normal release and hold classification.
@@ -139,7 +140,7 @@ Timing details:
 | `KNOB_INPUT_BTN_REPEAT_PERIOD_MS` | repeat event cadence |
 | `KNOB_INPUT_BTN_STUCK_MS` | stuck-button fault threshold |
 | `KNOB_INPUT_CHORD_WINDOW_MS` | window for combining button presses into a chord |
-| `KNOB_INPUT_START_SYSTEM_MENU_HOLD_MS` | Start-hold duration where PeepOS consumes the gesture and opens the system menu instead of delivering package `START` |
+| `KNOB_INPUT_START_SYSTEM_MENU_HOLD_MS` | Start-hold duration for the retained shell-entry fallback; short START is already Platform-owned |
 | `KNOB_INPUT_START_STABLE_SAMPLES` | consecutive PA4 live-level samples required before START level is treated as stable |
 | `KNOB_INPUT_START_SHIP_PREP_MS` | Start-hold duration where save/quiesce preparation begins |
 | `KNOB_INPUT_START_SHIP_DISPLAY_CLEAR_MS` | Start-hold duration where `thPower` asks `thDisplay` to clear before hardware shipping |
@@ -229,14 +230,14 @@ Classifier rules:
 
 While package interaction is `ACTIVE`, START is duration-arbitrated by `thInput`:
 
-- release before `KNOB_INPUT_START_SYSTEM_MENU_HOLD_MS` publishes exactly one package-visible `START` press on release
+- release before `KNOB_INPUT_START_SYSTEM_MENU_HOLD_MS` publishes exactly one PeepOS short-START lifecycle request; `thUI` enters the shell and `thRuntime` preserves the package
 - reaching `KNOB_INPUT_START_SYSTEM_MENU_HOLD_MS` publishes no package press and requests the PeepOS system menu; the package is suspended in RAM only after `thRuntime` acknowledges the bounded suspend request
 - continued hold advances through shipping preparation, warning, imminent, panel-clear, and hardware-shipping thresholds without requiring a release after the menu opens
 - START never generates repeat events
 
 While interaction is `INACTIVE`, a short START release remains the temporary
-legacy activation gesture. It will be removed once packages declare and Peep
-Studio can author a valid inactive-exit binding.
+Platform-owned activation gesture. It restores interaction with the retained
+package and never becomes a package input event.
 
 | Overlay State | Meaning |
 |---|---|
@@ -249,7 +250,9 @@ START uses existing EXTI-assisted debounce and ThreadX ticks. At the configured
 system-menu threshold (currently 2000 ms), publish one menu request and disarm
 further hold checkpoints. Continued hold never initiates software shutdown.
 Release after a menu hold does not publish a short press. Short presses retain
-their existing focus routing.
+their system lifecycle routing. At a resumable shell root, a short START asks
+`thUI` to resume through the existing bounded Runtime handoff. At an eggless or
+non-resumable shell page it is consumed without creating a package event.
 
 Normal shutdown is SYSTEM / SHUT DOWN, confirmed with A. One request to thPower
 admits/stops runtime work, quiesces owners with bounded acknowledgements, clears
@@ -291,7 +294,7 @@ Exact payload shape belongs in [[Interface_Control_Document]].
 
 | Button | Wake Policy |
 |---|---|
-| `BTN_START` | normal focus-routed input while admitted; system-owned activation, shipping, and power intent take precedence |
+| `BTN_START` | Platform-owned shell enter/resume while active; Platform-owned package activation while inactive; never package input |
 | `BTN_A` / `BTN_B` / `BTN_L` / `BTN_R` | normal declared package wake/input sources while `ACTIVE`; target policy may classify a supported button or chord as the system activation gesture while `INACTIVE` |
 | `BTN_BOOT` | ROM bootloader before app if sampled high at reset; otherwise application-visible maintenance/recovery only, not normal input |
 
@@ -344,3 +347,22 @@ Related:
 - [[HW6_Pin_Ownership_Matrix]]
 - [[HW6_Wake_Sources]]
 - [[Power_and_Sleep_Policy]]
+
+### API164 compatibility clarification (2026-11-29)
+
+Short START shell enter/resume is firmware policy, not a package API opt-in. It
+also applies to compatible older eggs; the user confirmed it after reinstalling
+an older egg on current firmware. An incompatible installation receipt requires
+reinstalling the egg and does not change button semantics. Inactive interaction
+still consumes the first START for focus restoration. Authored pause screens
+use Menu components, not `exit_to_shell`; that legacy action remains preserved
+but is deprecated for pause and not supported by installed machine export.
+
+## Short/long authoring extension (API166 worktree)
+
+See [[Button_Gesture_Lifecycle_Contract]]. A/B/L/R additionally publish event 7,
+Short Press, before Release for a gesture shorter than the long threshold.
+Existing Press/Hold/Repeat identities and START ownership remain unchanged.
+Native regression coverage includes all four buttons, threshold equality,
+delayed release servicing, quick taps, wrap and focus quarantine. Hardware
+qualification of this extension remains pending.

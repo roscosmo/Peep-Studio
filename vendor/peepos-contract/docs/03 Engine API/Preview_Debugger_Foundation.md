@@ -11,6 +11,64 @@ See [[Preview_Debugger_API134_GUI_Handoff]] for the consolidated integration con
 
 ## Execution and scope
 
+### Timer Pause next qualification (2026-11-29)
+
+The actual Edge/Pyodide worker, using only public service requests and browser
+file transport, passed these cases:
+
+- Relative State-entry timer: advance to 99 ms, then 100 ms; stop at `kind: timer`
+  before the expiry handler changes a value; Step exposes the handler and Continue
+  commits once. Inspect does not advance the pending timer; zero advancement
+  after settlement does not repeat it.
+- A daily 08:00 calendar schedule: set local time to 07:59, advance 59,999 ms then
+  1 ms, stop before its response and deliver exactly once on Continue.
+- Public calendar edit undo/redo and project ZIP Save/reopen preserve build bytes.
+- A map with a V2 list Menu and a relative timer builds and supports the same
+  Pause next boundary while gameplay owns focus.
+- API164 Prefab timer: the addressed instance stops before expiry, then completes
+  once; the other placement remains waiting. The fixture's ordinary handlers
+  were authored as response graphs to meet debugger admission.
+
+Pause next is a consumer mode composed from existing operations, not a new
+backend command: start the debugger in `run` mode, install the reported `timer`
+breakpoint for the active Scene, and submit bounded `advance` commands while
+idling. Preserve the input/handler breakpoints used for input Pause next. Stop
+submitting advances as soon as a breakpoint leaves a command pending. Continue
+settles that command or reaches another breakpoint. It is not an indefinite run
+loop. Use fresh project, preview and debug revisions on every request.
+
+Pause everything submits neither input nor time advancement. No debugger wall
+time is applied automatically. Do not catch up the time spent paused on resume.
+This debugger freeze is different from a gameplay menu or device shell pause.
+The expiry clock and effects remain candidate state until the whole command
+settles; show `debugger.pending` separately from committed gameplay/framebuffer.
+
+Clock editing uses `project.preview_set_local_time` before starting the debugger
+in these tests. Setting 07:59 and advancing across 08:00 delivers the schedule;
+editing directly from 07:59 to 08:01 skips the crossed occurrence. A dedicated
+clock-edit command inside a pending debugger transaction was not qualified.
+
+Calendar plus an authored pause Menu remains blocked for both preview and build.
+Merely negotiating `scope_host: {version: 1}` without a menu does not cause this
+rejection. See [[Studio_Machine_Calendar_Export_API68]] for the exact boundary.
+
+Qualification identity:
+
+- Current worktree candidate: API164, archive SHA-256
+  `096a97b9407083abc7aa85eacf97c442756114332ef37bcdc672416849dca2f4`.
+  This is a local qualification bundle, not a published release.
+- Comparison: locally packaged committed API161 source
+  `4d2443ca7cd1881312f96703ef9f32b44577896d`, archive SHA-256
+  `c94222365458fe6b5d5fd14d4c49f4ce63d79d71f9aaeaa23d1532b7248c2751`.
+  Relative/calendar stepping and the menu/calendar rejection match; this is
+  not proof of the identity of Studio's currently loaded artifact.
+- Reproduction: `prepare_timer_debug_fixture.py` and `qualify_timer_debug.cjs`
+  in `tools/authoring/browser_runtime/`. The latter writes `<bundle>.timer-debug.json`;
+  an optional API162 fixture directory adds per-instance timer checks.
+- All browser resource requests stayed on localhost. No Studio checkout or
+  private service qualification hooks were used. Android and the graphical
+  Studio debugger were not tested, and no new hardware calendar claim is made.
+
 The existing transaction evaluator is now a cooperative Python iterator. Normal
 execution drains it to completion; debugging resumes it at authored operations.
 There is no instruction replay, worker thread or alternate game executor. Pending

@@ -39,8 +39,8 @@ def lower_behavior(behavior, version):
     """Copy before removing author-only roles and translating output actions."""
     result = deepcopy(behavior)
     declared = ports(result)
-    if declared is not None and version != 3:
-        raise ImportedPropertyError('behavior interface requires source version 3')
+    if declared is not None and version < 3:
+        raise ImportedPropertyError('behavior interface requires source version 3 or later')
     outputs = set(declared['outputs']) if declared else set()
     for route in result.get('machine_logic', {}).get('routes', []):
         path = f"behavior[{result.get('behavior_id', '?')}].routes[{route.get('route_id', '?')}]"

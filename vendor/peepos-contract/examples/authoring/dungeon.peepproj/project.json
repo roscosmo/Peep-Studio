@@ -1,0 +1,1179 @@
+{
+  "schema_id": "peepshow.authoring.project",
+  "schema_version": 1,
+  "project_id": "project.dungeon",
+  "project_name": "dungeon",
+  "package": {
+    "package_id": "dev.peepshow.dungeon",
+    "display_name": "dungeon",
+    "version": "0.1.0"
+  },
+  "selected_target_profile": "hw6_fw0_development",
+  "entry_scene": "room_1",
+  "scene_sources": [
+    "scenes/room_1.state.json",
+    "scenes/room_2.state.json"
+  ],
+  "validation": {
+    "build_profile": "development",
+    "ruleset_version": 1
+  },
+  "variable_model": "scoped_v1",
+  "package_variables": [
+    {
+      "variable_id": "shield_equipped",
+      "value_type": "bool",
+      "initial": false
+    }
+  ],
+  "inventory": {
+    "version": 1,
+    "inventory_id": "player_inventory",
+    "reset_on_restart": true,
+    "reset_variables": [
+      "shield_equipped"
+    ],
+    "items": [
+      {
+        "item_id": "potion",
+        "display_name": "Potion",
+        "initial_count": 0,
+        "max_count": 99
+      },
+      {
+        "item_id": "shield",
+        "display_name": "Shield",
+        "initial_count": 0,
+        "max_count": 1
+      }
+    ]
+  },
+  "asset_sources": [
+    "assets/catalog.json"
+  ],
+  "actor_templates": {
+    "version": 1,
+    "definitions": [
+      {
+        "template_id": "chest",
+        "display_name": "Chest",
+        "components": {
+          "properties": [
+            {
+              "name": "Opened",
+              "type": "bool",
+              "value": false
+            }
+          ],
+          "geometry": {
+            "width": 32,
+            "height": 32
+          },
+          "instance": {
+            "instance_id": "@self",
+            "behavior_ref": "chest",
+            "writer_ref": null,
+            "entity": {
+              "asset_id": "@map",
+              "field": "entity_x",
+              "owner_id": "@entity",
+              "value_type": "int32"
+            },
+            "target": null
+          },
+          "objects": [
+            {
+              "object_id": "@visual0",
+              "kind": "sprite",
+              "width": 32,
+              "height": 32,
+              "layer": "SCENE",
+              "z_order": 2,
+              "defaults": {
+                "x": 0,
+                "y": 0,
+                "visible": true,
+                "visual_ref": "chest.open.1"
+              }
+            }
+          ],
+          "references": [
+            {
+              "reference_id": "@ref0",
+              "target": {
+                "asset_id": "@map",
+                "owner_id": "@entity",
+                "field": "entity_x",
+                "value_type": "int32"
+              }
+            },
+            {
+              "reference_id": "@ref1",
+              "target": {
+                "asset_id": "@map",
+                "owner_id": "@entity",
+                "field": "entity_y",
+                "value_type": "int32"
+              }
+            },
+            {
+              "reference_id": "@ref2",
+              "target": {
+                "asset_id": "@map",
+                "owner_id": "@entity",
+                "field": "property",
+                "value_type": "bool",
+                "property_id": "Opened"
+              },
+              "writer": {
+                "kind": "machine",
+                "id": "player"
+              }
+            }
+          ],
+          "positions": [
+            {
+              "object_ref": "@visual0",
+              "asset_id": "@map",
+              "entity_ref": "@entity",
+              "offset_x": 0,
+              "offset_y": 0
+            }
+          ],
+          "selectors": [],
+          "occupancy": [
+            {
+              "entity_ref": "@entity",
+              "x_ref": "@ref0",
+              "y_ref": "@ref1"
+            }
+          ],
+          "interactions": [
+            {
+              "instance_ref": "@self",
+              "input_event_ref": "interact",
+              "approach_sides": [
+                "below"
+              ]
+            }
+          ],
+          "outputs": [],
+          "output_responses": [
+            {
+              "event_ref": "opened",
+              "response": {
+                "root": "feedback",
+                "nodes": [
+                  {
+                    "node_id": "feedback",
+                    "kind": "actions",
+                    "actions": [
+                      {
+                        "kind": "object.play_clip",
+                        "object_ref": "@visual0",
+                        "animation_ref": "chest.open",
+                        "end_policy": "hold_last"
+                      },
+                      {
+                        "kind": "play_sfx",
+                        "cue_ref": "dungeon_confirm.cue"
+                      },
+                      {
+                        "kind": "send_event",
+                        "instance_ref": null,
+                        "event_ref": "unlock"
+                      }
+                    ],
+                    "next": "done"
+                  },
+                  {
+                    "node_id": "done",
+                    "kind": "return"
+                  }
+                ]
+              }
+            }
+          ],
+          "state_overrides": [],
+          "writers": [
+            {
+              "machine_ref": null,
+              "writes": [
+                {
+                  "object_ref": "@visual0",
+                  "properties": [
+                    "visual_ref"
+                  ]
+                }
+              ],
+              "effects": []
+            }
+          ]
+        },
+        "bindings": [
+          {
+            "binding_id": "machine_1",
+            "kind": "machine",
+            "label": "Player",
+            "paths": [
+              [
+                "writers",
+                0,
+                "machine_ref"
+              ],
+              [
+                "instance",
+                "writer_ref"
+              ]
+            ]
+          },
+          {
+            "binding_id": "actor_2",
+            "kind": "actor",
+            "label": "door",
+            "paths": [
+              [
+                "output_responses",
+                0,
+                "response",
+                "nodes",
+                0,
+                "actions",
+                2,
+                "instance_ref"
+              ]
+            ]
+          }
+        ],
+        "behavior": {
+          "behavior_id": "chest",
+          "properties": [
+            {
+              "name": "Opened",
+              "value_type": "bool",
+              "writable": true,
+              "field": "property",
+              "owner": "self"
+            }
+          ],
+          "states": [
+            {
+              "state_id": "closed",
+              "display_name": "Closed",
+              "object_overrides": []
+            },
+            {
+              "state_id": "opened",
+              "display_name": "Opened",
+              "object_overrides": []
+            }
+          ],
+          "machine_logic": {
+            "model": "scene_machines_v1",
+            "seed": 1,
+            "machines": [
+              {
+                "machine_id": "self",
+                "display_name": "Chest",
+                "states": [
+                  "closed",
+                  "opened"
+                ],
+                "entry_state": "closed",
+                "variable_writes": [],
+                "object_writes": []
+              }
+            ],
+            "events": [
+              {
+                "event_id": "interact",
+                "display_name": "Interact"
+              },
+              {
+                "event_id": "opened",
+                "display_name": "Opened"
+              }
+            ],
+            "input_receivers": {},
+            "timer_receivers": {},
+            "routes": [
+              {
+                "route_id": "open",
+                "machine_ref": "self",
+                "event_ref": "interact",
+                "from_states": [
+                  "closed"
+                ],
+                "response": {
+                  "root": "act",
+                  "nodes": [
+                    {
+                      "node_id": "act",
+                      "kind": "actions",
+                      "actions": [
+                        {
+                          "kind": "property.set",
+                          "property_ref": "Opened",
+                          "value": true
+                        },
+                        {
+                          "kind": "emit_output",
+                          "event_ref": "opened"
+                        }
+                      ],
+                      "next": "done"
+                    },
+                    {
+                      "node_id": "done",
+                      "kind": "return",
+                      "target_state": "opened"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "collision_queries": [],
+          "interface": {
+            "inputs": [
+              "interact"
+            ],
+            "outputs": [
+              "opened"
+            ]
+          }
+        },
+        "grid": {
+          "width": 32,
+          "height": 32
+        }
+      },
+      {
+        "template_id": "door",
+        "display_name": "Door",
+        "components": {
+          "properties": [
+            {
+              "name": "Opened",
+              "type": "bool",
+              "value": false
+            }
+          ],
+          "geometry": {
+            "width": 32,
+            "height": 32
+          },
+          "instance": {
+            "instance_id": "@self",
+            "behavior_ref": "door",
+            "writer_ref": null,
+            "entity": {
+              "asset_id": "@map",
+              "field": "entity_x",
+              "owner_id": "@entity",
+              "value_type": "int32"
+            },
+            "target": null
+          },
+          "objects": [
+            {
+              "object_id": "@visual0",
+              "kind": "sprite",
+              "width": 32,
+              "height": 32,
+              "layer": "SCENE",
+              "z_order": 1,
+              "defaults": {
+                "x": 0,
+                "y": 0,
+                "visible": true,
+                "visual_ref": "door.closed"
+              }
+            }
+          ],
+          "references": [
+            {
+              "reference_id": "@ref0",
+              "target": {
+                "asset_id": "@map",
+                "owner_id": "@entity",
+                "field": "entity_x",
+                "value_type": "int32"
+              }
+            },
+            {
+              "reference_id": "@ref1",
+              "target": {
+                "asset_id": "@map",
+                "owner_id": "@entity",
+                "field": "entity_y",
+                "value_type": "int32"
+              }
+            },
+            {
+              "reference_id": "@ref2",
+              "target": {
+                "asset_id": "@map",
+                "owner_id": "@entity",
+                "field": "property",
+                "value_type": "bool",
+                "property_id": "Opened"
+              },
+              "writer": {
+                "kind": "machine",
+                "id": "player"
+              }
+            }
+          ],
+          "positions": [
+            {
+              "object_ref": "@visual0",
+              "asset_id": "@map",
+              "entity_ref": "@entity",
+              "offset_x": 0,
+              "offset_y": 0
+            }
+          ],
+          "selectors": [
+            {
+              "selector_id": "@selector0",
+              "object_ref": "@visual0",
+              "rules": [
+                {
+                  "when": {
+                    "kind": "world.compare",
+                    "reference_ref": "@ref2",
+                    "operator": "eq",
+                    "value": true
+                  },
+                  "visual_ref": "door.open"
+                },
+                {
+                  "visual_ref": "door.closed"
+                }
+              ]
+            }
+          ],
+          "occupancy": [
+            {
+              "entity_ref": "@entity",
+              "x_ref": "@ref0",
+              "y_ref": "@ref1",
+              "solid_when": {
+                "reference_ref": null,
+                "equals": false
+              }
+            }
+          ],
+          "interactions": [
+            {
+              "instance_ref": "@self",
+              "input_event_ref": "interact",
+              "approach_sides": [
+                "above",
+                "below",
+                "left",
+                "right"
+              ]
+            }
+          ],
+          "outputs": [
+            {
+              "instance_ref": "@self",
+              "event_ref": "opened",
+              "machine_ref": null,
+              "target_event_ref": "door_opened"
+            }
+          ],
+          "output_responses": [],
+          "state_overrides": [],
+          "writers": []
+        },
+        "bindings": [
+          {
+            "binding_id": "machine_1",
+            "kind": "machine",
+            "label": "Player",
+            "paths": [
+              [
+                "outputs",
+                0,
+                "machine_ref"
+              ],
+              [
+                "instance",
+                "writer_ref"
+              ]
+            ]
+          },
+          {
+            "binding_id": "world_reference_2",
+            "kind": "world_reference",
+            "label": "chest.Opened",
+            "paths": [
+              [
+                "occupancy",
+                0,
+                "solid_when",
+                "reference_ref"
+              ]
+            ]
+          }
+        ],
+        "behavior": {
+          "behavior_id": "door",
+          "properties": [
+            {
+              "name": "Opened",
+              "value_type": "bool",
+              "writable": true,
+              "field": "property",
+              "owner": "self"
+            }
+          ],
+          "states": [
+            {
+              "state_id": "locked",
+              "display_name": "Locked",
+              "object_overrides": []
+            },
+            {
+              "state_id": "unlocked",
+              "display_name": "Unlocked",
+              "object_overrides": []
+            },
+            {
+              "state_id": "opened",
+              "display_name": "Opened",
+              "object_overrides": []
+            }
+          ],
+          "machine_logic": {
+            "model": "scene_machines_v1",
+            "seed": 1,
+            "machines": [
+              {
+                "machine_id": "self",
+                "display_name": "Door",
+                "states": [
+                  "locked",
+                  "unlocked",
+                  "opened"
+                ],
+                "entry_state": "locked",
+                "variable_writes": [],
+                "object_writes": []
+              }
+            ],
+            "events": [
+              {
+                "event_id": "interact",
+                "display_name": "Interact"
+              },
+              {
+                "event_id": "unlock",
+                "display_name": "Unlock"
+              },
+              {
+                "event_id": "opened",
+                "display_name": "Opened"
+              }
+            ],
+            "input_receivers": {},
+            "timer_receivers": {},
+            "routes": [
+              {
+                "route_id": "unlock",
+                "machine_ref": "self",
+                "event_ref": "unlock",
+                "from_states": [
+                  "locked"
+                ],
+                "response": {
+                  "root": "done",
+                  "nodes": [
+                    {
+                      "node_id": "done",
+                      "kind": "return",
+                      "target_state": "unlocked"
+                    }
+                  ]
+                }
+              },
+              {
+                "route_id": "open",
+                "machine_ref": "self",
+                "event_ref": "interact",
+                "from_states": [
+                  "unlocked"
+                ],
+                "response": {
+                  "root": "act",
+                  "nodes": [
+                    {
+                      "node_id": "act",
+                      "kind": "actions",
+                      "actions": [
+                        {
+                          "kind": "property.set",
+                          "property_ref": "Opened",
+                          "value": true
+                        },
+                        {
+                          "kind": "emit_output",
+                          "event_ref": "opened"
+                        }
+                      ],
+                      "next": "done"
+                    },
+                    {
+                      "node_id": "done",
+                      "kind": "return",
+                      "target_state": "opened"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "collision_queries": [],
+          "interface": {
+            "inputs": [
+              "interact",
+              "unlock"
+            ],
+            "outputs": [
+              "opened"
+            ]
+          }
+        },
+        "grid": {
+          "width": 32,
+          "height": 32
+        }
+      },
+      {
+        "template_id": "patrol",
+        "display_name": "Patrol",
+        "components": {
+          "properties": [
+            {
+              "name": "Facing",
+              "type": "int",
+              "value": 1
+            }
+          ],
+          "geometry": {
+            "width": 32,
+            "height": 32
+          },
+          "instance": {
+            "instance_id": "@self",
+            "behavior_ref": "patrol",
+            "writer_ref": null,
+            "entity": {
+              "asset_id": "@map",
+              "field": "entity_x",
+              "owner_id": "@entity",
+              "value_type": "int32"
+            },
+            "target": {
+              "asset_id": "@map",
+              "field": "entity_x",
+              "owner_id": null,
+              "value_type": "int32"
+            }
+          },
+          "objects": [
+            {
+              "object_id": "@visual0",
+              "kind": "sprite",
+              "width": 32,
+              "height": 32,
+              "layer": "SCENE",
+              "z_order": 3,
+              "defaults": {
+                "x": 0,
+                "y": 0,
+                "visible": true,
+                "visual_ref": "patrol.right.1"
+              },
+              "animation_ref": "patrol.right"
+            }
+          ],
+          "references": [
+            {
+              "reference_id": "@ref0",
+              "target": {
+                "asset_id": "@map",
+                "owner_id": "@entity",
+                "field": "entity_x",
+                "value_type": "int32"
+              },
+              "writer": {
+                "kind": "machine",
+                "id": "player"
+              }
+            },
+            {
+              "reference_id": "@ref1",
+              "target": {
+                "asset_id": "@map",
+                "owner_id": "@entity",
+                "field": "entity_y",
+                "value_type": "int32"
+              },
+              "writer": {
+                "kind": "machine",
+                "id": "player"
+              }
+            },
+            {
+              "reference_id": "@ref2",
+              "target": {
+                "asset_id": "@map",
+                "owner_id": "@entity",
+                "field": "property",
+                "value_type": "int32",
+                "property_id": "Facing"
+              },
+              "writer": {
+                "kind": "machine",
+                "id": "player"
+              },
+              "semantic": "facing"
+            }
+          ],
+          "positions": [
+            {
+              "object_ref": "@visual0",
+              "asset_id": "@map",
+              "entity_ref": "@entity",
+              "offset_x": 0,
+              "offset_y": 0
+            }
+          ],
+          "selectors": [
+            {
+              "selector_id": "@selector0",
+              "object_ref": "@visual0",
+              "rules": [
+                {
+                  "when": {
+                    "kind": "facing.compare",
+                    "reference_ref": "@ref2",
+                    "operator": "eq",
+                    "direction": "left"
+                  },
+                  "animation_ref": "patrol.left"
+                },
+                {
+                  "animation_ref": "patrol.right"
+                }
+              ]
+            }
+          ],
+          "occupancy": [
+            {
+              "entity_ref": "@entity",
+              "x_ref": "@ref0",
+              "y_ref": "@ref1"
+            }
+          ],
+          "interactions": [],
+          "outputs": [
+            {
+              "instance_ref": "@self",
+              "event_ref": "caught",
+              "machine_ref": null,
+              "target_event_ref": "caught"
+            }
+          ],
+          "output_responses": [],
+          "state_overrides": [],
+          "writers": [
+            {
+              "machine_ref": null,
+              "writes": [],
+              "effects": [
+                {
+                  "object_ref": "@visual0"
+                }
+              ]
+            }
+          ]
+        },
+        "bindings": [
+          {
+            "binding_id": "machine_1",
+            "kind": "machine",
+            "label": "Player",
+            "paths": [
+              [
+                "writers",
+                0,
+                "machine_ref"
+              ],
+              [
+                "outputs",
+                0,
+                "machine_ref"
+              ],
+              [
+                "instance",
+                "writer_ref"
+              ]
+            ]
+          },
+          {
+            "binding_id": "entity_2",
+            "kind": "entity",
+            "label": "player_spawn",
+            "paths": [
+              [
+                "instance",
+                "target",
+                "owner_id"
+              ]
+            ]
+          }
+        ],
+        "behavior": {
+          "behavior_id": "patrol",
+          "properties": [
+            {
+              "name": "X",
+              "field": "entity_x",
+              "value_type": "int32",
+              "writable": true,
+              "owner": "self"
+            },
+            {
+              "name": "Y",
+              "field": "entity_y",
+              "value_type": "int32",
+              "writable": true,
+              "owner": "self"
+            },
+            {
+              "name": "Facing",
+              "field": "property",
+              "value_type": "int32",
+              "writable": true,
+              "owner": "self",
+              "semantic": "facing"
+            },
+            {
+              "name": "TargetX",
+              "field": "entity_x",
+              "value_type": "int32",
+              "writable": false,
+              "owner": "target"
+            },
+            {
+              "name": "TargetY",
+              "field": "entity_y",
+              "value_type": "int32",
+              "writable": false,
+              "owner": "target"
+            }
+          ],
+          "states": [
+            {
+              "state_id": "right",
+              "display_name": "Right",
+              "object_overrides": []
+            },
+            {
+              "state_id": "left",
+              "display_name": "Left",
+              "object_overrides": []
+            }
+          ],
+          "machine_logic": {
+            "model": "scene_machines_v1",
+            "seed": 1,
+            "machines": [
+              {
+                "machine_id": "self",
+                "display_name": "Patrol",
+                "states": [
+                  "right",
+                  "left"
+                ],
+                "entry_state": "right",
+                "variable_writes": [],
+                "object_writes": []
+              }
+            ],
+            "events": [
+              {
+                "event_id": "turn",
+                "display_name": "Turn"
+              },
+              {
+                "event_id": "check_target",
+                "display_name": "Check Target"
+              },
+              {
+                "event_id": "caught",
+                "display_name": "Caught"
+              }
+            ],
+            "input_receivers": {},
+            "timer_receivers": {},
+            "routes": [
+              {
+                "route_id": "right_turn",
+                "machine_ref": "self",
+                "event_ref": "turn",
+                "from_states": [
+                  "right"
+                ],
+                "response": {
+                  "root": "clear",
+                  "nodes": [
+                    {
+                      "node_id": "clear",
+                      "kind": "decision",
+                      "label": "Is the cell to the right clear?",
+                      "condition": {
+                        "kind": "destination.clear",
+                        "destination_ref": "right"
+                      },
+                      "when_true": {
+                        "label": "Clear",
+                        "next": "move"
+                      },
+                      "when_false": {
+                        "label": "Blocked",
+                        "next": "reverse"
+                      }
+                    },
+                    {
+                      "node_id": "move",
+                      "kind": "actions",
+                      "actions": [
+                        {
+                          "kind": "destination.move",
+                          "destination_ref": "right"
+                        },
+                        {
+                          "kind": "facing.set",
+                          "property_ref": "Facing",
+                          "direction": "right"
+                        }
+                      ],
+                      "next": "stay"
+                    },
+                    {
+                      "node_id": "reverse",
+                      "kind": "actions",
+                      "actions": [
+                        {
+                          "kind": "facing.set",
+                          "property_ref": "Facing",
+                          "direction": "left"
+                        }
+                      ],
+                      "next": "change"
+                    },
+                    {
+                      "node_id": "stay",
+                      "kind": "return"
+                    },
+                    {
+                      "node_id": "change",
+                      "kind": "return",
+                      "target_state": "left"
+                    }
+                  ]
+                }
+              },
+              {
+                "route_id": "left_turn",
+                "machine_ref": "self",
+                "event_ref": "turn",
+                "from_states": [
+                  "left"
+                ],
+                "response": {
+                  "root": "clear",
+                  "nodes": [
+                    {
+                      "node_id": "clear",
+                      "kind": "decision",
+                      "label": "Is the cell to the left clear?",
+                      "condition": {
+                        "kind": "destination.clear",
+                        "destination_ref": "left"
+                      },
+                      "when_true": {
+                        "label": "Clear",
+                        "next": "move"
+                      },
+                      "when_false": {
+                        "label": "Blocked",
+                        "next": "reverse"
+                      }
+                    },
+                    {
+                      "node_id": "move",
+                      "kind": "actions",
+                      "actions": [
+                        {
+                          "kind": "destination.move",
+                          "destination_ref": "left"
+                        },
+                        {
+                          "kind": "facing.set",
+                          "property_ref": "Facing",
+                          "direction": "left"
+                        }
+                      ],
+                      "next": "stay"
+                    },
+                    {
+                      "node_id": "reverse",
+                      "kind": "actions",
+                      "actions": [
+                        {
+                          "kind": "facing.set",
+                          "property_ref": "Facing",
+                          "direction": "right"
+                        }
+                      ],
+                      "next": "change"
+                    },
+                    {
+                      "node_id": "stay",
+                      "kind": "return"
+                    },
+                    {
+                      "node_id": "change",
+                      "kind": "return",
+                      "target_state": "right"
+                    }
+                  ]
+                }
+              },
+              {
+                "route_id": "check_player",
+                "machine_ref": "self",
+                "event_ref": "check_target",
+                "from_states": [
+                  "right",
+                  "left"
+                ],
+                "response": {
+                  "root": "adjacent",
+                  "nodes": [
+                    {
+                      "node_id": "adjacent",
+                      "kind": "decision",
+                      "label": "Is the player beside this patrol?",
+                      "condition": {
+                        "kind": "adjacency.compare",
+                        "query_ref": "beside_player",
+                        "operator": "eq",
+                        "value": true
+                      },
+                      "when_true": {
+                        "label": "Beside player",
+                        "next": "caught"
+                      },
+                      "when_false": {
+                        "label": "Not beside player",
+                        "next": "stay"
+                      }
+                    },
+                    {
+                      "node_id": "caught",
+                      "kind": "actions",
+                      "actions": [
+                        {
+                          "kind": "emit_output",
+                          "event_ref": "caught"
+                        }
+                      ],
+                      "next": "stay"
+                    },
+                    {
+                      "node_id": "stay",
+                      "kind": "return"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "collision_queries": [],
+          "interface": {
+            "inputs": [
+              "turn",
+              "check_target"
+            ],
+            "outputs": [
+              "caught"
+            ]
+          },
+          "adjacency_queries": [
+            {
+              "query_id": "beside_player",
+              "x": "X",
+              "y": "Y",
+              "target_x": "TargetX",
+              "target_y": "TargetY",
+              "cell_width": 32,
+              "cell_height": 32
+            }
+          ],
+          "destinations": [
+            {
+              "destination_id": "right",
+              "cell": {
+                "kind": "adjacent",
+                "direction": "right"
+              },
+              "include_actors": true
+            },
+            {
+              "destination_id": "left",
+              "cell": {
+                "kind": "adjacent",
+                "direction": "left"
+              },
+              "include_actors": true
+            }
+          ]
+        },
+        "grid": {
+          "width": 32,
+          "height": 32
+        }
+      }
+    ],
+    "placements": [
+      {
+        "scene_id": "room_1",
+        "instance_ref": "patrol_b",
+        "template_ref": "patrol",
+        "bindings": {
+          "machine_1": "player",
+          "entity_2": "object:2"
+        },
+        "overrides": {}
+      },
+      {
+        "scene_id": "room_2",
+        "instance_ref": "patrol_b",
+        "template_ref": "patrol",
+        "bindings": {
+          "machine_1": "player",
+          "entity_2": "object:2"
+        },
+        "overrides": {}
+      }
+    ]
+  }
+}

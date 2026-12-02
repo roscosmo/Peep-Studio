@@ -267,6 +267,10 @@ def project_for_execution(bundle, *, _terminal=True, _debug_calls=None, _editing
     # Source-level diagnostics must run before materialization or terminal lowering.
     # Never silently execute a draft Animated Move as an instantaneous move.
     if not _editing:
+        from .checked_destination_analysis import execution_issues as checked_issues
+        checked = checked_issues(bundle)
+        if checked:
+            return replace(bundle, issues=tuple(bundle.issues) + tuple(checked))
         from .animated_move_contract import execution_issues as movement_issues
         from .projectile_source import execution_issues as projectile_issues
         pending = movement_issues(bundle) + projectile_issues(bundle)
