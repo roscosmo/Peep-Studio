@@ -26,6 +26,20 @@
         "x": -324,
         "y": -73
       }
+    },
+    "state_graph": {
+      "scenes": {
+        "main": {
+          "nodes": {
+            "start": {
+              "x": 80,
+              "y": 130
+            }
+          }
+        }
+      }
     }
-  }
+  },
+  "variable_model": "scoped_v1",
+  "package_variables": []
 }

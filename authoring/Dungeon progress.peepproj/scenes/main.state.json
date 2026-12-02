@@ -19,12 +19,151 @@
     "mode": "continuous",
     "meaningful_activity_actions": []
   },
-  "objects": [],
+  "objects": [
+    {
+      "object_id": "player_1",
+      "display_name": "Player",
+      "kind": "sprite",
+      "width": 32,
+      "height": 32,
+      "layer": "SCENE",
+      "z_order": 0,
+      "defaults": {
+        "x": 0,
+        "y": 0,
+        "visible": true,
+        "visual_ref": "elf_2bittrans_3.frame_1"
+      },
+      "animation_ref": "animation_2"
+    }
+  ],
   "states": [
     {
       "state_id": "start",
       "display_name": "Start",
       "object_overrides": []
     }
-  ]
+  ],
+  "machine_logic": {
+    "events": [],
+    "input_receivers": {},
+    "layout": {
+      "machine_1": {
+        "x": 40,
+        "y": 40
+      }
+    },
+    "machines": [
+      {
+        "display_name": "Player",
+        "entry_state": "start",
+        "machine_id": "machine_1",
+        "object_writes": [],
+        "states": [
+          "start"
+        ],
+        "variable_writes": []
+      }
+    ],
+    "map_scene": {
+      "asset_ref": "map_4",
+      "background_layers": [
+        1,
+        2
+      ],
+      "camera": {
+        "clamp": true,
+        "mode": "manual",
+        "position": {
+          "x": 0,
+          "y": 0
+        }
+      },
+      "cell_height": 32,
+      "cell_width": 32,
+      "collision_layer": 3,
+      "local_entities": [
+        {
+          "height": 32,
+          "id": 1,
+          "name": "Player",
+          "properties": [
+            {
+              "name": "Facing",
+              "type": "int",
+              "value": 1
+            }
+          ],
+          "width": 32,
+          "x": 64,
+          "y": 64
+        }
+      ],
+      "object_layer": 4,
+      "occupancy": [
+        {
+          "entity_ref": "object:1",
+          "x_ref": "player_1_x_1",
+          "y_ref": "player_1_y_1"
+        }
+      ],
+      "version": 1
+    },
+    "model": "scene_machines_v1",
+    "routes": [],
+    "seed": 1,
+    "timer_receivers": {},
+    "world_positions": [
+      {
+        "asset_id": "map_4",
+        "entity_ref": "object:1",
+        "object_ref": "player_1",
+        "offset_x": 0,
+        "offset_y": 0
+      }
+    ],
+    "world_references": [
+      {
+        "reference_id": "player_1_x_1",
+        "target": {
+          "asset_id": "map_4",
+          "field": "entity_x",
+          "owner_id": "object:1",
+          "value_type": "int32"
+        },
+        "writer": {
+          "id": "machine_1",
+          "kind": "machine"
+        }
+      },
+      {
+        "reference_id": "player_1_y_1",
+        "target": {
+          "asset_id": "map_4",
+          "field": "entity_y",
+          "owner_id": "object:1",
+          "value_type": "int32"
+        },
+        "writer": {
+          "id": "machine_1",
+          "kind": "machine"
+        }
+      },
+      {
+        "reference_id": "player_1_facing_1",
+        "semantic": "facing",
+        "target": {
+          "asset_id": "map_4",
+          "field": "property",
+          "owner_id": "object:1",
+          "property_id": "Facing",
+          "value_type": "int32"
+        },
+        "writer": {
+          "id": "machine_1",
+          "kind": "machine"
+        }
+      }
+    ]
+  }
 }

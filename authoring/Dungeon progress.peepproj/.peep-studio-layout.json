@@ -3,32 +3,7 @@
   "scenes": {
     "main": {
       "nodes": {},
-      "paths": {},
-      "worldDraft": {
-        "value": {
-          "map": {
-            "asset": "",
-            "backgrounds": [
-              0,
-              0
-            ],
-            "collision": 0,
-            "objects": 0
-          },
-          "player": {
-            "objectId": "player_1",
-            "entityId": 1,
-            "name": "Player",
-            "artwork": "",
-            "owner": "new",
-            "x": 32,
-            "y": 128,
-            "facing": 3,
-            "follow": false
-          }
-        },
-        "problem": "Add a map to continue Player setup. Your Player settings are retained."
-      }
+      "paths": {}
     }
   }
 }
