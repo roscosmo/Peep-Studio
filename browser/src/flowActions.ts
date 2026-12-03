@@ -18,7 +18,7 @@ export const flowRoute=(s:Scene,d:FlowDefinition)=>uses(s,d.flowchart_id)[0]?.ro
 export const actionCatalog=[
  ['send_input','Send event to found object','both'],['send_event','Send event','both'],['emit_output','Send behaviour output','behavior'],
  ['set_variable','Change variable','scene'],['property.set','Set property','behavior'],['property.add','Add to property','behavior'],
- ['facing.set','Set Facing','behavior'],['destination.move','Move to checked cell','both'],
+ ['facing.set','Set Facing','both'],['destination.move','Move to checked cell','both'],
  ['play_sfx','Play SFX','both'],['object.play_effect','Shake / Invert','both'],['object.play_clip','Play one-shot animation','both'],['object.cancel_clip','Cancel one-shot animation','both'],
  ['object.set_position','Set position','scene'],['object.move_by','Move by','scene'],['object.set_visibility','Show / hide object','both'],
  ['object.set_frame','Set object artwork','both'],['object.clear_frame','Restore object artwork','both'],['object.set_inversion','Set inversion','both'],
@@ -43,7 +43,7 @@ export function newFlowAction(kind:string):FlowAction{
 export function resolveFlowAction(a:FlowAction,d:FlowDefinition,s?:Scene):FlowAction{
  const args={...actionData(d).actionBindings,...(s?uses(s,d.flowchart_id)[0]?.call.arguments as object:{})};
  const resolve=(v:any):any=>Array.isArray(v)?v.map(resolve):v&&typeof v==='object'?typeof v.parameter_ref==='string'?(v.member?String(args[v.parameter_ref])+'.'+v.member:args[v.parameter_ref]??v):Object.fromEntries(Object.entries(v).map(([k,x])=>[k,resolve(x)])):v;
- const result=resolve(a);if(result.binding&&typeof result.binding==='object'&&!result.binding.parameter_ref){Object.assign(result,result.binding);delete result.binding;}
+ const result=resolve(a);if(result.kind==='facing.set'){const ref=result.facing_ref??result.reference_ref;if(ref!==undefined){result.property_ref=ref;delete result.facing_ref;delete result.reference_ref;}}if(result.binding&&typeof result.binding==='object'&&!result.binding.parameter_ref){Object.assign(result,result.binding);delete result.binding;}
  if(result.kind?.startsWith('world.'))for(const [field,actor,axis] of [['reference_ref','actor_ref','axis'],['source_ref','source_actor_ref','source_axis']]){const ref=result[field];if(typeof ref==='string'&&/\.[xy]$/.test(ref)){result[actor]=ref.slice(0,-2);result[axis]=ref.slice(-1);}}
  return result;
 }
@@ -97,9 +97,15 @@ export function setFlowAction(doc:DocumentResult,s:Scene,d:FlowDefinition,id:str
    }
    data.actionBindings![p.parameter_id]=actual;out[field]={parameter_ref:p.parameter_id,...(member?{member}:{})};
   };
-  if(a.kind.startsWith('property.')||a.kind==='facing.set'){
-   if(route)advance(a.kind==='facing.set'?facingWriteCommands(scene,route.route_id,{property_ref:a.property_ref}):bindProperty(scene,route.route_id,a.property_ref));
-   bind('property_ref','property',a.property_ref,a.kind==='facing.set'?'int32':typeof a.value==='boolean'?'bool':'int32');
+  if(a.kind==='facing.set'){
+   if(route)advance(facingWriteCommands(scene,route.route_id,b?{property_ref:a.property_ref}:{reference_ref:a.property_ref}));
+   delete out.property_ref;
+   if(isOrdinaryFlow(copy))out[b?'property_ref':'reference_ref']=a.property_ref;
+   else if(b)bind('property_ref','property',a.property_ref,'int32');
+   else bind('facing_ref','facing',a.property_ref);
+  }else if(a.kind.startsWith('property.')){
+   if(route)advance(bindProperty(scene,route.route_id,a.property_ref));
+   bind('property_ref','property',a.property_ref,typeof a.value==='boolean'?'bool':'int32');
   }else if(a.kind==='set_variable'){
    const variable=[...(doc.document.project.package_variables??[]).map(v=>({...v,scope:'package'})),...((scene.variables??[]) as any[]).map(v=>({...v,scope:'scene'}))].find(v=>v.variable_id===a.variable_ref&&v.scope===(a.variable_scope??'package'));
    bind('binding','variable',{variable_scope:a.variable_scope??'package',variable_ref:a.variable_ref},variable?.value_type??'int32');delete out.variable_ref;delete out.variable_scope;if(a.operation==='reset')delete out.value;
@@ -148,6 +154,7 @@ export function claimFlowActionWrites(s:Scene,d:FlowDefinition,routeId:string):C
   const a=resolveFlowAction(source,d,s);
   const conflict=(test:(m:typeof owner)=>boolean)=>{const other=graph.machines.find(m=>m.machine_id!==owner.machine_id&&test(m));if(other)throw Error(`${other.display_name} already controls this property. Its ownership has been preserved.`);};
   if(a.kind.startsWith('visibility.')&&!extra.some(c=>c.kind==='scene.map.attach')){const map=mapBinding(s);if(!map)throw Error('Attach a map before using map visibility.');if(!(map as any).visibility)extra.push({kind:'scene.map.attach',scene_id:s.scene_id,map:{...map,visibility:{}}});}
+  if(a.kind==='facing.set')for(const c of facingWriteCommands({...s,machine_logic:graph},routeId,{reference_ref:a.property_ref}))if(c.kind==='scene.machines.set')graph.world_references=(c.machine_logic as Scene['machine_logic']).world_references;
   if(a.kind==='set_variable'){
    const w={scope:a.variable_scope,variable_ref:a.variable_ref};conflict(m=>(m.variable_writes as any[]).some(v=>v.scope===w.scope&&v.variable_ref===w.variable_ref));
    if(!(owner.variable_writes as any[]).some(v=>v.scope===w.scope&&v.variable_ref===w.variable_ref))owner.variable_writes.push(w);

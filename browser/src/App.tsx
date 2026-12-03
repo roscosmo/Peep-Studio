@@ -1,3 +1,6 @@
+import {createWorkspaceMemory} from './workspacePreferences';
+import {removeActionPlacement} from './stagedActions';
+import {withTransitionJoins,prepareTransitionJoins,recordTransitionJoinPublication} from './transitionJoins';
 import {captureMovementCommands} from './movementEditing';
 import {WorkspaceMemoryContext,type WorkspaceMemory} from './workspaceMemory';
 import {StateInputControls} from './StateInputControls';
@@ -24,7 +27,7 @@ import {StagedActionInspector} from './StagedActionInspector';
 import {flowActions,resolveFlowAction} from './flowActions';
 import {removeFlowNode} from './flowGraph';
 import {flowTransition} from './flowRoutes';
-import {disconnectStateTransition,stateTransition} from './stateTransitions';
+import {disconnectKeepingActions,stateTransition} from './stateTransitions';
 import {StateTransitionProperties} from './StateTransitionProperties';
 import {reconnectFlowWire} from './flowWireGestures';
 import {updateFlowDefinition} from './flowAuthoring';
@@ -377,7 +380,7 @@ export default function App() {
   const [selectedMap, setSelectedMap] = useState("");
   const mapMemory = useRef<MapMemory>({});
   const file = useRef<HTMLInputElement>(null);
-  const workspaceMemory=useMemo<WorkspaceMemory>(()=>new Map(),[root]);
+  const workspaceMemory=useMemo<WorkspaceMemory>(()=>{let storage:Storage|undefined;try{storage=window.localStorage;}catch{}return createWorkspaceMemory(doc?.document.project.project_id??'',storage);},[root,doc?.document.project.project_id]);
   const workspaceVisits=useMemo(()=>new Map<string,{selection:Selection;sceneId:string}>(),[root]);
   function resumeWorkspace(value:typeof workspace){
     if(value===workspace)return;
@@ -546,8 +549,8 @@ export default function App() {
     await edit((s,d)=>{const value=journal.current.layout.logicWorkspaces?.[sceneId]?.actions?.[id]?.value;if(!value)throw Error('This staged action no longer exists.');insertion=insertStagedAction(s,journal.current.layout,target,value,undefined,d);return insertion.commands;},()=>{if(insertion)selected(insertion.selection);},(l,result)=>{const next=cloneLayout(l);delete next.logicWorkspaces?.[sceneId]?.actions?.[id];return insertion!.layout(next,result);});publishLayout();
   }
   async function dropAttachedAction(origin:ActionOrigin,point:{x:number;y:number},target?:ActionTarget){
-    let insertion:ReturnType<typeof insertStagedAction>|undefined,draftId='';
-    await edit((s,d)=>{const route=s.machine_logic.routes.find(r=>r.route_id===origin.routeId),action=route&&moveActions(route).find(a=>a.nodeId===origin.nodeId&&a.index===origin.index)?.action;if(!action)throw Error('This action no longer exists.');if(target){insertion=insertStagedAction(s,journal.current.layout,target,action,origin,d);return insertion.commands;}return removeMoveAction(s,origin.routeId,origin.nodeId,origin.index);},()=>{if(insertion)selected(insertion.selection);else selected({kind:'stagedAction',id:draftId});},(l,result)=>{if(insertion)return insertion.layout(l,result);const original=withActionDrafts(behaviorScene(workspaceScene(current.current!.document.scenes.find(s=>s.scene_id===sceneId)!,journal.current.layout.logicWorkspaces?.[sceneId],current.current!.document.project.flowchart_definitions)),journal.current.layout).machine_logic.routes.find(r=>r.route_id===origin.routeId)!;const value=moveActions(original).find(a=>a.nodeId===origin.nodeId&&a.index===origin.index)!.action;const placed=placeStagedAction(l,sceneId,{x:point.x-15,y:point.y-15},value);draftId=placed.id;return placed.layout;});publishLayout();
+    let insertion:ReturnType<typeof insertStagedAction>|undefined,draftId='',detached:Record<string,unknown>={},beforeRemoval:Scene|undefined;
+    await edit((s,d)=>{const route=s.machine_logic.routes.find(r=>r.route_id===origin.routeId),action=route&&moveActions(route).find(a=>a.nodeId===origin.nodeId&&a.index===origin.index)?.action;if(!action)throw Error('This action no longer exists.');detached=structuredClone(action);beforeRemoval=s;if(target){insertion=insertStagedAction(s,journal.current.layout,target,action,origin,d);return insertion.commands;}return removeMoveAction(s,origin.routeId,origin.nodeId,origin.index);},()=>{if(insertion)selected(insertion.selection);else selected({kind:'stagedAction',id:draftId});},(l,result)=>{if(insertion)return insertion.layout(l,result);const placed=placeStagedAction(removeActionPlacement(l,beforeRemoval!,origin),sceneId,{x:point.x-15,y:point.y-15},detached);draftId=placed.id;return placed.layout;});publishLayout();
   }
   async function dropFlowAction(alias:string,nodeId:string,point:{x:number;y:number},target?:ActionTarget){
     if(target?.flow?.alias===alias&&current.current){const source=current.current.document.scenes.find(s=>s.scene_id===sceneId),view=source&&behaviorScene(workspaceScene(source,journal.current.layout.logicWorkspaces?.[sceneId],current.current.document.project.flowchart_definitions)),def=view&&definitionFor(current.current,view,alias);if(def&&sameFlowActionSlot(def,nodeId,target.flow.source,target.flow.port)){move('flow',alias+'.node.'+nodeId,{x:target.flow.point.x-20,y:target.flow.point.y-24});return;}}
@@ -795,7 +798,7 @@ export default function App() {
   const rawScene =
     doc?.document.scenes.find((s) => s.scene_id === sceneId) ??
     doc?.document.scenes[0];
-  const scene = useMemo(()=>{const shown=displayDoc?.document.scenes.find(s=>s.scene_id===rawScene?.scene_id);return shown?withActionDrafts(shown,layout):undefined;},[displayDoc,rawScene?.scene_id,layout]);
+  const scene = useMemo(()=>{const shown=displayDoc?.document.scenes.find(s=>s.scene_id===rawScene?.scene_id);return shown?withTransitionJoins(withActionDrafts(shown,layout),layout):undefined;},[displayDoc,rawScene?.scene_id,layout]);
   const layerSettings=layersFor(layout,sceneId);
   const activeLogicLayer=layerSettings.layers.some(l=>l.id===activeLogicLayers[sceneId])?activeLogicLayers[sceneId]:'base';
   function selectLogicLayer(id:string){setMultiSelectTriggers(false);setActiveLogicLayers(v=>({...v,[sceneId]:id}));setTool('select');setTriggerState(null);setFocusConnection(null);if(!['state','machine','entry','sceneExit','scene'].includes(selection.kind))selected({kind:'scene',id:sceneId});}
@@ -841,7 +844,9 @@ export default function App() {
       );
       if(!source)throw Error('Choose or create a Scene before editing its logic.');
       const latest=workspaceScene(source,journal.current.layout.logicWorkspaces?.[source.scene_id],document.document.project.flowchart_definitions);
-      const drafted=extractActionDrafts(latest,build(withActionDrafts(behaviorScene(latest),journal.current.layout),workspaceDocument(document,journal.current.layout.logicWorkspaces)),journal.current.layout);
+      const joinView=withTransitionJoins(withActionDrafts(behaviorScene(latest),journal.current.layout),journal.current.layout);
+      const joined=prepareTransitionJoins(joinView,journal.current.layout,build(joinView,workspaceDocument(document,journal.current.layout.logicWorkspaces)));
+      const drafted=extractActionDrafts(latest,joined.commands,joined.layout);
       const naming=synchronizeObjectNames(document,cleanUnusedCells(document,latest,translateBehaviorCommands(latest,drafted.commands)),drafted.layout.objectNameModes);
       const workspaceEdit=prepareWorkspaceBindings(source,document,planWorkspaceEdit(source,journal.current.layout.logicWorkspaces?.[source.scene_id],cleanFlowEndpointCommands(naming.commands)));
       drafted.layout={...drafted.layout,objectNameModes:naming.modes};
@@ -860,7 +865,8 @@ export default function App() {
       };
       try{
         await submit(commands);
-        if(layoutChange)nextLayout=layoutChange(nextLayout,workspaceDocument(result,nextLayout.logicWorkspaces));
+        if(steps&&joined.layout!==journal.current.layout){const published=withActionDrafts(behaviorScene(workspaceScene(result.document.scenes.find(s=>s.scene_id===sceneId)!,nextLayout.logicWorkspaces?.[sceneId],result.document.project.flowchart_definitions)),nextLayout);nextLayout=recordTransitionJoinPublication(published,nextLayout,drafted.actionRemap);}
+        if(layoutChange){const shown=workspaceDocument(result,nextLayout.logicWorkspaces);nextLayout=layoutChange(nextLayout,{...shown,document:{...shown.document,scenes:shown.document.scenes.map(s=>withTransitionJoins(s,nextLayout))}});}
         let ready=readyGoToDrafts(result.document.scenes.find(s=>s.scene_id===source.scene_id)!,nextLayout);
         while(ready.length){
           const [id,draft]=ready[0],beforeScene=result.document.scenes.find(s=>s.scene_id===source.scene_id)!,ids=new Set(sceneExits(beforeScene).map(e=>e.scene_exit_id));
@@ -1135,6 +1141,8 @@ export default function App() {
       setBuildFailure(null);
       setStatus("Building game…");
       try {
+        const unattached=Object.values(journal.current.layout.logicWorkspaces??{}).reduce((count,workspace)=>count+Object.keys(workspace.actions??{}).length+Object.values(workspace.flowNodes??{}).reduce((total,flow)=>total+flow.nodes.filter(node=>node.kind==='actions'||node.kind==='send_input').length,0),0);
+        if(unattached)throw Error(`${unattached} unattached ${unattached===1?'action is':'actions are'} not part of the game. Connect ${unattached===1?'it':'them'} to a transition or delete ${unattached===1?'it':'them'} before building.`);
         const artifact = await buildGame(runtime.current!, revision);
         downloadGame(artifact.bytes, name);
         setStatus(`Game downloaded · ${artifact.bytes.length.toLocaleString()} bytes · revision ${revision}`);
@@ -1358,8 +1366,13 @@ export default function App() {
     }
     if (!scene) return;
     if(selection.kind==='stagedAction'){changeWorkspaceAction(selection.id,null);selected({kind:'scene',id:scene.scene_id});return;}
-    if (selection.kind === "flow" && selection.edgeId)
-      edit((s,d)=>{const definition=definitionFor(d,s,selection.id),edge=definition&&flowTransition(definition,selection.edgeId!);if(!definition||!edge)throw Error('This transition is no longer connected.');return updateFlowDefinition(s,selection.id,reconnectFlowWire(definition,edge.source,edge.port,null));},()=>selected({kind:'flow',id:selection.id}));
+    if (selection.kind === "flow" && selection.edgeId){
+      const positions:Record<string,{x:number;y:number}>={};
+      const flowElement=globalThis.document.querySelector(`.react-flow__node[data-id="${CSS.escape('f:'+selection.id)}"]`);
+      flowElement?.querySelectorAll<SVGElement>('[data-flow-node]').forEach(item=>{const transform=item.parentElement?.getAttribute('transform')?.match(/^translate\(\s*([-\d.e]+)[ ,]+([-\d.e]+)\s*\)$/i),id=item.getAttribute('data-flow-node');if(id&&transform)positions[id]={x:Number(transform[1]),y:Number(transform[2])};});
+      let detached:string[]=[];
+      edit((s,d)=>{const definition=definitionFor(d,s,selection.id),edge=definition&&flowTransition(definition,selection.edgeId!);if(!definition||!edge)throw Error('This transition is no longer connected.');detached=edge.actions;return updateFlowDefinition(s,selection.id,reconnectFlowWire(definition,edge.source,edge.port,null));},()=>selected({kind:'flow',id:selection.id}),l=>{if(!detached.length)return l;const next=cloneLayout(l),flows=next.scenes[scene.scene_id].flows??={};for(const id of detached)if(positions[id])flows[selection.id+'.node.'+id]=positions[id];return next;});
+    }
     else if (selection.kind === "flow")
       edit(
         (s,d) => {const definition=definitionFor(d,s,selection.id);return selection.nodeId&&definition?.nodes.some(n=>n.node_id===selection.nodeId)?updateFlowDefinition(s,selection.id,removeFlowNode(definition,selection.nodeId)):removePlacement(s, selection.id);},
@@ -1387,6 +1400,7 @@ export default function App() {
             selection.index ?? 0,
           ),
         () => selected({ kind: "route", id: selection.id }),
+        l=>removeActionPlacement(l,scene,{routeId:selection.id,nodeId:selection.nodeId!,index:selection.index??0}),
       );
     else if (selection.kind === "state")
       edit(
@@ -1412,7 +1426,11 @@ export default function App() {
       );
     else if (selection.kind === 'route' && selection.edgeId){
       let pending:ReturnType<typeof stateTransition>;
-      edit(s=>{pending=stateTransition(s,selection.edgeId!);return disconnectStateTransition(s,selection.edgeId!);},()=>selected({kind:'route',id:selection.id}),l=>{if(pending?.kind!=='pending'||!pending.source.startsWith('f:')&&pending.route.from_states.length>1)return l;const next=cloneLayout(l),draft=next.goToDrafts?.[scene.scene_id]?.[pending.target.node_id];if(draft)draft.connections=draft.connections?.filter(w=>w.routeId!==pending!.route.route_id||(w.output??'out')!==pending!.output);return next;});
+      let detached:ReturnType<typeof disconnectKeepingActions>['actions']=[];
+      const edgeId=selection.edgeId,positions=new Map<string,{x:number;y:number}>();
+      const path=globalThis.document.querySelector<SVGPathElement>(`.react-flow__edge[data-id="${CSS.escape(edgeId)}"] .react-flow__edge-path`),matrix=path?.getScreenCTM();
+      if(matrix)globalThis.document.querySelectorAll<HTMLElement>(`[data-action-edge="${CSS.escape(edgeId)}"]`).forEach(item=>{const button=item.querySelector('button');if(!button)return;const box=button.getBoundingClientRect(),point=new DOMPoint(box.x+box.width/2,box.y+box.height/2).matrixTransform(matrix.inverse());positions.set(`${item.dataset.executionNode}:${item.dataset.executionAction}`,{x:point.x-15,y:point.y-15});});
+      edit(s=>{const plan=disconnectKeepingActions(s,edgeId);pending=plan.edge;detached=plan.actions;for(const action of detached)if(!positions.has(`${action.nodeId}:${action.index}`))throw Error('The transition actions could not be located on the canvas. Select the line and try again.');return plan.commands;},()=>selected({kind:'route',id:selection.id}),l=>{let next=l;for(const action of detached)next=placeStagedAction(next,scene.scene_id,positions.get(`${action.nodeId}:${action.index}`)!,action.action).layout;if(pending?.kind!=='pending'||!pending.source.startsWith('f:')&&pending.route.from_states.length>1)return next;next=cloneLayout(next);const draft=next.goToDrafts?.[scene.scene_id]?.[pending.target.node_id];if(draft)draft.connections=draft.connections?.filter(w=>w.routeId!==pending!.route.route_id||(w.output??'out')!==pending!.output);return next;});
     }
     else if (selection.kind === "route")
       edit(
@@ -1683,37 +1701,37 @@ export default function App() {
               <>
                 {displayDoc!.document.scenes.map((s) => (
                   <div key={s.scene_id} onDragOver={e=>{if(e.dataTransfer.types.includes("application/x-peep-map")){e.preventDefault();e.dataTransfer.dropEffect="link";}}} onDrop={e=>{const id=e.dataTransfer.getData("application/x-peep-map");if(id){e.preventDefault();attachSceneMap(s.scene_id,id);}}}>
-                    <HierarchyBranch label={s.display_name} selected={selection.kind==='scene'&&selection.id===s.scene_id} onSelect={()=>{setSceneId(s.scene_id);selected({kind:'scene',id:s.scene_id});}}>
+                    <HierarchyBranch icon={<img className="tree-studio-icon" src={`${import.meta.env.BASE_URL}tool-icons/scene.png`} alt=""/>} label={s.display_name} selected={selection.kind==='scene'&&selection.id===s.scene_id} onSelect={()=>{setSceneId(s.scene_id);selected({kind:'scene',id:s.scene_id});}}>
                     {mapBinding(s) && <button className="tree-state" draggable onDragStart={e=>e.dataTransfer.setData("application/x-peep-map",mapBinding(s)!.asset_ref)} onClick={()=>selected({kind:"map",id:mapBinding(s)!.asset_ref})} onDoubleClick={()=>{setSelectedMap(mapBinding(s)!.asset_ref);switchWorkspace("map");}}>
                       <img className="tree-map-icon" src={studioIcon("maps")} alt=""/>{layout.mapNames?.[mapBinding(s)!.asset_ref]??mapBinding(s)!.asset_ref}
                     </button>}
                     {mapBinding(s)&&<button className={`tree-state ${selection.kind==="camera"&&selection.id===s.scene_id?"tree-selected":""}`} onClick={()=>{setSceneId(s.scene_id);setSelectedMap(mapBinding(s)!.asset_ref);selected({kind:"camera",id:s.scene_id});}} onDoubleClick={()=>switchWorkspace("map")}><img className="tree-map-icon" src={`${import.meta.env.BASE_URL}tool-icons/camera.png`} alt=""/>Camera</button>}
                     {s.scene_id === scene?.scene_id &&
                       (s.machine_logic?.machines ?? []).map((m) => (
-                        <HierarchyBranch key={m.machine_id} label={m.display_name} icon={<Workflow size={15}/>} selected={selection.kind==='machine'&&selection.id===m.machine_id} onSelect={()=>selected({kind:'machine',id:m.machine_id})}>
+                        <HierarchyBranch key={root+":"+s.scene_id+":"+m.machine_id} defaultOpen={false} label={m.display_name} icon={<img className="tree-studio-icon" src={`${import.meta.env.BASE_URL}tool-icons/machine.png`} alt=""/>} selected={selection.kind==='machine'&&selection.id===m.machine_id} onSelect={()=>selected({kind:'machine',id:m.machine_id})}>
                           {m.states.map((id) => (
                             <button
                               className={`tree-state ${selection.kind === "state" && selection.id === id ? "tree-selected" : ""}`}
                               key={id}
                               onClick={() => selected({ kind: "state", id })}
                             >
-                              <Square size={12} />
+                              <img className="tree-studio-icon" src={`${import.meta.env.BASE_URL}tool-icons/state.png`} alt=""/>
                               {s.states.find((st) => st.state_id === id)
                                 ?.display_name ?? id}
                             </button>
                           ))}
-                          {flowHierarchy(doc,s,layout).filter(f=>f.machineIds.includes(m.machine_id)).map(f=><button key={`flow:${f.id}`} className={`tree-state ${selection.kind==='flow'&&selection.id===f.id?'tree-selected':''}`} onClick={()=>selected({kind:'flow',id:f.id})}><GitBranch size={14}/>{definitionFor(doc,s,f.id)?.display_name??"Missing flowchart"}</button>)}
+                          {flowHierarchy(doc,s,layout).filter(f=>f.machineIds.includes(m.machine_id)).map(f=><button key={`flow:${f.id}`} className={`tree-state ${selection.kind==='flow'&&selection.id===f.id?'tree-selected':''}`} onClick={()=>selected({kind:'flow',id:f.id})}><img className="tree-studio-icon" src={`${import.meta.env.BASE_URL}tool-icons/flow.png`} alt=""/>{definitionFor(doc,s,f.id)?.display_name??"Missing flowchart"}</button>)}
                         </HierarchyBranch>
                       ))}
                     {s.scene_id===scene?.scene_id&&(s.states.some(st=>!s.machine_logic.machines.some(m=>m.states.includes(st.state_id)))||flowHierarchy(doc,s,layout).some(f=>!f.machineIds.length)||Object.values(layout.goToDrafts?.[s.scene_id]??{}).some(d=>!d.machineId)||Object.keys(layout.logicWorkspaces?.[s.scene_id]?.actions??{}).length>0)&&<HierarchyBranch label="Staged">
-                      {s.states.filter(st=>!s.machine_logic.machines.some(m=>m.states.includes(st.state_id))).map(st=><button key={st.state_id} className={`tree-state ${selection.kind==='state'&&selection.id===st.state_id?'tree-selected':''}`} onClick={()=>selected({kind:'state',id:st.state_id})}><Square size={12}/>{st.display_name}</button>)}
-                      {flowHierarchy(doc,s,layout).filter(f=>!f.machineIds.length).map(f=><button key={`flow:${f.id}`} className={`tree-state ${selection.kind==='flow'&&selection.id===f.id?'tree-selected':''}`} onClick={()=>selected({kind:'flow',id:f.id})}><GitBranch size={14}/>{definitionFor(doc,s,f.id)?.display_name??"Missing flowchart"}</button>)}
-                      {Object.entries(layout.logicWorkspaces?.[s.scene_id]?.actions??{}).map(([id,d])=><button key={id} className={`tree-state ${selection.kind==='stagedAction'&&selection.id===id?'tree-selected':''}`} onClick={()=>selected({kind:'stagedAction',id})}><Diamond size={14}/>{moveLabel(d.value,s)}</button>)}
-                      {Object.entries(layout.goToDrafts?.[s.scene_id]??{}).filter(([,d])=>!d.machineId).map(([id,d])=><button key={id} className={`tree-state ${selection.kind==='sceneExit'&&selection.id===id?'tree-selected':''}`} onClick={()=>selected({kind:'sceneExit',id})}>{d.name}</button>)}
+                      {s.states.filter(st=>!s.machine_logic.machines.some(m=>m.states.includes(st.state_id))).map(st=><button key={st.state_id} className={`tree-state ${selection.kind==='state'&&selection.id===st.state_id?'tree-selected':''}`} onClick={()=>selected({kind:'state',id:st.state_id})}><img className="tree-studio-icon" src={`${import.meta.env.BASE_URL}tool-icons/state.png`} alt=""/>{st.display_name}</button>)}
+                      {flowHierarchy(doc,s,layout).filter(f=>!f.machineIds.length).map(f=><button key={`flow:${f.id}`} className={`tree-state ${selection.kind==='flow'&&selection.id===f.id?'tree-selected':''}`} onClick={()=>selected({kind:'flow',id:f.id})}><img className="tree-studio-icon" src={`${import.meta.env.BASE_URL}tool-icons/flow.png`} alt=""/>{definitionFor(doc,s,f.id)?.display_name??"Missing flowchart"}</button>)}
+                      {Object.entries(layout.logicWorkspaces?.[s.scene_id]?.actions??{}).map(([id,d])=><button key={id} className={`tree-state ${selection.kind==='stagedAction'&&selection.id===id?'tree-selected':''}`} onClick={()=>selected({kind:'stagedAction',id})}><img className="tree-studio-icon" src={`${import.meta.env.BASE_URL}tool-icons/action.png`} alt=""/>{moveLabel(d.value,s)}</button>)}
+                      {Object.entries(layout.goToDrafts?.[s.scene_id]??{}).filter(([,d])=>!d.machineId).map(([id,d])=><button key={id} className={`tree-state ${selection.kind==='sceneExit'&&selection.id===id?'tree-selected':''}`} onClick={()=>selected({kind:'sceneExit',id})}><img className="tree-studio-icon" src={`${import.meta.env.BASE_URL}tool-icons/exit.png`} alt=""/>{d.name}</button>)}
                     </HierarchyBranch>}
                 {s.scene_id===scene?.scene_id && (
-                  <HierarchyBranch label="Objects">
-                    {gridEntities(scene).map(o=><button draggable={!busy} onDragStart={e=>objectDrag(e,scene.scene_id,o.entity_id)} key={o.entity_id} className={selection.kind==='mapObject'&&selection.id===o.entity_id?'tree-selected':''} onClick={()=>selected({kind:'mapObject',id:o.entity_id})} onDoubleClick={()=>{setSelectedMap(mapBinding(scene)?.asset_ref??'');switchWorkspace('map');}}><Box size={14}/>{o.display_name}</button>)}
+                  <HierarchyBranch icon={<img className="tree-studio-icon" src={`${import.meta.env.BASE_URL}tool-icons/object.png`} alt=""/>} label="Objects">
+                    {gridEntities(scene).map(o=><button draggable={!busy} onDragStart={e=>objectDrag(e,scene.scene_id,o.entity_id)} key={o.entity_id} className={selection.kind==='mapObject'&&selection.id===o.entity_id?'tree-selected':''} onClick={()=>selected({kind:'mapObject',id:o.entity_id})} onDoubleClick={()=>{setSelectedMap(mapBinding(scene)?.asset_ref??'');switchWorkspace('map');}}><img className="tree-studio-icon" src={`${import.meta.env.BASE_URL}tool-icons/object.png`} alt=""/>{o.display_name}</button>)}
                     {(scene.objects ?? []).filter(o=>!objectEntity(scene,o.object_id)).map((o) => (
                       <button
                         key={o.object_id}
@@ -1727,7 +1745,7 @@ export default function App() {
                           selected({ kind: "object", id: o.object_id })
                         }
                       >
-                        <Box size={14} />
+                        <img className="tree-studio-icon" src={`${import.meta.env.BASE_URL}tool-icons/object.png`} alt=""/>
                         {objectName(doc!,s.scene_id,o,layout.objectNameModes)}
                       </button>
                     ))}
@@ -1741,7 +1759,7 @@ export default function App() {
                   {(doc.document.map_assets??[]).filter(m=>!doc.document.scenes.some(s=>mapBinding(s)?.asset_ref===m.asset_id)).map(m=><button key={m.asset_id} draggable onDragStart={e=>e.dataTransfer.setData("application/x-peep-map",m.asset_id)} onClick={()=>selected({kind:"map",id:m.asset_id})} onDoubleClick={()=>{setSelectedMap(m.asset_id);switchWorkspace("map");}}><img className="tree-map-icon" src={studioIcon("maps")} alt=""/>{layout.mapNames?.[m.asset_id]??m.asset_id}</button>)}
                 </HierarchyBranch>}
 
-                <HierarchyBranch label="Variables" actions={<button className={selection.kind==='newVariable'?'tree-selected':''} aria-label="Add variable" title="Add variable" disabled={busy||!newModel} onClick={()=>selected({kind:'newVariable',id:''})}><Plus size={14}/></button>}>
+                <HierarchyBranch icon={<img className="tree-studio-icon" src={`${import.meta.env.BASE_URL}tool-icons/variables.png`} alt=""/>} label="Variables" actions={<button className={selection.kind==='newVariable'?'tree-selected':''} aria-label="Add variable" title="Add variable" disabled={busy||!newModel} onClick={()=>selected({kind:'newVariable',id:''})}><Plus size={14}/></button>}>
                   {(doc.document.project.package_variables??[]).map(v=><button key={v.variable_id} className={selection.kind==='variable'&&selection.id===v.variable_id?'tree-selected':''} onClick={()=>selected({kind:'variable',id:v.variable_id})}><span>{v.value_type==='bool'?'◉':'#'}</span>{v.variable_id}</button>)}
                 </HierarchyBranch>
 
@@ -2020,7 +2038,7 @@ export default function App() {
                   publishLayout();
                   setStatus("Layout edited · not saved");
                 }}
-                positionWire={(edgeId, route)=>{journal.current.record("layout",setWireRoute(journal.current.layout,scene.scene_id,edgeId,route));publishLayout();}}
+                positionWire={(edgeId, route, fractions)=>{let next=setWireRoute(journal.current.layout,scene.scene_id,edgeId,route);if(fractions)next=setActionPositions(next,scene.scene_id,edgeId,fractions);journal.current.record("layout",next);publishLayout();}}
                 positionActions={async (edgeId, fractions, from, routeId) => {
                   const drop=from===undefined?{to:-1,fractions}:actionDrop(fractions,from);
                   const to=drop.to;
@@ -2034,17 +2052,10 @@ export default function App() {
                     publishLayout();
                   }
                 }}
-                pinEntry={(edgeId, target, port, order) => {
+                pinEntry={(edgeId, target, port, order, placement) => {
                   journal.current.record(
                     "layout",
-                    setArrowPlacement(
-                      journal.current.layout,
-                      scene.scene_id,
-                      edgeId,
-                      target,
-                      port,
-                      order,
-                    ),
+                    (()=>{let value=setArrowPlacement(journal.current.layout,scene.scene_id,edgeId,target,port,order);if(placement){value=setWireRoute(value,scene.scene_id,edgeId,placement.wire);value=setActionPositions(value,scene.scene_id,edgeId,placement.fractions);}return value;})(),
                   );
                   publishLayout();
                   setStatus("Layout edited · not saved");
@@ -2253,7 +2264,7 @@ export default function App() {
         >
           {workspace==='logic'&&<div className="debug-inspector-tabs" role="group" aria-label="Inspector view"><button aria-label="Authoring properties" aria-pressed={!debugInspector} onClick={()=>setDebugInspector(false)}>Properties</button><button aria-label="Debug values" aria-pressed={debugInspector} onClick={()=>setDebugInspector(true)}>Debug</button></div>}
           {workspace==='logic'&&!debugInspector&&triggerPicks(selection).length>0&&<div className="trigger-selection-mode"><button aria-label="Select multiple triggers" aria-pressed={multiSelectTriggers} onClick={()=>setMultiSelectTriggers(v=>!v)}>Select multiple</button><small>Shift/Ctrl-click to add or remove triggers.</small></div>}
-          {workspace==='logic'&&!debugInspector&&scene&&selection.kind==='route'&&route&&<label>Trigger layer<select aria-label="Trigger layer" disabled={busy||updating>0} value={routeLayer(layout,sceneId,route.route_id)} onChange={e=>{const id=e.target.value;journal.current.record('layout',moveTriggerLayer(journal.current.layout,sceneId,route.route_id,id,scene));publishLayout();setActiveLogicLayers(v=>({...v,[sceneId]:id}));}}>{layerSettings.layers.map(l=><option key={l.id} value={l.id}>{l.name}</option>)}</select></label>}
+          {workspace==='logic'&&!debugInspector&&scene&&selection.kind==='route'&&route&&!layout.transitionJoins?.[sceneId]?.joins[route.route_id]&&<label>Trigger layer<select aria-label="Trigger layer" disabled={busy||updating>0} value={routeLayer(layout,sceneId,route.route_id)} onChange={e=>{const id=e.target.value;journal.current.record('layout',moveTriggerLayer(journal.current.layout,sceneId,route.route_id,id,scene));publishLayout();setActiveLogicLayers(v=>({...v,[sceneId]:id}));}}>{layerSettings.layers.map(l=><option key={l.id} value={l.id}>{l.name}</option>)}</select></label>}
           {workspace==='logic'&&debugInspector&&doc?<><EmulatorClock inputPending={!!host.current?.clockInputPending} preview={preview} running={isRunning||!!host.current?.pauseNextArmed} busy={busy} apply={value=>void perform(async()=>{setPreview(await host.current!.setLocalTime(value));lastTick.current=performance.now();setStatus(value?'Emulator clock set · paused':'Emulator clock unavailable · paused');})}/><DebugInputInjection disabled={busy||isRunning||!!host.current?.pauseNextArmed||!preview?.debugger||!!preview.debugger.next||!!host.current?.clockInputPending} scene={doc.document.scenes.find(s=>s.scene_id===preview?.scene?.scene_id)??scene!} inject={(source,event)=>void perform(async()=>{setPreview(await host.current!.debug({command:'input',logical_source:source,event_kind:event,...(preview?.scope_input?{focus_generation:preview.scope_input.generation}:{})}));})}/><DebugInspector document={doc} preview={preview}/></>:workspace==='scene' ? (
             placementTool!=='select' ? <div ref={setPlacementInspector} className="placement-inspector-content"/> : placementArtwork ? artworkInspector : null
           ) : workspace==='scenes'&&selection.kind!=='variable'&&selection.kind!=='newVariable'?<div ref={setOverviewInspector}/>:workspace==='logic'&&tool==='exit'&&doc?<NewSceneExitProperties busy={busy} createScene={createDestinationScene} doc={doc} sceneId={sceneId} value={exitDraft} change={setExitDraft}/>:selection.kind==='group'&&scene?<GameplayGroupInspector scene={scene} id={selection.id} busy={busy} edit={edit} selectObject={id=>selected({kind:"mapObject",id})}/>:selection.kind==="camera"&&workspace!=="map"&&scene?<CameraInspector scene={scene} busy={busy} edit={make=>edit(make)} openMap={()=>{setSelectedMap(mapBinding(scene)?.asset_ref??"");switchWorkspace("map");}}/>:selection.kind==='variable'||selection.kind==='newVariable' ? (()=>{

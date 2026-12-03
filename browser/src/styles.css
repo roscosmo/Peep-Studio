@@ -1525,7 +1525,7 @@ small {
 .map-object {position:absolute;padding:0;border:1px dashed #5c8273;border-radius:0;background:#dbe6e180;z-index:2;min-width:0;min-height:0;cursor:move;touch-action:none;overflow:visible;}
 .map-object img {display:block;width:100%;height:100%;image-rendering:pixelated;pointer-events:none;}
 .map-object span {font-size:10px;pointer-events:none;}
-.map-object.selected {outline:2px solid #1689bd;outline-offset:1px;}
+.map-object.selected {outline:3px solid #42c7ff;outline-offset:2px;box-shadow:0 0 0 5px #14211b;z-index:3;}
 .map-object-properties {border:0;padding:0;min-width:0;}
 
 .placement-tool-properties {border:0; padding:0; min-width:0;}
@@ -2178,6 +2178,7 @@ html body .wire-arrow-hit:focus-visible {background:transparent;border:0;box-sha
 .map-grid-controls > button,
 .sheet-toolbar[aria-label="Sprite display"] button {min-width:48px;min-height:48px;padding:5px;flex-shrink:0;}
 .map-layer-controls > div > button:first-child {min-height:48px;display:inline-flex;align-items:center;gap:8px;padding:5px 9px;}
+.palette button img[src$="state.png"],
 .palette button img[src$="machine.png"],
 .palette button img[src$="action.png"],
 .palette button img[src$="flow.png"],
@@ -2202,8 +2203,8 @@ html body .wire-arrow-hit:focus-visible {background:transparent;border:0;box-sha
 .map-options .map-layer-controls > div > button:first-child {display:flex;align-items:center;justify-content:center;flex:1;min-width:0;width:50px;height:54px;min-height:0;padding:3px;border:0;background:transparent;}
 .map-options .map-grid-settings > summary {box-sizing:border-box;min-width:24px;width:24px;min-height:54px;height:54px;border:0;border-left:1px solid var(--line);border-radius:0 6px 6px 0;}
 .map-options .map-layer-controls > div > button:last-child {width:24px;min-width:24px;padding:3px;}
-.map-options .view-tool-grid {width:46px;height:36px;}
-.map-options .view-tool-camera {width:44px;height:44px;}
+.map-options .view-tool-grid {width:54px;height:44px;}
+.map-options .view-tool-camera {width:38px;height:38px;}
 
 /* Live map stays visibly active in both themes, including hover. */
 .map-options > button[aria-label="Live map"][aria-pressed="true"] {
@@ -2212,3 +2213,39 @@ html body .wire-arrow-hit:focus-visible {background:transparent;border:0;box-sha
 [data-theme="dark"] .map-options > button[aria-label="Live map"][aria-pressed="true"] {
   background:#35624e;border-color:#83d5af;box-shadow:inset 0 0 0 1px #83d5af;
 }
+
+.transition-junction { width:16px; height:16px; border-radius:50%; background:var(--graph-route); border:2px solid var(--graph-machine-canvas); box-sizing:border-box; }
+.transition-junction .react-flow__handle { width:6px !important; height:6px !important; min-width:0; min-height:0; opacity:0; pointer-events:none; }
+.transition-junction .transition-junction-output {width:var(--junction-center-size) !important;height:var(--junction-center-size) !important;border:0 !important;background:transparent !important;opacity:1;pointer-events:all;cursor:crosshair;z-index:3;}
+.junction-move-ring {position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border:2px solid transparent;border-radius:50%;box-sizing:border-box;cursor:move;z-index:1;}
+.junction-move-ring:hover {border-color:#2685c0;}
+html body .junction-direction {position:absolute;left:50%;top:50%;width:20px;height:20px;min-width:0;min-height:0;padding:0;border:0;border-radius:50%;background:var(--graph-machine-canvas);color:var(--graph-route);font-size:14px;line-height:20px;cursor:grab;touch-action:none;z-index:4;}
+html body .junction-direction:hover {box-shadow:0 0 0 2px #2685c0;}
+
+/* Editor overlays are independent of runtime artwork visibility. */
+.map-object {border:0;}
+.map-object .map-object-bounds {position:absolute;inset:0;border-style:dashed;box-sizing:border-box;pointer-events:none;}
+.map-object .map-object-bounds.empty {background:repeating-linear-gradient(135deg,transparent 0 6px,#00cfff30 6px 8px);}
+.map-object .map-object-label {position:absolute;left:0;bottom:100%;padding:2px 4px;background:var(--panel);color:var(--text);border:1px solid var(--line);white-space:nowrap;line-height:1.2;pointer-events:none;}
+.object-view-settings label:has(input[type="checkbox"]) {display:flex;align-items:center;gap:8px;}
+.object-view-settings input[type="checkbox"] {width:16px;height:16px;min-height:0;margin:0;flex:none;}
+
+.map-layer-controls > div:has(.object-view-settings) {overflow:visible;}
+
+.hierarchy .tree-studio-icon,.hierarchy .tree-map-icon {width:26px;height:26px;object-fit:contain;image-rendering:auto;flex-shrink:0;}
+
+/* Match the action diamond's blue selection ring across Logic nodes. */
+.state-card.selected,.flow-expanded.flow-edit-selected {outline:4px solid #2685c0;outline-offset:4px;}
+.flow-card.selected > .canvas-surface > .canvas-surface-selection {stroke:#2685c0;stroke-width:4;}
+
+.wire-action small {border:1px solid #5c8372;}
+[data-theme="dark"] .wire-action small {border-color:#93aa9c;}
+
+.graph-data-label {pointer-events:auto;cursor:grab;touch-action:none;}
+.graph-data-label:active {cursor:grabbing;}
+
+@keyframes graph-selected-flow {to {stroke-dashoffset:var(--route-dash-length, -13px);}}
+[data-graph-jump] [data-graph-selected="true"] {animation:graph-selected-flow 1s linear infinite;}
+
+.transition-junction:hover,.transition-junction[data-junction-selected="true"] {outline:3px solid #2685c0;outline-offset:4px;}
+.transition-junction[data-junction-merge="true"] {outline:3px solid #2685c0;outline-offset:5px;box-shadow:0 0 0 3px var(--graph-machine-canvas);}

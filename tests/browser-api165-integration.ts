@@ -7,7 +7,7 @@ export async function api165Integration(){
  const runtime=new BrowserRuntime(),host=new PreviewHost(runtime),checks:string[]=[];
  const check=(value:unknown,message:string)=>{if(!value)throw Error(message);checks.push(message);};
  try{
-  const hello=await runtime.initialize();check(hello.service_api_version===166,'Loaded API166 worker');
+  const hello=await runtime.initialize();check(hello.service_api_version===168,'Loaded API168 worker');
   const {root}=await runtime.transport<{root:string}>('project.allocate');
   let doc=await runtime.rpc<DocumentResult>('project.create',{path:root,execution_semantics:'terminal_order_v1'});
   const apply=async(commands:unknown[])=>doc=await runtime.rpc<DocumentResult>('project.apply_commands',{project_revision:doc.project_revision,commands});

@@ -9,7 +9,8 @@
   box-shadow: 0 4px 10px #37403b14;
 }
 .peep-state.selected {
-  box-shadow: 0 0 0 3px #175f8a;
+  outline: 4px solid #2685c0;
+  outline-offset: 4px;
 }
 .peep-state.runtime-active {
   background: #b9e8c4;
@@ -17,9 +18,9 @@
   box-shadow: 0 0 0 3px #2f9e446b;
 }
 .peep-state.runtime-active.selected {
-  box-shadow:
-    0 0 0 3px #2f9e44,
-    0 0 0 6px #175f8a;
+  box-shadow: 0 0 0 3px #2f9e446b;
+  outline: 4px solid #2685c0;
+  outline-offset: 4px;
 }
 .peep-state-name {
   position: absolute;

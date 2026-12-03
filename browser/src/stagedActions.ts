@@ -39,7 +39,7 @@ export function insertStagedAction(scene:Scene,layout:Layout,target:ActionTarget
   const id=nextId('action',copy.nodes.map(n=>n.node_id));copy.nodes.push({node_id:id,kind:'actions',actions:[],next});const wired=wireFlow(copy,source,port,id);
   let staged=structuredClone(scene);const before:Command[]=[];if(origin){before.push(...removeMoveAction(staged,origin.routeId,origin.nodeId,origin.index));for(const c of before)if(c.kind==='scene.response.set'){const r=c.route as Route;staged.machine_logic.routes=staged.machine_logic.routes.map(old=>old.route_id===r.route_id?r:old);}}
   const commands=updateFlowDefinition(staged,alias,wired);for(const c of commands)if(c.kind==='scene.machines.set')staged.machine_logic=c.machine_logic as Scene['machine_logic'];
-  return {commands:[...before,...commands,...setFlowAction(doc,staged,wired,id,0,(()=>{const action={...value} as FlowAction;delete action._studioDraft;if(action.kind==='studio.unconfigured')action.kind='unconfigured';return action;})())],selection:{kind:'flow' as const,id:alias,nodeId:id},layout:(current:Layout,_result:DocumentResult)=>{const next=cloneLayout(current);next.scenes[scene.scene_id]??={machines:{},states:{}};(next.scenes[scene.scene_id].flows??={})[alias+'.node.'+id]={x:Math.max(0,point.x-20),y:Math.max(40,point.y-24)};return next;}};
+  return {commands:[...before,...commands,...setFlowAction(doc,staged,wired,id,0,(()=>{const action={...value} as FlowAction;delete action._studioDraft;if(action.kind==='studio.unconfigured')action.kind='unconfigured';return action;})())],selection:{kind:'flow' as const,id:alias,nodeId:id},layout:(current:Layout,_result:DocumentResult)=>{const next=cloneLayout(origin?removeActionPlacement(current,scene,origin):current);next.scenes[scene.scene_id]??={machines:{},states:{}};(next.scenes[scene.scene_id].flows??={})[alias+'.node.'+id]={x:Math.max(0,point.x-20),y:Math.max(40,point.y-24)};return next;}};
  }
  if(value.kind==='unconfigured')value={...value,kind:'studio.unconfigured',_studioDraft:true};
  const routeId=target.edgeId.split(':')[1],phase=actionPhaseForEdge(target.edgeId),route=scene.machine_logic.routes.find(r=>r.route_id===routeId);
@@ -56,4 +56,18 @@ export function insertStagedAction(scene:Scene,layout:Layout,target:ActionTarget
  const added=addMoveAction(staged,routeId,insertion.index,phase);use(added.commands);
  use(updateMoveAction(staged,routeId,added.id,added.index,value as MoveAction));
  return {commands,selection:{kind:'action' as const,id:routeId,nodeId:added.id,index:added.index},layout:(current:Layout,result:DocumentResult)=>{let next=current;if(origin?.edgeId){const original=scene.machine_logic.routes.find(r=>r.route_id===origin.routeId)!,actions=moveActions(original,actionPhaseForEdge(origin.edgeId)),at=actions.findIndex(a=>a.nodeId===origin.nodeId&&a.index===origin.index);if(at>=0)for(const state of original.from_states){const key=actionEdgeForSource(origin.edgeId,state),values=actionFractions(current.scenes[scene.scene_id]?.actionPositions?.[key],actions.length).filter((_,i)=>i!==at);next=setActionPositions(next,scene.scene_id,key,values);}}return placeInsertedAction(next,result.document.scenes.find(s=>s.scene_id===scene.scene_id)!,routeId,target.edgeId,insertion.index,insertion.positions,beforeCount);}};
+}
+
+/** Remove only the deleted diamond's slot; never redistribute its neighbours. */
+export function removeActionPlacement(layout:Layout,scene:Scene,origin:ActionOrigin):Layout{
+ const route=scene.machine_logic.routes.find(r=>r.route_id===origin.routeId);if(!route)return layout;
+ const keys=new Set(Object.keys(layout.scenes[scene.scene_id]?.actionPositions??{}).filter(k=>k.split(':')[1]===origin.routeId));
+ for(const state of route.from_states)for(const kind of ['route','blocked','flow-in','check','scene-ending'])keys.add(`${kind}:${route.route_id}:${state}`);
+ for(const kind of ['when_true','when_false'])keys.add(`${kind}:${route.route_id}`);
+ for(const n of route.response?.nodes??[])if(n.kind==='call')for(const output of Object.keys(n.continuations as object))keys.add(`output:${route.route_id}:${output}`);
+ let next=layout;
+ for(const key of keys){const actions=moveActions(route,actionPhaseForEdge(key)),index=actions.findIndex(a=>a.nodeId===origin.nodeId&&a.index===origin.index);if(index<0)continue;
+  next=setActionPositions(next,scene.scene_id,key,actionFractions(layout.scenes[scene.scene_id]?.actionPositions?.[key],actions.length).filter((_,i)=>i!==index));
+ }
+ return next;
 }

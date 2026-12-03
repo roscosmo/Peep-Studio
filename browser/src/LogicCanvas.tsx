@@ -1,3 +1,5 @@
+import {useWorkspaceState} from './workspaceMemory';
+import {joinTransitionCommand,junctionMergeMode} from './transitionJoins';
 import {continuationNext,retargetContinuation} from './continuations';
 import {unusedLayerMachines} from './layerMachines';
 import {stateInputRoutes,inputRouteVisible} from './inputVisibility';
@@ -7,7 +9,7 @@ import {layersFor,routeLayer,controlLayer} from './logicLayers';
 import {useLiveCallback} from './useLiveCallback';
 import {cloneLayout} from './layout';
 import {ExecutionMarker} from './ExecutionMarker';
-import {flowOutputPath,pathRoute,responsePath,stateTransition} from './stateTransitions';
+import {disconnectStateTransition,flowOutputPath,pathRoute,responsePath,stateTransition} from './stateTransitions';
 import {diagnostics} from './diagnostics';
 import {flowDataEdges,flowReceivedData,routeAvailableData,dataCueText,dataCueDescription,type FlowDatum} from './flowData';
 import {GRAPH_DASH,GRAPH_ROUTE_WIDTH,GRAPH_STRAIGHTEN_SNAP_PX} from './graphVisuals';
@@ -41,7 +43,7 @@ import {gridEntities} from "./gridAuthoring";
 import {activeBehaviorState,behaviorSelection,connectBehaviorBranch,addBehaviorCheck,setBehaviorMove} from './behaviorAuthoring';
 import {flowHierarchy} from "./hierarchy";
 import {incomingArrow,type EntrySocket} from "./graphArrowGeometry";
-import {renderedRoute,compactPoints,routePoints,moveSection,insertBend,type WireLayout,type WireEndpointBounds} from "./transitionRouting";
+import {endpointAfterActions,manualRoutePoints,moveSectionDirect,junctionApproach,junctionDirection,junctionVector,orientJunctionOutput,positionJunctionInput,hasRouteLoop,renderedRoute,compactPoints,routePoints,moveSection,insertBend,type WireLayout,type WireEndpointBounds} from "./transitionRouting";
 import {machineNodeDimensions} from "./machineBounds";
 import {actionFractions,actionDrag,actionDragDrop} from "./layout";
 import {TransitionActionIcon} from "./TransitionActionIcon";
@@ -264,6 +266,17 @@ export function BehaviorDecisionNode({id,data,selected}:NodeProps<CanvasNode>){
  </FlowCardView>;
  return <div className={`flow-card behavior-decision ${selected?'selected':''}`}><CanvasSurface/><strong>{String(data.label)}</strong><button className="behavior-check nodrag nopan" onClick={()=> (data.editCheck as ()=>void)()}><CanvasSurface radius={8}/><span>{String(data.checkLabel)}</span></button><Handle type="target" position={Position.Left} id="in" {...socket('in')}/><Handle type="source" position={Position.Right} id="clear" style={{top:'40%'}} {...socket('clear')}/><Handle type="source" position={Position.Right} id="blocked" style={{top:'80%'}} {...socket('blocked')}/><span style={{position:'absolute',right:12,top:'34%'}}>{String(data.foundLabel??"Clear")}</span><span style={{position:'absolute',right:12,top:'74%'}}>{String(data.missingLabel??"Blocked")}</span></div>;}
 
+function TransitionJoinNode({id,data,selected}:NodeProps<CanvasNode>){
+ const update=useUpdateNodeInternals(),{zoom}=useViewport(),direction=(data.direction??'right') as Side,scale=Math.max(1,Math.min(3,.8/zoom)),vector=junctionVector(direction),angle={right:0,bottom:90,left:180,top:-90}[direction],side=direction==='right'?Position.Right:direction==='left'?Position.Left:direction==='top'?Position.Top:Position.Bottom;useEffect(()=>update(id),[id,update,direction]);
+ return <div className="transition-junction" data-transition-join={id.slice(2)} data-junction-direction={direction} data-junction-selected={selected||undefined} data-junction-merge={data.mergeTarget||undefined}>
+  <div className="junction-move-ring nodrag nopan" data-junction-move={id.slice(2)} title="Drag to move junction" style={{width:32*scale,height:32*scale}} onPointerDown={data.startDrag as React.PointerEventHandler<HTMLDivElement>}/>
+  <Handle type="target" position={Position.Left} id="in" aria-label="Join transitions here"/>
+  <Handle type="source" position={side} id={String(data.routeId)} aria-label="Shared continuation"/>
+  <Handle type="source" position={side} id={'junction-output:'+String(data.routeId)} className="transition-junction-output" data-junction-output={id.slice(2)} title="Drag from the centre to connect" aria-label="Drag from the centre to connect" style={{left:'50%',top:'50%',right:'auto',bottom:'auto','--junction-center-size':`${16*scale}px`,transform:'translate(-50%, -50%)'} as React.CSSProperties} isConnectable={!!data.connectable}/>
+  <button type="button" className="junction-direction nodrag nopan" data-junction-outgoing-arrow={id.slice(2)} data-junction-direction-handle={id.slice(2)} title="Drag to change outgoing direction" aria-label="Drag to change outgoing direction" style={{transform:`translate(-50%, -50%) translate(${vector.x*29*scale}px, ${vector.y*29*scale}px) rotate(${angle}deg) scale(${scale})`}} onPointerDown={data.startDirection as React.PointerEventHandler<HTMLButtonElement>}>▶</button>
+ </div>;
+}
+
 function StagedActionNode({data,selected}:NodeProps<CanvasNode>){
  const scale=Number(data.scale??1),cleanup=useRef<()=>void>(()=>{}),flow=useReactFlow();useEffect(()=>()=>cleanup.current(),[]);
  const select=()=> (data.selectAction as ()=>void)();
@@ -283,6 +296,7 @@ function StagedActionNode({data,selected}:NodeProps<CanvasNode>){
 }
 const nodeTypes = {
   stagedAction:StagedActionNode,
+  transitionJoin: TransitionJoinNode,
   machine: MachineNode,
   state: StateNode,
   entry: EntryNode,
@@ -290,22 +304,26 @@ const nodeTypes = {
   behaviorDecision: BehaviorDecisionNode,
   sceneExit: SceneExitNode,
 };
+type EndpointPlacement={wire:WireLayout;fractions:number[]};
+type JunctionOutputSnapshot={edgeId:string;controls:Point[];actions:Point[]};
 type ActionEdgeData = {
   dataValues?:FlowDatum[];
+  hovered?:boolean;hoverLabel?:(inside:boolean)=>void;labelOffset?:Point;commitLabel?:(offset:Point)=>void;
   actions: { kind: string; label: string; selected: boolean; select: () => void;routeId?:string;nodeId?:string;index?:number }[];
   fractions?: number[];
   dropAction?:(index:number,point:Point,target?:ActionTarget)=>void|Promise<void>;
   previewAction?:(point:Point)=>ActionPathHit|null;
   commitPositions: (fractions: number[], draggedIndex?: number) => void | Promise<void>;
   wire?:WireLayout;
-  commitWire:(wire:WireLayout|null)=>void;
+  commitWire:(wire:WireLayout|null,fractions?:number[])=>void;
   editable:boolean;
   active:boolean;
   peers:string[];
   socket?:EntrySocket;
   otherTips?:Point[];
   selectWire:()=>void;
-  moveArrow?:(point:Point)=>void;
+  moveArrow?:(point:Point,placement?:EndpointPlacement)=>void;
+  cancelArrow?:()=>void;
   previewArrow?:(point:Point)=>Point;
   self: boolean;
   bounds?: Bounds;
@@ -313,21 +331,41 @@ type ActionEdgeData = {
   machineId?: string;
   obstacles?:SceneFlowObstacle[];
   endpointBounds?:WireEndpointBounds;
+  junctionTarget?:boolean;junctionSource?:boolean;junctionStationary?:boolean;junctionAxis?:'x'|'y';junctionAnchored?:boolean;junctionIndex?:number;junctionCount?:number;junctionReserved?:Point;junctionSourceDirection?:Side;junctionTargetDirection?:Side;junctionAssignedSide?:Side;junctionLane?:number;junctionSourceAnchors?:JunctionOutputSnapshot;joinPreviewPoint?:Point;
 };
 function ActionEdge(props: EdgeProps<Edge<ActionEdgeData>>) {
   const { sourceX: sx, sourceY: sy, targetX: tx, targetY: ty, data } = props;
   const [wireDraft,setWireDraft]=useState<Point[]|null>(null);
+  const [wireDraftFractions,setWireDraftFractions]=useState<number[]|null>(null);
   const [arrowDrag,setArrowDrag]=useState<Point|null>(null);
   const [arrowHover,setArrowHover]=useState(false);
+  const [arrowAnchors,setArrowAnchors]=useState<{controls:Point[];actions:Point[]}|null>(null);
   const arrow=incomingArrow(data?.socket??{center:{x:tx,y:ty},width:8,height:8},props.targetPosition as Side,data?.peers??[props.id],props.id,data?.otherTips);
-  const source={x:sx,y:sy},target=arrow.routeTarget;
+  const source={x:sx,y:sy},target=data?.junctionTarget?{x:tx+8,y:ty}:arrow.routeTarget;
   const obstacleKey=JSON.stringify(data?.obstacles);
   const planned=useMemo(()=>data?.obstacles?planSceneFlowRoutes([{id:props.id,sourceNode:props.source,targetNode:props.target,source,target,sourceSide:props.sourcePosition as Side,targetSide:props.targetPosition as Side}],data.obstacles)[props.id]?.route.controlPoints:undefined,[sx,sy,target.x,target.y,props.sourcePosition,props.targetPosition,obstacleKey]);
-  const rawControls=wireDraft??(data?.wire?routePoints(source,target,props.sourcePosition as Side,props.targetPosition as Side,data.wire,data.endpointBounds):data?.self&&data.bounds?loopPoints(source,target,props.sourcePosition as Side,props.targetPosition as Side,data.bounds,60+(data.lane??0)*24):planned??routePoints(source,target,props.sourcePosition as Side,props.targetPosition as Side));
-  const rendered=renderedRoute(rawControls,props.targetPosition as Side);
+  const preserved=data?.junctionStationary&&data?.wire&&!data.wire.manualJunctionInput?(()=>{const dx=source.x-data.wire!.source.x,dy=source.y-data.wire!.source.y;const prefix=[source,...data.wire!.points.map(p=>({x:p.x+dx,y:p.y+dy}))],last=prefix.at(-1)!;const end={x:tx+8,y:ty};if(Math.abs(last.x-end.x)>.01&&Math.abs(last.y-end.y)>.01)prefix.push(data.junctionAxis==='y'?{x:last.x,y:end.y}:{x:end.x,y:last.y});return [...prefix,end];})():undefined;
+  const rawControls=wireDraft??preserved??(data?.wire?manualRoutePoints(source,target,data.junctionSource?{...data.wire,source}:data.wire):data?.self&&data.bounds?loopPoints(source,target,props.sourcePosition as Side,props.targetPosition as Side,data.bounds,60+(data.lane??0)*24):planned??routePoints(source,target,props.sourcePosition as Side,props.targetPosition as Side));
+  const joinControls=(data?.junctionTarget||data?.junctionSource)&&!wireDraft&&(!data?.wire||!data.wire.manualJunctionInput&&!data?.junctionStationary&&!data?.junctionAnchored&&hasRouteLoop(rawControls))?(()=>{const a=source,b=data.junctionTarget?{x:tx+8,y:ty}:target;if(data.junctionTarget)return junctionApproach(a,b,data.junctionIndex??0,data.junctionCount??1,props.sourcePosition as Side,data.junctionAxis);if(Math.abs(a.y-b.y)<1||Math.abs(a.x-b.x)<1)return [a,b];const x=(a.x+b.x)/2;return [a,{x,y:a.y},{x,y:b.y},b];})():undefined;
+  const orientationKey=JSON.stringify([data?.junctionSource,data?.junctionSourceDirection,data?.junctionSourceAnchors,joinControls,rawControls,source,data?.fractions,data?.actions.length,props.targetPosition,!!wireDraft,!!arrowDrag]);
+  const oriented=useMemo(()=>{if(!data?.junctionSource||!data.junctionSourceDirection||wireDraft||arrowDrag)return null;const base=data.junctionSourceAnchors?.controls??joinControls??rawControls,a=source,b=base[1],vector=junctionVector(data.junctionSourceDirection);if(!a||!b)return null;const dx=b.x-a.x,dy=b.y-a.y;if(!data.junctionSourceAnchors&&Math.abs(dx*vector.y-dy*vector.x)<.01&&dx*vector.x+dy*vector.y>0)return null;
+    const oldPath=globalThis.document.createElementNS('http://www.w3.org/2000/svg','path');oldPath.setAttribute('d',renderedRoute(base,props.targetPosition as Side).path);const oldLength=oldPath.getTotalLength(),actions=data.junctionSourceAnchors?.actions??actionFractions(data.fractions,data.actions.length).map(f=>{const p=oldPath.getPointAtLength(oldLength*f);return {x:p.x,y:p.y};}),route=orientJunctionOutput(base,actions,a,data.junctionSourceDirection);if(!route)return null;
+    const nextPath=globalThis.document.createElementNS('http://www.w3.org/2000/svg','path');nextPath.setAttribute('d',renderedRoute(route,props.targetPosition as Side).path);const length=nextPath.getTotalLength(),fractions=actions.map(p=>{let best=Infinity,at=0;for(let i=0;i<=400;i++){const q=nextPath.getPointAtLength(length*i/400),d=Math.hypot(q.x-p.x,q.y-p.y);if(d<best){best=d;at=i/400;}}return at;});return {route,fractions};},[orientationKey]);
+  const separationKey=JSON.stringify([data?.junctionTarget,data?.wire?.manualJunctionInput,data?.junctionAssignedSide,data?.junctionLane,data?.junctionSource,oriented,joinControls,rawControls,data?.fractions,data?.actions.length,props.targetPosition,!!wireDraft,!!arrowDrag]);
+  const separated=useMemo(()=>{if(!data?.junctionTarget||data.wire?.manualJunctionInput||!data.junctionAssignedSide||wireDraft||arrowDrag)return null;const base=oriented?.route??joinControls??rawControls,end=base.at(-1),prior=base.at(-2),lane=data.junctionLane??0;if(!end||!prior||!lane&&junctionDirection(prior.x-end.x,prior.y-end.y)===data.junctionAssignedSide)return null;
+    const oldPath=globalThis.document.createElementNS('http://www.w3.org/2000/svg','path');oldPath.setAttribute('d',renderedRoute(base,props.targetPosition as Side).path);const oldLength=oldPath.getTotalLength(),oldFractions=oriented?.fractions??actionFractions(data.fractions,data.actions.length),actions=oldFractions.map(f=>{const p=oldPath.getPointAtLength(oldLength*f);return {x:p.x,y:p.y};}),anchors=actions.length?[...actions].reverse():data.junctionSource?[base[1]]:[],reverse=orientJunctionOutput([...base].reverse(),anchors,end,data.junctionAssignedSide,lane);if(!reverse)return null;
+    const route=reverse.reverse();
+    const nextPath=globalThis.document.createElementNS('http://www.w3.org/2000/svg','path');nextPath.setAttribute('d',renderedRoute(route,props.targetPosition as Side).path);const length=nextPath.getTotalLength(),fractions=actions.map(a=>{let best=Infinity,at=0;for(let i=0;i<=400;i++){const p=nextPath.getPointAtLength(length*i/400),d=Math.hypot(p.x-a.x,p.y-a.y);if(d<best){best=d;at=i/400;}}return at;});return {route,fractions};},[separationKey]);
+  const previewControls=arrowDrag?(()=>{if(arrowAnchors?.actions.length)return endpointAfterActions(arrowAnchors.controls,arrowAnchors.actions.at(-1)!,arrowDrag);const dx=arrowDrag.x-source.x,dy=arrowDrag.y-source.y;
+    // Keep an approaching branch visibly separate when its endpoints align.
+    if(Math.abs(dy)<16&&Math.abs(dx)>32){const side=props.sourcePosition==='top'?-1:1,y=source.y+side*28;return [source,{x:source.x+dx*.25,y:source.y},{x:source.x+dx*.25,y},{x:source.x+dx*.75,y},{x:source.x+dx*.75,y:arrowDrag.y},arrowDrag];}
+    if(Math.abs(dx)<16&&Math.abs(dy)>32){const x=source.x+28;return [source,{x:source.x,y:source.y+dy*.25},{x,y:source.y+dy*.25},{x,y:source.y+dy*.75},{x:arrowDrag.x,y:source.y+dy*.75},arrowDrag];}
+    const x=(source.x+arrowDrag.x)/2;return [source,{x,y:source.y},{x,y:arrowDrag.y},arrowDrag];})():undefined;
+  const rendered=renderedRoute(previewControls??separated?.route??oriented?.route??joinControls??rawControls,props.targetPosition as Side);
   const controls=rendered.controlPoints;
-  const path=rendered.path+arrow.leadPath;
-  const saveWire=(points:Point[])=>data?.commitWire({source,points:compactPoints(points.slice(1,-1))});
+  const currentControls=useRef(controls);currentControls.current=controls;
+  const path=rendered.path+(data?.junctionTarget||arrowDrag?"":arrow.leadPath);
+  const saveWire=(points:Point[],fractions?:number[])=>data?.commitWire({source,points:compactPoints(points.slice(1,-1)),...(data.junctionTarget?{manualJunctionInput:true}:{})},fractions);
   const ref = useRef<SVGPathElement>(null);
   const {screenToFlowPosition,getZoom} = useReactFlow();
   const [draft, setDraft] = useState<number[] | null>(null);
@@ -337,7 +375,7 @@ function ActionEdge(props: EdgeProps<Edge<ActionEdgeData>>) {
   const actions = pendingActions ?? data?.actions ?? [];
   const cleanup = useRef<(() => void) | null>(null);
   useEffect(() => () => cleanup.current?.(), []);
-  const fractions = draft ?? actionFractions(data?.fractions, data?.actions.length ?? 0);
+  const fractions = draft ?? wireDraftFractions ?? separated?.fractions ?? oriented?.fractions ?? actionFractions(data?.fractions, data?.actions.length ?? 0);
   const fractionKey = fractions.join(",");
   const orderNumber=(index:number)=>dropHint?.index===index?dropHint.order:index+1;
   function beginDrag(event: React.PointerEvent<HTMLButtonElement>, index: number) {
@@ -399,24 +437,29 @@ function ActionEdge(props: EdgeProps<Edge<ActionEdgeData>>) {
     // Capture on the stable canvas, since the original SVG section may change.
     const surface=event.currentTarget.closest<HTMLElement>('.react-flow');
     const pointerId=event.pointerId;
-    const start={x:pointerClient(event).x,y:pointerClient(event).y},original=controls.map(p=>({...p}));
-    let next=original,moved=false;
+    const start={x:pointerClient(event).x,y:pointerClient(event).y},startFlow=screenToFlowPosition(start),original=controls.map(p=>({...p}));
+    const geometry=ref.current,length=geometry?.getTotalLength()??0,originalActions=geometry?fractions.map(f=>{const p=geometry.getPointAtLength(length*f);return {x:p.x,y:p.y};}):[],endPoint=original.at(-1),previous=original.at(-2),originalSide=endPoint&&previous?junctionDirection(previous.x-endPoint.x,previous.y-endPoint.y):undefined;
+    let next=original,moved=false,nextFractions:number[]|undefined;
     const move=(e:PointerEvent)=>{
       if(e.pointerId!==pointerId)return;
       e.preventDefault();e.stopPropagation();
       if(!moved&&Math.hypot(e.clientX-start.x,e.clientY-start.y)<3)return;
       if(!moved)try{surface?.setPointerCapture(pointerId);}catch{/* Capture-phase listeners also cover browsers that decline pointer capture. */}
       moved=true;
-      next=moveSection(original,index,screenToFlowPosition({x:e.clientX,y:e.clientY}),props.sourcePosition as Side,props.targetPosition as Side,data.endpointBounds,GRAPH_STRAIGHTEN_SNAP_PX/getZoom());
+      const current=screenToFlowPosition({x:e.clientX,y:e.clientY}),nearJunction=!!data.junctionTarget&&!!endPoint&&Math.hypot(current.x-endPoint.x,current.y-endPoint.y)<70/getZoom()&&Math.hypot(current.x-endPoint.x,current.y-endPoint.y)>5/getZoom(),side=nearJunction?junctionDirection(current.x-endPoint!.x,current.y-endPoint!.y):undefined;
+      const adjusted=nearJunction&&side!==originalSide?positionJunctionInput(original,originalActions.length?originalActions:data.junctionSource?[original[1]]:[],current):null;
+      next=adjusted??moveSectionDirect(original,index,{x:current.x-startFlow.x,y:current.y-startFlow.y},GRAPH_STRAIGHTEN_SNAP_PX/getZoom());nextFractions=undefined;
+      if(adjusted&&originalActions.length){const path=globalThis.document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d',renderedRoute(next,props.targetPosition as Side).path);const total=path.getTotalLength();nextFractions=originalActions.map(action=>{let best=Infinity,at=0;for(let i=0;i<=600;i++){const p=path.getPointAtLength(total*i/600),distance=Math.hypot(p.x-action.x,p.y-action.y);if(distance<best){best=distance;at=i/600;}}return at;});}
+      setWireDraftFractions(nextFractions??null);
       setWireDraft(next);
     };
-    const cancel=()=>{cleanup.current?.();cleanup.current=null;setWireDraft(null);};
+    const cancel=()=>{cleanup.current?.();cleanup.current=null;setWireDraft(null);setWireDraftFractions(null);};
     const end=(e:PointerEvent)=>{
       if(e.pointerId!==pointerId)return;
       e.preventDefault();e.stopPropagation();
       cleanup.current?.();cleanup.current=null;
-      if(moved&&e.type!=="pointercancel")saveWire(next);
-      setWireDraft(null);
+      if(moved&&e.type!=="pointercancel")saveWire(next,nextFractions);
+      setWireDraft(null);setWireDraftFractions(null);
     };
     const key=(e:KeyboardEvent)=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();cancel();}};
     const lost=(e:PointerEvent)=>{if(e.pointerId===pointerId&&e.target===surface)cancel();};
@@ -441,12 +484,15 @@ function ActionEdge(props: EdgeProps<Edge<ActionEdgeData>>) {
   function dragArrow(event:React.PointerEvent){
     if(event.button!==0||!data?.editable||!data.moveArrow)return;
     event.preventDefault();event.stopPropagation();data.selectWire();const start={x:pointerClient(event).x,y:pointerClient(event).y};
+    const originalControls=controls.map(p=>({...p})),geometry=ref.current,originalActions=geometry?fractions.map(f=>{const p=geometry.getPointAtLength(geometry.getTotalLength()*f);return {x:p.x,y:p.y};}):[];setArrowAnchors({controls:originalControls,actions:originalActions});
     let moved=false;
     const move=(e:PointerEvent)=>{if(e.pointerId!==event.pointerId)return;e.preventDefault();if(!moved&&Math.hypot(e.clientX-start.x,e.clientY-start.y)<3)return;moved=true;const p=screenToFlowPosition({x:e.clientX,y:e.clientY});setArrowDrag(data.previewArrow?.(p)??p);};
-    const end=(e:PointerEvent)=>{if(e.pointerId!==event.pointerId)return;cleanup.current?.();cleanup.current=null;if(e.type!=="pointercancel"&&moved)data.moveArrow?.(screenToFlowPosition({x:e.clientX,y:e.clientY}));setArrowDrag(null);};
-    cleanup.current?.();window.addEventListener("pointermove",move,{passive:false});window.addEventListener("pointerup",end);window.addEventListener("pointercancel",end);cleanup.current=()=>{window.removeEventListener("pointermove",move);window.removeEventListener("pointerup",end);window.removeEventListener("pointercancel",end);};
+    const end=(e:PointerEvent)=>{if(e.pointerId!==event.pointerId)return;cleanup.current?.();cleanup.current=null;if(e.type!=="pointercancel"&&moved){const finalPoint=screenToFlowPosition({x:e.clientX,y:e.clientY}),endpoint=data.previewArrow?.(finalPoint)??finalPoint,route=originalActions.length?endpointAfterActions(originalControls,originalActions.at(-1)!,endpoint):currentControls.current;let adjusted=fractions;if(originalActions.length){const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d',renderedRoute(route,props.targetPosition as Side).path);const length=path.getTotalLength();adjusted=originalActions.map(a=>{let closest=Infinity,at=0;for(let i=0;i<=1000;i++){const q=path.getPointAtLength(length*i/1000),d=Math.hypot(q.x-a.x,q.y-a.y);if(d<closest){closest=d;at=i/1000;}}return at;});}data.moveArrow?.(finalPoint,{wire:{source,points:route.slice(1,-1)},fractions:adjusted});}setArrowDrag(null);setArrowAnchors(null);data.cancelArrow?.();};
+    const cancel=()=>{cleanup.current?.();cleanup.current=null;setArrowDrag(null);setArrowAnchors(null);data.cancelArrow?.();};const key=(e:KeyboardEvent)=>{if(e.key==="Escape"){e.preventDefault();e.stopPropagation();cancel();}};
+    cleanup.current?.();window.addEventListener("keydown",key,true);window.addEventListener("blur",cancel);window.addEventListener("pointermove",move,{passive:false});window.addEventListener("pointerup",end);window.addEventListener("pointercancel",end);cleanup.current=()=>{window.removeEventListener("keydown",key,true);window.removeEventListener("blur",cancel);window.removeEventListener("pointermove",move);window.removeEventListener("pointerup",end);window.removeEventListener("pointercancel",end);};
   }
   const [points, setPoints] = useNodesState<Node>([]);
+  const [labelDrag,setLabelDrag]=useState<Point|null>(null);
   const [cuePosition,setCuePosition]=useState<Point>({x:sx,y:sy});
   useLayoutEffect(() => {
     if (!ref.current) return;
@@ -454,34 +500,43 @@ function ActionEdge(props: EdgeProps<Edge<ActionEdgeData>>) {
     const cue=ref.current.getPointAtLength(length*.5);setCuePosition({x:cue.x,y:cue.y});
     setPoints(
       actions.map((_, i) => {
+        const fixed=arrowDrag&&arrowAnchors?.actions[i];if(fixed)return {id:String(i),position:fixed,data:{}};
         const p = ref.current!.getPointAtLength(
           length * fractions[i],
         );
         return { id: String(i), position: { x: p.x, y: p.y }, data: {} };
       }),
     );
-  }, [path, actions.length, fractionKey]);
+  }, [path, actions.length, fractionKey,arrowDrag,arrowAnchors]);
   // Transient action labels paint above the decorative layer. Including their
   // hover/selection bounds here would move a bridge merely by selecting an action.
+  const offset=labelDrag??data?.labelOffset??{x:0,y:0},labelPoint={x:cuePosition.x+offset.x,y:cuePosition.y+offset.y};
+  const dragLabel=(e:React.PointerEvent<HTMLSpanElement>)=>{if(e.button!==0||!data?.editable)return;e.preventDefault();e.stopPropagation();data.selectWire();const pointer=e.pointerId,start=screenToFlowPosition({x:e.clientX,y:e.clientY}),initial=offset;let last=initial;
+   const clear=()=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',end);window.removeEventListener('pointercancel',cancel);window.removeEventListener('keydown',key);};
+   const move=(v:PointerEvent)=>{if(v.pointerId!==pointer)return;const p=screenToFlowPosition({x:v.clientX,y:v.clientY});last={x:initial.x+p.x-start.x,y:initial.y+p.y-start.y};setLabelDrag(last);};
+   const end=(v:PointerEvent)=>{if(v.pointerId!==pointer)return;clear();setLabelDrag(null);data.commitLabel?.(last);};const cancel=()=>{clear();setLabelDrag(null);};const key=(v:KeyboardEvent)=>{if(v.key==='Escape')cancel();};
+   cleanup.current?.();cleanup.current=clear;window.addEventListener('pointermove',move);window.addEventListener('pointerup',end);window.addEventListener('pointercancel',cancel);window.addEventListener('keydown',key);
+  };
   const crossingAvoid=points.map(p=>({x:p.position.x-25,y:p.position.y-25,width:50,height:50}));
-  if(data?.dataValues?.length){const width=dataCueText(data.dataValues).length*6.5+36;crossingAvoid.push({x:cuePosition.x-width/2,y:cuePosition.y-33,width,height:25});}
+  if(data?.dataValues?.length&&(props.selected||arrowHover||data.hovered)){const width=dataCueText(data.dataValues).length*6.5+36;crossingAvoid.push({x:labelPoint.x-width/2,y:labelPoint.y-33,width,height:25});}
   usePaintedGraphRoute({id:props.id,path,points:controls,arrow:true,color:String(props.style?.stroke??'var(--graph-route)'),selected:!!props.selected,avoid:crossingAvoid});
   return (
     <>
       <GraphRoutePaint id={props.id} path={path} points={controls} color={String(props.style?.stroke??'var(--graph-route)')} selected={!!props.selected} arrow={false} jumps={false}/>
       <path className="react-flow__edge-interaction" d={path} fill="none" stroke="transparent" strokeWidth={20}/>
-      <path d={arrow.arrowPath} fill={String(props.style?.stroke??"#4c9ce5")} stroke={arrowHover?"#fff":undefined} strokeWidth={arrowHover?2:0} pointerEvents="none" />
-      {arrowDrag&&<g pointerEvents="none"><path d={`M ${arrow.tip.x} ${arrow.tip.y} L ${arrowDrag.x} ${arrowDrag.y}`} stroke="#4c9ce5" strokeDasharray="4 4"/><circle cx={arrowDrag.x} cy={arrowDrag.y} r={9} fill="none" stroke="#4c9ce5" strokeWidth={3}/></g>}
-      {data?.editable&&controls.slice(0,-1).map((a,index)=>{const b=controls[index+1];if(a.x===b.x&&a.y===b.y)return null;return <path key={index} d={`M ${a.x} ${a.y} L ${b.x} ${b.y}`} fill="none" stroke="transparent" strokeWidth={14} className="nodrag nopan wire-section-hit" style={{cursor:a.y===b.y?'ns-resize':'ew-resize'}} onPointerDown={e=>dragSection(e,index)} onDoubleClick={e=>{e.stopPropagation();saveWire(insertBend(controls,index,props.sourcePosition as Side,props.targetPosition as Side,data.endpointBounds));}}/>;})}
+      {!data?.junctionTarget&&!arrowDrag&&<path data-transition-tip="" d={arrow.arrowPath} fill={String(props.style?.stroke??"#4c9ce5")} stroke={arrowHover?"#fff":undefined} strokeWidth={arrowHover?2:0} pointerEvents="none" />}
+      {data?.editable&&controls.slice(0,-1).map((a,index)=>{const b=controls[index+1];if(a.x===b.x&&a.y===b.y)return null;return <path key={index} d={`M ${a.x} ${a.y} L ${b.x} ${b.y}`} fill="none" stroke="transparent" strokeWidth={14} data-wire-section={props.id} data-wire-section-index={index} className="nodrag nopan wire-section-hit" style={{cursor:a.y===b.y?'ns-resize':'ew-resize'}} onPointerDown={e=>dragSection(e,index)} onDoubleClick={e=>{e.stopPropagation();saveWire(insertBend(controls,index,props.sourcePosition as Side,props.targetPosition as Side,data.endpointBounds));}}/>;})}
       {/* Geometry only: inherited SVG hit testing would cover the rail grips. */}
       <path d={path} ref={ref} fill="none" stroke="none" pointerEvents="none" />
+      {data?.joinPreviewPoint&&<circle data-join-preview="" cx={data.joinPreviewPoint.x} cy={data.joinPreviewPoint.y} r={7} fill="var(--graph-route)" stroke="var(--graph-machine-canvas)" strokeWidth={2} pointerEvents="none"/>}
       {dropHint&&<circle cx={dropHint.x} cy={dropHint.y} r={25} fill="none" stroke="#248fce" strokeWidth={3} strokeDasharray="4 3" pointerEvents="none"/>}
       <EdgeLabelRenderer>
-        {!!data?.dataValues?.length&&<span data-route-data-cue={props.id} className="graph-data-label" title={dataCueDescription(data.dataValues)} style={{transform:`translate(-50%,-135%) translate(${cuePosition.x}px,${cuePosition.y}px)`}}>{dataCueText(data.dataValues)}</span>}
-        {data?.editable&&data.moveArrow&&<button className="wire-arrow-hit nodrag nopan" aria-label="Move arrow to another corner of this State" style={arrow.hitStyle} onPointerEnter={()=>setArrowHover(true)} onPointerLeave={()=>setArrowHover(false)} onPointerDown={dragArrow}/>}
+        {!!data?.dataValues?.length&&(props.selected||arrowHover||data.hovered)&&<span data-route-data-cue={props.id} className="graph-data-label nodrag nopan" onPointerEnter={()=>data.hoverLabel?.(true)} onPointerLeave={()=>data.hoverLabel?.(false)} onPointerDown={dragLabel} title={dataCueDescription(data.dataValues)} style={{transform:`translate(-50%,-135%) translate(${labelPoint.x}px,${labelPoint.y}px)`}}>{dataCueText(data.dataValues)}</span>}
+        {data?.editable&&data.moveArrow&&<button className="wire-arrow-hit nodrag nopan" data-transition-arrow={props.id} aria-label="Move transition arrow or join another line" style={arrow.hitStyle} onPointerEnter={()=>setArrowHover(true)} onPointerLeave={()=>setArrowHover(false)} onPointerDown={dragArrow}/>}
         {actions.map((a, i) => (
           <div
             key={i}
+            data-action-edge={props.id}
             data-execution-route={a.routeId}
             data-execution-node={a.nodeId}
             data-execution-action={a.index}
@@ -526,6 +581,7 @@ type NodeBuildInputs=Pick<Parameters<typeof LogicCanvas>[0],'document'|'scene'|'
 };
 function buildLogicCanvasNodes({document,scene,tool,selection,preview,paused,setTool,select,addTrigger,placeWorkspaceAction,dropWorkspaceAction,dropFlowAction,apply,layout,move,busy,positionWire,resize,openDestination,positions,contentBounds,editable,flow,movingAction,latestCanvas,resizing,setNodes,setDropFlow,setActionPreview,previewAction}:NodeBuildInputs):CanvasNode[]{
     const next: CanvasNode[] = [];
+    for(const [id,j]of Object.entries(layout.transitionJoins?.[scene.scene_id]?.joins??{}))next.push({id:"s:"+id,type:"transitionJoin",position:j.position,draggable:false,selected:selection.kind==='route'&&selection.id===id,data:{routeId:id,label:"Shared transition"},style:{width:16,height:16},zIndex:11000});
     const addStateNode=(id:string,machineId?:string,left=0,top=0)=>{
         const state = scene.states.find((s) => s.state_id === id);
         if (!state) return;
@@ -738,14 +794,14 @@ export function LogicCanvas({
   addAction: (routeId: string, placement?:{edgeId:string;fraction:number}) => void;
   layout: Layout;
   positionActions: (edgeId: string, fractions: number[], draggedIndex?: number, routeId?: string) => void | Promise<void>;
-  positionWire:(edgeId:string,wire:WireLayout|null)=>void;
+  positionWire:(edgeId:string,wire:WireLayout|null,fractions?:number[])=>void;
   resize: (id: string, frame: Bounds) => void;
   exitDraft?:NewExitDraft;
   openDestination?:(id:string)=>void;
   flowFeedback?:(message:string)=>void;
   placeGoToDraft:(point:Point,machineId?:string)=>void;
   invalidExit?:(message:string)=>void;
-  pinEntry: (edgeId: string, target: string, port: StatePort, order?:string[]) => void;
+  pinEntry: (edgeId: string, target: string, port: StatePort, order?:string[],placement?:EndpointPlacement) => void;
   busy: boolean;
   focusConnection: { routeId: string; flowId?: string; exitId?:string; nodeId?:string; token: number } | null;
   move: (
@@ -779,8 +835,16 @@ export function LogicCanvas({
   const movingAction=useRef<{id:string;position:Point}|null>(null);
   const draggedFlows=useRef<{id:string;position:Point}[]>([]);
   const reconnectTarget = useRef<string | null>(null);
+  const joinStart=useRef<{source:string;sourceHandle:string}|null>(null);
+  const junctionOutputSnapshot=useRef<JunctionOutputSnapshot|null>(null);
+  const [joinPreview,setJoinPreview]=useState<{edgeId:string;point:Point}|null>(null);
+  const [mergeTarget,setMergeTarget]=useState<string|null>(null);
+  const [junctionDirectionDraft,setJunctionDirectionDraft]=useState<{id:string;direction:Side;snapshot:JunctionOutputSnapshot|null}|null>(null);
+  const junctionDragCleanup=useRef<(()=>void)|null>(null);
+  useEffect(()=>()=>junctionDragCleanup.current?.(),[]);
   const nodesInitialized = useNodesInitialized();
   const focused = useRef<number | null>(null);
+  const [savedViewport,setSavedViewport]=useWorkspaceState<{x:number;y:number;zoom:number}|undefined>('logic:'+scene.scene_id+':viewport',undefined);
   const openingFit = useRef<string | null>(null);
   useEffect(() => {
     if (!nodesInitialized || !nodes.length || openingFit.current === scene.scene_id) return;
@@ -789,7 +853,7 @@ export function LogicCanvas({
     const first = requestAnimationFrame(() => {
       second = requestAnimationFrame(() => {
         openingFit.current = scene.scene_id;
-        if (!focusConnection) void flow.fitView({ padding: 0.18, maxZoom: 1 });
+        if (!focusConnection){if(savedViewport)void flow.setViewport(savedViewport);else void flow.fitView({ padding: 0.18, maxZoom: 1 });}
       });
     });
     return () => { cancelAnimationFrame(first); cancelAnimationFrame(second); };
@@ -877,6 +941,7 @@ export function LogicCanvas({
           ...(node.type==="flow"&&node.data.graph?{graph:{...node.data.graph as FlowCanvasProps,selected:selection.kind==="flow"&&selection.id===node.id.slice(2)?selection.nodeId:undefined}}:{}),
         },
         selected:
+          node.type==='transitionJoin'&&selection.kind==='route'&&node.id==='s:'+selection.id ||
           node.id ===
           `${selection.kind === "machine" ? "m" : selection.kind === "state" ? "s" : selection.kind === "entry" ? "e" : selection.kind === "flow" ? "f" : selection.kind === "sceneExit" ? "x" : selection.kind === "stagedAction" ? "a" : "?"}:${selection.id}`,
       })),
@@ -901,6 +966,7 @@ export function LogicCanvas({
   }
   function sourcePoint(id: string, handle: string): Point & { side: Side } {
     const box = bounds(id);
+    const join=layout.transitionJoins?.[scene.scene_id]?.joins[id.slice(2)];if(join){const side=junctionDirectionDraft?.id===id.slice(2)?junctionDirectionDraft.direction:join.orientation??'right',v=junctionVector(side);return {...box,x:box.x+8+v.x*8,y:box.y+8+v.y*8,side};}
     if (id.startsWith("s:"))
       return outputPoint(handle, stateInputRoutes(scene,layout,id.slice(2),cardRoutes(scene,id.slice(2))), box);
     if (id.startsWith("e:"))
@@ -917,6 +983,7 @@ export function LogicCanvas({
     handle: string,
     target: string,
   ): StatePort {
+    if(layout.transitionJoins?.[scene.scene_id]?.joins[target])return "in" as StatePort;
     const stored = layout.scenes[scene.scene_id]?.connections?.[edgeId];
     return stored?.target === target
       ? stored.port
@@ -927,11 +994,16 @@ export function LogicCanvas({
         );
   }
   const [activeWire,setActiveWire]=useState<string|null>(null);
+  const [hoveredEdge,setHoveredEdge]=useState<string|null>(null);
+  const hoverTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
+  useEffect(()=>()=>clearTimeout(hoverTimer.current),[]);
+  const hoverEdge=(id:string|null)=>{clearTimeout(hoverTimer.current);if(id)setHoveredEdge(id);else hoverTimer.current=setTimeout(()=>setHoveredEdge(null),250);};
   // Unused controls default to Main; explicit per-State assignments move only their presentation.
-  const visibleRoute=(id:string,state='')=>inputRouteVisible(scene,layout,state,id,layerView.layer);
+  const visibleRoute=(id:string,state='',seen=new Set<string>()):boolean=>{if(seen.has(id))return false;seen.add(id);if(layout.transitionJoins?.[scene.scene_id]?.joins[id]){const incoming=scene.machine_logic.routes.filter(r=>r.response?.nodes.some(n=>n.target_state===id));return incoming.length?incoming.some(r=>visibleRoute(r.route_id,r.from_states[0],new Set(seen))):routeLayer(layout,scene.scene_id,id)===layerView.layer;}return inputRouteVisible(scene,layout,state,id,layerView.layer);};
   const hiddenMachines=unusedLayerMachines(nodes,visibleRoute);
   const hiddenNodes=new Set(nodes.filter(n=>{
     if(hiddenMachines.has(n.id)||n.parentId&&hiddenMachines.has(n.parentId))return true;
+    if(n.type==='transitionJoin')return !visibleRoute(n.id.slice(2));
     if(n.id.startsWith('b:'))return !visibleRoute(n.id.slice(2));
     if(n.id.startsWith('f:')){const callers=uses(scene,n.id.slice(2));return callers.length?!callers.some(c=>visibleRoute(c.route.route_id)):(layersFor(layout,scene.scene_id).placements?.[n.id]??'base')!==layerView.layer;}
     return n.id.startsWith('a:')&&(layersFor(layout,scene.scene_id).placements?.[n.id]??'base')!==layerView.layer;
@@ -1020,7 +1092,7 @@ export function LogicCanvas({
     const blockedEnd=shownFlow?flowOutputPath(r,alias!,'blocked')?.at(-1):undefined;
     if(shownFlow&&blockedEnd?.scene_exit_ref){const id=`blocked:${r.route_id}:${r.from_states[0]}`;edges.push({id,source:'f:'+alias,sourceHandle:'blocked',target:'x:'+String(blockedEnd.scene_exit_ref),targetHandle:'in',type:'actions',data:{...branchData(id,'blocked'),machineId:undefined},style:{stroke:'var(--graph-route)',strokeWidth:GRAPH_ROUTE_WIDTH,strokeDasharray:'var(--graph-route-dash)'},markerEnd:{type:MarkerType.Arrow,color:'#4c9ce5'}});}
     const blocked = blockedEnd?.target_state;
-    if (shownFlow && blocked && scene.states.some(s => s.state_id === blocked)) {
+    if (shownFlow && blocked && (scene.states.some(s => s.state_id === blocked)||layout.transitionJoins?.[scene.scene_id]?.joins[blocked])) {
       const edgeId = `blocked:${r.route_id}:${r.from_states[0]}`;
       edges.push({id:edgeId,source:"f:"+alias,sourceHandle:"blocked",target:"s:"+blocked,
         targetHandle:entryPort(edgeId,"f:"+alias,"blocked",blocked),reconnectable:"target",type:"actions",
@@ -1036,7 +1108,7 @@ export function LogicCanvas({
     }
     if (
       target === undefined ||
-      (target && !scene.states.some((s) => s.state_id === target))
+      (target && !scene.states.some((s) => s.state_id === target)&&!layout.transitionJoins?.[scene.scene_id]?.joins[target])
     )
       return;
     (shownFlow ? r.from_states.slice(0, 1) : r.from_states).forEach((source) =>
@@ -1081,6 +1153,81 @@ export function LogicCanvas({
     const saved=layout.scenes[scene.scene_id]?.arrowOrders?.[`${target.slice(2)}:${handle}`]??[];
     return [...saved.filter(id=>ids.includes(id)),...ids.filter(id=>!saved.includes(id))];
   };
+  function connectionEdge(c:{source:string;sourceHandle:string}){
+    if(c.source.startsWith('s:')&&c.sourceHandle.startsWith('junction-output:')){const id=c.source.slice(2);return `route:${id}:${id}`;}
+    const existing=edges.find(e=>e.source===c.source&&e.sourceHandle===c.sourceHandle);if(existing)return existing.id;
+    if(c.source.startsWith('s:'))return `route:${c.sourceHandle}:${c.source.slice(2)}`;
+    const route=c.source.startsWith('f:')?uses(scene,c.source.slice(2))[0]?.route:scene.machine_logic.routes.find(r=>r.route_id===c.source.slice(2));if(!route)return null;
+    return c.source.startsWith('b:')?`${c.sourceHandle==='clear'?'when_true':'when_false'}:${route.route_id}`:c.sourceHandle==='out'?`route:${route.route_id}:${route.from_states[0]}`:c.sourceHandle==='blocked'?`blocked:${route.route_id}:${route.from_states[0]}`:`output:${route.route_id}:${c.sourceHandle}`;
+  }
+  function captureJunctionOutput(edgeId:string){
+    const edge=edges.find(e=>e.id===edgeId),path=canvasRoot.current?.querySelector<SVGPathElement>(`.react-flow__edge[data-id=${CSS.escape(edgeId)}] .react-flow__edge-path`),sections=[...canvasRoot.current?.querySelectorAll<SVGPathElement>(`[data-wire-section=${CSS.escape(edgeId)}]`)??[]];
+    if(!edge||!path||!sections.length)return null;const controls:Point[]=[];for(const section of sections){const a=section.getPointAtLength(0),b=section.getPointAtLength(section.getTotalLength());if(!controls.length)controls.push({x:a.x,y:a.y});controls.push({x:b.x,y:b.y});}
+    const actionData=Array.isArray(edge.data?.actions)?edge.data.actions as ActionEdgeData['actions']:[],length=path.getTotalLength(),fractions=actionFractions(edge.data?.fractions as number[]|undefined,actionData.length),actions=actionData.map((action,index)=>{const item=action.routeId&&action.nodeId&&action.index!==undefined?canvasRoot.current?.querySelector<HTMLElement>(`[data-execution-route=${CSS.escape(action.routeId)}][data-execution-node=${CSS.escape(action.nodeId)}][data-execution-action="${action.index}"] button`):undefined;if(item){const box=item.getBoundingClientRect();return flow.screenToFlowPosition({x:box.x+box.width/2,y:box.y+box.height/2});}const p=path.getPointAtLength(length*fractions[index]);return {x:p.x,y:p.y};});return {edgeId,controls,actions};
+  }
+  function placementForRoute(route:Point[],actions:Point[]):EndpointPlacement{const path=globalThis.document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d',renderedRoute(route,'left').path);const length=path.getTotalLength(),fractions=actions.map(action=>{let best=Infinity,at=0;for(let i=0;i<=1000;i++){const p=path.getPointAtLength(length*i/1000),d=Math.hypot(p.x-action.x,p.y-action.y);if(d<best){best=d;at=i/1000;}}return at;});return {wire:{source:route[0],points:route.slice(1,-1)},fractions};}
+  function outputPlacement(snapshot:NonNullable<typeof junctionOutputSnapshot.current>|null,end:Point):EndpointPlacement|undefined{
+    if(!snapshot?.actions.length)return undefined;return placementForRoute(endpointAfterActions(snapshot.controls,snapshot.actions.at(-1)!,end),snapshot.actions);
+  }
+  function junctionAt(client:Point,except?:string){
+    const element=[...canvasRoot.current?.querySelectorAll<HTMLElement>('[data-transition-join]')??[]].find(el=>{if(el.getAttribute('data-transition-join')===except)return false;const r=el.getBoundingClientRect();return client.x>=r.left-18&&client.x<=r.right+18&&client.y>=r.top-18&&client.y<=r.bottom+18;});
+    const id=element?.getAttribute('data-transition-join');return id&&layout.transitionJoins?.[scene.scene_id]?.joins[id]?id:undefined;
+  }
+  useEffect(()=>{const hover=(event:MouseEvent|TouchEvent)=>{const start=joinStart.current;if(start?.sourceHandle.startsWith('junction-output:'))setMergeTarget(junctionAt(pointerClient(event),start.source.slice(2))??null);};window.addEventListener('mousemove',hover,true);window.addEventListener('touchmove',hover,{capture:true,passive:true});return()=>{window.removeEventListener('mousemove',hover,true);window.removeEventListener('touchmove',hover,true);};},[scene.scene_id,layout]);
+  function startJunctionDirection(id:string,event:React.PointerEvent<HTMLButtonElement>){
+    if(event.button!==0||!editable||busy||tool!=='select')return;const join=layout.transitionJoins?.[scene.scene_id]?.joins[id],dot=canvasRoot.current?.querySelector<HTMLElement>(`[data-transition-join=${CSS.escape(id)}]`);if(!join||!dot)return;
+    event.preventDefault();event.stopPropagation();junctionDragCleanup.current?.();select({kind:'route',id,edgeId:`route:${id}:${id}`});const pointer=event.pointerId,box=dot.getBoundingClientRect(),center={x:box.x+box.width/2,y:box.y+box.height/2},original=join.orientation??'right',snapshot=captureJunctionOutput(`route:${id}:${id}`);let next:Side=original,moved=false;
+    const update=(e:PointerEvent)=>{if(e.pointerId!==pointer)return;const dx=e.clientX-center.x,dy=e.clientY-center.y;if(Math.hypot(dx,dy)<5)return;moved=true;const direction=junctionDirection(dx,dy);if(direction!==next){next=direction;setJunctionDirectionDraft({id,direction,snapshot});}};
+    const cleanup=()=>{window.removeEventListener('pointermove',update);window.removeEventListener('pointerup',finish);window.removeEventListener('pointercancel',cancel);window.removeEventListener('keydown',key,true);window.removeEventListener('blur',cancel);junctionDragCleanup.current=null;setJunctionDirectionDraft(null);};const cancel=()=>cleanup();const key=(e:KeyboardEvent)=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();cancel();}};
+    const finish=(e:PointerEvent)=>{if(e.pointerId!==pointer)return;cleanup();if(moved&&next!==original){const v=junctionVector(next),point=flow.screenToFlowPosition(center),start={x:point.x+v.x*11,y:point.y+v.y*11},route=snapshot&&orientJunctionOutput(snapshot.controls,snapshot.actions,start,next);if(snapshot&&!route){flowFeedback?.('Move the nearby action or line to make room for this direction.');return;}const placement=route&&snapshot?placementForRoute(route,snapshot.actions):undefined;apply(()=>[],undefined,l=>{let copy=cloneLayout(l);copy.transitionJoins![scene.scene_id].joins[id].orientation=next;if(placement&&snapshot)copy=preserveEndpoint(copy,snapshot.edgeId,placement);return copy;});}};
+    junctionDragCleanup.current=cleanup;window.addEventListener('pointermove',update);window.addEventListener('pointerup',finish);window.addEventListener('pointercancel',cancel);window.addEventListener('keydown',key,true);window.addEventListener('blur',cancel);
+  }
+  function startJunctionDrag(id:string,event:React.PointerEvent<HTMLDivElement>){
+    if(event.button!==0||!editable||busy||tool!=='select')return;
+    if((event.target as Element).closest('.react-flow__handle'))return;
+    const original=layout.transitionJoins?.[scene.scene_id]?.joins[id]?.position;if(!original)return;
+    // Capture incoming paths before moving the dot, so a merge can retain
+    // their existing actions and manually positioned bends.
+    const incoming=edges.filter(edge=>edge.target==='s:'+id).flatMap(edge=>{const snapshot=captureJunctionOutput(edge.id);return snapshot?[{id:edge.id,controls:snapshot.controls,actions:snapshot.actions}]:[];});
+    event.preventDefault();event.stopPropagation();junctionDragCleanup.current?.();
+    select({kind:'route',id,edgeId:`route:${id}:${id}`});
+    const pointer=event.pointerId,start={x:event.clientX,y:event.clientY},startFlow=flow.screenToFlowPosition(start);
+    let next={...original},moved=false;
+    const update=(e:PointerEvent)=>{if(e.pointerId!==pointer)return;const point=flow.screenToFlowPosition({x:e.clientX,y:e.clientY});moved ||= Math.hypot(e.clientX-start.x,e.clientY-start.y)>3;if(!moved)return;next={x:original.x+point.x-startFlow.x,y:original.y+point.y-startFlow.y};setNodes(current=>current.map(n=>n.id==='s:'+id?{...n,position:next}:n));setMergeTarget(junctionAt({x:e.clientX,y:e.clientY},id)??null);};
+    const restore=()=>setNodes(current=>current.map(n=>n.id==='s:'+id?{...n,position:{...original}}:n));
+    const cleanup=()=>{window.removeEventListener('pointermove',update);window.removeEventListener('pointerup',finish);window.removeEventListener('pointercancel',cancel);window.removeEventListener('keydown',key);window.removeEventListener('blur',cancel);junctionDragCleanup.current=null;setMergeTarget(null);};
+    const cancel=()=>{cleanup();restore();};
+    const key=(e:KeyboardEvent)=>{if(e.key==='Escape'){e.preventDefault();cancel();}};
+    const finish=(e:PointerEvent)=>{if(e.pointerId!==pointer)return;const to=moved?junctionAt({x:e.clientX,y:e.clientY},id):undefined;cleanup();if(!moved)return;if(to){const mode=junctionMergeMode(scene,layout,id,to);if(!mode){restore();flowFeedback?.('These junctions cannot be merged. They must belong to the same machine and have a usable continuation.');return;}
+      const source=layout.transitionJoins![scene.scene_id].joins[id],destination=layout.transitionJoins![scene.scene_id].joins[to].position,extra=mode==='different'?(responsePath(source.route,source.route.response?.root)??[]).reduce((n,item)=>n+(item.kind==='actions'?(item.actions as unknown[]).length:0),0):0;
+      const placements=mode==='different'?incoming.filter(item=>item.actions.length).map(item=>{const route=endpointAfterActions(item.controls,item.actions.at(-1)!,{x:destination.x+8,y:destination.y+8}),path=globalThis.document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d',renderedRoute(route,'left').path);const length=path.getTotalLength(),fractions=item.actions.map(a=>{let best=Infinity,at=0;for(let i=0;i<=1000;i++){const p=path.getPointAtLength(length*i/1000),distance=Math.hypot(p.x-a.x,p.y-a.y);if(distance<best){best=distance;at=i/1000;}}return at;}),last=fractions.at(-1)??0;for(let i=1;i<=extra;i++)fractions.push(last+(1-last)*i/(extra+1));return {id:item.id,wire:{source:route[0],points:route.slice(1,-1)},fractions};}):[];
+      apply(()=>[{kind:'studio.merge_joins',from_join:id,to_join:to}],()=>select({kind:'route',id:to,edgeId:`route:${to}:${to}`}),l=>{let copy=l;for(const placement of placements){copy=preserveEndpoint(copy,placement.id,placement);const join=copy.transitionJoins?.[scene.scene_id]?.joins[to];if(join)join.anchoredEdges=[...new Set([...(join.anchoredEdges??[]),placement.id])];}return copy;});return;}apply(()=>[],undefined,l=>{const copy=cloneLayout(l);copy.transitionJoins![scene.scene_id].joins[id].position=next;return copy;});};
+    junctionDragCleanup.current=cleanup;window.addEventListener('pointermove',update);window.addEventListener('pointerup',finish);window.addEventListener('pointercancel',cancel);window.addEventListener('keydown',key);window.addEventListener('blur',cancel);
+  }
+  function joinHit(sourceId:string,client:Point){
+    const source=scene.machine_logic.routes.find(r=>r.route_id===sourceId.split(':')[1]);if(!source||!canvasRoot.current)return null;
+    return nearestActionPath(canvasRoot.current,client,22,undefined,id=>{const target=stateTransition(scene,id);return id!==sourceId&&target?.kind==='ending'&&target.route.machine_ref===source.machine_ref;});
+  }
+  const preserveEndpoint=(l:Layout,id:string,placement?:EndpointPlacement,manualInput=false)=>{if(!placement)return l;const copy=cloneLayout(l),settings=copy.scenes[scene.scene_id]??={machines:{},states:{}},routes=settings.wireRoutes??={},manual=manualInput||routes[id]?.manualJunctionInput;routes[id]={...placement.wire,...(manual?{manualJunctionInput:true}:{})};(settings.actionPositions??={})[id]=placement.fractions;return copy;};
+  function joinEdges(sourceId:string,hit:ActionPathHit,placement?:EndpointPlacement){
+    const target=edges.find(e=>e.id===hit.edgeId),count=(target?.data?.actions as unknown[]|undefined)?.length??0;
+    const fractions=actionFractions(layout.scenes[scene.scene_id]?.actionPositions?.[hit.edgeId],count),at=fractions.filter(f=>f<hit.fraction).length;
+    const cursor=flow.screenToFlowPosition(hit.client),sections=[...canvasRoot.current?.querySelectorAll<SVGPathElement>(`[data-wire-section=${CSS.escape(hit.edgeId)}]`)??[]];
+    const points:Point[]=[];for(const section of sections){const a=section.getPointAtLength(0),b=section.getPointAtLength(section.getTotalLength());if(!points.length)points.push({x:a.x,y:a.y});points.push({x:b.x,y:b.y});}
+    let point=cursor,cut=0,best=Infinity;for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],dx=b.x-a.x,dy=b.y-a.y,t=Math.max(0,Math.min(1,((cursor.x-a.x)*dx+(cursor.y-a.y)*dy)/(dx*dx+dy*dy||1))),q={x:a.x+dx*t,y:a.y+dy*t},dist=Math.hypot(q.x-cursor.x,q.y-cursor.y);if(dist<best){best=dist;point=q;cut=i;}}
+    const prefix=points.slice(0,cut),segmentStart=points[cut-1],segmentEnd=points[cut],axis: 'x'|'y'=segmentStart&&segmentEnd&&Math.abs(segmentStart.x-segmentEnd.x)<.01?'y':'x',previous=new Set(Object.keys(layout.transitionJoins?.[scene.scene_id]?.joins??{}));
+    apply(()=>[joinTransitionCommand(sourceId,hit.edgeId,at,{x:point.x-8,y:point.y-8},axis)],undefined,l=>{
+      const next=cloneLayout(l),settings=next.scenes[scene.scene_id]??={machines:{},states:{}};
+      // Routes to the old destination cannot be reused for a new endpoint.
+      // Keep unrelated manual bends, and place the two parts using their old
+      // ordering and relative positions on either side of the join.
+      if(settings.wireRoutes)delete settings.wireRoutes[sourceId];
+      if(prefix.length)(settings.wireRoutes??={})[hit.edgeId]={source:prefix[0],points:prefix.slice(1),manualJunctionInput:true};
+      const id=Object.keys(next.transitionJoins?.[scene.scene_id]?.joins??{}).find(key=>!previous.has(key));
+      if(id){const join=next.transitionJoins![scene.scene_id].joins[id];if(segmentStart&&segmentEnd)join.orientation=junctionDirection(segmentEnd.x-segmentStart.x,segmentEnd.y-segmentStart.y);if(placement?.fractions.length)join.anchoredEdges=[sourceId];const positions=settings.actionPositions??={};const f=Math.max(.001,Math.min(.999,hit.fraction));const clamp=(n:number)=>Math.max(.02,Math.min(.98,n));positions[hit.edgeId]=fractions.slice(0,at).map(n=>clamp(n/f));positions[`route:${id}:${id}`]=fractions.slice(at).map(n=>clamp((n-f)/(1-f)));}
+      return preserveEndpoint(next,sourceId,placement,true);
+    });
+  }
   const previewAction=(client:Point,ignore?:{alias:string;nodeId:string},suppressEdge?:string,flowOrigin=false)=>{const hovered=[...canvasRoot.current?.querySelectorAll('.react-flow__node-flow')??[]].find(element=>{const r=element.getBoundingClientRect();return client.x>=r.left&&client.x<=r.right&&client.y>=r.top&&client.y<=r.bottom;});setDropFlow(hovered?.getAttribute('data-id')??null);const hit=canvasRoot.current?nearestActionPath(canvasRoot.current,client,22,ignore):null;if(!hit){setActionPreview(null);return null;}const edge=edges.find(e=>e.id===hit.edgeId),count=(edge?.data?.actions as unknown[]|undefined)?.length??0,at=actionFractions(layout.scenes[scene.scene_id]?.actionPositions?.[hit.edgeId],count);setActionPreview(hit.edgeId===suppressEdge?null:{point:flow.screenToFlowPosition(hit.client),order:hit.order??at.filter(f=>f<hit.fraction).length+1,flow:flowOrigin||!!ignore||!!hit.flow});return hit;};
   const livePreviewAction=useLiveCallback(previewAction);
   for(const edge of edges){
@@ -1096,8 +1243,11 @@ export function LogicCanvas({
       if(ending&&selection.kind==='route'&&selection.id===route?.route_id&&selection.nodeId===ending.node_id){edge.className='scene-origin-selected';edge.style={...edge.style,strokeWidth:4.5};}
     }
     const targetBox=bounds(edge.target),handle=edge.targetHandle??"";
-    edge.data={...edge.data,endpointBounds:{source:bounds(edge.source),target:targetBox}};
-    const state=edge.target.startsWith("s:"),top=handle.startsWith("entry-top"),left=handle.includes("-left:");
+    const sourceJoin=layout.transitionJoins?.[scene.scene_id]?.joins[edge.source.slice(2)],targetJoin=layout.transitionJoins?.[scene.scene_id]?.joins[edge.target.slice(2)],direction=(id:string,j:{orientation?:Side}|undefined)=>j?(junctionDirectionDraft?.id===id?junctionDirectionDraft.direction:j.orientation??'right'):undefined;
+    edge.data={...edge.data,endpointBounds:{source:bounds(edge.source),target:targetBox},junctionTarget:!!targetJoin,junctionSource:!!sourceJoin,junctionSourceDirection:direction(edge.source.slice(2),sourceJoin),junctionTargetDirection:direction(edge.target.slice(2),targetJoin),junctionSourceAnchors:junctionDirectionDraft?.id===edge.source.slice(2)?junctionDirectionDraft.snapshot??undefined:undefined,junctionStationary:targetJoin?.stationaryEdge===edge.id,junctionAxis:targetJoin?.stationaryAxis,junctionAnchored:!!targetJoin?.anchoredEdges?.includes(edge.id)};
+    const junction=!!layout.transitionJoins?.[scene.scene_id]?.joins[edge.target.slice(2)];
+    if(junction){const incoming=edges.filter(other=>other.target===edge.target).map(other=>other.id).sort(),join=layout.transitionJoins![scene.scene_id].joins[edge.target.slice(2)],stationary=join.stationaryEdge?layout.scenes[scene.scene_id]?.wireRoutes?.[join.stationaryEdge]:undefined,last=stationary?.points.at(-1),end={x:targetBox.x+8,y:targetBox.y+8};let reserved=last;if(last&&Math.abs(last.x-end.x)>.01&&Math.abs(last.y-end.y)>.01)reserved=join.stationaryAxis==='y'?{x:last.x,y:end.y}:{x:end.x,y:last.y};const exit=direction(edge.target.slice(2),join)??'right',available:Record<Side,Side[]>={right:['left','top','bottom'],left:['right','top','bottom'],top:['bottom','left','right'],bottom:['top','left','right']},sides=available[exit],old=reserved?junctionDirection(reserved.x-end.x,reserved.y-end.y):undefined,stationarySide=old&&sides.includes(old)?old:sides[0],remaining=sides.filter(side=>side!==stationarySide),hasStationary=!!join.stationaryEdge&&incoming.includes(join.stationaryEdge),others=incoming.filter(id=>id!==join.stationaryEdge),otherIndex=Math.max(0,others.indexOf(edge.id)),index=Math.max(0,incoming.indexOf(edge.id)),assigned=hasStationary?(edge.id===join.stationaryEdge?stationarySide:remaining[otherIndex%remaining.length]):sides[index%sides.length],lane=hasStationary?(edge.id===join.stationaryEdge?0:Math.floor(otherIndex/remaining.length)):Math.floor(index/sides.length);edge.data={...edge.data,junctionIndex:index,junctionCount:incoming.length,junctionReserved:reserved,junctionAssignedSide:assigned,junctionLane:lane};}
+    const state=edge.target.startsWith("s:")&&!junction,top=handle.startsWith("entry-top"),left=handle.includes("-left:");
     const corner=handle.split(":")[0];
     const peers=orderedPeers(edge.target,handle);
     const socket=state?{center:{x:targetBox.x+(left?8:targetBox.width-8),y:targetBox.y+(top?9:targetBox.height-9)},width:20,height:29,rotation:(top===left?30:-30)*Math.PI/180}:undefined;
@@ -1117,11 +1267,25 @@ export function LogicCanvas({
     };
     if((edge.data?.dataValues as unknown[]|undefined)?.length)edge.style={...edge.style,stroke:'var(--graph-data)'};
     edge.type="actions";
-    edge.data={actions:[],commitPositions:()=>{},self:false,...edge.data,wire:layout.scenes[scene.scene_id]?.wireRoutes?.[edge.id],commitWire:(wire:WireLayout|null)=>positionWire(edge.id,wire),editable:tool==='select'&&!busy,active:activeWire===edge.id&&selection.id===edge.id.split(':')[1]&&(selection.kind==='entry'||selection.kind==='route'),peers,socket,otherTips,selectWire:()=>{setActiveWire(edge.id);select({kind:edge.id.startsWith('entry:')?'entry':'route',id:edge.id.split(':')[1]});},
-      previewArrow:state?(point:Point)=>proposal(point).tip:undefined,moveArrow:state?(point:Point)=>{const p=proposal(point);pinEntry(edge.id,edge.target.slice(2),p.port,p.order);}:undefined};
+    edge.data={actions:[],commitPositions:()=>{},self:false,...edge.data,hovered:hoveredEdge===edge.id,hoverLabel:(inside:boolean)=>hoverEdge(inside?edge.id:null),labelOffset:layout.scenes[scene.scene_id]?.dataLabelOffsets?.[edge.id],commitLabel:(offset:Point)=>apply(()=>[],undefined,l=>{const next=cloneLayout(l);next.scenes[scene.scene_id]??={machines:{},states:{}};(next.scenes[scene.scene_id].dataLabelOffsets??={})[edge.id]=offset;return next;}),wire:layout.scenes[scene.scene_id]?.wireRoutes?.[edge.id],commitWire:(wire:WireLayout|null,fractions?:number[])=>positionWire(edge.id,wire,fractions),editable:tool==='select'&&!busy,active:activeWire===edge.id&&selection.id===edge.id.split(':')[1]&&(selection.kind==='entry'||selection.kind==='route'),peers,socket,otherTips,selectWire:()=>{setActiveWire(edge.id);select({kind:edge.id.startsWith('entry:')?'entry':'route',id:edge.id.split(':')[1]});},
+      previewArrow:state?(point:Point)=>proposal(point).tip:undefined,moveArrow:state?(point:Point,placement?:EndpointPlacement)=>{const p=proposal(point);pinEntry(edge.id,edge.target.slice(2),p.port,p.order,placement);}:undefined};
     const transition=stateTransition(scene,edge.id);
     if(transition){
-      const chosen=selection.kind==='route'&&selection.edgeId===edge.id;
+      // The custom arrow handle owns endpoint dragging. React Flow's large
+      // invisible reconnection circle otherwise steals nearby line drags.
+      if(transition.kind==='ending')edge.reconnectable=false;
+      if(transition.kind==='ending')edge.data={...edge.data,
+        previewArrow:(point:Point)=>{const id=junctionAt(flow.flowToScreenPosition(point));if(id){const box=bounds('s:'+id);setJoinPreview(null);return {x:box.x+box.width/2,y:box.y+box.height/2};}const hit=joinHit(edge.id,flow.flowToScreenPosition(point));setJoinPreview(hit?{edgeId:hit.edgeId,point:flow.screenToFlowPosition(hit.client)}:null);return hit?flow.screenToFlowPosition(hit.client):state&&point.x>=targetBox.x-18&&point.x<=targetBox.x+targetBox.width+18&&point.y>=targetBox.y-18&&point.y<=targetBox.y+targetBox.height+18?proposal(point).tip:point;},
+        moveArrow:(point:Point,placement?:EndpointPlacement)=>{const junction=junctionAt(flow.flowToScreenPosition(point));setJoinPreview(null);if(junction){apply(()=>[{kind:'studio.connect_join',source_edge:edge.id,join_id:junction}],undefined,l=>{const next=cloneLayout(l),j=next.transitionJoins?.[scene.scene_id]?.joins[junction];if(j&&placement?.fractions.length)j.anchoredEdges=[...new Set([...(j.anchoredEdges??[]),edge.id])];return preserveEndpoint(next,edge.id,placement,true);});return;}const hit=joinHit(edge.id,flow.flowToScreenPosition(point));if(hit){joinEdges(edge.id,hit,placement);return;}const destination=nodes.find(n=>n.type==='state'&&(()=>{const b=bounds(n.id);return point.x>=b.x-16&&point.x<=b.x+b.width+16&&point.y>=b.y-16&&point.y<=b.y+b.height+16;})());
+          if(destination?.id===edge.target&&state){const p=proposal(point);pinEntry(edge.id,edge.target.slice(2),p.port,p.order,placement);}
+          else if(destination){const owner=scene.machine_logic.machines.find(m=>m.states.includes(destination.id.slice(2)));if(owner?.machine_id!==transition.route.machine_ref)return;connect({source:edge.source,sourceHandle:edge.sourceHandle??null,target:destination.id,targetHandle:nearestPort(point,bounds(destination.id))},l=>preserveEndpoint(l,edge.id,placement));}
+          // Releasing in empty space cancels; deletion is always explicit.
+        },
+        cancelArrow:()=>setJoinPreview(null)};
+      let selectedId=selection.kind==='route'?selection.edgeId:undefined;
+      const followed=new Set<string>();
+      while(selectedId&&!followed.has(selectedId)&&selectedId!==edge.id){followed.add(selectedId);const selectedEdge=edges.find(item=>item.id===selectedId),join=selectedEdge?.target.startsWith('s:')?selectedEdge.target.slice(2):'';selectedId=join&&layout.transitionJoins?.[scene.scene_id]?.joins[join]?`route:${join}:${join}`:undefined;}
+      const chosen=selectedId===edge.id;
       edge.selected=chosen;edge.style={...edge.style,strokeWidth:chosen?4:GRAPH_ROUTE_WIDTH};
       edge.data={...edge.data,active:chosen,selectWire:()=>{setActiveWire(edge.id);select({kind:'route',id:transition.route.route_id,edgeId:edge.id});canvasRoot.current?.focus();}};
       if(transition.kind==='ending')edge.data.actions=moveActions(pathRoute(transition.route,transition.path)).map(a=>({routeId:transition.route.route_id,nodeId:a.nodeId,index:a.index,kind:a.action._studioDraft?'studio.unconfigured':a.action.kind,label:moveLabel(a.action,scene),selected:selection.kind==='action'&&selection.id===transition.route.route_id&&selection.nodeId===a.nodeId&&selection.index===a.index,select:()=>select({kind:'action',id:transition.route.route_id,nodeId:a.nodeId,index:a.index})}));
@@ -1286,8 +1450,12 @@ export function LogicCanvas({
         ),
     );
   }
-  function connect(connection: Connection) {
+  function connect(connection: Connection,layoutAdjust?:(layout:Layout)=>Layout) {
     if(!wire.allowed())return;
+    if(connection.sourceHandle?.startsWith('junction-output:'))connection={...connection,sourceHandle:connection.sourceHandle.slice('junction-output:'.length)};
+    const joined=connection.target?.startsWith('s:')?layout.transitionJoins?.[scene.scene_id]?.joins[connection.target.slice(2)]:undefined;
+    if(joined&&connection.source&&connection.sourceHandle){const origin=connection.source,handle=connection.sourceHandle;if(handle.startsWith('draft:')){apply(s=>{const [,input,event]=handle.split(':'),added=createTrigger(s,origin.slice(2),input,event);return [...added.commands,{kind:'studio.connect_join',source_edge:`route:${added.id}:${origin.slice(2)}`,join_id:joined.route.route_id}];},undefined,layoutAdjust);}else{const source=connectionEdge({source:origin,sourceHandle:handle});if(source)apply(()=>[{kind:'studio.connect_join',source_edge:source,join_id:joined.route.route_id}],undefined,layoutAdjust);}return;}
+
     if (
       connection.source?.startsWith("s:") &&
       connection.sourceHandle?.startsWith("draft:") &&
@@ -1370,10 +1538,10 @@ export function LogicCanvas({
     const target = connection.target.slice(2);
     if(connection.source?.startsWith('b:')){
       const routeId=connection.source.slice(2),route=scene.machine_logic.routes.find(r=>r.route_id===routeId);
-      if(route&&targetCheck(route)){apply(s=>connectTarget(s,routeId,connection.sourceHandle==='clear',target));return;}
+      if(route&&targetCheck(route)){apply(s=>connectTarget(s,routeId,connection.sourceHandle==='clear',target),undefined,layoutAdjust);return;}
       const info=behaviorSelection(scene,connection.source.slice(2)),to=behaviorSelection(scene,target);
       if(!info||!to||info.behavior.behavior_id!==to.behavior.behavior_id)return;
-      apply(s=>connectBehaviorBranch(s,info.behavior.behavior_id,info.id,connection.sourceHandle==='clear'?'when_true':'when_false',to.id));return;
+      apply(s=>connectBehaviorBranch(s,info.behavior.behavior_id,info.id,connection.sourceHandle==='clear'?'when_true':'when_false',to.id),undefined,layoutAdjust);return;
     }
     if (
       !isStatePort(connection.targetHandle) ||
@@ -1421,13 +1589,13 @@ export function LogicCanvas({
         (s) => connection.source?.startsWith("f:") ? connectFlowOutput(s,connection.source.slice(2),connection.sourceHandle??"out",target) : [connectRoute(s,route.route_id,target)],
         undefined,
         (l) =>
-          setConnectionPort(
+          (layoutAdjust??(x=>x))(setConnectionPort(
             l,
             scene.scene_id,
             `${connection.sourceHandle === "blocked" ? "blocked" : "route"}:${route.route_id}:${from}`,
             target,
             port,
-          ),
+          )),
       );
     }
   }
@@ -1448,21 +1616,24 @@ export function LogicCanvas({
                 connectedEntries: connectedEntryCorners(node.id, edges),
               },
             }
-          : node.type==='flow'||node.type==='behaviorDecision'?{...node,data:{...node.data,...(node.type==='flow'?{actionDropContext:dropFlow===node.id,flowFeedback}:{}),boundaryConnections:flowBoundaries[node.id]}}:node
+          : node.type==='transitionJoin'?{...node,data:{...node.data,direction:junctionDirectionDraft?.id===node.id.slice(2)?junctionDirectionDraft.direction:layout.transitionJoins?.[scene.scene_id]?.joins[node.id.slice(2)]?.orientation??'right',connectable:editable&&!busy&&tool==='select',mergeTarget:mergeTarget===node.id.slice(2),startDrag:(event:React.PointerEvent<HTMLDivElement>)=>startJunctionDrag(node.id.slice(2),event),startDirection:(event:React.PointerEvent<HTMLButtonElement>)=>startJunctionDirection(node.id.slice(2),event)}}:node.type==='flow'||node.type==='behaviorDecision'?{...node,data:{...node.data,...(node.type==='flow'?{actionDropContext:dropFlow===node.id,flowFeedback}:{}),boundaryConnections:flowBoundaries[node.id]}}:node
       );})}
-      edges={edges.filter(edge=>!hiddenNodes.has(edge.source)&&!hiddenNodes.has(edge.target))}
+      edges={edges.filter(edge=>!hiddenNodes.has(edge.source)&&!hiddenNodes.has(edge.target)).map(edge=>joinPreview?.edgeId===edge.id?{...edge,selected:true,data:{...edge.data,joinPreviewPoint:joinPreview.point}}:edge)}
       nodeTypes={nodeTypes}
       edgeTypes={edgeTypes}
       onNodesChange={onNodesChange}
-      onConnect={connect}
-      connectionLineComponent={wire.line} onConnectStart={wire.start}
+      onConnect={connection=>{const snapshot=junctionOutputSnapshot.current;if(!snapshot||!connection.target)return connect(connection);const target=layout.transitionJoins?.[scene.scene_id]?.joins[connection.target.slice(2)],box=bounds(connection.target);let end:Point|undefined=target?{x:target.position.x+8,y:target.position.y+8}:undefined;if(!end&&connection.target.startsWith('s:')&&isStatePort(connection.targetHandle)){const handle=connection.targetHandle,top=handle.startsWith('entry-top'),left=handle.includes('-left:'),socket={center:{x:box.x+(left?8:box.width-8),y:box.y+(top?9:box.height-9)},width:20,height:29,rotation:(top===left?30:-30)*Math.PI/180},peers=orderedPeers(connection.target,handle);if(!peers.includes(snapshot.edgeId))peers.push(snapshot.edgeId);end=incomingArrow(socket,handle.split(':')[1] as Side,peers,snapshot.edgeId).tip;}const placement=end?outputPlacement(snapshot,end):undefined;connect(connection,placement?l=>{const next=preserveEndpoint(l,snapshot.edgeId,placement,!!target),j=target&&next.transitionJoins?.[scene.scene_id]?.joins[connection.target!.slice(2)];if(j)j.anchoredEdges=[...new Set([...(j.anchoredEdges??[]),snapshot.edgeId])];return next;}:undefined);}}
+      connectionLineComponent={wire.line} onConnectStart={(_,params)=>{wire.start();joinStart.current=params.nodeId&&params.handleId?{source:params.nodeId,sourceHandle:params.handleId}:null;junctionOutputSnapshot.current=params.nodeId&&params.handleId?.startsWith('junction-output:')?captureJunctionOutput(`route:${params.nodeId.slice(2)}:${params.nodeId.slice(2)}`):null;}}
+      onConnectEnd={(event,state)=>{const start=joinStart.current,snapshot=junctionOutputSnapshot.current;joinStart.current=null;junctionOutputSnapshot.current=null;setMergeTarget(null);if(state.isValid||!start||!wire.allowed())return;const existing=junctionAt(pointerClient(event));if(existing){if(start.sourceHandle.startsWith('junction-output:')&&existing===start.source.slice(2))return;if(start.sourceHandle.startsWith('draft:')){apply(s=>{const [,input,event]=start.sourceHandle.split(':'),added=createTrigger(s,start.source.slice(2),input,event);return [...added.commands,{kind:'studio.connect_join',source_edge:`route:${added.id}:${start.source.slice(2)}`,join_id:existing}];});}else{const source=connectionEdge(start),target=layout.transitionJoins?.[scene.scene_id]?.joins[existing],placement=target?outputPlacement(snapshot,{x:target.position.x+8,y:target.position.y+8}):undefined;if(source)apply(()=>[{kind:'studio.connect_join',source_edge:source,join_id:existing}],undefined,placement?l=>{const next=preserveEndpoint(l,source,placement,true),j=next.transitionJoins?.[scene.scene_id]?.joins[existing];if(j)j.anchoredEdges=[...new Set([...(j.anchoredEdges??[]),source])];return next;}:undefined);}return;}const source=connectionEdge(start);if(!source)return;
+        if(start.sourceHandle.startsWith('draft:')){const hit=canvasRoot.current?nearestActionPath(canvasRoot.current,pointerClient(event),22,undefined,id=>stateTransition(scene,id)?.kind==='ending'):null;if(hit){const target=edges.find(e=>e.id===hit.edgeId),count=(target?.data?.actions as unknown[]|undefined)?.length??0,at=actionFractions(layout.scenes[scene.scene_id]?.actionPositions?.[hit.edgeId],count).filter(f=>f<hit.fraction).length;apply(s=>{const [,input,event]=start.sourceHandle.split(':'),added=createTrigger(s,start.source.slice(2),input,event);return [...added.commands,joinTransitionCommand(`route:${added.id}:${start.source.slice(2)}`,hit.edgeId,at,flow.screenToFlowPosition(hit.client))];});}return;}
+        const hit=joinHit(source,pointerClient(event));setJoinPreview(null);if(hit)joinEdges(source,hit,outputPlacement(snapshot,flow.screenToFlowPosition(hit.client)));}}
       isValidConnection={(c) =>
         !!c.source &&
         !!c.target &&
         (!reconnectTarget.current || c.target === reconnectTarget.current) &&
-        (c.target.startsWith('x:') ? (!!sceneExits(scene).find(e=>e.scene_exit_id===c.target!.slice(2))||!!layout.goToDrafts?.[scene.scene_id]?.[c.target!.slice(2)])&&((c.source.startsWith('s:')&&!c.source.startsWith('s:behavior.')&&!c.sourceHandle?.startsWith('behavior.'))||(c.source.startsWith('f:')&&!c.source.startsWith('f:behavior.')&&['out','blocked'].includes(c.sourceHandle??''))) : c.target.startsWith("s:")
+        (layout.transitionJoins?.[scene.scene_id]?.joins[c.target.slice(2)] ? !!scene.machine_logic.routes.find(r=>r.route_id===connectionEdge({source:c.source!,sourceHandle:c.sourceHandle??''})?.split(':')[1]&&r.machine_ref===layout.transitionJoins![scene.scene_id].joins[c.target!.slice(2)].route.machine_ref) : c.target.startsWith('x:') ? (!!sceneExits(scene).find(e=>e.scene_exit_id===c.target!.slice(2))||!!layout.goToDrafts?.[scene.scene_id]?.[c.target!.slice(2)])&&((c.source.startsWith('s:')&&!c.source.startsWith('s:behavior.')&&!c.sourceHandle?.startsWith('behavior.'))||(c.source.startsWith('f:')&&!c.source.startsWith('f:behavior.')&&['out','blocked'].includes(c.sourceHandle??''))) : c.target.startsWith("s:")
           ? isStatePort(c.targetHandle) &&
-            (c.source.startsWith("b:") ? !!scene.machine_logic.machines.find(m=>m.machine_id===scene.machine_logic.routes.find(r=>r.route_id===c.source.slice(2))?.machine_ref)?.states.includes(c.target.slice(2)) : canConnectState(scene, c.source, c.sourceHandle, c.target))
+            (c.source.startsWith("b:") ? !!scene.machine_logic.machines.find(m=>m.machine_id===scene.machine_logic.routes.find(r=>r.route_id===c.source.slice(2))?.machine_ref)?.states.includes(c.target.slice(2)) : canConnectState(scene, c.source, c.sourceHandle?.replace(/^junction-output:/,''), c.target))
           : c.target.startsWith("f:") &&
             c.source.startsWith("s:") &&
             (uses(scene, c.target.slice(2)).length === 0||uses(scene,c.target.slice(2)).every(u=>!u.route.from_states.length)))
@@ -1487,13 +1658,16 @@ export function LogicCanvas({
       deleteKeyCode={null}
       minZoom={0.25}
       maxZoom={8}
-      fitView
+      fitView={!savedViewport}
+      defaultViewport={savedViewport}
+      onMoveEnd={(_,view)=>setSavedViewport(view)}
       fitViewOptions={{ padding: 0.18, maxZoom: 1 }}
       panOnDrag={tool === "select" ? [0, 1, 2] : [1, 2]}
       nodesDraggable={editable && !busy && tool === "select"}
       nodesConnectable={editable}
       onPaneClick={(event) => place(event)}
       onNodeClick={(event, node) => {
+        if(node.type==='transitionJoin'){const id=node.id.slice(2);select({kind:'route',id,edgeId:`route:${id}:${id}`});return;}
         if(node.type==='stagedAction'){select({kind:'stagedAction',id:node.id.slice(2)});return;}
         if(node.type==="sceneExit"){select({kind:"sceneExit",id:node.id.slice(2)});return;}
         if(node.type==="behaviorDecision"){select({kind:"route",id:node.id.slice(2)});return;}
@@ -1516,6 +1690,8 @@ export function LogicCanvas({
             id: node.id.slice(2),
           });
       }}
+      onEdgeMouseEnter={(_,edge)=>hoverEdge(edge.id)}
+      onEdgeMouseLeave={()=>hoverEdge(null)}
       onEdgeClick={(event, edge) => {
         const id = edge.id.split(":")[1];
         if (tool === "flow" && edge.id.startsWith("route:")) {
@@ -1544,6 +1720,7 @@ export function LogicCanvas({
       onNodeDragStart={(_, node) => {
         dragStart.current = { ...node.position };
         draggedFlows.current=node.type==='machine'?flowHierarchy(document,scene,layout).filter(f=>f.machineIds.length===1&&f.machineIds[0]===node.id.slice(2)).flatMap(f=>{const n=flow.getNode(`f:${f.id}`);return n?[{id:n.id,position:{...n.position}}]:[];}).concat(scene.machine_logic.routes.filter(r=>r.machine_ref===node.id.slice(2)).flatMap(r=>{const n=flow.getNode(`b:${r.route_id}`);return n?[{id:n.id,position:{...n.position}}]:[];})):[];
+        if(node.type==='machine')draggedFlows.current.push(...nodes.filter(n=>n.type==='transitionJoin'&&layout.transitionJoins?.[scene.scene_id]?.joins[n.id.slice(2)]?.route.machine_ref===node.id.slice(2)).map(n=>({id:n.id,position:{...n.position}})));
         select({
           kind:
             node.type === "machine"
@@ -1627,7 +1804,7 @@ export function LogicCanvas({
           Fit
         </button>
       </div>
-      <ExecutionMarker document={document} scene={scene} preview={preview?.debugger?.next?.route_id&&!visibleRoute(preview.debugger.next.behavior_id?'behavior.'+preview.debugger.next.behavior_id+'.'+preview.debugger.next.route_id:preview.debugger.next.route_id)?null:preview} ordinaryFlows={layout.logicWorkspaces?.[scene.scene_id]?.ordinaryFlows}/>
+      <ExecutionMarker transitionJoins={layout.transitionJoins?.[scene.scene_id]} document={document} scene={scene} preview={preview?.debugger?.next?.route_id&&!visibleRoute(preview.debugger.next.behavior_id?'behavior.'+preview.debugger.next.behavior_id+'.'+preview.debugger.next.route_id:preview.debugger.next.route_id)?null:preview} ordinaryFlows={layout.logicWorkspaces?.[scene.scene_id]?.ordinaryFlows}/>
     </ReactFlow></GraphRouteLayer>
   );
 }

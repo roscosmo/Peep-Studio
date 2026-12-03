@@ -5,3 +5,5 @@
 [data-execution-flow] .flow-stable .flow-internal>svg{opacity:1}
 [data-execution-flow] .flow-name-overview{visibility:hidden}
 .execution-marker small{display:block;font-weight:400;margin-top:3px;max-width:320px;white-space:normal}
+[data-execution-transition]{stroke:#16a34a!important;stroke-width:4.5!important}
+[data-execution-arrow]{fill:#16a34a!important}

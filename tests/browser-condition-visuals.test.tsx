@@ -35,7 +35,7 @@ test('unselected flow lines retain purple data routing without displaying value 
  assert.ok(!html.includes('data-flow-data-label'));
  const cue=renderToStaticMarkup(<svg><FlowDataCue data={data} x={400} y={60} anchor={{x:400,y:180}}/></svg>);
  assert.ok(cue.includes('height="16"'));
- assert.ok(cue.includes('flow-data-leader'));
+ assert.ok(!cue.includes('flow-data-leader'));
 });
 
 test('selecting a branch shows that transition in the inspector without whole-flow deletion controls',()=>{

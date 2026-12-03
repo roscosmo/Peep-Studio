@@ -40,6 +40,21 @@ export function socketBoundary(socket: EntrySocket, angle: number): Point {
   return { x: socket.center.x + Math.cos(angle) * distance, y: socket.center.y + Math.sin(angle) * distance };
 }
 
+/** Intersect a cardinal approach with the rotated capsule at a tangent offset. */
+function sideBoundary(socket:EntrySocket,side:ArrowSide,offset:number):Point{
+  const angle=angles[side],normal={x:Math.cos(angle),y:Math.sin(angle)},tangent=side==='left'||side==='right'?{x:0,y:1}:{x:1,y:0};
+  const rotation=socket.rotation??0,vertical=socket.height>=socket.width;
+  const axis=vertical?{x:-Math.sin(rotation),y:Math.cos(rotation)}:{x:Math.cos(rotation),y:Math.sin(rotation)};
+  const radius=Math.min(socket.width,socket.height)/2,stem=Math.abs(socket.height-socket.width)/2;
+  const along=axis.x*normal.x+axis.y*normal.y,across=axis.x*tangent.x+axis.y*tangent.y;
+  let low=-stem,high=stem;
+  if(Math.abs(across)>1e-10){const a=(offset-radius)/across,b=(offset+radius)/across;low=Math.max(low,Math.min(a,b));high=Math.min(high,Math.max(a,b));}
+  const candidates=[low,high];
+  if(Math.abs(across)>1e-10)candidates.push(Math.max(low,Math.min(high,(offset+radius*along*Math.sign(across))/across)));
+  const distance=Math.max(...candidates.map(s=>s*along+Math.sqrt(Math.max(0,radius*radius-(offset-s*across)**2))));
+  return {x:socket.center.x+normal.x*distance+tangent.x*offset,y:socket.center.y+normal.y*distance+tangent.y*offset};
+}
+
 function clipPolygon(points: Point[], normal: Point, limit: number): Point[] {
   const result: Point[] = [];
   points.forEach((end, index) => {
@@ -58,22 +73,23 @@ function clipPolygon(points: Point[], normal: Point, limit: number): Point[] {
 export function incomingArrow(socket: EntrySocket, side: ArrowSide, ids: string[], id: string, otherTips: Point[] = []) {
   const peers = ids.length > 0 ? ids : [id];
   const index = Math.max(0, peers.indexOf(id));
-  const spread = (socket.rotation === undefined
-    ? Math.min(70, 45 + peers.length * 5)
-    : Math.min(40, 30 + peers.length * 5)) * Math.PI / 180;
+  const angle=angles[side],rotation=socket.rotation??0,vertical=socket.height>=socket.width;
+  const axis=vertical?{x:-Math.sin(rotation),y:Math.cos(rotation)}:{x:Math.cos(rotation),y:Math.sin(rotation)};
+  const tangent=side==='left'||side==='right'?{x:0,y:1}:{x:1,y:0};
+  const extent=Math.min(socket.width,socket.height)/2+Math.abs(socket.height-socket.width)/2*Math.abs(axis.x*tangent.x+axis.y*tangent.y);
   const tips = peers.map((_, slot) => {
-    const angle = angles[side] + (peers.length === 1 ? 0 : (slot / (peers.length - 1) * 2 - 1) * spread);
-    return { angle, point: socketBoundary(socket, angle) };
+    const offset=peers.length===1?0:(slot/(peers.length-1)*2-1)*extent*.8;
+    return { point: sideBoundary(socket,side,offset) };
   });
-  const { angle, point: tip } = tips[index];
+  const { point: tip } = tips[index];
   const allTips = [...tips, ...otherTips.map((point) => ({ point }))];
   const outward = { x: Math.cos(angle), y: Math.sin(angle) };
   // Crowding changes the fan, never the arrowhead dimensions.
   const halfWidth = GRAPH_ARROW_HALF_WIDTH;
   const base = { x: tip.x + outward.x * GRAPH_ARROW_LENGTH, y: tip.y + outward.y * GRAPH_ARROW_LENGTH };
   const arrowPath = `M ${tip.x} ${tip.y} L ${base.x - outward.y * halfWidth} ${base.y + outward.x * halfWidth} L ${base.x + outward.y * halfWidth} ${base.y - outward.x * halfWidth} Z`;
-  const routeTarget = peers.length === 1 ? tip : { x: tip.x + outward.x * 28, y: tip.y + outward.y * 28 };
-  const leadPath = peers.length === 1 ? "" : ` L ${tip.x} ${tip.y}`;
+  const routeTarget = tip;
+  const leadPath = "";
 
   // Give each arrow a generous approach-side hit area, clipped at its neighbours'
   // bisectors. Overlapping HTML rectangles must not steal another arrow's click.

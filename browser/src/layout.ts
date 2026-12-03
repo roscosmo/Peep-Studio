@@ -1,3 +1,4 @@
+import {withTransitionJoins,readTransitionJoins,type TransitionJoins} from './transitionJoins';
 import {readLogicLayers,type LogicLayers} from './logicLayers';
 import {readBakedTexts} from "./fontAuthoring";
 import type {ObjectNameModes} from "./objectNames";
@@ -26,6 +27,7 @@ export type FlowCheckDraft = {entityId?:string;direction:string;includeObjects:b
 export type PendingGoToWire={routeId:string;flowId?:string;output?:'out'|'blocked'};
 export type GoToDraft={name:string;position:Point;target?:string;machineId?:string;connections?:PendingGoToWire[]};
 export type Layout = {
+  transitionJoins?:Record<string,TransitionJoins>;
   logicLayers?:Record<string,LogicLayers>;
   placementBackgrounds?:Record<string,import("./sceneBackground").BackgroundMode>;
   fontAssets?:import("./fontAuthoring").FontAsset[];
@@ -52,6 +54,7 @@ export type Layout = {
       machineSizes?: Record<string, { width: number; height: number }>;
       exposed?: Record<string, string[]>;
       actionPositions?: Record<string, number[]>;
+      dataLabelOffsets?: Record<string,Point>;
       wireRoutes?: Record<string, WireLayout>;
       arrowOrders?: Record<string,string[]>;
       connections?: Record<string, { target: string; port: StatePort }>;
@@ -102,6 +105,7 @@ export function readLayout(value: unknown): Layout {
       machineSizes?: Record<string, { width: number; height: number }>;
       exposed?: Record<string, string[]>;
       actionPositions?: Record<string, number[]>;
+      dataLabelOffsets?: Record<string,Point>;
       wireRoutes?: Record<string, WireLayout>;
       arrowOrders?: Record<string,string[]>;
       connections?: Record<string, { target: string; port: StatePort }>;
@@ -163,12 +167,14 @@ export function readLayout(value: unknown): Layout {
         copy.arrowOrders[key]=[...ids];
       }
     }
+    if(scene.dataLabelOffsets!==undefined){copy.dataLabelOffsets={};for(const [key,p] of Object.entries(scene.dataLabelOffsets)){if(!transitionLayoutKey(key)||!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||Math.abs(p.x)>100000||Math.abs(p.y)>100000)throw Error('Invalid transition label position.');copy.dataLabelOffsets[key]={x:p.x,y:p.y};}}
     if(scene.wireRoutes!==undefined){
       copy.wireRoutes={};
       for(const [key,value] of Object.entries(scene.wireRoutes)){
         const valid=(p:Point)=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&Math.abs(p.x)<1e7&&Math.abs(p.y)<1e7;
         if(!transitionLayoutKey(key)||!value||!valid(value.source)||!Array.isArray(value.points)||value.points.length>256||!value.points.every(valid))throw Error(`Invalid transition layout at scenes[${id}].wireRoutes[${key}].`);
-        copy.wireRoutes[key]={source:{...value.source},points:value.points.map(p=>({...p}))};
+        if(value.manualJunctionInput!==undefined&&typeof value.manualJunctionInput!=='boolean')throw Error(`Invalid transition layout at scenes[${id}].wireRoutes[${key}].`);
+        copy.wireRoutes[key]={source:{...value.source},points:value.points.map(p=>({...p})),...(value.manualJunctionInput?{manualJunctionInput:true}:{})};
       }
     }
     if(scene.actionDrafts!==undefined){
@@ -278,7 +284,7 @@ export function readLayout(value: unknown): Layout {
   const fontAssets=source.fontAssets?.map(f=>{if(!f||!/^font_[a-f0-9]+$/.test(f.id)||typeof f.name!=="string"||f.name.length>64||!/^imports\/[a-f0-9-]+\.(ttf|otf)$/.test(f.path)||!["ttf","otf"].includes(f.format))throw Error("Invalid font asset.");return {...f};});
   const bakedTexts=readBakedTexts(source.bakedTexts);
   const placementBackgrounds=source.placementBackgrounds?Object.fromEntries(Object.entries(source.placementBackgrounds).filter(([id,mode])=>/^[a-z][a-z0-9_.-]{0,63}$/.test(id)&&["white","black","map"].includes(mode))):undefined;
-  return { version: 1, scenes,...(source.logicLayers?{logicLayers:readLogicLayers(source.logicLayers)}:{}),...(placementBackgrounds?{placementBackgrounds}:{}),...(fontAssets?{fontAssets}:{}),...(bakedTexts?{bakedTexts}:{}), ...(source.logicWorkspaces?{logicWorkspaces}:{}),...(source.goToDrafts?{goToDrafts}:{}),...(source.goToOwners?{goToOwners}:{}), ...(source.sceneExitNames?{sceneExitNames}:{}), ...(source.sceneOverview?{sceneOverview:readSceneOverview(source.sceneOverview)}:{}), ...(source.objectNameModes?{objectNameModes}:{}), ...(source.mapNames?{mapNames}:{}),...(source.artworkSources?{artworkSources}:{}) };
+  return { version: 1, scenes,...(source.transitionJoins?{transitionJoins:readTransitionJoins(source.transitionJoins)}:{}),...(source.logicLayers?{logicLayers:readLogicLayers(source.logicLayers)}:{}),...(placementBackgrounds?{placementBackgrounds}:{}),...(fontAssets?{fontAssets}:{}),...(bakedTexts?{bakedTexts}:{}), ...(source.logicWorkspaces?{logicWorkspaces}:{}),...(source.goToDrafts?{goToDrafts}:{}),...(source.goToOwners?{goToOwners}:{}), ...(source.sceneExitNames?{sceneExitNames}:{}), ...(source.sceneOverview?{sceneOverview:readSceneOverview(source.sceneOverview)}:{}), ...(source.objectNameModes?{objectNameModes}:{}), ...(source.mapNames?{mapNames}:{}),...(source.artworkSources?{artworkSources}:{}) };
 }
 export function statePositions(
   document: DocumentResult,
@@ -424,6 +430,7 @@ export function moveItem(
     const frame = origin ?? machineFrame(document, scene, layout, id),
       positions = statePositions(document, scene, layout);
     result.machines[id] = next;
+    for(const join of Object.values(copy.transitionJoins?.[scene.scene_id]?.joins??{}))if(join.route.machine_ref===id){join.position.x+=next.x-frame.x;join.position.y+=next.y-frame.y;}
     for(const draft of Object.values(copy.goToDrafts?.[scene.scene_id]??{}))if(draft.machineId===id){draft.position.x+=next.x-frame.x;draft.position.y+=next.y-frame.y;}
     for(const [exit,owner]of Object.entries(copy.goToOwners?.[scene.scene_id]??{}))if(owner===id&&result.exitNodes?.[exit]){result.exitNodes[exit].x+=next.x-frame.x;result.exitNodes[exit].y+=next.y-frame.y;}
     const before = machineFrame(document, scene, layout, id);
@@ -459,7 +466,9 @@ export function moveItem(
 }
 export function pruneLayout(layout: Layout, document: DocumentResult, before?:DocumentResult): Layout {
   document=behaviorDocument(workspaceDocument(document,layout.logicWorkspaces));
+  document={...document,document:{...document.document,scenes:document.document.scenes.map(s=>withTransitionJoins(s,layout))}};
   const copy = emptyLayout();
+  if(layout.transitionJoins)copy.transitionJoins=Object.fromEntries(Object.entries(layout.transitionJoins).filter(([id])=>document.document.scenes.some(s=>s.scene_id===id)).map(([id,w])=>[id,structuredClone(w)]));
   if(layout.logicLayers)copy.logicLayers=Object.fromEntries(document.document.scenes.filter(s=>layout.logicLayers?.[s.scene_id]).map(s=>{
     const settings=structuredClone(layout.logicLayers![s.scene_id]);
     if(settings.inputs)settings.inputs=Object.fromEntries(Object.entries(settings.inputs).filter(([id])=>s.states.some(state=>state.state_id===id)));
@@ -490,6 +499,7 @@ export function pruneLayout(layout: Layout, document: DocumentResult, before?:Do
       ...(old.flowChecks ? {flowChecks:Object.fromEntries(Object.entries(old.flowChecks).filter(([id])=>flowPlacements(scene).some(l=>l.flowchart_id===id)))} : {}),
       ...(old.actionDrafts?{actionDrafts:Object.fromEntries(Object.entries(old.actionDrafts).filter(([key])=>scene.machine_logic.routes.some(r=>r.response?.nodes.some(n=>key===r.route_id+":"+n.node_id))))}:{}),
       ...(old.arrowOrders ? {arrowOrders:structuredClone(old.arrowOrders)} : {}),
+      ...(old.dataLabelOffsets ? {dataLabelOffsets:structuredClone(old.dataLabelOffsets)} : {}),
       ...(old.wireRoutes ? {wireRoutes:structuredClone(old.wireRoutes)} : {}),
       ...(old.actionPositions ? {actionPositions: structuredClone(old.actionPositions)} : {}),
       ...(old.machineSizes

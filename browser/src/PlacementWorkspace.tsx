@@ -49,8 +49,11 @@ export function PlacementWorkspace({fonts,textSpec,setTextSpec,projectKey,readIm
  const changeView=(next:PlacementView)=>{liveView.current=next;setView(next);};
  const fit=()=>{if(area.current)changeView(fitPlacement(area.current.clientWidth,area.current.clientHeight));};
  const zoomTo=(value:number)=>{if(area.current)changeView(placementZoom(liveView.current,value,{x:area.current.clientWidth/2,y:area.current.clientHeight/2}));};
- useEffect(fit,[scene.scene_id]);
+ const [viewReady,setViewReady]=useWorkspaceState('placement:'+scene.scene_id+':viewReady',false);
+ useEffect(()=>{liveView.current=view;if(!viewReady){fit();setViewReady(true);}},[scene.scene_id]);
+ const [lastFocus]=useWorkspaceState<{value?:typeof focusObject}>('placement:'+scene.scene_id+':focus',()=>({}));
  useEffect(()=>{
+  if(lastFocus.value===focusObject)return;lastFocus.value=focusObject;
   const o=objects.find(o=>o.object_id===focusObject?.id);
   if(!o||!area.current)return;
   const z=liveView.current.zoom;

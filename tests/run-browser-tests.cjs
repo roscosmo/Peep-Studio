@@ -29,6 +29,8 @@ function run(executable, args) {
   await run(process.execPath, ["--expose-gc", "tests/run-preview-retention.cjs"]);
   await run(process.execPath, ["--expose-gc", "tests/run-react-timing-retention.cjs"]);
   await run(process.execPath, ["--test", "tests/browser-target-capabilities.test.cjs"]);
+  await run(process.execPath, ["tests/run-flow-facing.cjs"]);
+  await run(process.execPath, ["tests/run-transition-joins.cjs"]);
   await run(process.execPath, ["--test", "tests/browser-watcher.test.mjs"]);
   // Compile the browser import graph with Vite, as the application does. Keep
   // Node's test runner and React external; no worker is created by this markup test.

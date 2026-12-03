@@ -53,21 +53,26 @@ export function MapWorkspace({liveMap,toggleLiveMap,propertyPreview,livePreview,
   commit:MapCommit;rename:(id:string,name:string)=>void;readImage:(path:string)=>Promise<string>;writeImage:(data:string)=>Promise<string>;
   memory:MapMemory;busy:boolean;artworkSources:Record<string,ArtworkSource>;
 }){
-  const [initialized,setInitialized]=useWorkspaceState('map:'+chosen+':initialized',false);
   const live=!!livePreview;
   const runtimeScene=livePreview?doc.document.scenes.find(s=>s.scene_id===livePreview.scene?.scene_id):undefined;
   const maps=doc.document.map_assets??[],map=live?maps.find(m=>m.asset_id===mapBinding(runtimeScene)?.asset_ref):maps.find(m=>m.asset_id===chosen)??maps[0];
-  const [creating,setCreating]=useWorkspaceState('map:'+chosen+':'+'creating',false),[tool,setTool]=useWorkspaceState<'map'|'select'|'paint'|'fill'|'erase'|'object'|'camera'>('map:'+chosen+':'+'tool','select');
-  const [pickingCamera,setPickingCamera]=useState(false),[cameraVisible,setCameraVisible]=useState(true);
-  const [cameraColour,setCameraColour]=useState('#24c7db'),[cameraThickness,setCameraThickness]=useState(2);
+  const mapKey='map:'+(map?.asset_id??chosen)+':';
+  const [initialized,setInitialized]=useWorkspaceState(mapKey+'initialized',false);
+  const [lastFocus]=useWorkspaceState<{camera?:unknown;object?:unknown}>(mapKey+'focus',()=>({}));
+  const [creating,setCreating]=useWorkspaceState(mapKey+'creating',false),[tool,setTool]=useWorkspaceState<'map'|'select'|'paint'|'fill'|'erase'|'object'|'camera'>(mapKey+'tool','select');
+  const [pickingCamera,setPickingCamera]=useState(false),[cameraVisible,setCameraVisible]=useWorkspaceState(mapKey+'cameraVisible',true);
+  const [cameraColour,setCameraColour]=useWorkspaceState(mapKey+'cameraColour','#24c7db'),[cameraThickness,setCameraThickness]=useWorkspaceState(mapKey+'cameraThickness',2);
   function changeCameraStyle(colour:string,thickness:number){
     setCameraColour(colour);setCameraThickness(thickness);
     if(map)Object.assign(memory[map.asset_id]??={}, {cameraColour:colour,cameraThickness:thickness});
   }
   function showCamera(value:boolean){setCameraVisible(value);if(map)(memory[map.asset_id]??={}).cameraVisible=value;}
-  useEffect(()=>{if(focusCamera){showCamera(true);setTool('camera');setCreating(false);setSelectedObjects([]);}else if(tool==='camera'){setTool('select');}setPickingCamera(false);},[focusCamera,focusToken]);
-  const [layer,setLayer]=useWorkspaceState('map:'+chosen+':layer',1),[hidden,setHidden]=useWorkspaceState<number[]>('map:'+chosen+':hidden',[]),[grid,setGrid]=useWorkspaceState('map:'+chosen+':grid',true);
-  const [gridColour,setGridColour]=useState('#688998'),[gridThickness,setGridThickness]=useState(1);
+  useEffect(()=>{if(lastFocus.camera===focusToken)return;lastFocus.camera=focusToken;if(focusCamera){showCamera(true);setTool('camera');setCreating(false);setSelectedObjects([]);}else if(tool==='camera'){setTool('select');}setPickingCamera(false);},[focusCamera,focusToken]);
+  const [layer,setLayer]=useWorkspaceState(mapKey+'layer',1),[hidden,setHidden]=useWorkspaceState<number[]>(mapKey+'hidden',[]),[grid,setGrid]=useWorkspaceState(mapKey+'grid',true);
+  const [objectArtwork,setObjectArtwork]=useWorkspaceState(mapKey+'objectArtwork',true),[objectBoxes,setObjectBoxes]=useWorkspaceState(mapKey+'objectBoxes',true),[objectLabels,setObjectLabels]=useWorkspaceState(mapKey+'objectLabels',true);
+  const [objectColour,setObjectColour]=useWorkspaceState(mapKey+'objectColour','#00cfff'),[objectThickness,setObjectThickness]=useWorkspaceState(mapKey+'objectThickness',2);
+  const objectOverlay=(name:string,empty=false)=><>{objectBoxes&&<span className={`map-object-bounds ${empty?'empty':''}`} style={{borderColor:objectColour,borderWidth:objectThickness}}/>}{objectLabels&&<span className="map-object-label">{name}</span>}</>;
+  const [gridColour,setGridColour]=useWorkspaceState(mapKey+'gridColour','#688998'),[gridThickness,setGridThickness]=useWorkspaceState(mapKey+'gridThickness',1);
   function changeGridStyle(colour:string,thickness:number){
     setGridColour(colour);setGridThickness(thickness);
     if(map)Object.assign(memory[map.asset_id]??={}, {gridColour:colour,gridThickness:thickness});
@@ -83,24 +88,24 @@ export function MapWorkspace({liveMap,toggleLiveMap,propertyPreview,livePreview,
   useEffect(()=>{if(pendingObjects&&pendingObjects.every(p=>objects.some(o=>o.entity_id===p.id&&o.position.x===p.x&&o.position.y===p.y)))setPendingObjects(null);},[objects,pendingObjects]);
   const [objectDelta,setObjectDelta]=useState({x:0,y:0});
   useEffect(()=>{setDuplicateSource(null);setPendingObjects(null);setSelectedObjects([]);objectDrag.current=null;setObjectDelta({x:0,y:0});},[objectScene?.scene_id,map?.asset_id]);
-  useEffect(()=>{if(focusObject&&objects.some(o=>o.entity_id===focusObject)){setSelectedObjects([focusObject]);setLayer(4);setTool('select');setHidden(h=>h.filter(n=>n!==4));}},[focusObject,focusToken,sceneId]);
+  useEffect(()=>{if(lastFocus.object===focusToken)return;lastFocus.object=focusToken;if(focusObject&&objects.some(o=>o.entity_id===focusObject)){setSelectedObjects([focusObject]);setLayer(4);setTool('select');setHidden(h=>h.filter(n=>n!==4));}},[focusObject,focusToken,sceneId]);
   async function editObjects(make:(s:Scene,d:DocumentResult)=>Command[]){
     if(live)return false;
     return commit(d=>{const scene=d.document.scenes.find(s=>s.scene_id===objectScene?.scene_id&&mapBinding(s)?.asset_ref===map?.asset_id);if(!scene)throw Error("Select the map attached to a Scene to edit its objects.");return make(scene,d);});
   }
   function deleteObjects(){if(!busy&&selectedObjects.length)void editObjects(s=>deleteMapObjects(s,selectedObjects)).then(ok=>{if(ok)setSelectedObjects([]);});}
 
-  const [error,setError]=useState(''),[newName,setNewName]=useWorkspaceState('map:'+chosen+':'+'newName','New map');
-  const [size,setSize]=useWorkspaceState('map:'+chosen+':'+'size',{width:32,height:24,tile_width:16,tile_height:16}),[colour,setColour]=useWorkspaceState<'white'|'black'>('map:'+chosen+':'+'colour','white');
-  const [sheet,setSheet]=useWorkspaceState('map:'+chosen+':'+'sheet',''),[tile,setTile]=useWorkspaceState('map:'+chosen+':'+'tile',0),[endTile,setEndTile]=useWorkspaceState('map:'+chosen+':'+'endTile',0),[tileZoom,setTileZoom]=useWorkspaceState('map:'+chosen+':'+'tileZoom',2);
-  const [paletteColour,setPaletteColour]=useState(false);
-  const [view,setView]=useState<MapView>({x:0,y:0,zoom:1}),[images,setImages]=useState<Record<string,HTMLImageElement>>({});
+  const [error,setError]=useState(''),[newName,setNewName]=useWorkspaceState(mapKey+'newName','New map');
+  const [size,setSize]=useWorkspaceState(mapKey+'size',{width:32,height:24,tile_width:16,tile_height:16}),[colour,setColour]=useWorkspaceState<'white'|'black'>(mapKey+'colour','white');
+  const [sheet,setSheet]=useWorkspaceState(mapKey+'sheet',''),[tile,setTile]=useWorkspaceState(mapKey+'tile',0),[endTile,setEndTile]=useWorkspaceState(mapKey+'endTile',0),[tileZoom,setTileZoom]=useWorkspaceState(mapKey+'tileZoom',2);
+  const [paletteColour,setPaletteColour]=useWorkspaceState(mapKey+'paletteColour',false);
+  const [view,setView]=useWorkspaceState<MapView>(mapKey+'view',{x:0,y:0,zoom:1}),[images,setImages]=useState<Record<string,HTMLImageElement>>({});
   const liveView=useRef(view);
   const viewQueue=useMemo(()=>frameQueue(requestAnimationFrame,cancelAnimationFrame),[]);
   const mapRaster=useRef<{canvas:HTMLCanvasElement;scratch:HTMLCanvasElement;key:unknown[]}|null>(null);
   const drawQueue=useMemo(()=>frameQueue(requestAnimationFrame,cancelAnimationFrame),[]);
   useEffect(()=>()=>{viewQueue.cancel();drawQueue.cancel();},[viewQueue,drawQueue]);
-  const [hover,setHover]=useState<{x:number;y:number}|null>(null),[selection,setSelection]=useWorkspaceState<{x:number;y:number;x2:number;y2:number}|null>('map:'+chosen+':'+'selection',null);
+  const [hover,setHover]=useState<{x:number;y:number}|null>(null),[selection,setSelection]=useWorkspaceState<{x:number;y:number;x2:number;y2:number}|null>(mapKey+'selection',null);
   const [pending,setPending]=useState<{id:number;layer:number;cells:TileCell[]}[]>([]),[draft,setDraft]=useState<TileCell[]>([]);
   const viewport=useRef<HTMLDivElement>(null),canvas=useRef<HTMLCanvasElement>(null),serial=useRef(0);
   const pointers=useRef(new Map<number,{x:number;y:number}>());
@@ -184,8 +189,8 @@ export function MapWorkspace({liveMap,toggleLiveMap,propertyPreview,livePreview,
     if(map)Object.assign(memory[map.asset_id]??={}, {sheet:'',tile:0});
   },[sheet,basic,asset,tileset,map?.asset_id]);
   useEffect(()=>{
-    if(!map)return;const saved=memory[map.asset_id];setCameraColour(saved?.cameraColour??"#24c7db");setCameraThickness(saved?.cameraThickness??2);setCameraVisible(true);if(!initialized)setLayer(mapEntryLayer(Object.fromEntries(map.snapshot.layers.filter(l=>l.type==='tilelayer').map(l=>[l.id,l.data??[]])),objects.length>0));setGridColour(saved?.gridColour??'#688998');setGridThickness(saved?.gridThickness??1);setPaletteColour(saved?.paletteColour??false);setSheet(saved?.sheet??doc.document.assets?.find(a=>sheetCompatible(map,a))?.asset_id??'@basic:black');setTile(saved?.tile??0);if(!initialized)setEndTile(saved?.tile??0);setInitialized(true);setDraft([]);setPending([]);gesture.current=null;
-    viewQueue.cancel();drawQueue.cancel();if(saved?.view){liveView.current=saved.view;setView(saved.view);}else fit();
+    if(!map)return;const saved=memory[map.asset_id];if(!initialized)setLayer(mapEntryLayer(Object.fromEntries(map.snapshot.layers.filter(l=>l.type==='tilelayer').map(l=>[l.id,l.data??[]])),objects.length>0));setSheet(saved?.sheet??doc.document.assets?.find(a=>sheetCompatible(map,a))?.asset_id??'@basic:black');setTile(saved?.tile??0);if(!initialized)setEndTile(saved?.tile??0);setInitialized(true);setDraft([]);setPending([]);gesture.current=null;
+    viewQueue.cancel();drawQueue.cancel();if(saved?.view){liveView.current=saved.view;setView(saved.view);}else if(initialized){liveView.current=view;(memory[map.asset_id]??={}).view=view;}else fit();
   },[map?.asset_id]);
   useEffect(()=>{if(map&&!memory[map.asset_id]?.view)fit();},[boundsVersion]);
   useEffect(()=>{
@@ -262,7 +267,7 @@ export function MapWorkspace({liveMap,toggleLiveMap,propertyPreview,livePreview,
     ctx.drawImage(raster.canvas,0,0);
     ctx.setTransform(dpr*view.zoom,0,0,dpr*view.zoom,dpr*view.x,dpr*view.y);ctx.imageSmoothingEnabled=view.zoom<1;
     if(hover&&['paint','erase','fill'].includes(tool)&&!hidden.includes(layer)&&(layer===3||tool==='erase'||!!basic||sheetCount>0)){ctx.save();ctx.globalAlpha=.6;const sw=tool==='paint'&&layer!==3?stamp.width:1,sh=tool==='paint'&&layer!==3?stamp.height:1;for(let y=0;y<sh;y++)for(let x=0;x<sw;x++){const px=(hover.x+x)*s.tilewidth,py=(hover.y+y)*s.tileheight;if(layer===3){ctx.fillStyle='#f2494b';ctx.fillRect(px,py,s.tilewidth,s.tileheight);}else if(tool!=='erase')paintTile(ctx,gid((stamp.y+y)*columns+stamp.x+x),px,py);}ctx.globalAlpha=1;ctx.strokeStyle=tool==='erase'?'#d33':'#1689bd';ctx.lineWidth=2/view.zoom;ctx.strokeRect(hover.x*s.tilewidth,hover.y*s.tileheight,sw*s.tilewidth,sh*s.tileheight);ctx.restore();}
-    if(selection){ctx.strokeStyle='#138bca';ctx.lineWidth=2/view.zoom;ctx.strokeRect(Math.min(selection.x,selection.x2)*s.tilewidth,Math.min(selection.y,selection.y2)*s.tileheight,(Math.abs(selection.x-selection.x2)+1)*s.tilewidth,(Math.abs(selection.y-selection.y2)+1)*s.tileheight);}
+    if(selection){const x=Math.min(selection.x,selection.x2)*s.tilewidth,y=Math.min(selection.y,selection.y2)*s.tileheight,w=(Math.abs(selection.x-selection.x2)+1)*s.tilewidth,h=(Math.abs(selection.y-selection.y2)+1)*s.tileheight;ctx.save();ctx.fillStyle='rgba(19,139,202,.25)';ctx.fillRect(x,y,w,h);ctx.strokeStyle='#14211b';ctx.lineWidth=5/view.zoom;ctx.strokeRect(x,y,w,h);ctx.strokeStyle='#42c7ff';ctx.lineWidth=2.5/view.zoom;ctx.strokeRect(x,y,w,h);ctx.restore();}
     });
   },[map,layerData,view,images,hidden,grid,gridColour,gridThickness,hover,tool,selection,stamp,boundsVersion,creatingNow,layer,asset,tileset,frameImages,drawQueue,paletteColour,colourImages,artworkSources,basic,artworkKeys]);
   async function submit(cells:TileCell[],targetLayer=layer){
@@ -362,14 +367,15 @@ export function MapWorkspace({liveMap,toggleLiveMap,propertyPreview,livePreview,
           const position=pendingObjects?.find(p=>p.id===o.entity_id)??o.position;
           const delta=objectDrag.current?.positions.some(p=>p.id===o.entity_id)?objectDelta:{x:0,y:0};
           return <button key={o.entity_id} className={`map-object ${selectedObjects.includes(o.entity_id)?'selected':''}`} aria-label={o.display_name}
-            style={{left:view.x+(position.x+delta.x)*map.snapshot.tilewidth*view.zoom,top:view.y+(position.y+delta.y)*map.snapshot.tileheight*view.zoom,width:(frame?.width??map.snapshot.tilewidth)*view.zoom,height:(frame?.height??map.snapshot.tileheight)*view.zoom,pointerEvents:tool==='select'||pickingCamera?'auto':'none'}}
+            style={{left:view.x+(position.x+delta.x)*map.snapshot.tilewidth*view.zoom,top:view.y+(position.y+delta.y)*map.snapshot.tileheight*view.zoom,width:(frame?.width??visual?.width??map.snapshot.tilewidth)*view.zoom,height:(frame?.height??visual?.height??map.snapshot.tileheight)*view.zoom,pointerEvents:tool==='select'||pickingCamera?'auto':'none'}}
             onPointerDown={e=>{if(e.button!==0||busy||pendingObjects)return;e.preventDefault();e.stopPropagation();if(pickingCamera){void editObjects(s=>[setCamera(s,followCamera(s,o.entity_id))]).then(ok=>{if(ok)setPickingCamera(false);});return;}setLayer(4);setSelection(null);showInspector();viewport.current?.focus({preventScroll:true});const ids=selectedObjects.includes(o.entity_id)?selectedObjects:e.shiftKey?[...selectedObjects,o.entity_id]:[o.entity_id];setSelectedObjects(ids);if(ids.length===1)selectObject?.(o.entity_id,objectScene?.scene_id);objectDrag.current={start:point(e),positions:objects.filter(o=>ids.includes(o.entity_id)).map(o=>({id:o.entity_id,...o.position}))};viewport.current?.setPointerCapture(e.pointerId);}}>
-            {animationId&&doc.document.animations?.some(a=>a.animation_id===animationId)?<AnimationPreview clip={doc.document.animations.find(a=>a.animation_id===animationId)!} doc={doc} sources={artworkSources} colour={paletteColour}/>:frame?<MapObjectArtwork frame={frame} asset={doc.document.assets?.find(a=>a.asset_id===frame.asset_id)} source={artworkSources[frame.asset_id]} colour={paletteColour} ditherURL={frameImages[frame.frame_id]}/>:<span>{o.display_name}</span>}
+            {objectArtwork&&(animationId&&doc.document.animations?.some(a=>a.animation_id===animationId)?<AnimationPreview clip={doc.document.animations.find(a=>a.animation_id===animationId)!} doc={doc} sources={artworkSources} colour={paletteColour}/>:frame?<MapObjectArtwork frame={frame} asset={doc.document.assets?.find(a=>a.asset_id===frame.asset_id)} source={artworkSources[frame.asset_id]} colour={paletteColour} ditherURL={frameImages[frame.frame_id]}/>:null)}
+            {objectOverlay(o.display_name,!frame&&!animationId)}
           </button>;
         })}
         {livePreview&&objectScene&&!hidden.includes(4)&&liveMapObjects(objectScene,livePreview).map(o=>{
           const frame=frames.find(f=>f.frame_id===o.frameId);if(!frame)return null;
-          return <div key={o.id} className="map-object" aria-label={o.name} style={{position:"absolute",left:view.x+o.x*view.zoom,top:view.y+o.y*view.zoom,width:o.width*view.zoom,height:o.height*view.zoom,pointerEvents:"none",filter:o.inverted?"invert(1)":undefined}}><MapObjectArtwork frame={frame} asset={doc.document.assets?.find(a=>a.asset_id===frame.asset_id)} source={artworkSources[frame.asset_id]} colour={paletteColour} ditherURL={frameImages[frame.frame_id]}/></div>;
+          return <div key={o.id} className="map-object" aria-label={o.name} style={{position:"absolute",left:view.x+o.x*view.zoom,top:view.y+o.y*view.zoom,width:o.width*view.zoom,height:o.height*view.zoom,pointerEvents:"none",filter:o.inverted?"invert(1)":undefined}}>{objectArtwork&&<MapObjectArtwork frame={frame} asset={doc.document.assets?.find(a=>a.asset_id===frame.asset_id)} source={artworkSources[frame.asset_id]} colour={paletteColour} ditherURL={frameImages[frame.frame_id]}/>}{objectOverlay(o.name)}</div>;
         })}
         {cameraVisible&&objectScene&&<MapCameraOverlay colour={cameraColour} thickness={cameraThickness} select={live?undefined:()=>{setTool("camera");setPickingCamera(false);setSelectedObjects([]);showInspector();selectCamera(objectScene.scene_id);}} runtimeFrame={livePreview?.world?.camera?{...livePreview.world.camera,width:168,height:144}:undefined} editable={!live&&tool==='camera'} scene={objectScene} map={map} view={view} busy={busy} picking={pickingCamera} move={position=>editObjects(s=>[setCamera(s,{mode:"manual",position,clamp:sceneCamera(s)?.clamp!==false})])}/>}
         <div className="canvas-options map-options">
@@ -403,7 +409,18 @@ export function MapWorkspace({liveMap,toggleLiveMap,propertyPreview,livePreview,
           </div>
       <div className="map-layer-controls">{[[1,'BG1'],[2,'BG2'],[3,'Collision'],[4,'Objects']].map(([id,label])=><div key={id} className={layer===id?'active':''}>
         <button title={String(label)} aria-label={String(label)} aria-pressed={layer===id} onClick={()=>{setLayer(Number(id));setSelection(null);if(Number(id)===4)setTool('select');else if(tool==='object')setTool('select');setHidden(h=>h.filter(n=>n!==id));}}><img className="view-tool-icon" src={icon(id===3?'collisions':id===4?'object':`layer_${id}`)} alt=""/><span className="sr-only">{label}</span></button>
-        <button aria-label={`${hidden.includes(Number(id))?'Show':'Hide'} ${label}`} onClick={()=>setHidden(h=>h.includes(Number(id))?h.filter(n=>n!==id):[...h,Number(id)])}>{hidden.includes(Number(id))?<EyeOff size={16}/>:<Eye size={16}/>}</button>
+        {id!==4&&<button aria-label={`${hidden.includes(Number(id))?'Show':'Hide'} ${label}`} onClick={()=>setHidden(h=>h.includes(Number(id))?h.filter(n=>n!==id):[...h,Number(id)])}>{hidden.includes(Number(id))?<EyeOff size={16}/>:<Eye size={16}/>}</button>}
+        {id===4&&<details className="map-grid-settings" onPointerDown={e=>e.stopPropagation()} onKeyDown={e=>{if(e.key==='Escape'){e.currentTarget.open=false;e.stopPropagation();}}} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))e.currentTarget.open=false;}}>
+          <summary aria-label="Object appearance" title="Object appearance"><ChevronDown size={16}/></summary>
+          <div className="map-grid-dropdown object-view-settings">
+            <label><input type="checkbox" checked={!hidden.includes(4)} onChange={e=>setHidden(h=>e.target.checked?h.filter(n=>n!==4):[...h.filter(n=>n!==4),4])}/>Show objects</label>
+            <label><input type="checkbox" checked={objectArtwork} onChange={e=>setObjectArtwork(e.target.checked)}/>Artwork</label>
+            <label><input type="checkbox" checked={objectBoxes} onChange={e=>setObjectBoxes(e.target.checked)}/>Bounding boxes</label>
+            <label><input type="checkbox" checked={objectLabels} onChange={e=>setObjectLabels(e.target.checked)}/>Labels</label>
+            <label>Box colour<input aria-label="Object box colour" type="color" value={objectColour} onChange={e=>setObjectColour(e.target.value)}/></label>
+            <label className="grid-thickness-slider"><span>Thickness <output>{objectThickness} px</output></span><input aria-label="Object box thickness" type="range" min="1" max="4" step="1" value={objectThickness} onChange={e=>setObjectThickness(Number(e.target.value))}/></label>
+          </div>
+        </details>}
       </div>)}</div>
         </div>
       </>}

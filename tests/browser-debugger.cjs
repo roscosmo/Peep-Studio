@@ -16,6 +16,7 @@ app.whenReady().then(async()=>{try{
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
  win=new BrowserWindow({show:false,width:1500,height:1100,webPreferences:{offscreen:true,backgroundThrottling:false,partition:'debugger-'+Date.now()}});
  win.webContents.setAudioMuted(true);
+ win.webContents.session.on('will-download',event=>event.preventDefault());
  win.webContents.on('console-message',event=>console.log('BROWSER',event.message));
  const origin='http://127.0.0.1:'+server.address().port;
  win.webContents.session.webRequest.onBeforeRequest((d,cb)=>cb({cancel:/^https?:/.test(d.url)&&!d.url.startsWith(origin+'/')}));
@@ -120,6 +121,7 @@ app.whenReady().then(async()=>{try{
  assert.equal(await js(`(()=>{const s=document.querySelector('.device-header-drag[role=status]');return s.scrollWidth<=s.clientWidth})()`),true,'playback status is readable without truncation');
  await tap('Button A');await button('Logic step');
  await wait(`document.querySelector('[data-execution-current]')?.textContent.includes('Action 2')`);
+ assert.equal(await js(`getComputedStyle(document.querySelector('[data-execution-transition]').parentElement.querySelector('[data-transition-tip]')).fill`),'rgb(22, 163, 74)','debugged State transition arrow matches the green line');
  assert.deepEqual(await js(`Array.from(document.querySelector('[data-debug-value="package:count"]').querySelectorAll('td'),c=>c.textContent)`),['0','1'],'inspector shows committed and current step variable values');
  assert.equal(await js(`document.querySelectorAll('table[aria-label="Machine active states"] tbody tr').length`),1);
  assert.equal(await js(`document.querySelector('[aria-label="Button B"]').disabled`),true);
@@ -131,6 +133,8 @@ app.whenReady().then(async()=>{try{
  const triggerBox=await js(`(()=>{const m=document.querySelector('[data-execution-current]').getBoundingClientRect(),h=document.querySelector('.react-flow__node[data-id="s:start"] .peep-output[data-handleid="'+${JSON.stringify(result.triggerB)}+'"]').getBoundingClientRect();return {mx:m.x,my:m.y,hx:h.x,hy:h.y,mw:m.width,hw:h.width};})()`);assert.ok(Math.abs(triggerBox.mx-triggerBox.hx+5)<2&&Math.abs(triggerBox.my-triggerBox.hy+5)<2&&Math.abs(triggerBox.mw-triggerBox.hw-10)<2,'handler marker encloses the exact State trigger socket');
  await button('Logic step');
  await wait(`!!document.querySelector('[data-execution-flow]')`);
+ try{await wait(`!!document.querySelector('[data-execution-flow] [data-execution-transition]')`);}catch(e){console.log('FLOWTRACE',await js(`JSON.stringify([...document.querySelectorAll('[data-execution-flow] [data-flow-edge]')].map(p=>({id:p.getAttribute('data-flow-edge'),to:p.getAttribute('data-flow-to'),actions:p.getAttribute('data-flow-actions')})))`));throw e;}const moving=await js(`new Promise(resolve=>{const p=document.querySelector('[data-execution-flow] [data-execution-transition]'),a=p.style.strokeDashoffset;setTimeout(()=>resolve({a,b:p.style.strokeDashoffset}),250);})`);assert.notEqual(moving.a,moving.b,'flow transition animates while paused at a real debugger checkpoint');
+ assert.equal(await js(`getComputedStyle(document.querySelector('[data-execution-flow] [data-execution-transition]').parentElement.querySelector('marker path')).fill`),'rgb(22, 163, 74)','debugged flow arrow matches the green line');
  const inside=await js(`(()=>{const m=document.querySelector('[data-execution-current]').getBoundingClientRect(),n=document.querySelector('[data-execution-flow] [data-flow-node="condition"]').getBoundingClientRect();return {mx:m.x,my:m.y,nx:n.x,ny:n.y,opacity:getComputedStyle(document.querySelector('[data-execution-flow] .flow-internal>svg')).opacity};})()`);assert.equal(inside.opacity,'1');assert.ok(Math.abs(inside.mx-inside.nx+5)<2&&Math.abs(inside.my-inside.ny+5)<2,'native response node maps to its exact editor flowchart condition');
  win.webContents.invalidate();await new Promise(r=>setTimeout(r,300));fs.writeFileSync(path.join(out,'flow-condition.png'),(await win.webContents.capturePage()).toPNG());
  await settlePaused();await settlePaused();await tap('Button L');

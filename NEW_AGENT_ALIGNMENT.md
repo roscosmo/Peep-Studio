@@ -1,5 +1,24 @@
 # Peep Studio new agent alignment
 
+## Junction input positioning — 3 December 2026
+
+The outgoing arrow controls only a junction's outgoing direction. Incoming
+connections must follow the author's line positioning, including approaches
+from any side; never force a manually positioned input back to an assigned
+side when the junction rotates or other paths change. Initial routing may
+spread untouched paths. Input routing is saved editor layout and must retain
+actions, undo/redo and explicit Save/reopen.
+
+## Shared Logic transitions — 2 December 2026
+
+The author chose **shared actions and destination** after a line join. Outer
+Logic transitions use a filled junction and a single editable common section;
+independent incoming prefixes remain intact. Keep shared identity through
+history, workspace changes and explicit Save. `transitionJoins.ts` adapts editor
+metadata to public response graphs and tracks publication/source locations;
+never create relay events or hidden States. See `browser/STATE_TRANSITIONS.md`
+for the interaction, scope and regression commands.
+
 ## Emulator and debugger integration principle — 2 December 2026
 
 **Peep Studio's emulator and authoring debugger are an abstraction layer above PeepOS. They must run the same authored program, but Studio may display its execution in a more user-friendly and logical manner.**

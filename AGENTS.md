@@ -56,6 +56,12 @@ Report unfinished work at build/export; never silently omit it or export stale l
 
 Peep Studio is a client of the PeepOS firmware repository.
 
+The emulator and debugger are Studio-owned authoring abstractions above PeepOS.
+They run the same authored program, but Studio must adapt execution traces,
+stepping, lookahead and visual feedback to make that program understandable.
+Editor-only junctions are never runtime operations or debugger step points.
+Do not treat an OS checkpoint or trace format as a limit on Studio presentation.
+
 - PeepOS is authoritative for egg format, package schema, target capabilities,
   executable authoring semantics, and the runtime contract.
 - Studio owns editor interaction and presentation. Diagram positions, connection

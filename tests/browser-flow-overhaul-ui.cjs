@@ -51,7 +51,7 @@ module.exports=async function(w){
   stage='drag the passing-value label with history and fresh reopen';
   const labelSelector='[data-flow-data-edge="'+edgeId+'"]',labelKey=flowId+'.label.'+edgeId.replaceAll(':','.');
   const labelRect=()=>rect(labelSelector+' rect'),startLabel=await labelRect(),labelBefore=unpack(await save()),nativeLabelBefore=JSON.stringify(labelBefore.nativeScenes),labelBaseline=await count();
-  const labelTarget=await js(`(()=>{const e=document.querySelector(${JSON.stringify(labelSelector)}),r=e.querySelector('rect').getBoundingClientRect(),leader=e.querySelector('.flow-data-leader'),a=leader.getPointAtLength(0),anchor=new DOMPoint(a.x,a.y).matrixTransform(leader.getScreenCTM()),center={x:r.x+r.width/2,y:r.y+r.height/2},dx=center.x-anchor.x,dy=center.y-anchor.y,length=Math.hypot(dx,dy);return {x:Math.round(center.x+dx/length*110),y:Math.round(center.y+dy/length*110)};})()`);
+  const labelTarget=await js(`(()=>{const e=document.querySelector(${JSON.stringify(labelSelector)}),r=e.querySelector('rect').getBoundingClientRect();return {x:Math.round(r.x+r.width/2+110),y:Math.round(r.y+r.height/2+70)};})()`);
   await drag(await point(labelSelector+' rect'),labelTarget);
   const draggedRect=await labelRect();assert.ok(Math.hypot(draggedRect.x-startLabel.x,draggedRect.y-startLabel.y)>95,'label must move farther away, not just switch sides');assert.ok(Math.abs(draggedRect.x+draggedRect.width/2-labelTarget.x)<3&&Math.abs(draggedRect.y+draggedRect.height/2-labelTarget.y)<3,'label follows the released pointer');
   let movedLabel=unpack(await save());const attachment=movedLabel.layout.scenes.main.flows[labelKey];assert.ok(attachment);assert.equal(JSON.stringify(movedLabel.nativeScenes),nativeLabelBefore);

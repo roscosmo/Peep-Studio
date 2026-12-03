@@ -1,5 +1,5 @@
 import {createContext,useContext,useState,useCallback,type Dispatch,type SetStateAction} from 'react';
-// Session-only authoring memory. A new project gets a new store; no implicit Save.
+// Drafts remain session-only; the supplied store persists only validated view preferences.
 export type WorkspaceMemory=Map<string,unknown>;
 export const WorkspaceMemoryContext=createContext<WorkspaceMemory|null>(null);
 export function useWorkspaceState<T>(key:string,initial:T|(()=>T)):[T,Dispatch<SetStateAction<T>>]{

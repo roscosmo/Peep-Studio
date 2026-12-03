@@ -2,6 +2,8 @@ import {continuationNext,retargetContinuation} from './continuations';
 import type {Command,Route,Scene} from './model';
 import {flowPorts,setFlowPort} from './flowGraph';
 import {flowPlacements} from './flowPlacements';
+import {moveActions,removeMoveAction} from './visualAuthoring';
+import {editWorkspaceView} from './logicWorkspace';
 
 type Slot={node?:string;port:string};
 export function responsePath(route:Route,start:string|undefined){
@@ -63,6 +65,27 @@ export function disconnectStateTransition(scene:Scene,edgeId:string):Command[]{
   if(edge.output&&edge.output!=='out'||edgeId.startsWith('when_false:'))response.nodes=response.nodes.filter(n=>n.node_id!==end.node_id);
  }
  return [{kind:'scene.response.set',scene_id:scene.scene_id,route}];
+}
+
+/** Detach the actions belonging to this visible wire before disconnecting it.
+ * Shared continuations remain owned by the other incoming paths. */
+export function disconnectKeepingActions(scene:Scene,edgeId:string){
+ const edge=stateTransition(scene,edgeId);if(!edge)throw Error('This transition is no longer connected.');
+ const stateSource=!edge.source.startsWith('f:')&&!edge.source.startsWith('b:');
+ if(stateSource&&edge.route.from_states.length>1)return {edge,actions:[],commands:disconnectStateTransition(scene,edgeId)};
+ const response=edge.route.response!,counts=new Map<string,number>();
+ for(const id of [response.root,...response.nodes.flatMap(n=>flowPorts(n).map(p=>p.next))])counts.set(id,(counts.get(id)??0)+1);
+ const candidates=edge.kind==='input'?moveActions(edge.route,'before'):edge.kind==='pending'?moveActions(edge.route,edge.output==='blocked'?'blocked':'after'):moveActions(pathRoute(edge.route,edge.path));
+ const allowed=new Set<string>();
+ for(const item of candidates){if((counts.get(item.nodeId)??0)>1)break;allowed.add(item.nodeId);}
+ const actions=candidates.filter(item=>allowed.has(item.nodeId)).map(item=>({...item,action:structuredClone(item.action)}));
+ let view=scene;
+ // Remove from the end so the remaining indices keep their original identity.
+ for(const item of [...actions].reverse())view=editWorkspaceView(view,removeMoveAction(view,edge.route.route_id,item.nodeId,item.index)).scene;
+ const disconnected=disconnectStateTransition(view,edgeId);
+ if(!disconnected.length&&actions.length)disconnected.push({kind:'scene.response.set',scene_id:scene.scene_id,route:view.machine_logic.routes.find(r=>r.route_id===edge.route.route_id)!});
+ // Submit the final response only, avoiding intermediate invalid graphs.
+ return {edge,actions,commands:disconnected};
 }
 /** Explicitly reconnect a staged response through a newly authored trigger. */
 export function reattachResponse(scene:Scene,routeId:string,stagedId:string):Command[]{
