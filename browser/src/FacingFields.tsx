@@ -1,12 +1,19 @@
 import type {Command,DocumentResult,Scene} from './model';
 import type {GridEntity} from './gridAuthoring';
+import {InspectorIconToggle} from './InspectorIconToggle';
+import {facingDisableReason} from './facingAuthoring';
 import {directions,directionName,initialFacing,objectFacing,facingCommands,disableObjectFacing,editableDirections,directionalSelector,setDirectionalArtwork,artworkValue,type Direction} from './facingAuthoring';
 export function DirectionOptions(){return <>{directions.map(d=><option key={d} value={d}>{directionName(d)}</option>)}</>;}
 type Props={doc:DocumentResult;scene:Scene;object:GridEntity;edit:(make:(s:Scene,d:DocumentResult)=>Command[])=>void};
-export function ObjectFacingFields(props:Props){
+export function ObjectFacingToggle({scene,object,edit}:Props){
+ const enabled=!!objectFacing(scene,object.entity_id);
+ const reason=facingDisableReason(scene,object.entity_id);
+ return <InspectorIconToggle label="Facing" checked={enabled} onIcon="facing" offIcon="facing_omnidirectional" disabled={!!reason} disabledReason={reason} onChange={value=>edit(s=>value?facingCommands(s,object.entity_id,initialFacing(object)):disableObjectFacing(s,object.entity_id))}/>;
+}
+export function ObjectFacingSettings(props:Props){
  const {scene,object,edit}=props,ref=objectFacing(scene,object.entity_id);
  return <div className="object-facing optional-object-property">
- <label className="check-field"><input aria-label="Enable Facing" type="checkbox" checked={!!ref} onChange={e=>{const enabled=e.target.checked;edit(s=>enabled?facingCommands(s,object.entity_id,initialFacing(object)):disableObjectFacing(s,object.entity_id));}}/>Facing</label>
+ {facingDisableReason(scene,object.entity_id)&&<p className="facing-dependency-note">{facingDisableReason(scene,object.entity_id)}</p>}
  {ref&&<details className="optional-property-settings" open><summary>Facing settings</summary>
  <label>Initial direction<select aria-label="Facing" value={initialFacing(object,ref.target.property_id)} onChange={e=>{const direction=e.target.value as Direction;edit(s=>facingCommands(s,object.entity_id,direction));}}><DirectionOptions/></select></label>
  <DirectionalArtworkFields {...props}/>

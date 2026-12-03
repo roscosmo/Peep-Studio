@@ -29,5 +29,5 @@ export function inputRouteVisible(scene:Scene,layout:Layout,state:string,id:stri
  if(id.startsWith('draft:'))return inputLayers(scene,layout,state,id.slice(6)).includes(layer);
  const route=scene.machine_logic.routes.find(r=>r.route_id===id),input=scene.input_actions.find(i=>i.action_id===route?.event_ref);
  if(!input)return routeLayer(layout,scene.scene_id,id)===layer;
- return (state?[state]:route?.from_states??[]).some(s=>inputLayers(scene,layout,s,input.logical_source+':'+(input.event_kind??'press')).includes(layer));
+ return (state?[state]:route?.from_states.length?route.from_states:layout.logicWorkspaces?.[scene.scene_id]?.detachedSources?.[id]??[]).some(s=>inputLayers(scene,layout,s,input.logical_source+':'+(input.event_kind??'press')).includes(layer));
 }

@@ -1,4 +1,5 @@
 import {behaviorVisualChoices} from './behaviorVisuals';
+import {InspectorIconToggle} from './InspectorIconToggle';
 import {behaviorPresentationBinding} from './targetCapabilities';
 import {attackLabel} from './objectAttacks';
 import {actionObjectChoices} from './actionObjectChoices';
@@ -22,6 +23,7 @@ export function FlowActionFields({definition:d,nodeId,scene:s,document:doc,edit,
  const choices=(values:string[])=>values.map(id=>({id,name:id}));
  const number=(label:string,key:string,min=-2147483648,max=2147483647)=><label>{label}<input type="number" min={min} max={max} step="1" key={nodeId+key+String(a[key])} defaultValue={Number(a[key]??0)} onBlur={e=>{if(e.target.value&&e.target.checkValidity()&&e.target.valueAsNumber!==a[key])patch({[key]:e.target.valueAsNumber});}}/></label>;
  const boolean=(label:string,key:string)=><label className="check-field"><input type="checkbox" checked={!!a[key]} onChange={e=>patch({[key]:e.target.checked})}/>{label}</label>;
+ const visibility=()=> <div className="inspector-single-toggle"><InspectorIconToggle label="Visibility" checked={!!a.visible} onIcon="visible" offIcon="visible-not" onText="Show" offText="Hide" onChange={visible=>patch({visible})}/></div>;
  const shared=actionContext==='shared_behavior'||!!b||!!behaviorId;
  const behaviorRef=behaviorId??b?.behavior_id;
  const objects=shared?(behaviorRef?behaviorVisualChoices(s,behaviorRef):[]):actionObjectChoices(doc,s);
@@ -51,7 +53,7 @@ export function FlowActionFields({definition:d,nodeId,scene:s,document:doc,edit,
  {a.kind.startsWith('object.')&&<>{pick('Object','object_ref',objects)}
  {a.kind==='object.move_by'&&<>{number('Horizontal change','dx')}{number('Vertical change','dy')}</>}
  {a.kind==='object.set_position'&&<>{number('X','x')}{number('Y','y')}</>}
- {a.kind==='object.set_visibility'&&<>{boolean('Visible','visible')}<small>Hiding changes only the artwork. Collision, targeting, timers and behaviour stay active.</small></>}
+ {a.kind==='object.set_visibility'&&<>{visibility()}<small>Hiding changes only the artwork. Collision, targeting, timers and behaviour stay active.</small></>}
  {a.kind==='object.set_inversion'&&pick('Appearance','mode',choices(['normal','inverted','toggle']))}
  {a.kind==='object.set_frame'&&pick('Sprite','frame_ref',(doc.document.compiled_asset_frames??[]).map(f=>({id:f.frame_id,name:doc.document.assets?.flatMap(a=>a.frames).find(x=>x.frame_id===f.frame_id)?.display_name??f.frame_id})))}
  {a.kind==='object.select_visual'&&<label>Base artwork / animation<select value={a.animation_ref?'animation:'+a.animation_ref:a.visual_ref??''} onChange={e=>{const next={...a};delete next.animation_ref;delete next.visual_ref;const value=e.target.value;if(value.startsWith('animation:'))next.animation_ref=value.slice(10);else if(value)next.visual_ref=value;replace(next);}}><option value="">Choose…</option><optgroup label="Animations">{doc.document.animations?.map(c=><option key={c.animation_id} value={'animation:'+c.animation_id}>{c.display_name??c.animation_id}</option>)}</optgroup><optgroup label="Frames">{doc.document.compiled_asset_frames?.map(f=><option key={f.frame_id} value={f.frame_id}>{doc.document.assets?.flatMap(a=>a.frames).find(x=>x.frame_id===f.frame_id)?.display_name??f.frame_id}</option>)}</optgroup></select></label>}
@@ -69,6 +71,6 @@ export function FlowActionFields({definition:d,nodeId,scene:s,document:doc,edit,
  {a.kind==='interact_ahead'&&<>{pick('Object','entity_ref',entities.filter(e=>!!objectFacing(s,e.id)),id=>patch({entity_ref:id,facing_ref:objectFacing(s,id)?.reference_id}))}<details><summary>When nothing is found</summary><label>Machine<select value={a.no_target?.machine_ref??''} onChange={e=>patch({no_target:{...a.no_target,machine_ref:e.target.value}})}><option value="">Choose…</option>{s.machine_logic.machines.filter(m=>!m.machine_id.startsWith('behavior.')).map(m=><option key={m.machine_id} value={m.machine_id}>{m.display_name}</option>)}</select></label><label>Event<select value={a.no_target?.event_ref??''} onChange={e=>patch({no_target:{...a.no_target,event_ref:e.target.value}})}><option value="">Choose…</option>{namedEvents.map(e=><option key={e.event_id} value={e.event_id}>{e.display_name??e.event_id}</option>)}</select></label>{a.no_target&&<button onClick={()=>{const next={...a};delete next.no_target;replace(next);}}>Remove connection</button>}</details></>}
  {a.kind==='camera.follow'&&<>{pick('Follow','target_ref',entities)}{point('Offset','offset')}</>}
  {a.kind==='camera.look_at'&&point('Position','position')}
- {a.kind.startsWith('visibility.')&&<>{a.kind==='visibility.layer'&&<label>Layer<select value={a.layer_ref??''} onChange={e=>patch({layer_ref:Number(e.target.value)})}><option value="">Choose…</option>{doc.document.map_assets?.find(m=>m.asset_id===mapBinding(s)?.asset_ref)?.snapshot.layers.filter(l=>mapBinding(s)?.background_layers.includes(l.id)).map(l=><option key={l.id} value={l.id}>{l.name??l.id}</option>)}</select></label>}{a.kind==='visibility.group'&&pick('Visual group','group_ref',rows(((s.world as any)?.map?.visibility??(s.machine_logic.map_scene as any)?.visibility)?.groups).map(g=>({id:g.group_id,name:attackLabel(s,g.group_id,g.entity_ref)})))}{boolean('Visible','visible')}</>}
+ {a.kind.startsWith('visibility.')&&<>{a.kind==='visibility.layer'&&<label>Layer<select value={a.layer_ref??''} onChange={e=>patch({layer_ref:Number(e.target.value)})}><option value="">Choose…</option>{doc.document.map_assets?.find(m=>m.asset_id===mapBinding(s)?.asset_ref)?.snapshot.layers.filter(l=>mapBinding(s)?.background_layers.includes(l.id)).map(l=><option key={l.id} value={l.id}>{l.name??l.id}</option>)}</select></label>}{a.kind==='visibility.group'&&pick('Visual group','group_ref',rows(((s.world as any)?.map?.visibility??(s.machine_logic.map_scene as any)?.visibility)?.groups).map(g=>({id:g.group_id,name:attackLabel(s,g.group_id,g.entity_ref)})))}{visibility()}</>}
  </>;
 }

@@ -2,7 +2,8 @@ import {BehaviorVisualBindings} from './BehaviorVisualBindings';
 import {PresentationDescriptors} from './PresentationDescriptors';
 import {PropertyFields} from "./PropertyFields";
 import {directionalFallbackCommands,objectLogicBindings} from "./facingAuthoring";
-import {ObjectFacingFields} from "./FacingFields";
+import {ObjectFacingSettings,ObjectFacingToggle} from "./FacingFields";
+import {InspectorIconToggle} from './InspectorIconToggle';
 import {assignObjectAnimation} from "./animationAuthoring";
 import {behaviors,objectBehavior,attachBehavior,detachBehavior} from './behaviorAuthoring';
 import type {DocumentResult,Scene,Command} from "./model";
@@ -17,7 +18,14 @@ export function MapObjectInspector({duplicate,doc,scene,object,edit,busy,openBeh
  return <fieldset disabled={busy} className="map-object-properties"><h2>Object</h2>
  <label>Name<input key={object.entity_id+object.display_name} defaultValue={object.display_name} maxLength={96} onBlur={e=>{const name=e.target.value.trim();if(name&&name!==object.display_name)change({display_name:name});}} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/></label>
  <div className="field-pair"><NumberField label="Column" value={object.position.x} change={x=>edit(s=>[setGridPosition(s,object.entity_id,{...object.position,x})])}/><NumberField label="Row" value={object.position.y} change={y=>edit(s=>[setGridPosition(s,object.entity_id,{...object.position,y})])}/></div>
- <section className="object-property-section"><h3>Properties</h3><ObjectFacingFields doc={doc} scene={scene} object={object} edit={edit}/> <label className="check-field"><input type="checkbox" checked={!!mapBinding(scene)?.occupancy.some(o=>(o as {entity_ref:string}).entity_ref===object.entity_id)} onChange={e=>{const checked=e.target.checked;edit(s=>[setObjectCollision(s,object.entity_id,checked)]);}}/>Collision</label><PropertyFields current={preview?.scene?.scene_id===scene.scene_id?preview.instances?.find(i=>i.instance_id===instance?.instance_id)?.properties:undefined} scene={scene} object={object} edit={edit}/></section>
+ <section className="object-property-section"><h3>Properties</h3>
+ <div className="object-property-toggles" role="group" aria-label="Object properties">
+ <ObjectFacingToggle doc={doc} scene={scene} object={object} edit={edit}/>
+ <InspectorIconToggle label="Collision" checked={!!mapBinding(scene)?.occupancy.some(o=>(o as {entity_ref:string}).entity_ref===object.entity_id)} onIcon="collisions" offIcon="collision_off" onChange={checked=>edit(s=>[setObjectCollision(s,object.entity_id,checked)])}/>
+ <InspectorIconToggle label="Initially visible" checked={!!visual?.defaults.visible} onIcon="visible" offIcon="visible-not" onText="Visible" offText="Hidden" disabled={!visual} disabledReason={!visual?'No visual':undefined} onChange={visible=>{if(visual)edit(s=>[{kind:'object.set_defaults',scene_id:s.scene_id,object_id:visual.object_id,properties:{visible}}]);}}/>
+ </div>
+ <ObjectFacingSettings doc={doc} scene={scene} object={object} edit={edit}/>
+ <PropertyFields current={preview?.scene?.scene_id===scene.scene_id?preview.instances?.find(i=>i.instance_id===instance?.instance_id)?.properties:undefined} scene={scene} object={object} edit={edit}/></section>
  <section className="object-property-section"><h3>Artwork</h3><label>Default<select aria-label="Default artwork" value={visual?.animation_ref?`animation:${visual.animation_ref}`:visual?.defaults.visual_ref??""} onChange={e=>{const frame=e.target.value;edit((s,d)=>{const fallback=directionalFallbackCommands(d,s,object,frame);return [...(frame.startsWith('animation:')?assignObjectAnimation(d,s,object,frame.slice(10)):objectArtwork(d,s,object,frame)),...fallback];});}}><option value="">No artwork</option><optgroup label="Animations">{doc.document.animations?.map(a=><option key={a.animation_id} value={`animation:${a.animation_id}`}>{a.display_name??a.animation_id}</option>)}</optgroup>{doc.document.assets?.map(a=><optgroup key={a.asset_id} label={a.display_name??a.asset_id}>{a.frames.map(f=><option key={f.frame_id} value={f.frame_id}>{f.display_name??f.frame_id}</option>)}</optgroup>)}</select></label>
  </section>
  <PresentationDescriptors key={scene.scene_id+":"+object.entity_id} entityId={object.entity_id} scene={scene} doc={doc} busy={busy} edit={commands=>edit(()=>commands)}/>

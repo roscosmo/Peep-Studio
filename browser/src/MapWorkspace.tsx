@@ -18,7 +18,7 @@ import type {ArtworkSource} from "./artworkConversion";
 import {frameQueue,prepareMapCanvas,drawNativeMap,paintMapTile} from "./mapViewport";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Map as MapIcon, Camera, Eye, EyeOff, Layers, Shield, Grid2X2, ChevronDown, Minus, Plus, Trash2 } from "lucide-react";
+import { Map as MapIcon, Camera, Layers, Shield, Grid2X2, ChevronDown, Minus, Plus, Trash2 } from "lucide-react";
 import type { Command, DocumentResult, SpriteAsset, SpriteFrame, Scene } from "./model";
 import type { Layout } from "./layout";
 import { frameURL } from "./VisualWorkspace";
@@ -409,7 +409,7 @@ export function MapWorkspace({liveMap,toggleLiveMap,propertyPreview,livePreview,
           </div>
       <div className="map-layer-controls">{[[1,'BG1'],[2,'BG2'],[3,'Collision'],[4,'Objects']].map(([id,label])=><div key={id} className={layer===id?'active':''}>
         <button title={String(label)} aria-label={String(label)} aria-pressed={layer===id} onClick={()=>{setLayer(Number(id));setSelection(null);if(Number(id)===4)setTool('select');else if(tool==='object')setTool('select');setHidden(h=>h.filter(n=>n!==id));}}><img className="view-tool-icon" src={icon(id===3?'collisions':id===4?'object':`layer_${id}`)} alt=""/><span className="sr-only">{label}</span></button>
-        {id!==4&&<button aria-label={`${hidden.includes(Number(id))?'Show':'Hide'} ${label}`} onClick={()=>setHidden(h=>h.includes(Number(id))?h.filter(n=>n!==id):[...h,Number(id)])}>{hidden.includes(Number(id))?<EyeOff size={16}/>:<Eye size={16}/>}</button>}
+        {id!==4&&<button aria-label={`${hidden.includes(Number(id))?'Show':'Hide'} ${label}`} onClick={()=>setHidden(h=>h.includes(Number(id))?h.filter(n=>n!==id):[...h,Number(id)])}><img className="map-layer-visibility-icon" src={icon(hidden.includes(Number(id))?'visible-not':'visible')} alt=""/></button>}
         {id===4&&<details className="map-grid-settings" onPointerDown={e=>e.stopPropagation()} onKeyDown={e=>{if(e.key==='Escape'){e.currentTarget.open=false;e.stopPropagation();}}} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))e.currentTarget.open=false;}}>
           <summary aria-label="Object appearance" title="Object appearance"><ChevronDown size={16}/></summary>
           <div className="map-grid-dropdown object-view-settings">

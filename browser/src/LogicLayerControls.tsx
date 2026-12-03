@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Layers, Plus, Pencil, Crosshair, Trash2, X } from 'lucide-react';
+import { Plus, Pencil, Crosshair, Trash2, X } from 'lucide-react';
 import { removeLogicLayer, type LogicLayers } from './logicLayers';
 
 type Props = {
@@ -20,7 +20,7 @@ export function LogicLayerControls({ value, active, busy, select, change, follow
   function choose(id: string) { if (id !== requested.current) { requested.current = id; select(id); } }
   return <nav className="logic-layer-controls" aria-label="Logic layers">
     <div className="logic-layer-strip">
-      <Layers size={17} className="logic-layer-symbol" aria-hidden="true" />
+      <img className="logic-layer-symbol" src={`${import.meta.env.BASE_URL}tool-icons/layers.png`} alt="" />
       <div ref={tabs} className="logic-layer-tabs" role="tablist" aria-label="Logic layers" onKeyDown={e => {
         const index = value.layers.findIndex(l => l.id === active);
         const next = e.key === 'ArrowRight' ? (index + 1) % value.layers.length : e.key === 'ArrowLeft' ? (index + value.layers.length - 1) % value.layers.length : e.key === 'Home' ? 0 : e.key === 'End' ? value.layers.length - 1 : -1;

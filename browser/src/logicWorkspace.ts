@@ -8,7 +8,7 @@ import {sceneEditingView} from './sceneAuthoring';
 
 /** Editor source, not a package format or a second executor. Only attached
  * material is submitted to PeepOS, which remains the validator/executor. */
-export type LogicWorkspace={ordinaryFlows?:OrdinaryFlows;flowNodes?:FlowNodeDrafts;states:State[];routes:Route[];inputs:Scene['input_actions'];managed:string[];flows?:FlowDefinition[];links?:NonNullable<Logic['flowchart_links']>;managedFlows?:string[];actions?:Record<string,import('./stagedActions').StagedAction>};
+export type LogicWorkspace={detachedSources?:Record<string,string[]>;ordinaryFlows?:OrdinaryFlows;flowNodes?:FlowNodeDrafts;states:State[];routes:Route[];inputs:Scene['input_actions'];managed:string[];flows?:FlowDefinition[];links?:NonNullable<Logic['flowchart_links']>;managedFlows?:string[];actions?:Record<string,import('./stagedActions').StagedAction>};
 export const WORKSPACE_MACHINE='studio.workspace';
 export const emptyWorkspace=():LogicWorkspace=>({states:[],routes:[],inputs:[],managed:[]});
 const equal=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
@@ -21,6 +21,7 @@ export function readLogicWorkspace(value:unknown):LogicWorkspace{
  if(w.managedFlows!==undefined&&(!Array.isArray(w.managedFlows)||w.managedFlows.length>4096||!w.managedFlows.every(id)))throw Error('Invalid staged flowchart identities.');
  if(w.links!==undefined&&(!Array.isArray(w.links)||w.links.length>4096||w.links.some(l=>!l||!id(l.flowchart_id)||!id(l.definition_ref))))throw Error('Invalid staged flowchart links.');
  if(w.actions!==undefined&&(!w.actions||typeof w.actions!=='object'||Array.isArray(w.actions)||Object.keys(w.actions).length>4096||Object.entries(w.actions).some(([key,a])=>!id(key)||!a?.value||typeof a.value.kind!=='string'||(a.context!==undefined&&a.context!=='typed_callable_flow')||!a.position||![a.position.x,a.position.y].every(v=>Number.isFinite(v)&&Math.abs(v)<=100000))))throw Error('Invalid staged actions.');
+ if(w.detachedSources!==undefined&&(!w.detachedSources||typeof w.detachedSources!=='object'||Array.isArray(w.detachedSources)||Object.entries(w.detachedSources).some(([key,rows])=>!id(key)||!Array.isArray(rows)||rows.length>4096||!rows.every(id))))throw Error('Invalid detached transition origins.');
  if(w.ordinaryFlows!==undefined&&(!w.ordinaryFlows||typeof w.ordinaryFlows!=='object'||Array.isArray(w.ordinaryFlows)||Object.values(w.ordinaryFlows).some(r=>!r?.definition||!id(r.definition.flowchart_id)||!Array.isArray(r.definition.nodes)||!Array.isArray(r.calls)||r.calls.some(c=>!id(c.route)||!c.call||!id(c.call.node_id)||!Array.isArray(c.nodes)||!c.nodes.every(id)||!Array.isArray(c.publishedNodes)||!Number.isInteger(c.index)||c.index<0||!Array.isArray(c.incoming)||c.incoming.some(e=>!id(e.node)||typeof e.port!=='string')))))throw Error('Invalid response-local flowchart metadata.');
  if(w.flowNodes!==undefined&&(!w.flowNodes||typeof w.flowNodes!=='object'||Array.isArray(w.flowNodes)||Object.entries(w.flowNodes).some(([key,d])=>(!/^[a-z][a-z0-9_.-]{0,255}$/.test(key)||key==='__proto__')||!d||!Array.isArray(d.nodes)||d.nodes.length>4096||d.nodes.some(n=>!id(n.node_id)||typeof n.kind!=='string')||!Array.isArray(d.managed)||!d.managed.every(id)||(d.parameters!==undefined&&(!Array.isArray(d.parameters)||d.parameters.length>4096||d.parameters.some(p=>!p||!id(p.parameter_id)||typeof p.type!=='string')))||(d.layout!==undefined&&(!d.layout||typeof d.layout!=='object'||Array.isArray(d.layout))))))throw Error('Invalid staged flow nodes.');
  for(const d of Object.values(w.flowNodes??{})){
@@ -104,6 +105,8 @@ export function planWorkspaceEdit(source:Scene,workspace:LogicWorkspace|undefine
  const owners=stateAttachments(scene,pins),graph=structuredClone(scene.machine_logic);
  const attachedStates=scene.states.filter(s=>owners[s.state_id]||scene.machine_logic.machines.some(m=>m.machine_id.startsWith('behavior.')&&m.states.includes(s.state_id)));
  const stagedStates=scene.states.filter(s=>!attachedStates.includes(s));
+ const detachedSources:Record<string,string[]>={};
+ for(const route of scene.machine_logic.routes)if(!route.from_states.length){const prior=before.machine_logic.routes.find(r=>r.route_id===route.route_id);const origins=prior?.from_states.length?prior.from_states:workspace?.detachedSources?.[route.route_id];if(origins?.length)detachedSources[route.route_id]=[...origins];}
  const attachedRoutes:Route[]=[],stagedRoutes:Route[]=[];
  for(const r of scene.machine_logic.routes){
   if(r.machine_ref.startsWith('behavior.')){attachedRoutes.push(r);continue;}
@@ -145,5 +148,5 @@ export function planWorkspaceEdit(source:Scene,workspace:LogicWorkspace|undefine
  result.push(...edited.forward);
  // The UI view retains drafts, with ownership updated from the same graph.
  scene.machine_logic={...graph,routes:[...attachedRoutes,...stagedRoutes],...(scene.machine_logic.flowcharts!==undefined?{flowcharts:scene.machine_logic.flowcharts}:{}),...(scene.machine_logic.flowchart_links!==undefined?{flowchart_links:scene.machine_logic.flowchart_links}:{})};
- return {projectedGraph:graph,commands:result,workspace:{...(Object.keys(flowNodes).length?{flowNodes}:{}),...(workspace?.actions?{actions:structuredClone(workspace.actions)}:{}),states:stagedStates,routes:stagedRoutes,inputs:scene.input_actions.filter(i=>!liveInputs.some(b=>b.action_id===i.action_id)),managed:[...managed].filter(id=>scene.states.some(s=>s.state_id===id)),...(managedFlows.size||stagedFlows.length||stagedLinks.length?{flows:stagedFlows,links:stagedLinks,managedFlows:[...managedFlows].filter(id=>[...scene.machine_logic.flowcharts??[],...scene.machine_logic.flowchart_links??[]].some(f=>f.flowchart_id===id))}:{})},scene,owners};
+ return {projectedGraph:graph,commands:result,workspace:{...(Object.keys(detachedSources).length?{detachedSources}:{}),...(Object.keys(flowNodes).length?{flowNodes}:{}),...(workspace?.actions?{actions:structuredClone(workspace.actions)}:{}),states:stagedStates,routes:stagedRoutes,inputs:scene.input_actions.filter(i=>!liveInputs.some(b=>b.action_id===i.action_id)),managed:[...managed].filter(id=>scene.states.some(s=>s.state_id===id)),...(managedFlows.size||stagedFlows.length||stagedLinks.length?{flows:stagedFlows,links:stagedLinks,managedFlows:[...managedFlows].filter(id=>[...scene.machine_logic.flowcharts??[],...scene.machine_logic.flowchart_links??[]].some(f=>f.flowchart_id===id))}:{})},scene,owners};
 }

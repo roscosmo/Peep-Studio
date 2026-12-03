@@ -14,6 +14,8 @@ import {addTrigger as createInputTrigger} from './model';
 import {DebugInputInjection} from './DebugInputInjection';
 import {inputSources,inputEvents,eventLabels} from './inputPolicy';
 import {SceneLayers} from "./SceneLayersPanel";
+import {diagnosticContext,type DiagnosticLink} from './diagnosticContext';
+import {DiagnosticLinks} from './DiagnosticLinks';
 import {ReservedInputRepair} from './ReservedInputRepair';
 import {reorderArtwork,layerCommandBatches,frontArtworkPosition} from "./sceneLayers";
 import {SYSTEM_FONT,rasterizeText,releaseFonts,retainFonts,type TextSpec,type FontAsset} from "./fontAuthoring";
@@ -356,6 +358,24 @@ export default function App() {
   function showGoToScene(sceneId:string,exitId:string){
     setSceneId(sceneId);switchWorkspace('logic');setInspector(true);selected({kind:'sceneExit',id:exitId});
     setFocusConnection({sceneId,routeId:'',exitId,token:++focusSequence.current});
+  }
+  const [diagnosticProperty,setDiagnosticProperty]=useState<DiagnosticLink|null>(null);
+  useEffect(()=>{
+    if(!diagnosticProperty)return;
+    const frame=requestAnimationFrame(()=>{
+      const control=document.querySelector<HTMLButtonElement>(`.object-property-toggles button[aria-label="${diagnosticProperty.property}"]`);
+      if(control){control.scrollIntoView({block:'center'});if(control.disabled){control.parentElement?.setAttribute('tabindex','-1');control.parentElement?.focus();}else control.focus();setDiagnosticProperty(null);}
+    });return()=>cancelAnimationFrame(frame);
+  },[diagnosticProperty,selection,workspace,sceneId]);
+  function openDiagnostic(link:DiagnosticLink){
+    setInspector(true);setShowProblems(false);setError('');setDiagnosticProperty(null);
+    if(link.kind==='object'){
+      const affected=doc?.document.scenes.find(s=>s.scene_id===link.sceneId);if(!affected)return;
+      setSceneId(link.sceneId);setSelectedMap(mapBinding(affected)?.asset_ref??'');switchWorkspace('map');sessionEvent({type:'return'});selected({kind:'mapObject',id:link.id});
+      if(link.property)setDiagnosticProperty(link);return;
+    }
+    showConnection(link.sceneId,link.routeId,link.kind==='flow'?link.id:undefined,link.nodeId);
+    if(link.kind==='machine'||link.kind==='state'||link.kind==='scene')selected({kind:link.kind,id:link.id});
   }
   const [destinationTrail,setDestinationTrail]=useState<{sceneId:string;exitId:string}[]>([]);
   const [sceneDeletionAllowed,setSceneDeletionAllowed]=useState(false);
@@ -1433,16 +1453,7 @@ export default function App() {
       edit(s=>{const plan=disconnectKeepingActions(s,edgeId);pending=plan.edge;detached=plan.actions;for(const action of detached)if(!positions.has(`${action.nodeId}:${action.index}`))throw Error('The transition actions could not be located on the canvas. Select the line and try again.');return plan.commands;},()=>selected({kind:'route',id:selection.id}),l=>{let next=l;for(const action of detached)next=placeStagedAction(next,scene.scene_id,positions.get(`${action.nodeId}:${action.index}`)!,action.action).layout;if(pending?.kind!=='pending'||!pending.source.startsWith('f:')&&pending.route.from_states.length>1)return next;next=cloneLayout(next);const draft=next.goToDrafts?.[scene.scene_id]?.[pending.target.node_id];if(draft)draft.connections=draft.connections?.filter(w=>w.routeId!==pending!.route.route_id||(w.output??'out')!==pending!.output);return next;});
     }
     else if (selection.kind === "route")
-      edit(
-        (s) => [
-          {
-            kind: "scene.response.remove",
-            scene_id: s.scene_id,
-            route_id: selection.id,
-          },
-        ],
-        () => selected({ kind: "scene", id: scene.scene_id }),
-      );
+      setError('Select the specific transition line to disconnect. Its actions and downstream logic will be kept.');
     else if (selection.kind === "entry")
       edit((s) => [
         {
@@ -1603,7 +1614,7 @@ export default function App() {
               {([
                 ["scenes", "Scene flow", "Scene_flow"],
                 ["logic", "Logic", "local_logic"],
-                ["scene", "Scene", "placement"],
+                ["scene", "Scene UI", "Scene_UI"],
                 ["map", "Map", "maps"],
                 ["assets", "Assets", "assets"],
               ] as const).map(([id, label, icon]) => (
@@ -1751,7 +1762,7 @@ export default function App() {
                     ))}
                   </HierarchyBranch>
                 )}
-                {s.scene_id===scene?.scene_id&&<HierarchyBranch label="Groups" actions={<button title="Add group" aria-label="Add group" disabled={busy||gameplayGroups(scene).length>=8} onClick={()=>{let id='';edit(s=>{const made=newGroup(s);id=made.group.group_id;return made.commands;},()=>selected({kind:'group',id}));}}><Plus size={14}/></button>}>{gameplayGroups(scene).map(g=><GroupHierarchy key={g.group_id} scene={scene} id={g.group_id} name={g.display_name} busy={busy} edit={edit} selected={selection.kind==='group'&&selection.id===g.group_id} selectGroup={()=>selected({kind:'group',id:g.group_id})} selectObject={id=>selected({kind:'mapObject',id})}/>)}</HierarchyBranch>}
+                {s.scene_id===scene?.scene_id&&<HierarchyBranch icon={<img className="tree-studio-icon" src={`${import.meta.env.BASE_URL}tool-icons/groups.png`} alt=""/>} label="Groups" actions={<button title="Add group" aria-label="Add group" disabled={busy||gameplayGroups(scene).length>=8} onClick={()=>{let id='';edit(s=>{const made=newGroup(s);id=made.group.group_id;return made.commands;},()=>selected({kind:'group',id}));}}><Plus size={14}/></button>}>{gameplayGroups(scene).map(g=><GroupHierarchy key={g.group_id} scene={scene} id={g.group_id} name={g.display_name} busy={busy} edit={edit} selected={selection.kind==='group'&&selection.id===g.group_id} selectGroup={()=>selected({kind:'group',id:g.group_id})} selectObject={id=>selected({kind:'mapObject',id})}/>)}</HierarchyBranch>}
                     </HierarchyBranch>
                   </div>
                 ))}
@@ -1983,9 +1994,9 @@ export default function App() {
                       !newModel || !targetContextAllowed(selection.kind==='flow'?'typed_callable_flow':'ordinary_response')
                     }
                   >
-                    {["select", "state", "machine", "action", "flow", "exit"].includes(item.id) ? (
+                    {["select", "state", "machine", "action", "flow", "exit", "variable"].includes(item.id) ? (
                       <img
-                        src={`${import.meta.env.BASE_URL}tool-icons/${item.id}.png`}
+                        src={`${import.meta.env.BASE_URL}tool-icons/${item.id === 'variable' ? 'condition' : item.id}.png`}
                         alt=""
                       />
                     ) : (
@@ -2128,7 +2139,7 @@ export default function App() {
               <button onClick={() => setShowProblems(false)}>Close</button>
             </header>
             {scene && duplicateBehaviorInputs(scene).length>0 && <button className="repair-inputs" onClick={()=>edit((s,d)=>consolidateBehaviorInputs(s,d))}>Combine duplicate behaviour inputs</button>}
-            {!!doc?.target_issues?.length && <section aria-label="Target compatibility issues"><h3>HW6 compatibility</h3><p>This content is preserved for inspection, Save and removal. It is unsupported for this target.</p>{doc.target_issues.map((issue,i)=><article key={i}><strong>{issue.message}</strong><p><code>{issue.path}</code></p><small>{issue.code}</small><button onClick={()=>showBuildIssue(issue)}>Show affected content</button></article>)}</section>}
+            {!!doc?.target_issues?.length && <section aria-label="Target compatibility issues"><h3>HW6 compatibility</h3><p>This content is preserved for inspection, Save and removal. It is unsupported for this target.</p>{doc.target_issues.map((issue,i)=><article key={i}><strong>This content is unsupported for HW6.</strong><DiagnosticLinks context={diagnosticContext(doc,issue,layout.logicWorkspaces)} open={openDiagnostic}/><details><summary>Technical details</summary><p>{issue.message}</p><small>{issue.code} · {issue.path}</small></details><button onClick={()=>showBuildIssue(issue)}>Show affected content</button></article>)}</section>}
             {scene && repairBehaviorReferences(scene).length>0 && <button onClick={()=>edit(s=>repairBehaviorReferences(s))}>Repair behaviour flowchart references</button>}
             {feedback.unfinished.length > 0 && (
               <div className="unfinished-list">
@@ -2177,10 +2188,12 @@ export default function App() {
 
                 {feedback.errors.map((issue, i) => {
                   const target = doc ? issueTarget(doc, issue) : null;
+                  const context=doc?diagnosticContext(doc,issue.technical?.[0]??issue,layout.logicWorkspaces):{chain:[]};
                   return (
                     <article key={i}>
-                      <strong>{issue.message}</strong>
-                      {issue.guidance&&<p>{issue.guidance}</p>}
+                      <strong>{context.summary??(!issue.guidance&&issue.technical?.some(t=>issue.message===t.message||issue.message.endsWith(': '+t.message))?'This part of the project could not be validated.':issue.message)}</strong>
+                      <DiagnosticLinks context={context} open={openDiagnostic}/>
+                      {(context.guidance??issue.guidance)&&<p>{context.guidance??issue.guidance}</p>}
                       {issue.sceneExit&&<button onClick={()=>{setShowProblems(false);showGoToScene(issue.sceneExit!.sceneId,issue.sceneExit!.exitId);}}>Choose destination Scene</button>}
                       {issue.packageEntry&&<button onClick={()=>{setShowProblems(false);switchWorkspace('scenes');}}>Show Scene flow</button>}
                       {issue.readiness&&<button onClick={()=>{
@@ -2233,11 +2246,13 @@ export default function App() {
             {buildFailure && buildFailure.revision === doc?.project_revision && <section aria-label="Build problems">
               <h3>Game could not be built</h3>
               {!buildFailure.issues.length && <p>{buildFailure.message}</p>}
-              {buildFailure.issues.map((issue,i)=><article className="problem-card" key={i}>
-                <p>{issue.message}</p>
+              {buildFailure.issues.map((issue,i)=>{const context=doc?diagnosticContext(doc,issue,layout.logicWorkspaces):{chain:[]};return <article className="problem-card" key={i}>
+                <strong>{context.summary??'This part of the project prevents the build.'}</strong>
+                <DiagnosticLinks context={context} open={openDiagnostic}/>
+                {context.guidance&&<p>{context.guidance}</p>}
                 {doc && (doc.document.scenes.length===1 || doc.document.scenes.some(s=>`${issue.path} ${issue.message}`.includes(`[${s.scene_id}]`)) || doc.document.map_assets?.some(m=>`${issue.path} ${issue.message}`.includes(`[${m.asset_id}]`))) && <button onClick={()=>showBuildIssue(issue)}>Show affected content</button>}
-                <details><summary>Technical details</summary>{issue.code}<small>{issue.path}</small></details>
-              </article>)}
+                <details><summary>Technical details</summary><p>{issue.message}</p>{issue.code}<small>{issue.path}</small></details>
+              </article>;})}
             </section>}
             <details>
               <summary>

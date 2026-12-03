@@ -299,3 +299,22 @@ its cache and releases the cache on unmount. Collapsing the artwork browser
 drops hidden library previews; reopening may encode those thumbnails again.
 This is separate from runtime
 framebuffer drawing and does not add a telemetry timer.
+
+## Author-facing diagnostics
+
+Studio resolves API paths to stable authored identities before presenting errors.
+Names always come from the current project. A diagnostic has a reusable explanation,
+a linked source chain, optional affected object/property, and untouched technical evidence.
+Links select the workspace, logic layer and item; property links focus its inspector control.
+
+Use publication records for response-local flow nodes, never split generated IDs or
+guess a source by a similar name. Ambiguous, stale or absent records fall back to the
+closest verified route/Scene. Unknown errors retain their evidence and navigation;
+do not invent a remedy. Validation never changes the project.
+
+Initial coverage: Scene/machine/State/trigger chains, direct response nodes and
+ordinary-flow publication records; directional occupancy and Facing restrictions.
+Use this common context in execution, target and build cards. Other existing specific
+explanations remain intact. Future reason adapters extend this model, not the UI.
+Nested callable expansions and diagnostics with only a package-wide path remain
+coarser until an exact public/source mapping can be established.

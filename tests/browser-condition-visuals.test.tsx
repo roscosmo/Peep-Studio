@@ -38,6 +38,12 @@ test('unselected flow lines retain purple data routing without displaying value 
  assert.ok(!cue.includes('flow-data-leader'));
 });
 
+test('flow junctions show one outgoing direction without arrowheads on incoming lines',()=>{
+ const definition={flowchart_id:'flow',display_name:'Flow',parameters:[],root:'check',outputs:[{output_id:'out',label:'Out'}],nodes:[{node_id:'check',kind:'decision',when_true:{next:'end'},when_false:{next:'end'}},{node_id:'end',kind:'return',output_ref:'out'}]};
+ const html=renderToStaticMarkup(<FlowCanvas definition={definition} positions={{}} select={()=>{}} change={()=>{}} place={()=>{}} move={()=>{}}/>);
+ assert.ok(html.includes('data-flow-junction-direction="end"'));assert.ok(!html.includes('data-flow-direction='));assert.ok(html.includes('data-flow-arrow="check:when_true"'));assert.ok(html.includes('data-flow-arrow="check:when_false"'));
+});
+
 test('selecting a branch shows that transition in the inspector without whole-flow deletion controls',()=>{
  const definition={flowchart_id:'flow',display_name:'Interact ahead',parameters:[],root:'find',outputs:[{output_id:'out',label:'Out'}],nodes:[{node_id:'find',kind:'target',actor_ref:'unconfigured',when_found:{label:'Found',next:'end'},when_missing:{label:'Nothing found',next:'end'}},{node_id:'end',kind:'return',output_ref:'out'}]};
  const html=renderToStaticMarkup(<FlowTransitionProperties definition={definition} scene={{} as any} edgeId="find:when_missing" remove={()=>{}}/>);

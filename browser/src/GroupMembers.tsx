@@ -35,6 +35,6 @@ export function GroupMembers({scene,id,busy,edit,selectObject}:Props){
 export function GroupHierarchy(props:Props&{name:string;selected:boolean;selectGroup:()=>void}){
  const {scene,id,busy,edit}=props;
  return <div className="group-tree" data-group-id={id} onDragOver={e=>{if(!busy&&e.dataTransfer.types.includes(objectDragType)){e.preventDefault();e.currentTarget.classList.add('group-drop-active');}}} onDragLeave={e=>e.currentTarget.classList.remove('group-drop-active')} onDrop={e=>{e.preventDefault();e.stopPropagation();e.currentTarget.classList.remove('group-drop-active');if(busy)return;try{const value=JSON.parse(e.dataTransfer.getData(objectDragType));if(value.sceneId===scene.scene_id)edit(s=>groupMemberChange(s,id,value.entityId));}catch{}}}>
- <HierarchyBranch label={props.name} selected={props.selected} onSelect={props.selectGroup}><GroupMembers {...props}/></HierarchyBranch>
+ <HierarchyBranch icon={<img className="tree-studio-icon" src={`${import.meta.env.BASE_URL}tool-icons/groups.png`} alt=""/>} label={props.name} selected={props.selected} onSelect={props.selectGroup}><GroupMembers {...props}/></HierarchyBranch>
  </div>;
 }

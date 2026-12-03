@@ -11,7 +11,7 @@ module.exports=async function(w){
  const text=async label=>{await wait(`[...document.querySelectorAll('button')].some(b=>b.textContent.trim()===${JSON.stringify(label)}&&!b.disabled)`);await js(`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===${JSON.stringify(label)}&&!b.disabled).click()`);await tick();};
  const snapSelector='.placement-options input[type="checkbox"]',snap=()=>js(`document.querySelector('${snapSelector}').checked`);
  const setSnap=async value=>{if(await snap()!==value)await click(snapSelector);};
- const canvas=async()=>{await click('.workspace-tabs [aria-label="Scene"]');await wait(`!!document.querySelector('svg.device-canvas')`);};
+ const canvas=async()=>{await click('.workspace-tabs [aria-label="Scene UI"]');await wait(`!!document.querySelector('svg.device-canvas')`);};
  const save=async()=>{await click('[aria-label="Save"]');await wait(`document.querySelector('footer').textContent.includes('Saved')`);return js(`new Promise(resolve=>{const r=indexedDB.open('peep-studio-browser',1);r.onsuccess=()=>{const db=r.result,q=db.transaction('projects').objectStore('projects').getAll();q.onsuccess=()=>{db.close();resolve(q.result.sort((a,b)=>b.savedAt-a.savedAt)[0])}}})`);};
  const source=saved=>{const files=unzip(Buffer.from(saved.archive,'base64')),project=JSON.parse(files.get('project.json'));return JSON.parse(files.get(project.scene_sources[0]));};
  const coords=scene=>scene.objects.map(o=>({id:o.object_id,x:o.defaults.x,y:o.defaults.y})).sort((a,b)=>a.id.localeCompare(b.id));

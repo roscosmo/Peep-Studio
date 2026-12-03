@@ -57,13 +57,8 @@ export function disconnectStateTransition(scene:Scene,edgeId:string):Command[]{
   if(node.kind==='return')break;slot={node:node.node_id,port:'next'};
  }
  if(slot.node)setFlowPort(response.nodes.find(n=>n.node_id===slot.node)!,slot.port,'unconnected');else response.root='unconnected';
- if(!shared){
-  const end=response.nodes.find(n=>n.node_id===edge.target.node_id)!;
-  delete end.target_state;delete end.target_scene;delete end.scene_exit_ref;
-  // Retain the existing unfinished primary endpoint; secondary endpoints have
-  // no remaining references. Configured actions stay on their own path.
-  if(edge.output&&edge.output!=='out'||edgeId.startsWith('when_false:'))response.nodes=response.nodes.filter(n=>n.node_id!==end.node_id);
- }
+ // The disconnected endpoint remains authored, including its destination.
+ // Only explicit node/action deletion may remove downstream content.
  return [{kind:'scene.response.set',scene_id:scene.scene_id,route}];
 }
 

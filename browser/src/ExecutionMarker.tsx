@@ -114,6 +114,7 @@ export function ExecutionMarker({document:doc,scene,preview,ordinaryFlows,transi
    if(matches.length===1)tracePath=matches[0].element.querySelector<SVGPathElement>('[data-graph-route]');
   }
   const tracePaths:SVGPathElement[]=tracePath?[tracePath]:[];
+  if(chart&&tracePath){let line=tracePath.parentElement?.querySelector<SVGPathElement>('[data-flow-edge]'),seen=new Set<string>();while(line){const target=line.getAttribute('data-flow-destination');if(!target||seen.has(target))break;seen.add(target);line=chart.querySelector<SVGPathElement>(`[data-flow-edge=${CSS.escape('join:'+target)}]`);const path=line?.parentElement?.querySelector<SVGPathElement>('[data-graph-route]');if(path)tracePaths.push(path);}}
   // Junctions are editor-only: continue the visual trace through every shared
   // continuation without adding checkpoints or affecting the running program.
   let edgeElement=tracePath?.closest<HTMLElement>('.react-flow__edge[data-id]');const seen=new Set<string>();

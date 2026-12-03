@@ -24,6 +24,8 @@ export function reconnectFlowExit(def:FlowDefinition,output:string,target:string
 }
 export function reconnectFlowWire(def:FlowDefinition,source:string,port:string,target:string|null){
  const old=def.nodes.find(n=>n.node_id===flowWireTarget(def,source,port));let next=wireFlow(def,source,port,target);
+ // Deleting a wire never deletes the destination or its output identity.
+ if(target===null)return next;
  const remaining=next.nodes.filter(n=>n.kind==='return'&&n.output_ref===old?.output_ref);
  if(old?.kind==='return'&&!remaining.some(end=>next.root===end.node_id||next.nodes.some(n=>flowPorts(n).some(p=>p.next===end.node_id))))next=removeFlowExit(next,String(old.output_ref));
  return next;
@@ -34,6 +36,20 @@ export function connectFlowWire(def:FlowDefinition,from:FlowWireSource,target:st
  if(from.source==='exit')throw Error('This exit has no incoming line. Connect from Entry or a check output.');
  if(from.core&&from.exit)return reconnectFlowExit(def,from.exit,target);
  return reconnectFlowWire(def,from.source,from.port,target);
+}
+/** Merge a shared continuation into another. Actions after the moved junction
+ * become independent prefixes so each incoming path retains its behavior. */
+export function mergeFlowJunction(def:FlowDefinition,from:string,to:string){
+ if(from===to)throw Error('Choose another junction.');
+ const copy=structuredClone(def),nodes=new Map(copy.nodes.map(n=>[n.node_id,n]));if(!nodes.has(from)||!nodes.has(to))throw Error('The junction no longer exists.');
+ const references:{node?:typeof copy.nodes[number];port:string}[]=[];if(copy.root===from)references.push({port:'root'});for(const node of copy.nodes)for(const port of flowPorts(node))if(port.next===from)references.push({node,port:port.id});if(references.length<2)throw Error('This junction is no longer shared.');
+ const counts=new Map<string,number>();for(const id of [copy.root,...copy.nodes.flatMap(n=>flowPorts(n).map(p=>p.next))])counts.set(id,(counts.get(id)??0)+1);
+ const shared:typeof copy.nodes=[],visited=new Set<string>();let id=from;while(nodes.has(id)&&!visited.has(id)){const node=nodes.get(id)!;if(!['actions','send_input'].includes(node.kind)||id!==from&&(counts.get(id)??0)>1)break;visited.add(id);shared.push(node);id=String(node.next??'unconnected');}
+ if(shared.some(node=>node.node_id===to))throw Error('These junctions cannot be merged into their own continuation.');
+ const copies:Record<string,string>={},used=copy.nodes.map(n=>n.node_id),metadata=copy.layout as {actionDrafts?:Record<string,unknown>}|undefined;
+ for(const reference of references){let next=to;for(const node of [...shared].reverse()){const newId=nextId('action',used);used.push(newId);const cloned={...structuredClone(node),node_id:newId,next};copy.nodes.push(cloned);copies[newId]=node.node_id;if(metadata?.actionDrafts?.[node.node_id]!==undefined)(metadata.actionDrafts??={})[newId]=structuredClone(metadata.actionDrafts[node.node_id]);next=newId;}if(reference.node)setFlowPort(reference.node,reference.port,next);else copy.root=next;}
+ const removed=new Set(shared.map(n=>n.node_id));copy.nodes=copy.nodes.filter(n=>!removed.has(n.node_id));for(const id of removed)if(metadata?.actionDrafts)delete metadata.actionDrafts[id];
+ validateFlowWires(copy);return {definition:copy,copies};
 }
 /** Nearest-arrow regions keep generous targets without stealing a neighbour. */
 export function flowArrowHit(center:Point,peers:Point[],radius:number):Point[]{

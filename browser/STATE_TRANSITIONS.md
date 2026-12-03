@@ -48,6 +48,14 @@ Scene), including named flow outputs. Internal flow outputs can be dropped on
 existing internal lines as well as input sockets. No new palette tool is needed.
 Joins remain within one machine; recursive continuations are rejected atomically.
 
+Inside a flowchart, joining onto a line keeps its existing route before the
+join. Junctions use the same centre, move ring and direction arrow controls;
+incoming lines can be positioned independently. Dropping a junction onto
+another retains the incoming actions and uses the target continuation. An
+empty-space drop cancels the gesture, and deleting a transition leaves its
+actions staged. Selected and debug traces continue through junctions. Geometry
+is saved as Studio layout and does not add runtime operations.
+
 The editor retains common-section identity in `Layout.transitionJoins` and
 publishes the existing public response graphs. Convergence within one response
 uses one native tail; separate trigger responses receive their corresponding

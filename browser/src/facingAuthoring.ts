@@ -58,10 +58,23 @@ export function facingCommands(s:Scene,entityId:string,direction:Direction,write
  const next:FacingRef={...ref,reference_id:ref?.reference_id??nextId('facing',facingRefs(s).map(r=>r.reference_id)),semantic:'facing',target:ref?.target??{asset_id:asset,owner_id:entityId,field:'property',property_id:name,value_type:'int32'},writer:instance?{kind:'machine',id:instance.writer_ref}:writer===undefined?(ref?.writer??null):writer?{kind:'machine',id:writer}:null};
  return [{kind:'scene.entity.set',scene_id:s.scene_id,entity_id:entityId,changes:{properties}},graphCommand(s,{...s.machine_logic,world_references:[...facingRefs(s).filter(r=>r.reference_id!==next.reference_id),next]})];
 }
-// Removing an optional property preserves authored consumers for normal diagnostics.
+// Removing Facing must not orphan consumers or lose the reference's writer identity.
+export function facingDisableReason(s:Scene,entityId:string):string|undefined{
+ const entity=gridEntities(s).find(e=>e.entity_id===entityId),ref=objectFacing(s,entityId);
+ if(!entity||!ref)return;
+ const selector=directionalSelector(s,entity);
+ if(selector)return 'Facing is used by directional artwork. Remove its directional mappings before turning Facing off.';
+ if(ref.writer)return 'Facing is owned by a controller. Remove its Facing bindings and dependent logic before turning Facing off.';
+ const contains=(value:unknown):boolean=>value===ref.reference_id||(Array.isArray(value)?value.some(contains):!!value&&typeof value==='object'&&Object.values(value).some(contains));
+ const graph={...s.machine_logic,world_references:facingRefs(s).filter(r=>r!==ref)};
+ if(contains(graph))return 'Facing is used by logic, an attack or a projectile. Remove those references before turning Facing off.';
+ const instance=objectBehavior(s,entityId),behavior=behaviors(s).behaviors.find(b=>b.behavior_id===instance?.behavior_ref);
+ if(behavior?.properties.some(p=>p.semantic==='facing'||p.name===ref.target.property_id))return 'Facing is used by the attached behaviour. Remove that binding before turning Facing off.';
+}
 export function disableObjectFacing(s:Scene,entityId:string):Command[]{
  const entity=gridEntities(s).find(e=>e.entity_id===entityId),ref=objectFacing(s,entityId);
  if(!entity||!ref)return [];
+ const reason=facingDisableReason(s,entityId);if(reason)throw Error(reason);
  const selector=directionalSelector(s,entity);
  if(selector&&!editableDirections(s,entity))throw Error('Facing is used by custom artwork rules. Remove those rules before disabling it.');
  return [{kind:'scene.entity.set',scene_id:s.scene_id,entity_id:entityId,changes:{properties:(entity.properties??[]).filter(p=>p.name!==ref.target.property_id)}},
