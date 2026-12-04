@@ -1,3 +1,4 @@
+import {InspectorIdentity} from './InspectorIdentity';
 import {planVariableTypeChange} from "./variableTypeChange";
 import {useState} from "react";
 import type {Command,DocumentResult,Variable} from "./model";
@@ -18,9 +19,9 @@ export function VariableInspector({doc,variable,busy,edit,created}:{doc:Document
    edit(d=>{const commands=variableCommand(d,next,variable?.variable_id);id=(commands[commands.length-1].variable as Variable).variable_id;return variable&&next.type!==variable.value_type?[...commands,...planVariableTypeChange(d,variable.variable_id,next.type).commands]:commands;},()=>{if(!variable)created(id);});
  }
  function field(key:keyof VariableFields,label:string){return <label>{label}<input disabled={!!conversion} type="number" step="1" min="-2147483648" max="2147483647" value={fields[key]} onChange={e=>setFields({...fields,[key]:e.target.value})} onBlur={()=>{if(variable&&!conversion)store(fields);}} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();e.currentTarget.blur();}}}/></label>;}
- return <section className="variable-inspector"><h2>{variable?'Variable':'New variable'}</h2>
+ return <section className="variable-inspector">{variable?<InspectorIdentity icon="variables" kind="Variable" name={fields.name}/>:<h2>New variable</h2>}
  <form onSubmit={e=>{e.preventDefault();if(!variable)store(fields);}}><fieldset disabled={busy}>
- <label>Name<input value={fields.name} readOnly={!!variable} maxLength={64} onChange={e=>setFields({...fields,name:e.target.value})}/></label>
+ {!variable&&<label>Name<input value={fields.name} readOnly={!!variable} maxLength={64} onChange={e=>setFields({...fields,name:e.target.value})}/></label>}
  <label>Type<select disabled={!!conversion} value={fields.type} onChange={e=>{const type=e.target.value as VariableFields['type'];const next={...fields,type,initial:type==='bool'?String(Number(fields.initial)!==0):fields.initial==='true'?'1':'0'};if(variable)store(next);else setFields(next);}}><option value="int32">Integer</option><option value="bool">Boolean</option></select></label>
  {fields.type==='bool'?<label>Initial value<select disabled={!!conversion} value={fields.initial} onChange={e=>{const next={...fields,initial:e.target.value};if(variable)store(next);else setFields(next);}}><option value="false">False</option><option value="true">True</option></select></label>:<>{field('initial','Initial value')}<div className="field-pair">{field('minimum','Minimum')}{field('maximum','Maximum')}</div></>}
  {error&&<p role="alert">{error}</p>}

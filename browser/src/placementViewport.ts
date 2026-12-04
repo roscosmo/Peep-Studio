@@ -8,9 +8,9 @@ export function placementZoomStep(zoom:number,direction:number){
  return Math.max(.25,Math.min(8,(direction>0?Math.floor(zoom*4+.001)+1:Math.ceil(zoom*4-.001)-1)/4));
 }
 export function fitPlacement(width:number,height:number):PlacementView{
- const availableWidth=Math.max(1,width-140),availableHeight=Math.max(1,height-70);
+ const availableWidth=Math.max(1,width-140),availableHeight=Math.max(1,height-104);
  const zoom=Math.max(.25,Math.min(6,Math.min(availableWidth/168,availableHeight/144)));
- return {x:110+(availableWidth-168*zoom)/2,y:35+(availableHeight-144*zoom)/2,zoom};
+ return {x:110+(availableWidth-168*zoom)/2,y:80+(availableHeight-144*zoom)/2,zoom};
 }
 // Navigation never receives an authoring callback or a backend client.
 export function bindPlacementNavigation(element:HTMLElement,read:()=>PlacementView,write:(view:PlacementView)=>void,editing:()=>boolean,panning:(active:boolean)=>void){

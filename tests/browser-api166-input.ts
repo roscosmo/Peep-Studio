@@ -2,11 +2,11 @@ import {addNamedEventTrigger} from '../browser/src/NamedEventTrigger';
 import {BrowserRuntime} from '../browser/src/runtime';
 import {PreviewHost} from '../browser/src/preview';
 import {addTrigger,type DocumentResult} from '../browser/src/model';
-export async function api166Input(){
+export async function api166Input(expectedApi=168){
  const runtime=new BrowserRuntime(),host=new PreviewHost(runtime),checks:string[]=[];
  const check=(v:unknown,m:string)=>{if(!v)throw Error(m);checks.push(m);};
  try{
- const hello=await runtime.initialize();check(hello.service_api_version===166,'Running worker API166');
+ const hello=await runtime.initialize();check(hello.service_api_version===expectedApi,'Running worker API'+expectedApi);
  const {root}=await runtime.transport<{root:string}>('project.allocate');let doc=await runtime.rpc<DocumentResult>('project.create',{path:root,execution_semantics:'terminal_order_v1'});
  const apply=async(commands:unknown[])=>doc=await runtime.rpc<DocumentResult>('project.apply_commands',{project_revision:doc.project_revision,commands});
  const originalProfile=doc.document.scenes[0].joystick_profile;

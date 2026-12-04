@@ -1,3 +1,4 @@
+import {InspectorIdentity} from './InspectorIdentity';
 import {AnimatedMoveFields} from './AnimatedMoveFields';
 import {behaviorSelection} from './behaviorAuthoring';
 import {actionObjectChoices} from './actionObjectChoices';
@@ -102,10 +103,9 @@ export function ObjectInspector({fonts=[],bakedText,changeText,resizeText,busy=f
   };
   const change=(properties:Record<string,unknown>)=>edit(s=>[objectProperties(s,object.object_id,properties)]);
   return <fieldset className="artwork-properties" disabled={busy}>
-    <h2>{bakedText||object.kind==='text'?'Text':object.kind==='sprite'?'Sprite':object.kind.includes('rect')?'Rectangle':object.kind==='line'?'Line':'Oval'}</h2>
-    <label>Name<input aria-label="Artwork name" value={name} maxLength={96} onChange={e=>setName(e.target.value)} onBlur={()=>{
+    <InspectorIdentity icon={bakedText||object.kind==='text'?'text':object.kind==='sprite'?'sprite':object.kind.includes('rect')?'rectangle':object.kind==='line'?'line':'circle'} kind={bakedText||object.kind==='text'?'Text':object.kind==='sprite'?'Sprite':object.kind.includes('rect')?'Rectangle':object.kind==='line'?'Line':'Oval'}><input aria-label="Artwork name" value={name} maxLength={96} onChange={e=>setName(e.target.value)} onBlur={()=>{
       if(name.trim()&&name!==resolvedName)edit(s=>[{kind:'object.rename',scene_id:s.scene_id,object_id:object.object_id,display_name:name.trim()}]);
-    }} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/></label>
+    }} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/></InspectorIdentity>
     {(object.kind==='text'&&typeof object.text==='string'||bakedText)&&changeText&&<TextFields busy={busy} value={bakedText??{text:typeof object.text==='string'?object.text:'',fontId:SYSTEM_FONT,size:object.scale??1,alignment:object.alignment??'left'}} fonts={fonts} change={changeText}/>}
     {object.kind==='text'&&typeof object.text!=='string'&&<><p>Bound text · PeepOS system font</p><div className="field-pair"><NumberField label="Text scale" min={1} max={8} value={object.scale??1} change={scale=>textChange({scale})}/><label>Alignment<select value={object.alignment??'left'} onChange={e=>textChange({alignment:e.target.value as 'left'|'center'|'right'})}>{['left','center','right'].map(v=><option key={v} value={v}>{v[0].toUpperCase()+v.slice(1)}</option>)}</select></label></div></>}
     <div className="field-pair">

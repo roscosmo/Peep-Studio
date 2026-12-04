@@ -1,5 +1,7 @@
 import {createPortal} from 'react-dom';
 import {DeviceControls} from './DeviceControls';
+import {joystickSectorClip,joystickDirectionAtPoint} from './joystickArtwork';
+import {toolIcon} from './WorkspaceControls';
 import {eightWay} from './inputPolicy';
 import { useEffect, useRef, useState } from "react";
 import { Play, Pause, Square, StepForward, SkipForward, CirclePause, ExternalLink, PanelTop } from "lucide-react";
@@ -15,8 +17,9 @@ import {useDebugPresentationClock} from './debugPresentation';
 
 type Panel = {floating:boolean;x:number;y:number;width:number;height:number};
 const panelKey="peep-studio.emulator-panel";
+const minimumPanel={width:180,height:220};
 function constrain(p:Panel):Panel{
- const width=Math.min(Math.max(260,p.width),window.innerWidth),height=Math.min(Math.max(320,p.height),Math.max(100,window.innerHeight-76));
+ const width=Math.min(Math.max(minimumPanel.width,p.width),window.innerWidth),height=Math.max(minimumPanel.height,Math.ceil((width-12)*144/168)+Math.ceil(Math.min(280,width-12)*.55)+58);
  return {...p,width,height,x:Math.max(0,Math.min(p.x,window.innerWidth-width)),y:Math.max(76,Math.min(p.y,window.innerHeight-height))};
 }
 function readPanel():Panel{
@@ -121,9 +124,9 @@ export function EmulatorDock(props: Props) {
   function move(event:React.PointerEvent<HTMLElement>){
     const d=drag.current;if(!d)return;const dx=event.clientX-d.x,dy=event.clientY-d.y,p={...d.panel};
     if(d.edge==='move'){p.x+=dx;p.y+=dy;}else{
-      if(d.edge.includes('e'))p.width+=dx;if(d.edge.includes('s'))p.height+=dy;
-      if(d.edge.includes('w')){p.width=Math.max(260,p.width-dx);p.x=d.panel.x+d.panel.width-p.width;}
-      if(d.edge.includes('n')){p.height=Math.max(320,p.height-dy);p.y=d.panel.y+d.panel.height-p.height;}
+      if(d.edge.includes('e'))p.width+=dx;if(d.edge.includes('s')&&!d.edge.includes('e')&&!d.edge.includes('w'))p.width+=dy*168/144;
+      if(d.edge.includes('w')){p.width=Math.max(minimumPanel.width,p.width-dx);p.x=d.panel.x+d.panel.width-p.width;}
+      if(d.edge.includes('n')){if(!d.edge.includes('e')&&!d.edge.includes('w'))p.width=Math.max(minimumPanel.width,p.width-dy*168/144);p.height=constrain(p).height;p.y=d.panel.y+d.panel.height-p.height;}
     }
     setPanel(constrain(p));
   }
@@ -132,6 +135,9 @@ export function EmulatorDock(props: Props) {
   release.current = props.releaseInputs;
   useEffect(() => () => release.current(), []);
   const stick=useRef<string|null>(null);
+  const inputPointers=useRef(new Map<string,number>());
+  const inputKeys=useRef(new Set<string>());
+  useEffect(()=>{const clear=()=>{inputPointers.current.clear();inputKeys.current.clear();stick.current=null;};window.addEventListener('blur',clear);return()=>window.removeEventListener('blur',clear);},[]);
   useEffect(()=>{if(!props.preview||(stick.current&&!props.held(stick.current)))stick.current=null;});
   const neutralProfile=props.preview?.joystick_input?.profile==='neutral_gesture_v1';
   function changeStick(source:string|null){if(stick.current===source)return;stick.current=source;props.joystick?.(source);}
@@ -140,10 +146,17 @@ export function EmulatorDock(props: Props) {
       if(source.startsWith("JOY_")&&neutralProfile){changeStick(null);return;}
       if (props.held(source)) props.input(source, false);
     };
+    const pointerKey=source.startsWith('JOY_')?'joystick':source;
+    const endPointer=(event:React.PointerEvent<HTMLButtonElement>)=>{
+      if(inputPointers.current.get(pointerKey)!==event.pointerId)return;
+      inputPointers.current.delete(pointerKey);up();
+    };
     return (
       <button
         key={source}
         className={`device-input ${className}`}
+        style={source.startsWith("JOY_")?{clipPath:joystickSectorClip(source,diagonals)}:undefined}
+        aria-pressed={props.held(source)}
         disabled={!props.running&&!(props.debugInputReady&&!props.busy)&&!props.held(source)}
         aria-label={
           source.startsWith("JOY_")
@@ -152,30 +165,34 @@ export function EmulatorDock(props: Props) {
         }
         onPointerDown={(event) => {
           if (event.button !== 0) return;
+          if(inputPointers.current.has(pointerKey))return;
+          event.preventDefault();
+          inputPointers.current.set(pointerKey,event.pointerId);
           event.currentTarget.setPointerCapture(event.pointerId);
           if(source.startsWith("JOY_")&&neutralProfile)changeStick(source);else props.input(source, true);
         }}
         onPointerMove={event=>{
-          if(!neutralProfile||!source.startsWith('JOY_')||!event.buttons)return;
-          const box=event.currentTarget.parentElement!.getBoundingClientRect(),x=(event.clientX-box.left)/box.width-.5,y=(event.clientY-box.top)/box.height-.5;
-          if(Math.hypot(x,y)<.15){changeStick(null);return;}
-          const sector=Math.round(Math.atan2(y,x)/(Math.PI/4));
-          const names=['RIGHT','DOWN_RIGHT','DOWN','DOWN_LEFT','LEFT','UP_LEFT','UP','UP_RIGHT'];
-          const direction=diagonals?names[(sector+8)%8]:Math.abs(x)>=Math.abs(y)?(x<0?'LEFT':'RIGHT'):(y<0?'UP':'DOWN');
-          changeStick('JOY_'+direction);
+          if(!neutralProfile||!source.startsWith('JOY_')||inputPointers.current.get(pointerKey)!==event.pointerId)return;
+          const box=event.currentTarget.parentElement!.getBoundingClientRect();
+          changeStick(joystickDirectionAtPoint(event.clientX,event.clientY,box,diagonals));
         }}
-        onPointerUp={up}
-        onPointerCancel={up}
-        onLostPointerCapture={up}
+        onPointerUp={endPointer}
+        onPointerCancel={endPointer}
+        onLostPointerCapture={endPointer}
+        onBlur={()=>{if(inputKeys.current.delete(source))up();}}
         onKeyDown={(event) => {
-          if ((event.key === " " || event.key === "Enter") && !event.repeat)
+          if (event.key !== " " && event.key !== "Enter") return;
+          event.preventDefault();
+          if (!event.repeat) {
+            inputKeys.current.add(source);
             if(source.startsWith("JOY_")&&neutralProfile)changeStick(source);else props.input(source, true);
+          }
         }}
         onKeyUp={(event) => {
-          if (event.key === " " || event.key === "Enter") up();
+          if (event.key === " " || event.key === "Enter") {event.preventDefault();inputKeys.current.delete(source);up();}
         }}
       >
-        {label}
+        <img src={toolIcon(source.startsWith('JOY_')?(diagonals?'joystick_8_direction':'joystick_4_direction'):source.toLowerCase())} alt="" draggable={false}/>
       </button>
     );
   }
@@ -214,7 +231,7 @@ export function EmulatorDock(props: Props) {
           <img className="device-frame device-bootscreen" src={`${import.meta.env.BASE_URL}peepshow-bootscreen.png`} alt="Peepshow bootscreen" />
         )}
       </div>
-      <DeviceControls diagonals={diagonals} input={input} />
+      <DeviceControls diagonals={diagonals} input={input} artwork />
       {props.status.mode==='error'&&<div className="device-status" role="alert">{props.status.reason==='Cannot run'?<button onClick={props.showProblems}>Cannot run · {props.problemCount??0} problems</button>:props.status.reason}</div>}
       </div>
     </section>

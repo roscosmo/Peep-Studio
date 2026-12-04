@@ -3,8 +3,8 @@ import {diagonalInputs} from './inputPolicy';
 import './EmulatorDock.css';
 
 /** Shared device geometry for live input and authoring toggles. */
-export function DeviceControls({diagonals,input}:{diagonals:boolean;input:(source:string,label:string,className:string)=>ReactNode}){
- return <div className="device-controls device-input-strip">
+export function DeviceControls({diagonals,input,artwork=false}:{artwork?:boolean;diagonals:boolean;input:(source:string,label:string,className:string)=>ReactNode}){
+ return <div className={`device-controls device-input-strip ${artwork?"device-artwork-controls":""}`}>
   <div className={`device-directions ${diagonals?'eight-way':''}`}>
    {diagonals&&diagonalInputs.map(c=>input(c.source,c.label,'direction-'+c.source.slice(4).toLowerCase().replaceAll('_','-')))}
    {input('JOY_UP','↑','direction-up')}{input('JOY_LEFT','←','direction-left')}{input('JOY_RIGHT','→','direction-right')}{input('JOY_DOWN','↓','direction-down')}

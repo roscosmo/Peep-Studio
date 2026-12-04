@@ -1,5 +1,6 @@
+import {WorkspaceControl,ToolIcon} from './WorkspaceControls';
 import { useEffect, useRef, useState } from 'react';
-import { Plus, Pencil, Crosshair, Trash2, X } from 'lucide-react';
+import { Plus, Trash2, X } from 'lucide-react';
 import { removeLogicLayer, type LogicLayers } from './logicLayers';
 
 type Props = {
@@ -18,7 +19,7 @@ export function LogicLayerControls({ value, active, busy, select, change, follow
     tabs.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [active]);
   function choose(id: string) { if (id !== requested.current) { requested.current = id; select(id); } }
-  return <nav className="logic-layer-controls" aria-label="Logic layers">
+  return <WorkspaceControl><nav className="logic-layer-controls" aria-label="Logic layers">
     <div className="logic-layer-strip">
       <img className="logic-layer-symbol" src={`${import.meta.env.BASE_URL}tool-icons/layers.png`} alt="" />
       <div ref={tabs} className="logic-layer-tabs" role="tablist" aria-label="Logic layers" onKeyDown={e => {
@@ -28,17 +29,16 @@ export function LogicLayerControls({ value, active, busy, select, change, follow
         e.preventDefault(); choose(value.layers[next].id);
         tabs.current?.querySelector<HTMLButtonElement>(`[data-layer-id="${value.layers[next].id}"]`)?.focus();
       }}>
-        {value.layers.map(l => <button key={l.id} role="tab" data-layer-id={l.id}
+        {value.layers.map(l => <button className="workspace-tool workspace-tool-text" key={l.id} role="tab" data-layer-id={l.id}
           aria-selected={l.id === active} tabIndex={l.id === active ? 0 : -1}
           title={l.name} onClick={() => choose(l.id)} onDoubleClick={() => setEditing(true)}>{l.name}</button>)}
       </div>
-      <button className="logic-layer-icon" aria-label="Add Logic layer" title="Add layer" disabled={busy || value.layers.length >= 64} onClick={() => {
+      <button className="workspace-tool logic-layer-icon" aria-label="Add Logic layer" title="Add layer" disabled={busy || value.layers.length >= 64} onClick={() => {
         let i = 1; while (value.layers.some(l => l.id === 'layer_' + i)) i++;
         const id = 'layer_' + i;
         change({ ...value, layers: [...value.layers, { id, name: 'Layer ' + i }] }); select(id);
-      }}><Plus size={17} /></button>
-      <button className="logic-layer-icon" aria-label="Edit Logic layer" title="Rename or remove layer" aria-expanded={editing} onClick={() => setEditing(v => !v)}><Pencil size={15} /></button>
-      <button className="logic-layer-icon" aria-label="Follow execution" title="Follow execution across layers" aria-pressed={follow} onClick={() => setFollow(!follow)}><Crosshair size={17} /></button>
+      }}><Plus size={28} /></button>
+      <button className="workspace-tool logic-layer-icon" aria-label="Edit Logic layer" title="Rename or remove layer" aria-expanded={editing} onClick={() => setEditing(v => !v)}><ToolIcon name="edit"/></button>
     </div>
     {editing && <div className="logic-layer-details">
       <input key={active + name} aria-label="Layer name" disabled={busy} maxLength={64} defaultValue={name} autoFocus
@@ -54,5 +54,5 @@ export function LogicLayerControls({ value, active, busy, select, change, follow
       }}><Trash2 size={14} />Remove layer</button>
       <button className="logic-layer-icon" aria-label="Close layer settings" onClick={() => setEditing(false)}><X size={16} /></button>
     </div>}
-  </nav>;
+  </nav></WorkspaceControl>;
 }

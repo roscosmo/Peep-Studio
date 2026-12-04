@@ -15,6 +15,7 @@ export function deleteSceneCommand(doc:DocumentResult,id:string):Command{
 export function newSceneFoundation(scene:Scene):Command[]{
  if(scene.states.length||scene.machine_logic?.machines.length)throw Error('The new Scene already contains logic.');
  return [
+  {kind:'scene.set_joystick_profile',scene_id:scene.scene_id,joystick_profile:'neutral_gesture_v1'},
   {kind:'state.add',scene_id:scene.scene_id,state:{state_id:'start',display_name:'Start',object_overrides:[]}},
   {kind:'scene.machine.set',scene_id:scene.scene_id,machine:{machine_id:'main',display_name:'Main',states:['start'],entry_state:'start',variable_writes:[],object_writes:[]}},
  ];

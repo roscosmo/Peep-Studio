@@ -1,3 +1,4 @@
+import {InspectorIdentity} from './InspectorIdentity';
 import {FlowNodeProperties} from "./FlowNodeProperties";
 import {FlowTransitionProperties} from './FlowTransitionProperties';
 import {PropertyCheckFields} from "./PropertyCheckFields";
@@ -112,13 +113,11 @@ export function FlowInspector({ document, scene, alias, busy, edit,gridDraft,con
   );
   return (
     <section className="flow-inspector">
-      <h2>Flowchart</h2>
+      {!def&&<InspectorIdentity icon="flow" kind="Flowchart"/>}
       {!def && sourcePicker}
       {def && (
         <>
-          <label>
-            Flowchart name
-            <input
+          <InspectorIdentity icon="flow" kind="Flowchart"><input aria-label="Flowchart name"
               key={def.flowchart_id + def.display_name}
               defaultValue={def.display_name}
               maxLength={96}
@@ -130,8 +129,7 @@ export function FlowInspector({ document, scene, alias, busy, edit,gridDraft,con
               onKeyDown={(e) => {
                 if (e.key === "Enter") e.currentTarget.blur();
               }}
-            />
-          </label>
+            /></InspectorIdentity>
           {count > 1 && (
             <p className="flow-shared-note">
               Shared by {count} placements. Changing the comparison changes them

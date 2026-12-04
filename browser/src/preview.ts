@@ -443,16 +443,19 @@ export class PreviewHost {
     this.audioEnabled = audioGeneration===this.audioGeneration;
     return this.settle();
   }
-  async applyVisualEdit(operation:string,params:Record<string,unknown>,trace:TraceMeta={}):Promise<DocumentResult> {
-    // Executable/visual source changes cannot retain a suspended OS iterator.
-    if(this.debugging)await this.stop();
+  async applyVisualEdit(operation:string,params:Record<string,unknown>,trace:TraceMeta={},deferDebuggerStop=false):Promise<DocumentResult> {
+    // Visual edits stop pending debugging upfront; asset edits may ask the
+    // runtime first and honor PREVIEW_DEBUG_EDIT_REQUIRES_STOP if returned.
+    if(this.debugging&&!deferDebuggerStop)await this.stop();
     let result:DocumentResult;
     try { result=await this.runtime.rpc<DocumentResult>(operation,params,trace); }
     catch(error){
-      if(!(error instanceof PublicError)||error.code!=='PREVIEW_AUDIO_STOP_REQUIRED')throw error;
-      // Rejected edits have no source/history effects. Acknowledge actual audio
-      // completion before the one contract-directed retry.
-      await this.pause();
+      if(!(error instanceof PublicError))throw error;
+      if(deferDebuggerStop&&error.code==='PREVIEW_DEBUG_EDIT_REQUIRES_STOP')await this.stop();
+      else if(error.code==='PREVIEW_AUDIO_STOP_REQUIRED')await this.pause();
+      else throw error;
+      // Rejected edits have no source/history effects. Retry only after the
+      // runtime's required debugger/audio lifecycle has completed.
       result=await this.runtime.rpc<DocumentResult>(operation,params,trace);
     }
     if(result.preview_update==='restart_required'){

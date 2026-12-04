@@ -1,5 +1,184 @@
 # Peep Studio new agent alignment
 
+## Emulator controller artwork — 4 December 2026
+
+Emulator A/B/L/R use the supplied button artwork. Four/eight-way pad artwork is
+split with CSS clipping into independently labelled/focusable direction buttons;
+the original PNGs are preserved. The running Scene selects the pad policy.
+Neutral-profile pointer capture supports sector rotation without synthetic neutral,
+actual centre/outside neutral, cancellation, and simultaneous joystick/button touch.
+Held state follows PreviewHost; keyboard key-up/blur and panel unmount release inputs.
+Input sampling/timing remains in the existing public runtime path. State authoring's
+DeviceControls layout remains separate. The floating screen fits above the controller
+without scrolling the controls out of view. Popout width determines screen height
+at 168:144; total height follows the screen and controls. Never squeeze the screen
+into a fixed-height box or leave vertical side strips. Targeted mouse/touch/keyboard, theme,
+sizing and API168 input-contract evidence: dist-test/emulator-artwork/.
+
+## Scene inspector properties — 4 December 2026
+
+Map, Game background (view_background artwork) and Directional input (four/eight
+way artwork) use compact icon/type/value rows. Package entry and Machine starts
+belong to the graph and are omitted from Scene properties. Remove the joystick
+profile selector: new Scenes use Return to centre. Legacy saved Scenes retain
+source until the explicit one-way Return to centre conversion is chosen; never
+silently migrate loaded gameplay. Existing graph connections remain authoritative.
+
+## Inspector selection identity — 4 December 2026
+
+Named selections use the supplied 44 px item icon beside two lines: item type
+and its name. Names remain editable inline, without a separate Name label or
+permanent full-width box. The existing rename callbacks, limits, busy states,
+Undo/Redo and explicit Save remain authoritative; read-only identifiers stay
+read-only. Creation forms retain ordinary Name fields. Reuse InspectorIdentity
+across Scene, Machine, State, Flowchart, Object, Group, Map, artwork, animation,
+font, sound and variable selections. Go to Scene uses its exit icon. Do not
+invent editable names for selections that have no author-defined name.
+Production build, mounted light/dark workspace checks, Map/category checks and
+animation creation/history/archive regressions pass. The complete built GUI
+authoring journey passes 22 checks, including rename, Undo/Redo and Save/reopen.
+Evidence remains under dist-test/workspace-controls/ and dist-test/browser/scene-workflow/.
+
+
+Palette alignment correction (4 December 2026): when no upper-left workspace
+controls exist, start the floating palette at the top inset (Scene flow / Scene
+UI). Only reserve vertical clearance for a real left panel. With Project closed,
+clear its reopen button horizontally rather than adding an empty row.
+
+
+Object-box visibility also gates labels (4 December 2026): hiding boxes hides
+any enabled labels; showing boxes restores labels only when their Labels setting
+is enabled. Preserve that setting while hidden and leave object artwork visible.
+
+
+## Workspace grouping refinement — 4 December 2026
+
+Scene UI's Grid and Snap both belong in the right View group. Map's left Objects
+selector/eye hides the whole object layer; Object boxes belongs in the right
+View group immediately after Camera and has its own box-only eye. Showing boxes
+must not reveal a hidden object layer. This supersedes earlier left-side Object
+appearance grouping. Assets groups primary modes | subtools | Import with visible
+separators. Preserve the restored sizes and shared state styling. The updated
+plan and mounted-browser checks record these changes.
+
+
+## Workspace controls visual correction — 4 December 2026
+
+The author rejected the first pass's reduced sizing and inconsistent/bleeding
+selection styling. Restore 44 px workspace artwork, original 72 by 76 px palette
+buttons and shared 56 px toolbar buttons, with 8 px gaps/padding. Keep floating
+placement; compact by disclosure rather than shrinking controls. Selected state
+belongs to one button; never tint an entire layer/visibility/appearance group.
+Use the common workspace-tool geometry and state rules instead of per-workspace
+overrides. See browser/WORKSPACE_CONTROLS_PLAN.md for the correction and evidence.
+Earlier automated-completion notes do not claim author visual acceptance.
+
+
+## Workspace controls implementation authorization — 4 December 2026
+
+The author approved the final floating layout and resumed implementation.
+See browser/WORKSPACE_CONTROLS_PLAN.md for the consolidated agreed scope; it
+supersedes earlier paused/proposed/docked-bar wording below. Preserve the
+existing title-bar navigation and all prior workspace authoring semantics.
+The pass is now implemented: shared floating panels, contextual Map palettes,
+independent grouped visibility/appearance and validated sheet-category metadata.
+Tests/evidence and qualification limits are recorded in the plan. Earlier
+paused/proposed notes below are historical and do not undo this checkpoint.
+
+
+## Floating workspace panels — author correction, 4 December 2026
+
+Workspace/layer/type controls are anchored top left; viewing controls (Zoom,
+View and viewing aids) are anchored top right in their own fitted floating panel.
+Keep ownership groups together. Top workspace controls and the left palette are content-fitted floating panels,
+not opaque full-width/full-height docked bars. Panels end after their controls;
+the workspace continues behind them. Keep their screen-space anchors and logical
+groups consistent, and reserve input blocking for actual panel bounds. This
+supersedes earlier reserved-strip/rail wording in the audit. Implementation is
+paused by the author; only the plan/specimen have been corrected at this point.
+
+## Workspace control placement — 4 December 2026
+
+Workspace navigation icons stay in the existing application title bar; do not
+create a separate navigation row. The strip below is for active-workspace controls.
+The author approved a top workspace control strip and left palette rail for the
+unification pass. In Logic, layer tabs take the main strip, with zoom at the
+right. Conditional Return to source navigation and debugging Follow execution
+must not displace layers or become permanent leading workspace controls.
+Palettes choose tools acting in the space; workspace controls
+aid viewing/authoring that workspace. Record current inventory and remaining
+design decisions in browser/WORKSPACE_CONTROLS_AUDIT.md. Map layers and Assets type/category selectors share available main-strip space;
+avoid an extra permanent row. Compact controls when width is constrained.
+Use the supplied view_background, snap_to_grid and refresh artwork. Remaining
+grouping/order and narrow-screen treatment stay under specimen review;
+acceptance of placement does not approve every proposed consolidation. Preserve
+local inspector properties, embedded viewport ownership and emulator controls.
+
+## Contextual Map palette direction — 4 December 2026
+
+The author wants Map's palette to follow the active editing context. Collision
+and tile layers do not need Objects placement; Objects mode does not need Paint,
+Fill or Erase. Collision has Paint/Fill/Erase and no Select; retain Select for
+tile and object contexts. Each Map layer has its own visibility control; Objects
+gets a direct eye button distinct from, but adjacent to, the object_boxes
+appearance control. Group Objects selection, visibility and appearance together
+in the strip; never scatter controls for one item across unrelated groups.
+The appearance control contains
+(artwork, boxes, labels and box styling). Camera visibility stays with Camera.
+Do not replace independent toggles with a global eye. Camera belongs to the Map control strip, not the
+palette, independently of the active layer. Selecting/configuring Camera is
+distinct from toggling its editor overlay or enabling Live map; no implicit
+camera creation, attachment or runtime schema changes are authorized. Context switches preserve unfinished source and
+per-context settings, returning to Select when the current tool is irrelevant
+(or Paint in Collision, without performing any paint until a new gesture).
+This is recorded for the planned control unification, not a live implementation.
+
+## Sheet organization direction — 4 December 2026
+
+The author wants categories within sprite sheets so terrain is easy to find
+among character sheets when making maps. Keep this separate from artwork kinds
+(Sprite sheets / Sprites / Screen artwork). The specimen proposes optional
+user-defined categories shared with Map's sheet picker; assignment, management
+and persistence details are still design proposals, not live functionality.
+Sprite sheet and Screen artwork icons are supplied as spritesheet.png and
+screen_artworks.png. Sprites retains sprite.png.
+
+## Asset edits and running preview — 4 December 2026
+
+Asset-workspace edits use the preview-aware path and honor the runtime's
+preview_update result, including Undo/Redo. Creating an unused animation must
+not preemptively stop ordinary emulation; the pinned worker preserves that
+preview. Changes to assets used by the running program may require restart.
+The pinned runtime rejects animation creation during active debugging with
+PREVIEW_DEBUG_EDIT_REQUIRES_STOP; stop debugging and retry that rejected edit
+without inventing preserved debugger state. No implicit Run or Save.
+
+## Multi-cell animation frames — 4 December 2026
+
+Sprite selection exposes Columns/Rows per animation frame. A complete rectangle
+of adjacent, equally sized PNG cells can form larger frames (for example one
+column by two rows of 16 by 16 cells creates 16 by 32 frames). Preview the grouped
+steps before Create. The inspector also plays the uncreated selection at the
+initial 250 ms cadence, with Play/Pause and the shared offscreen/background
+timer suspension. Previewing never creates assets or changes source.
+Preserve the original import and all existing references;
+create a separate asset of larger source rectangles and its ordinary animation
+in one public command transaction, with one Undo/Redo step and explicit Save.
+Reject gaps and incomplete groups instead of discarding cells. This uses existing
+PNG assets and animation semantics, not a new runtime composition capability.
+Worker compilation, exact pixels, controls, Undo/Redo, archive reopen and matching
+package builds are exercised by tests/browser-animation-cells.cjs.
+
+## Asset organization — 4 December 2026
+
+Artwork has three labelled categories with counts: Sprite sheets (multiple
+frames in one import), Sprites (one frame smaller than the logical display),
+and Screen artwork (one frame filling the display or exceeding either axis).
+Use converted frame sizes against the pinned 168 by 144 display, rather than
+the original PNG size. Animations, Fonts and Audio remain separate selectors.
+Categories are a view of existing artwork, never a source conversion or new
+runtime asset type. Preserve selection, incomplete imports and explicit Save.
+
 ## Junction input positioning — 3 December 2026
 
 The outgoing arrow controls only a junction's outgoing direction. Incoming

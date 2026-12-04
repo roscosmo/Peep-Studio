@@ -1,3 +1,4 @@
+import {GraphZoomControls} from './GraphZoomControls';
 import {useWorkspaceState} from './workspaceMemory';
 import {joinTransitionCommand,junctionMergeMode} from './transitionJoins';
 import {continuationNext,retargetContinuation} from './continuations';
@@ -1791,28 +1792,7 @@ export function LogicCanvas({
       <GraphRouteCrossings avoid={nodes.filter(n=>n.type!=='machine').map(n=>bounds(n.id))} regions={nodes.filter(n=>n.type==='machine').map(n=>({x:n.position.x,y:n.position.y,width:n.measured?.width??Number(n.style?.width??0),height:n.measured?.height??Number(n.style?.height??0)}))}/>
       {actionPreview&&<EdgeLabelRenderer><svg className={`action-drop-preview ${actionPreview.flow?'flow-action-drop-preview':''}`} data-action-context={actionPreview.flow?'flow':'state'} style={{...(actionPreview.flow?{width:FLOW_ACTION_PREVIEW_SIZE,height:FLOW_ACTION_PREVIEW_SIZE}:{}),transform:`translate(-50%,-50%) translate(${actionPreview.point.x}px,${actionPreview.point.y}px)`}} width="54" height="54" viewBox="0 0 54 54" role="status" aria-label={`Insert action ${actionPreview.order}`}><circle cx="27" cy="27" r="24" fill="var(--panel,#f5faf7)" stroke="#248fce" strokeWidth="3" strokeDasharray="4 3"/><text x="27" y="32" textAnchor="middle" fill="var(--text,#263a34)" fontSize="15">{actionPreview.order}</text></svg></EdgeLabelRenderer>}
 
-      <div
-        className="canvas-zoom nodrag nopan"
-        role="group"
-        aria-label="Canvas zoom"
-      >
-        <button aria-label="Zoom out" onClick={() => flow.zoomOut()}>
-          −
-        </button>
-        <button
-          aria-label={`Zoom ${Math.round(viewport.zoom * 100)} percent. Reset to 100 percent`}
-          title="Reset to 100%"
-          onClick={() => flow.zoomTo(1)}
-        >
-          {Math.round(viewport.zoom * 100)}%
-        </button>
-        <button aria-label="Zoom in" onClick={() => flow.zoomIn()}>
-          +
-        </button>
-        <button onClick={() => flow.fitView({ padding: 0.18, maxZoom: 1, duration: 200 })}>
-          Fit
-        </button>
-      </div>
+      <GraphZoomControls/>
       <ExecutionMarker transitionJoins={layout.transitionJoins?.[scene.scene_id]} document={document} scene={scene} preview={preview?.debugger?.next?.route_id&&!visibleRoute(preview.debugger.next.behavior_id?'behavior.'+preview.debugger.next.behavior_id+'.'+preview.debugger.next.route_id:preview.debugger.next.route_id)?null:preview} ordinaryFlows={layout.logicWorkspaces?.[scene.scene_id]?.ordinaryFlows}/>
     </ReactFlow></GraphRouteLayer>
   );

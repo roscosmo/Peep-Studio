@@ -1,3 +1,4 @@
+import {readSheetCategories,type SheetCategories} from './sheetCategoryData';
 import {withTransitionJoins,readTransitionJoins,type TransitionJoins} from './transitionJoins';
 import {readLogicLayers,type LogicLayers} from './logicLayers';
 import {readBakedTexts} from "./fontAuthoring";
@@ -27,6 +28,7 @@ export type FlowCheckDraft = {entityId?:string;direction:string;includeObjects:b
 export type PendingGoToWire={routeId:string;flowId?:string;output?:'out'|'blocked'};
 export type GoToDraft={name:string;position:Point;target?:string;machineId?:string;connections?:PendingGoToWire[]};
 export type Layout = {
+  sheetCategories?:SheetCategories;
   transitionJoins?:Record<string,TransitionJoins>;
   logicLayers?:Record<string,LogicLayers>;
   placementBackgrounds?:Record<string,import("./sceneBackground").BackgroundMode>;
@@ -284,7 +286,7 @@ export function readLayout(value: unknown): Layout {
   const fontAssets=source.fontAssets?.map(f=>{if(!f||!/^font_[a-f0-9]+$/.test(f.id)||typeof f.name!=="string"||f.name.length>64||!/^imports\/[a-f0-9-]+\.(ttf|otf)$/.test(f.path)||!["ttf","otf"].includes(f.format))throw Error("Invalid font asset.");return {...f};});
   const bakedTexts=readBakedTexts(source.bakedTexts);
   const placementBackgrounds=source.placementBackgrounds?Object.fromEntries(Object.entries(source.placementBackgrounds).filter(([id,mode])=>/^[a-z][a-z0-9_.-]{0,63}$/.test(id)&&["white","black","map"].includes(mode))):undefined;
-  return { version: 1, scenes,...(source.transitionJoins?{transitionJoins:readTransitionJoins(source.transitionJoins)}:{}),...(source.logicLayers?{logicLayers:readLogicLayers(source.logicLayers)}:{}),...(placementBackgrounds?{placementBackgrounds}:{}),...(fontAssets?{fontAssets}:{}),...(bakedTexts?{bakedTexts}:{}), ...(source.logicWorkspaces?{logicWorkspaces}:{}),...(source.goToDrafts?{goToDrafts}:{}),...(source.goToOwners?{goToOwners}:{}), ...(source.sceneExitNames?{sceneExitNames}:{}), ...(source.sceneOverview?{sceneOverview:readSceneOverview(source.sceneOverview)}:{}), ...(source.objectNameModes?{objectNameModes}:{}), ...(source.mapNames?{mapNames}:{}),...(source.artworkSources?{artworkSources}:{}) };
+  return { version: 1, scenes,...(source.sheetCategories?{sheetCategories:readSheetCategories(source.sheetCategories)}:{}),...(source.transitionJoins?{transitionJoins:readTransitionJoins(source.transitionJoins)}:{}),...(source.logicLayers?{logicLayers:readLogicLayers(source.logicLayers)}:{}),...(placementBackgrounds?{placementBackgrounds}:{}),...(fontAssets?{fontAssets}:{}),...(bakedTexts?{bakedTexts}:{}), ...(source.logicWorkspaces?{logicWorkspaces}:{}),...(source.goToDrafts?{goToDrafts}:{}),...(source.goToOwners?{goToOwners}:{}), ...(source.sceneExitNames?{sceneExitNames}:{}), ...(source.sceneOverview?{sceneOverview:readSceneOverview(source.sceneOverview)}:{}), ...(source.objectNameModes?{objectNameModes}:{}), ...(source.mapNames?{mapNames}:{}),...(source.artworkSources?{artworkSources}:{}) };
 }
 export function statePositions(
   document: DocumentResult,
@@ -468,6 +470,7 @@ export function pruneLayout(layout: Layout, document: DocumentResult, before?:Do
   document=behaviorDocument(workspaceDocument(document,layout.logicWorkspaces));
   document={...document,document:{...document.document,scenes:document.document.scenes.map(s=>withTransitionJoins(s,layout))}};
   const copy = emptyLayout();
+  if(layout.sheetCategories){const ids=new Set(document.document.assets?.map(asset=>asset.asset_id)??[]);copy.sheetCategories=Object.fromEntries(Object.entries(layout.sheetCategories).filter(([id])=>ids.has(id)));}
   if(layout.transitionJoins)copy.transitionJoins=Object.fromEntries(Object.entries(layout.transitionJoins).filter(([id])=>document.document.scenes.some(s=>s.scene_id===id)).map(([id,w])=>[id,structuredClone(w)]));
   if(layout.logicLayers)copy.logicLayers=Object.fromEntries(document.document.scenes.filter(s=>layout.logicLayers?.[s.scene_id]).map(s=>{
     const settings=structuredClone(layout.logicLayers![s.scene_id]);
@@ -590,7 +593,7 @@ export function initializeLayout(
     }
   return copy;
 }
-type Step = { visual?: boolean; backendSteps?:number; deletedScene?:string; kind: "layout" | "backend"; before: Layout; after: Layout };
+type Step = { assetEdit?:boolean; visual?: boolean; backendSteps?:number; deletedScene?:string; kind: "layout" | "backend"; before: Layout; after: Layout };
 // One chronological history, with backend operations only for semantic steps.
 export class EditHistory {
   layout = emptyLayout();
@@ -620,7 +623,7 @@ export class EditHistory {
   peek(direction: "undo" | "redo") {
     return this.steps[direction === "undo" ? this.cursor - 1 : this.cursor];
   }
-  record(kind: Step["kind"], after: Layout, visual = false, backendSteps=1, deletedScene?:string) {
+  record(kind: Step["kind"], after: Layout, visual = false, backendSteps=1, deletedScene?:string,assetEdit=false) {
     if (
       kind === "layout" &&
       sameLayout(after,this.layout)
@@ -630,7 +633,7 @@ export class EditHistory {
     this.steps.splice(this.cursor);
     const snapshot=cloneLayout(after,this.layout);
     this.steps.push({
-      kind, visual, backendSteps, deletedScene,
+      kind, visual, backendSteps, deletedScene,assetEdit,
       before: cloneLayout(this.layout),
       after: snapshot,
     });

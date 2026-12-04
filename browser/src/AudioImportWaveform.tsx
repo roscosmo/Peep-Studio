@@ -1,4 +1,4 @@
-import { Maximize2, Minus, Plus } from "lucide-react";
+import {ToolIcon} from './WorkspaceControls';
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
 
 const MAX_ZOOM = 16;
@@ -149,13 +149,13 @@ export function AudioImportWaveform({ peaks, durationMs, startMs, endMs, progres
     </div>
     <div className="audio-waveform-zoom-controls">
       <button className="icon-button" type="button" title="Zoom out" aria-label="Zoom out"
-        disabled={zoom <= 1} onClick={() => setZoomAt(zoom / 2)}><Minus size={14} aria-hidden="true" /></button>
+        disabled={zoom <= 1} onClick={() => setZoomAt(zoom / 2)}><ToolIcon name="zoom_out"/></button>
       <input type="range" min={1} max={MAX_ZOOM} step={0.25} value={zoom}
         aria-label="Waveform zoom" onChange={(event) => setZoomAt(Number(event.target.value))} />
       <button className="icon-button" type="button" title="Zoom in" aria-label="Zoom in"
-        disabled={zoom >= MAX_ZOOM} onClick={() => setZoomAt(zoom * 2)}><Plus size={14} aria-hidden="true" /></button>
+        disabled={zoom >= MAX_ZOOM} onClick={() => setZoomAt(zoom * 2)}><ToolIcon name="zoom_in"/></button>
       <button className="icon-button" type="button" title="Fit full waveform" aria-label="Fit full waveform"
-        disabled={zoom === 1} onClick={() => { setZoom(1); setViewStartMs(0); }}><Maximize2 size={14} aria-hidden="true" /></button>
+        disabled={zoom === 1} onClick={() => { setZoom(1); setViewStartMs(0); }}><ToolIcon name="zoom_fit"/></button>
       <output>{zoom.toFixed(zoom % 1 === 0 ? 0 : 1)}x</output>
       <span>{Math.round(viewStartMs)}-{Math.round(viewEndMs)} ms</span>
     </div>

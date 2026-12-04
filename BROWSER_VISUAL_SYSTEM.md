@@ -1,5 +1,52 @@
 # Browser Studio visual and interaction system — design brief
 
+## Inspector selection identity — 4 December 2026
+
+Named selections use the supplied 44 px item icon beside two lines: item type
+and its name. Names remain editable inline, without a separate Name label or
+permanent full-width box. The existing rename callbacks, limits, busy states,
+Undo/Redo and explicit Save remain authoritative; read-only identifiers stay
+read-only. Creation forms retain ordinary Name fields. Reuse InspectorIdentity
+across Scene, Machine, State, Flowchart, Object, Group, Map, artwork, animation,
+font, sound and variable selections. Go to Scene uses its exit icon. Do not
+invent editable names for selections that have no author-defined name.
+
+
+## Workspace grouping refinement — 4 December 2026
+
+Scene UI's Grid and Snap both belong in the right View group. Map's left Objects
+selector/eye hides the whole object layer; Object boxes belongs in the right
+View group immediately after Camera and has its own box-only eye. Showing boxes
+must not reveal a hidden object layer. This supersedes earlier left-side Object
+appearance grouping. Assets groups primary modes | subtools | Import with visible
+separators. Preserve the restored sizes and shared state styling. The updated
+plan and mounted-browser checks record these changes.
+
+
+## Workspace controls visual correction — 4 December 2026
+
+The author rejected the first pass's reduced sizing and inconsistent/bleeding
+selection styling. Restore 44 px workspace artwork, original 72 by 76 px palette
+buttons and shared 56 px toolbar buttons, with 8 px gaps/padding. Keep floating
+placement; compact by disclosure rather than shrinking controls. Selected state
+belongs to one button; never tint an entire layer/visibility/appearance group.
+Use the common workspace-tool geometry and state rules instead of per-workspace
+overrides. See browser/WORKSPACE_CONTROLS_PLAN.md for the correction and evidence.
+Earlier automated-completion notes do not claim author visual acceptance.
+
+
+## Workspace controls — approved 4 December 2026
+
+Follow browser/WORKSPACE_CONTROLS_PLAN.md for the completed control unification.
+Workspace/context controls float at top left, viewing/zoom controls at top right,
+and the fitted contextual palette at left. These are fitted panels, not full-edge
+solid bars; workspace navigation stays in the existing title bar. Keep controls
+for one item adjacent, with Objects/eye at left and Camera/eye/style then Object boxes/eye at right.
+Map Collision has Paint/Fill/Erase only, Objects has Select/Objects, and tile
+layers have Select/Paint/Fill/Erase. Camera is a workspace control, not a palette
+tool. Local waveform/tile-picker viewports retain their own zoom semantics.
+
+
 25 November Logic staging increment: node placement and rectangle overlap do not establish machine ownership. Reuse existing State, flow, Go to Scene, socket and route surfaces for staged material; do not invent another visual grammar. The existing hierarchy groups detached material under Staged, and State's existing Machine property reads Staged. Derived machine bounds include uniquely connected outside nodes and their local rendered paths. Pure layout/staging edits do not request backend authoring, Build, preview reset or framebuffers. See browser/LOGIC_WORKSPACE.md for implemented/automated-tested scope; author, tablet and long-session acceptance remain separate.
 
 Updated 23 November 2026. **This is a design constraint for the next planning pass, not a completed component library.** Audit the desktop reference and current browser implementation, agree a token/component system, then implement it. The author has repeatedly had to correct default graph styling; that must not recur.

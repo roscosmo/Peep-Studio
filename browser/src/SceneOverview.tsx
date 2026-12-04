@@ -1,3 +1,4 @@
+import {WorkspaceControl,ToolIcon} from './WorkspaceControls';
 import {useWorkspaceState} from './workspaceMemory';
 import {useLiveCallback} from './useLiveCallback';
 import type {CreateDestination} from './SceneDestinationField';
@@ -87,7 +88,7 @@ function Overview(p:Props){
  return <GraphRouteLayer scope="scene-overview"><div className="scene-overview canvas">
  <nav className="palette" aria-label="Scene flow tools"><button className={tool==='select'?'chosen':''} aria-label="Select Scene" aria-pressed={tool==='select'} onClick={()=>setTool('select')}><img src={`${import.meta.env.BASE_URL}tool-icons/select.png`} alt=""/><span>Select</span></button><button className={tool==='scene'?'chosen':''} aria-label="New Scene" aria-pressed={tool==='scene'} disabled={p.busy} onClick={()=>setTool('scene')}><img src={`${import.meta.env.BASE_URL}tool-icons/new_scene.png`} alt=""/><span>Scene</span></button></nav>
  {!p.doc.document.scenes.length&&<section className="scene-empty-state" role="status"><strong>No Scenes</strong><p>Place a Scene to continue. Your project assets are still available.</p></section>}
- <div className="scene-preview-controls"><button disabled={p.busy||refreshing||!p.doc.document.scenes.length} onClick={()=>void refresh()}><RefreshCw size={16}/>{refreshing?'Generating previews…':'Refresh entry previews'}</button>{error&&<div role="alert" className="scene-preview-error"><strong>Entry preview unavailable</strong><details><summary>Technical details</summary>{error}</details></div>}</div>
+ <WorkspaceControl side="view"><div className="scene-preview-controls"><button className="workspace-tool" aria-label="Refresh entry previews" title="Refresh entry previews" disabled={p.busy||refreshing||!p.doc.document.scenes.length} onClick={()=>void refresh()}><ToolIcon name="refresh"/></button>{error&&<div role="alert" className="scene-preview-error"><strong>Entry preview unavailable</strong><details><summary>Technical details</summary>{error}</details></div>}</div></WorkspaceControl>
  {layoutError&&<div className="scene-layout-error" role="alert">{layoutError}</div>}
  <ReactFlow nodes={nodes} edges={edges.map(e=>({...e,selected:e.id===exitSelection?.id}))} onEdgeClick={(_,e)=>{if(e.id.startsWith('exit:')){p.choose(e.source);setSelectedExit({scene:e.source,id:e.id});}}} connectionLineComponent={wire.line} onConnectStart={wire.start} nodeTypes={nodeTypes} edgeTypes={edgeTypes} onNodesChange={onNodesChange} nodesDraggable={!p.busy&&tool==='select'} nodesConnectable={!p.busy}
  isValidConnection={c=>!!c.target&&c.targetHandle==='entry'&&(c.source==='$entry'||!!links.find(l=>l.source===c.source&&l.id===c.sourceHandle&&l.id.startsWith('exit:')&&!!l.target)&&c.target!==c.source)}

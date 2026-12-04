@@ -1,3 +1,4 @@
+import {InspectorIdentity} from './InspectorIdentity';
 import {useState,useEffect} from 'react';
 import type {AnimationClip,DocumentResult,Command} from './model';
 import type {ArtworkSource} from './artworkConversion';
@@ -10,8 +11,7 @@ export function AnimationEditor({clip,doc,sources,colour,busy,edit,selectedFrame
  const commit=(next:AnimationClip)=>{try{const command=animationCommand(doc,next);setError('');edit([command]);}catch(e){setError((e as Error).message);}};
  const move=(delta:number)=>{const refs=[...clip.frame_refs],times=[...clip.frame_duration_ms],next=step+delta;[refs[step],refs[next]]=[refs[next],refs[step]];[times[step],times[next]]=[times[next],times[step]];commit({...clip,frame_refs:refs,frame_duration_ms:times});setStep(next);};
  const used=doc.document.scenes.flatMap(s=>s.objects.filter(o=>o.animation_ref===clip.animation_id));
- return <fieldset disabled={busy} className="animation-editor"><h2>Animation</h2>
- <label>Name<input key={clip.display_name} defaultValue={clip.display_name??clip.animation_id} maxLength={96} onBlur={e=>{const name=e.target.value.trim();if(name&&name!==clip.display_name)commit({...clip,display_name:name});}}/></label>
+ return <fieldset disabled={busy} className="animation-editor"><InspectorIdentity icon="animation" kind="Animation"><input aria-label="Animation name" key={clip.display_name} defaultValue={clip.display_name??clip.animation_id} maxLength={96} onBlur={e=>{const name=e.target.value.trim();if(name&&name!==clip.display_name)commit({...clip,display_name:name});}}/></InspectorIdentity>
  <div className="animation-preview"><AnimationPreview clip={clip} doc={doc} sources={sources} colour={colour} playing={playing}/></div>
  <button onClick={()=>setPlaying(v=>!v)}>{playing?'Pause preview':'Play preview'}</button>
  <label>Cadence (ms)<input aria-label="Animation cadence" type="number" min={1} max={60000} key={clip.frame_duration_ms.join(',')} defaultValue={clip.frame_duration_ms[0]??250} onBlur={e=>{const ms=Number(e.target.value);if(clip.frame_duration_ms.some(n=>n!==ms))commit({...clip,frame_duration_ms:clip.frame_refs.map(()=>ms)});}}/></label>

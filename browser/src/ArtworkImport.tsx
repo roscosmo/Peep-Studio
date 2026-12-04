@@ -1,3 +1,4 @@
+import {WorkspaceControl} from './WorkspaceControls';
 import {useWorkspaceState,workspaceFileKey} from './workspaceMemory';
 import {createPortal} from "react-dom";
 import {useEffect,useMemo,useState} from "react";
@@ -69,7 +70,7 @@ export function ArtworkImport({file,zoom,onZoom,busy,cancel,commit,initial,inspe
  </aside>;
  return <div className={`artwork-import ${inspector?"inspector-options":""}`}>
  {inspector?createPortal(options,inspector):options}
- <div className="artwork-preview"><div className="sheet-toolbar" role="group" aria-label="Artwork display">{["colour","peepos","compare"].map(v=><button key={v} aria-pressed={view===v} onClick={()=>setView(v)}>{v==="peepos"?"PeepOS":v[0].toUpperCase()+v.slice(1)}</button>)}</div>
+ <div className="artwork-preview"><WorkspaceControl side="view"><div className="sheet-toolbar" role="group" aria-label="Artwork display">{["colour","peepos","compare"].map(v=><button className="workspace-tool workspace-tool-text" key={v} aria-pressed={view===v} onClick={()=>setView(v)}>{v==="peepos"?"PeepOS":v[0].toUpperCase()+v.slice(1)}</button>)}</div></WorkspaceControl>
  {source&&<ImportSheetViewport zoom={zoom} onZoom={onZoom}><div className="artwork-compare">{view!=="peepos"&&<div><strong>Colour</strong>{preview(true)}</div>}{view!=="colour"&&<div><strong>PeepOS</strong>{preview(false)}</div>}</div></ImportSheetViewport>}
  {(!name.trim()||error||cutError||countError||result?.error)&&<p className="sheet-error" role="alert">{error||(countError?"Enter positive whole numbers for rows and columns.":cutError)||result?.error}</p>}
  <footer className="sheet-toolbar"><span>{concise(grid.columns)} columns × {concise(grid.rows)} rows · {concise(scaled.width)} × {concise(scaled.height)} output px</span><button disabled={busy} onClick={cancel}>Cancel</button><button className="primary" disabled={busy||blocked} onClick={()=>valid&&commit(scaled,{name:name.trim(),data_base64:valid.url.split(',')[1],width:valid.width,height:valid.height,settings:structuredClone(settings)})}>Import sheet</button></footer>

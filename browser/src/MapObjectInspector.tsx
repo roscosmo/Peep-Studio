@@ -1,3 +1,4 @@
+import {InspectorIdentity} from './InspectorIdentity';
 import {BehaviorVisualBindings} from './BehaviorVisualBindings';
 import {PresentationDescriptors} from './PresentationDescriptors';
 import {PropertyFields} from "./PropertyFields";
@@ -15,8 +16,7 @@ export function MapObjectInspector({duplicate,doc,scene,object,edit,busy,openBeh
  const instance=objectBehavior(scene,object.entity_id);
  const visual=scene.objects.find(o=>o.object_id===(object.visual_ref??object.visual_bindings?.[0]?.object_ref));
  const change=(changes:Record<string,unknown>)=>edit(s=>[{kind:"scene.entity.set",scene_id:s.scene_id,entity_id:object.entity_id,changes}]);
- return <fieldset disabled={busy} className="map-object-properties"><h2>Object</h2>
- <label>Name<input key={object.entity_id+object.display_name} defaultValue={object.display_name} maxLength={96} onBlur={e=>{const name=e.target.value.trim();if(name&&name!==object.display_name)change({display_name:name});}} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/></label>
+ return <fieldset disabled={busy} className="map-object-properties"><InspectorIdentity icon="object" kind="Object"><input aria-label="Object name" key={object.entity_id+object.display_name} defaultValue={object.display_name} maxLength={96} onBlur={e=>{const name=e.target.value.trim();if(name&&name!==object.display_name)change({display_name:name});}} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/></InspectorIdentity>
  <div className="field-pair"><NumberField label="Column" value={object.position.x} change={x=>edit(s=>[setGridPosition(s,object.entity_id,{...object.position,x})])}/><NumberField label="Row" value={object.position.y} change={y=>edit(s=>[setGridPosition(s,object.entity_id,{...object.position,y})])}/></div>
  <section className="object-property-section"><h3>Properties</h3>
  <div className="object-property-toggles" role="group" aria-label="Object properties">

@@ -230,3 +230,66 @@
 .device-input-strip .direction-down-right{right:0;bottom:0}
 
 .device-bootscreen { aspect-ratio:168/144; object-fit:contain; }
+
+/* Emulator controller artwork. Authoring's input toggles retain their own layout. */
+.device-dock {background:var(--panel,#f8f9fa);color:var(--text,#24332b);}
+.device-dock .device-panel-header {gap:4px;padding:6px;border-color:var(--line,#bcc9c1);background:var(--panel,#f8f9fa);}
+.device-dock .device-panel-header button {width:32px;height:32px;min-width:32px;min-height:32px;padding:5px;border:1px solid var(--line,#bcc9c1);border-radius:6px;background:transparent;color:inherit;}
+.device-dock .device-panel-header button:hover:not(:disabled) {background:color-mix(in srgb,var(--accent,#34775a) 14%,transparent);border-color:var(--accent,#34775a);}
+.device-dock .device-panel-header button[aria-pressed=true] {background:color-mix(in srgb,var(--accent,#34775a) 25%,var(--panel,#fff));border-color:var(--accent,#34775a);}
+.device-dock .device-header-playback {gap:4px;}
+.device-dock .device-header-drag[role=status] {color:inherit;font-size:11px;}
+.device-artwork-controls {
+ display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:12px;padding:6px 12px;
+ align-items:center;justify-items:center;background:var(--panel,#f8f9fa);
+}
+.device-artwork-controls .device-directions,.device-artwork-controls .device-directions.eight-way {
+ position:relative;width:100%;max-width:192px;height:auto;aspect-ratio:1;
+}
+.device-artwork-controls .device-directions button.device-input {
+ position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;border-radius:0;
+ background:transparent;transform:none;font-size:0;outline:none;box-shadow:none;
+}
+.device-artwork-controls .device-buttons {width:100%;max-width:156px;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px;align-items:center;}
+.device-artwork-controls .device-buttons button,.device-artwork-controls .device-buttons .shoulder {
+ width:100%;height:auto;aspect-ratio:1;margin:0;padding:0;border:0;border-radius:8px;background:transparent;transform:none;
+}
+.device-artwork-controls .device-input img {display:block;width:100%;height:100%;object-fit:contain;pointer-events:none;user-select:none;}
+.device-artwork-controls .device-input:hover:not(:disabled) {background:transparent;filter:brightness(1.12);}
+.device-artwork-controls .device-input[aria-pressed=true]:not(:disabled) {background:transparent;filter:brightness(1.3) saturate(.75);}
+.device-artwork-controls .device-input:active:not(:disabled) {background:transparent;}
+.device-artwork-controls .device-input:focus-visible {filter:brightness(1.3);outline:2px solid var(--accent,#34775a);outline-offset:2px;}
+.device-artwork-controls .device-directions .device-input:focus-visible img {filter:drop-shadow(0 0 6px white);}
+.device-artwork-controls .device-input:disabled {opacity:.45;filter:grayscale(.4);}
+
+/* Floating panels fit the screen above the controller instead of scrolling it away. */
+.device-floating .device-panel-content {overflow:hidden;}
+.device-floating .device-screen {flex:1 1 0;aspect-ratio:auto;display:flex;align-items:center;justify-content:center;}
+.device-floating .device-frame {height:100%;width:100%;min-height:0;object-fit:contain;}
+
+/* Enlarge the supplied button art within its transparent PNG margins. */
+.device-artwork-controls .device-buttons .device-input img {transform:scale(1.3);}
+@container (max-width:300px) {
+ .device-dock .device-header-drag[role=status] {display:none;}
+ .device-dock .device-panel-header {flex-wrap:nowrap;}
+ .device-dock .device-panel-header>button:last-child {margin-left:auto;}
+}
+
+/* Popout width belongs to the display, not oversized controller artwork. */
+.device-floating .device-artwork-controls {width:100%;max-width:280px;box-sizing:border-box;margin-inline:auto;}
+
+/* Compact popouts size controls against height as well as width. */
+.device-floating {container-type:size;}
+.device-floating .device-artwork-controls {width:min(100%,280px,70cqh);}
+@container (max-width:240px) {
+ .device-floating .device-panel-header {gap:2px;padding:4px;}
+ .device-floating .device-header-playback {gap:2px;}
+ .device-floating .device-panel-header button {width:24px;height:24px;min-width:24px;min-height:24px;padding:3px;}
+}
+
+/* Screen width owns the popout proportions: never letterbox it horizontally. */
+.device-floating {container-type:inline-size;height:auto!important;}
+.device-floating .device-panel-content {flex:none;overflow:visible;}
+.device-floating .device-screen {flex:none;aspect-ratio:168/144;width:100%;}
+.device-floating .device-frame {width:100%;height:auto;aspect-ratio:168/144;object-fit:fill;}
+.device-floating .device-artwork-controls {width:min(100%,280px);}

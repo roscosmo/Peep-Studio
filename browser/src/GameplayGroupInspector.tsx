@@ -1,3 +1,4 @@
+import {InspectorIdentity} from './InspectorIdentity';
 import {GroupMembers} from "./GroupMembers";
 import type {Scene,Command} from './model';
 import {behaviors} from './behaviorAuthoring';
@@ -9,8 +10,7 @@ export function GameplayGroupInspector({scene,id,busy,edit,selectObject}:{scene:
  const all=behaviors(scene),objects=gridEntities(scene);
  const definitions=g.members.map(m=>all.behaviors.find(b=>b.behavior_id===all.instances.find(i=>i.instance_id===m.instance_ref)?.behavior_ref));
  const properties=(definitions[0]?.properties??[]).filter(p=>p.value_type==='bool'&&definitions.every(b=>b?.properties.some(q=>q.name===p.name&&q.value_type==='bool')));
- return <fieldset disabled={busy}><h2>Group</h2>
- <label>Name<input key={g.display_name} defaultValue={g.display_name} onBlur={e=>{const display_name=e.currentTarget.value.trim();if(display_name&&display_name!==g.display_name)change(v=>({...v,display_name}));}}/></label>
+ return <fieldset disabled={busy}><InspectorIdentity icon="groups" kind="Group"><input aria-label="Group name" key={g.display_name} defaultValue={g.display_name} onBlur={e=>{const display_name=e.currentTarget.value.trim();if(display_name&&display_name!==g.display_name)change(v=>({...v,display_name}));}}/></InspectorIdentity>
  <h3>Members · execution order</h3>
  <GroupMembers scene={scene} id={id} busy={busy} edit={edit} selectObject={selectObject}/>
  <details><summary>Add members</summary><div className="group-candidates">{all.instances.map(i=>{const member=g.members.some(m=>m.instance_ref===i.instance_id);return <label className="check-field" key={i.instance_id}><input type="checkbox" checked={member} disabled={!member&&g.members.length>=8} onChange={e=>{const checked=e.currentTarget.checked;edit(s=>checked?groupMemberChange(s,id,i.entity.owner_id):removeGroupMember(s,id,i.entity.owner_id));}}/>{objects.find(o=>o.entity_id===i.entity.owner_id)?.display_name??i.instance_id}</label>;})}</div></details>
