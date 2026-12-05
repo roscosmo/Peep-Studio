@@ -11,6 +11,6 @@ export function toggleTriggerPick(current: TriggerPick[], pick: TriggerPick): Tr
 }
 export function moveTriggerSelection(layout: Layout, scene: string, picks: TriggerPick[], layer: string, document?:Scene): Layout {
   return picks.reduce((next, pick) => pick.routeId.startsWith('draft:')
-    ? moveControlLayer(next, scene, pick.stateId, pick.routeId, layer)
+    ? moveControlLayer(next, scene, pick.stateId, pick.routeId, layer,document)
     : moveTriggerLayer(next, scene, pick.routeId, layer,document), layout);
 }

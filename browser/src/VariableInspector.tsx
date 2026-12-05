@@ -3,20 +3,20 @@ import {planVariableTypeChange} from "./variableTypeChange";
 import {useState} from "react";
 import type {Command,DocumentResult,Variable} from "./model";
 import {variableFields,variableCommand,type VariableFields} from "./variableAuthoring";
-export function VariableInspector({doc,variable,busy,edit,created}:{doc:DocumentResult;variable?:Variable;busy:boolean;edit:(make:(doc:DocumentResult)=>Command[],after?:()=>void)=>void;created:(id:string)=>void}){
+export function VariableInspector({doc,variable,busy,edit,created,sceneId}:{doc:DocumentResult;sceneId?:string;variable?:Variable;busy:boolean;edit:(make:(doc:DocumentResult)=>Command[],after?:()=>void)=>void;created:(id:string)=>void}){
  const [conversion,setConversion]=useState<{fields:VariableFields;labels:string[]}|null>(null);
  const [fields,setFields]=useState(()=>variableFields(variable)),[error,setError]=useState('');
  function store(next:VariableFields,confirmed=false){
    setFields(next);setError('');setConversion(null);
-   try{variableCommand(doc,next,variable?.variable_id);}catch(e){setError((e as Error).message);return;}
-   if(variable&&next.type!==variable.value_type&&!confirmed){
+   try{variableCommand(doc,next,variable?.variable_id,sceneId);}catch(e){setError((e as Error).message);return;}
+   if(variable&&!sceneId&&next.type!==variable.value_type&&!confirmed){
      try{const plan=planVariableTypeChange(doc,variable.variable_id,next.type);setConversion({fields:next,labels:plan.labels});}
      catch(e){setError((e as Error).message);setFields(variableFields(variable));setConversion(null);}
      return;
    }
    if(variable&&JSON.stringify(next)===JSON.stringify(variableFields(variable)))return;
    let id='';
-   edit(d=>{const commands=variableCommand(d,next,variable?.variable_id);id=(commands[commands.length-1].variable as Variable).variable_id;return variable&&next.type!==variable.value_type?[...commands,...planVariableTypeChange(d,variable.variable_id,next.type).commands]:commands;},()=>{if(!variable)created(id);});
+   edit(d=>{const commands=variableCommand(d,next,variable?.variable_id,sceneId);id=(commands[commands.length-1].variable as Variable).variable_id;return variable&&!sceneId&&next.type!==variable.value_type?[...commands,...planVariableTypeChange(d,variable.variable_id,next.type).commands]:commands;},()=>{if(!variable)created(id);});
  }
  function field(key:keyof VariableFields,label:string){return <label>{label}<input disabled={!!conversion} type="number" step="1" min="-2147483648" max="2147483647" value={fields[key]} onChange={e=>setFields({...fields,[key]:e.target.value})} onBlur={()=>{if(variable&&!conversion)store(fields);}} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();e.currentTarget.blur();}}}/></label>;}
  return <section className="variable-inspector">{variable?<InspectorIdentity icon="variables" kind="Variable" name={fields.name}/>:<h2>New variable</h2>}

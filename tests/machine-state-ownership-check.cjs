@@ -1,0 +1,29 @@
+module.exports=async function(win){return win.webContents.executeJavaScript(`(async()=>{
+ const {BrowserRuntime,fromBase64}=await import('/src/runtime.ts'),{planWorkspaceEdit,workspaceScene}=await import('/src/logicWorkspace.ts'),{assignEditorState,editorOwnedScene}=await import('/src/logicLayers.ts'),{emptyLayout}=await import('/src/layout.ts'),{addTrigger}=await import('/src/model.ts'),{saveArchive,openArchive}=await import('/src/projectArchive.ts');
+ const runtime=new BrowserRuntime();const check=(ok,msg)=>{if(!ok)throw Error(msg)};
+ try{await runtime.initialize();const {root}=await runtime.transport('project.allocate');let doc=await runtime.rpc('project.create',{path:root,execution_semantics:'terminal_order_v1'}),source=doc.document.scenes[0];
+ const seed=addTrigger(source,source.states[0].state_id,'BUTTON_A','press');const graph=seed.commands.find(c=>c.kind==='scene.machines.set').machine_logic;graph.routes.find(r=>r.route_id===seed.id).response={root:'end',nodes:[{node_id:'end',kind:'return',target_state:source.states[0].state_id}]};doc=await runtime.rpc('project.apply_commands',{project_revision:doc.project_revision,commands:seed.commands});source=doc.document.scenes[0];
+ let preview=await runtime.rpc('project.preview_reset',{project_revision:doc.project_revision,scene_id:source.scene_id});const before=JSON.stringify(source),revision=doc.project_revision;
+ const planned=planWorkspaceEdit(source,undefined,[{kind:'state.add',scene_id:source.scene_id,state:{state_id:'unfinished',display_name:'Unfinished',object_overrides:[]}}]);
+ let layout=assignEditorState({...emptyLayout(),logicWorkspaces:{[source.scene_id]:planned.workspace}},source.scene_id,'unfinished',source.machine_logic.machines[0].machine_id);
+ check(planned.commands.length===0,'GUI State ownership must issue zero runtime commands');check(JSON.stringify(source)===before,'Runtime source unchanged');
+ const {moveItem,EditHistory}=await import('/src/layout.ts');const owner=source.machine_logic.machines[0].machine_id;
+ layout.scenes[source.scene_id]={machines:{[owner]:{x:0,y:0}},states:{unfinished:{x:100,y:100}},flows:{draft_flow:{x:200,y:100}}};
+ layout.logicWorkspaces[source.scene_id].actions={draft_action:{value:{kind:'unconfigured'},position:{x:300,y:100}},other_action:{value:{kind:'unconfigured'},position:{x:500,y:100}}};
+ layout.logicLayers[source.scene_id].placementMachines={'a:draft_action':owner,'f:draft_flow':owner};
+ const drawing=workspaceScene(source,planned.workspace);drawing.machine_logic.flowchart_links=[{flowchart_id:'draft_flow',definition_ref:'unused'}];
+ const moved=moveItem(layout,doc,drawing,'machine',owner,{x:40,y:30},{x:0,y:0});
+ check(moved.scenes[source.scene_id].states.unfinished.x===140&&moved.scenes[source.scene_id].states.unfinished.y===130,'GUI-owned State moves');
+ check(moved.scenes[source.scene_id].flows.draft_flow.x===240,'Unconnected flow moves');
+ check(moved.logicWorkspaces[source.scene_id].actions.draft_action.position.x===340&&moved.logicWorkspaces[source.scene_id].actions.draft_action.position.y===130,'Unfinished action moves');
+ check(moved.logicWorkspaces[source.scene_id].actions.other_action.position.x===500,'Unowned action stays put');
+ check(layout.logicWorkspaces[source.scene_id].actions.draft_action.position.x===300,'Movement does not mutate prior layout');
+ const history=new EditHistory();history.reset(layout);history.record('layout',moved);history.finish('undo');check(history.layout.logicWorkspaces[source.scene_id].actions.draft_action.position.x===300,'One Undo restores all movement');history.finish('redo');check(history.layout.scenes[source.scene_id].states.unfinished.x===140,'Redo restores draft movement');
+ const editor=editorOwnedScene(workspaceScene(source,planned.workspace),layout);check(editor.machine_logic.machines[0].states.includes('unfinished'),'Editor machine includes draft');check(!source.machine_logic.machines[0].states.includes('unfinished'),'Runtime machine excludes draft');
+ preview=await runtime.rpc('project.preview_input',{project_revision:revision,preview_revision:preview.preview_revision,logical_source:'BUTTON_A',event_kind:'press'});check(preview.machines[0].state_id!=='unfinished','Running preview never enters draft');
+ await runtime.rpc('project.build_package',{project_revision:revision});await runtime.rpc('project.save',{project_revision:revision});const archive=await runtime.transport('project.export',{root});const reopened=await openArchive(saveArchive(fromBase64(archive.data_base64),layout));check(reopened.layout.logicLayers[source.scene_id].stateOwners.unfinished===source.machine_logic.machines[0].machine_id,'Archive preserves GUI ownership');check(reopened.layout.logicWorkspaces[source.scene_id].states.some(s=>s.state_id==='unfinished'),'Archive preserves unfinished State');
+ const trigger=addTrigger(workspaceScene(source,planned.workspace),source.states[0].state_id,'BUTTON_B','press');let pending=planWorkspaceEdit(source,planned.workspace,trigger.commands);if(pending.commands.length)doc=await runtime.rpc('project.apply_commands',{project_revision:doc.project_revision,commands:pending.commands});source=doc.document.scenes[0];const route=source.machine_logic.routes.find(r=>r.route_id===trigger.id);
+ const connected=planWorkspaceEdit(source,pending.workspace,[{kind:'scene.response.set',scene_id:source.scene_id,route:{...route,response:{root:'end',nodes:[{node_id:'end',kind:'return',target_state:'unfinished'}]}}}]);
+ doc=await runtime.rpc('project.apply_commands',{project_revision:doc.project_revision,commands:connected.commands});check(doc.document.scenes[0].machine_logic.machines[0].states.includes('unfinished'),'Explicit connection publishes membership');await runtime.rpc('project.build_package',{project_revision:doc.project_revision});return 'GUI ownership stays out of runtime; preview, build, archive and explicit attachment pass';
+ }finally{runtime.close();}
+})()`)};

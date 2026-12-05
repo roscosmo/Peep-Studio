@@ -1,5 +1,67 @@
 # Peep Studio new agent alignment
 
+## GUI ownership is not runtime membership — 5 December 2026
+
+Placing or assigning an unfinished State to a GUI machine must NEVER publish
+scene.machines.set merely to add that State to the API machine. Save GUI State
+ownership in logicLayers.stateOwners. Use the existing Logic workspace draft
+and structural-connection publication path: disconnected States stay out of
+runtime source until connected. Rendering, hierarchy, bounds and movement may
+project GUI ownership; command planning must use the unprojected source/view.
+Tests include zero API commands from actual State placement, running preview,
+package build, explicit archive roundtrip and later connection publication.
+
+## Per-machine Logic layers — 5 December 2026
+
+The approved machine strip replaces global layer tabs. All machines shows each
+machine’s remembered layer; machine buttons and multi-layer box badges open the
+local chooser. Keep States and positions shared, and layer names/order/removal
+local. Unfinished items require machine/layer ownership; no Staged logic workspace.
+Preserve old unassigned items in All machines with an explicit ownership picker
+and a temporary Needs a machine hierarchy group. New placement uses a selected
+machine or the machine box clicked, never a guessed owner. States remain shared
+across their machine's layers. See browser/MACHINE_LAYERS_PLAN.md and
+tests/browser-machine-layers.cjs. Narrow layouts disclose machines rather than
+wrapping controls over the palette.
+
+
+Collapsed hierarchy palette correction (5 December 2026): palettes remain at
+the shared left inset, directly below the hierarchy reopen icon. Clear the real
+left toolbar when present; otherwise reserve 50 px for the reopen control. Do
+not restore the legacy blanket 58 px palette top or sideways palette offset.
+
+
+## Asset tags — 5 December 2026
+
+Multiple asset tags supersede spritesheet categories, which migrate on load.
+Artwork frames inherit import tags; animations, imported fonts and audio have
+their own tags. Search, Any/All filters and bulk tagging live in the existing
+Assets toolbar. Terrain is Map's default filter, with an All artwork escape and
+automatic fallback when nothing is tagged Terrain. Preserve the current brush.
+Tags are layout metadata with Undo/Redo and explicit archive Save/reopen, never
+runtime mutations. See browser/ASSET_TAGS_PLAN.md.
+
+## Inspector and Debug peers — 5 December 2026
+
+Inspector and Debug are equal right-panel modes, selected by adjacent artwork
+buttons in the panel heading or its collapsed reopen controls. Clicking the active
+mode collapses the panel; clicking the other switches modes. Debug is available
+in every workspace and preserves its mode across navigation. Remove the old
+Properties/Debug text tabs. Scene layers appear only in Inspector mode. Switching
+these views performs no runtime action. tests/browser-debug-panel.cjs covers all
+workspaces and collapse/reopen; the production build passes.
+
+## Variables workspace — 5 December 2026
+
+Approved mockup is implemented as a Variables title-bar workspace. Package and
+Scene declarations share a searchable table with scope and Any/All tag filters;
+variable management is removed from the hierarchy. Tags are editor-only layout
+metadata, scoped by Scene plus stable variable ID, with Undo/Redo and explicit
+archive Save/reopen. Reuse validated initial-value/type authoring. Reference
+navigation and guarded deletion preserve runtime validation. No machine declaration
+scope, implicit ID rename, live-value editing or runtime tag semantics are introduced.
+See browser/VARIABLES_WORKSPACE_PLAN.md and tests/browser-variables-workspace.cjs.
+
 ## Emulator controller artwork — 4 December 2026
 
 Emulator A/B/L/R use the supplied button artwork. Four/eight-way pad artwork is

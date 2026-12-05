@@ -1,6 +1,8 @@
+import {readAssetTags,migrateAssetTags,type AssetTags} from './assetTags';
+import {readVariableTags,variableRows,type VariableTags} from './variableWorkspaceData';
 import {readSheetCategories,type SheetCategories} from './sheetCategoryData';
 import {withTransitionJoins,readTransitionJoins,type TransitionJoins} from './transitionJoins';
-import {readLogicLayers,type LogicLayers} from './logicLayers';
+import {editorOwnedScene,readLogicLayers,type LogicLayers} from './logicLayers';
 import {readBakedTexts} from "./fontAuthoring";
 import type {ObjectNameModes} from "./objectNames";
 import {diagnostics} from './diagnostics';
@@ -28,6 +30,8 @@ export type FlowCheckDraft = {entityId?:string;direction:string;includeObjects:b
 export type PendingGoToWire={routeId:string;flowId?:string;output?:'out'|'blocked'};
 export type GoToDraft={name:string;position:Point;target?:string;machineId?:string;connections?:PendingGoToWire[]};
 export type Layout = {
+  assetTags?:AssetTags;
+  variableTags?:VariableTags;
   sheetCategories?:SheetCategories;
   transitionJoins?:Record<string,TransitionJoins>;
   logicLayers?:Record<string,LogicLayers>;
@@ -286,13 +290,14 @@ export function readLayout(value: unknown): Layout {
   const fontAssets=source.fontAssets?.map(f=>{if(!f||!/^font_[a-f0-9]+$/.test(f.id)||typeof f.name!=="string"||f.name.length>64||!/^imports\/[a-f0-9-]+\.(ttf|otf)$/.test(f.path)||!["ttf","otf"].includes(f.format))throw Error("Invalid font asset.");return {...f};});
   const bakedTexts=readBakedTexts(source.bakedTexts);
   const placementBackgrounds=source.placementBackgrounds?Object.fromEntries(Object.entries(source.placementBackgrounds).filter(([id,mode])=>/^[a-z][a-z0-9_.-]{0,63}$/.test(id)&&["white","black","map"].includes(mode))):undefined;
-  return { version: 1, scenes,...(source.sheetCategories?{sheetCategories:readSheetCategories(source.sheetCategories)}:{}),...(source.transitionJoins?{transitionJoins:readTransitionJoins(source.transitionJoins)}:{}),...(source.logicLayers?{logicLayers:readLogicLayers(source.logicLayers)}:{}),...(placementBackgrounds?{placementBackgrounds}:{}),...(fontAssets?{fontAssets}:{}),...(bakedTexts?{bakedTexts}:{}), ...(source.logicWorkspaces?{logicWorkspaces}:{}),...(source.goToDrafts?{goToDrafts}:{}),...(source.goToOwners?{goToOwners}:{}), ...(source.sceneExitNames?{sceneExitNames}:{}), ...(source.sceneOverview?{sceneOverview:readSceneOverview(source.sceneOverview)}:{}), ...(source.objectNameModes?{objectNameModes}:{}), ...(source.mapNames?{mapNames}:{}),...(source.artworkSources?{artworkSources}:{}) };
+  return { version: 1, scenes,...(source.variableTags?{variableTags:readVariableTags(source.variableTags)}:{}),...((source.assetTags||source.sheetCategories)?{assetTags:migrateAssetTags(source.assetTags?readAssetTags(source.assetTags):{},source.sheetCategories?readSheetCategories(source.sheetCategories):{})}:{}),...(source.transitionJoins?{transitionJoins:readTransitionJoins(source.transitionJoins)}:{}),...(source.logicLayers?{logicLayers:readLogicLayers(source.logicLayers)}:{}),...(placementBackgrounds?{placementBackgrounds}:{}),...(fontAssets?{fontAssets}:{}),...(bakedTexts?{bakedTexts}:{}), ...(source.logicWorkspaces?{logicWorkspaces}:{}),...(source.goToDrafts?{goToDrafts}:{}),...(source.goToOwners?{goToOwners}:{}), ...(source.sceneExitNames?{sceneExitNames}:{}), ...(source.sceneOverview?{sceneOverview:readSceneOverview(source.sceneOverview)}:{}), ...(source.objectNameModes?{objectNameModes}:{}), ...(source.mapNames?{mapNames}:{}),...(source.artworkSources?{artworkSources}:{}) };
 }
 export function statePositions(
   document: DocumentResult,
   scene: Scene,
   layout: Layout,
 ) {
+  scene=editorOwnedScene(scene,layout);
   const stored =
     document.document.project.editor?.state_graph?.scenes?.[scene.scene_id]
       ?.nodes ?? {};
@@ -320,6 +325,7 @@ export function machineFrame(
   id: string,
   content?: Bounds,
 ) {
+  scene=editorOwnedScene(scene,layout);
   const machine = scene.machine_logic.machines.find(
     (m) => m.machine_id === id,
   )!;
@@ -421,6 +427,7 @@ export function moveItem(
   point: Point,
   origin?: Point,
 ): Layout {
+  scene=editorOwnedScene(scene,layout);
   const copy = cloneLayout(layout);
   copy.scenes[scene.scene_id] ??= { machines: {}, states: {} };
   const result = copy.scenes[scene.scene_id];
@@ -432,6 +439,11 @@ export function moveItem(
     const frame = origin ?? machineFrame(document, scene, layout, id),
       positions = statePositions(document, scene, layout);
     result.machines[id] = next;
+    for(const [actionId,action]of Object.entries(copy.logicWorkspaces?.[scene.scene_id]?.actions??{})){
+      if(copy.logicLayers?.[scene.scene_id]?.placementMachines?.['a:'+actionId]===id){
+        action.position.x+=next.x-frame.x;action.position.y+=next.y-frame.y;
+      }
+    }
     for(const join of Object.values(copy.transitionJoins?.[scene.scene_id]?.joins??{}))if(join.route.machine_ref===id){join.position.x+=next.x-frame.x;join.position.y+=next.y-frame.y;}
     for(const draft of Object.values(copy.goToDrafts?.[scene.scene_id]??{}))if(draft.machineId===id){draft.position.x+=next.x-frame.x;draft.position.y+=next.y-frame.y;}
     for(const [exit,owner]of Object.entries(copy.goToOwners?.[scene.scene_id]??{}))if(owner===id&&result.exitNodes?.[exit]){result.exitNodes[exit].x+=next.x-frame.x;result.exitNodes[exit].y+=next.y-frame.y;}
@@ -470,14 +482,20 @@ export function pruneLayout(layout: Layout, document: DocumentResult, before?:Do
   document=behaviorDocument(workspaceDocument(document,layout.logicWorkspaces));
   document={...document,document:{...document.document,scenes:document.document.scenes.map(s=>withTransitionJoins(s,layout))}};
   const copy = emptyLayout();
+  if(layout.variableTags){const ids=new Set(variableRows(document).map(row=>row.key));copy.variableTags=Object.fromEntries(Object.entries(layout.variableTags).filter(([id])=>ids.has(id)));}
+  if(layout.assetTags){const ids=new Set([...(document.document.assets??[]).map(a=>'artwork:'+a.asset_id),...(document.document.animations??[]).map(a=>'animation:'+a.animation_id),...(document.document.audio_cues??[]).map(a=>'audio:'+a.cue_id),...(layout.fontAssets??[]).map(a=>'font:'+a.id)]);copy.assetTags=Object.fromEntries(Object.entries(layout.assetTags).filter(([key])=>ids.has(key)));}
   if(layout.sheetCategories){const ids=new Set(document.document.assets?.map(asset=>asset.asset_id)??[]);copy.sheetCategories=Object.fromEntries(Object.entries(layout.sheetCategories).filter(([id])=>ids.has(id)));}
   if(layout.transitionJoins)copy.transitionJoins=Object.fromEntries(Object.entries(layout.transitionJoins).filter(([id])=>document.document.scenes.some(s=>s.scene_id===id)).map(([id,w])=>[id,structuredClone(w)]));
   if(layout.logicLayers)copy.logicLayers=Object.fromEntries(document.document.scenes.filter(s=>layout.logicLayers?.[s.scene_id]).map(s=>{
     const settings=structuredClone(layout.logicLayers![s.scene_id]);
+    const machineIds=new Set(behaviorScene(s).machine_logic.machines.map(m=>m.machine_id));
+    if(settings.stateOwners)settings.stateOwners=Object.fromEntries(Object.entries(settings.stateOwners).filter(([id,owner])=>s.states.some(st=>st.state_id===id)&&machineIds.has(owner)));
+    if(settings.machineLayers)settings.machineLayers=Object.fromEntries(Object.entries(settings.machineLayers).filter(([id])=>machineIds.has(id)));
+    if(settings.placementMachines)settings.placementMachines=Object.fromEntries(Object.entries(settings.placementMachines).map(([id,owner])=>[id,machineIds.has(owner)?owner:'']));
     if(settings.inputs)settings.inputs=Object.fromEntries(Object.entries(settings.inputs).filter(([id])=>s.states.some(state=>state.state_id===id)));
     if(settings.controls)settings.controls=Object.fromEntries(Object.entries(settings.controls).filter(([id])=>s.states.some(state=>state.state_id===id)));
     settings.routes=Object.fromEntries(Object.entries(settings.routes).filter(([id])=>s.machine_logic.routes.some(r=>r.route_id===id)));
-    if(settings.placements)settings.placements=Object.fromEntries(Object.entries(settings.placements).filter(([id])=>id.startsWith('f:')?flowPlacements(s).some(f=>f.flowchart_id===id.slice(2)):!!layout.logicWorkspaces?.[s.scene_id]?.actions?.[id.slice(2)]));
+    if(settings.placements)settings.placements=Object.fromEntries(Object.entries(settings.placements).filter(([id])=>id.startsWith('f:')?flowPlacements(s).some(f=>f.flowchart_id===id.slice(2)):id.startsWith('x:')?!!layout.goToDrafts?.[s.scene_id]?.[id.slice(2)]:!!layout.logicWorkspaces?.[s.scene_id]?.actions?.[id.slice(2)]));
     return [s.scene_id,settings];
   }));
   if(layout.placementBackgrounds)copy.placementBackgrounds=Object.fromEntries(Object.entries(layout.placementBackgrounds).filter(([id])=>document.document.scenes.some(s=>s.scene_id===id)));
@@ -694,6 +712,8 @@ export function flowHierarchy(document:DocumentResult,scene:Scene,layout:Layout)
   return flowPlacements(scene).map((link,index)=>{
     const machines=scene.machine_logic.machines??[];
     let machineIds=[...new Set(scene.machine_logic.routes.filter(r=>r.response?.nodes.some(n=>n.kind==="call"&&n.flowchart_ref===link.flowchart_id)).map(r=>r.machine_ref))].filter(id=>machines.some(m=>m.machine_id===id));
+    const placed=layout.logicLayers?.[scene.scene_id]?.placementMachines?.['f:'+link.flowchart_id];
+    if(!machineIds.length&&placed&&machines.some(m=>m.machine_id===placed))machineIds=[placed];
     return {id:link.flowchart_id,machineIds};
   });
 }

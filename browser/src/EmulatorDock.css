@@ -293,3 +293,20 @@
 .device-floating .device-screen {flex:none;aspect-ratio:168/144;width:100%;}
 .device-floating .device-frame {width:100%;height:auto;aspect-ratio:168/144;object-fit:fill;}
 .device-floating .device-artwork-controls {width:min(100%,280px);}
+
+/* Rounded device shell; keep floating resize grips outside the clipping area. */
+.device-dock {border-radius:16px 16px 28px 28px;}
+.device-dock:not(.device-floating) {overflow:hidden;}
+.device-dock .device-panel-header {border-radius:calc(16px - var(--panel-divider-width,6px)) calc(16px - var(--panel-divider-width,6px)) 0 0;}
+.device-dock .device-panel-content {border-radius:0 0 calc(28px - var(--panel-divider-width,6px)) calc(28px - var(--panel-divider-width,6px));}
+.device-dock .device-panel-content > :last-child {border-radius:0 0 calc(28px - var(--panel-divider-width,6px)) calc(28px - var(--panel-divider-width,6px));}
+.device-floating {border-radius:20px 20px 28px 28px;}
+
+.device-floating .device-panel-header {border-radius:calc(20px - var(--panel-divider-width,6px)) calc(20px - var(--panel-divider-width,6px)) 0 0;}
+
+/* Supplied shell artwork remains continuous behind toolbar and controls. */
+.device-dock {background-size:cover;background-position:center;background-repeat:no-repeat;}
+.device-dock .device-panel-header {background:rgb(0 20 0 / 55%);color:#f2fff0;}
+.device-dock .device-panel-header button {border-color:rgb(230 255 225 / 35%);}
+.device-dock .device-artwork-controls {background:transparent;}
+.device-dock .device-status {background:rgb(0 20 0 / 75%);color:#f2fff0;}

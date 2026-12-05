@@ -1,3 +1,4 @@
+import {assignEditorState,editorOwnedScene,placeOnLogicLayer,machineLayersFor,stateMachine} from './logicLayers';
 import {GraphZoomControls} from './GraphZoomControls';
 import {useWorkspaceState} from './workspaceMemory';
 import {joinTransitionCommand,junctionMergeMode} from './transitionJoins';
@@ -181,7 +182,7 @@ type Data = {
 type CanvasNode = Node<Data>;
 function MachineNode({ data, selected }: NodeProps<CanvasNode>) {
   return (
-    <div className={`machine-frame ${data.canResize ? "machine-movable" : ""}`}>
+    <div className={`machine-frame ${(data.layerRows as unknown[]|undefined)?.length!>1?"machine-multilayer":""} ${data.canResize ? "machine-movable" : ""}`}>
       <PanelResizer
         isVisible={!!data.canResize&&!!selected}
         minWidth={240}
@@ -198,8 +199,9 @@ function MachineNode({ data, selected }: NodeProps<CanvasNode>) {
         }
       />
       <header className="machine-handle">
-        <span className="node-kind">Machine</span>
+        <img className="machine-header-icon" src={`${import.meta.env.BASE_URL}tool-icons/machine.png`} alt="Machine"/>
         <strong>{data.label}</strong>
+        <nav className="nodrag nopan machine-header-layers" aria-label={data.label+' layers'}>{(data.layerRows as {id:string;name:string}[]|undefined)?.map(layer=><button key={layer.id} title={layer.name} aria-pressed={layer.id===data.currentLayer} onClick={e=>{e.stopPropagation();(data.selectLayer as (id:string)=>void)?.(layer.id);}}>{layer.name}</button>)}</nav>
       </header>
     </div>
   );
@@ -579,6 +581,7 @@ type NodeBuildInputs=Pick<Parameters<typeof LogicCanvas>[0],'document'|'scene'|'
  previewAction:(client:Point,ignore?:{alias:string;nodeId:string},suppressEdge?:string,flowOrigin?:boolean)=>ActionPathHit|null;
 };
 function buildLogicCanvasNodes({document,scene,tool,selection,preview,paused,setTool,select,addTrigger,placeWorkspaceAction,dropWorkspaceAction,dropFlowAction,apply,layout,move,busy,positionWire,resize,openDestination,positions,contentBounds,editable,flow,movingAction,latestCanvas,resizing,setNodes,setDropFlow,setActionPreview,previewAction}:NodeBuildInputs):CanvasNode[]{
+    scene=editorOwnedScene(scene,layout);
     const next: CanvasNode[] = [];
     for(const [id,j]of Object.entries(layout.transitionJoins?.[scene.scene_id]?.joins??{}))next.push({id:"s:"+id,type:"transitionJoin",position:j.position,draggable:false,selected:selection.kind==='route'&&selection.id===id,data:{routeId:id,label:"Shared transition"},style:{width:16,height:16},zIndex:11000});
     const addStateNode=(id:string,machineId?:string,left=0,top=0)=>{
@@ -749,6 +752,7 @@ function buildLogicCanvasNodes({document,scene,tool,selection,preview,paused,set
 
 export function LogicCanvas({
   activeLayer="base",
+  machineFocus="*",machineLayer,selectMachineLayer,authoringMachine,requireMachine,
   document,
   scene,
   tool,
@@ -776,6 +780,7 @@ export function LogicCanvas({
   flowFeedback,
 }: {
   activeLayer?:string;
+  authoringMachine?:string;requireMachine?:()=>void;machineFocus?:string;machineLayer?:(id:string)=>string;selectMachineLayer?:(machine:string,layer:string)=>void;
   document: DocumentResult;
   scene: Scene;
   tool: Tool;
@@ -785,7 +790,7 @@ export function LogicCanvas({
   setTool: (tool: Tool) => void;
   select: (s: Selection, additive?: boolean) => void;
   addTrigger: (state: string, source?: string, event?: string) => void;
-  placeWorkspaceAction:(point:Point,context?:'typed_callable_flow')=>void;
+  placeWorkspaceAction:(point:Point,context?:'typed_callable_flow',machine?:string)=>void;
   dropWorkspaceAction:(id:string,point:Point,target?:ActionTarget)=>void|Promise<void>;
   dropAttachedAction:(origin:ActionOrigin,point:Point,target?:ActionTarget)=>void|Promise<void>;
   dropFlowAction:(alias:string,nodeId:string,point:Point,target?:ActionTarget)=>void|Promise<void>;
@@ -843,20 +848,29 @@ export function LogicCanvas({
   useEffect(()=>()=>junctionDragCleanup.current?.(),[]);
   const nodesInitialized = useNodesInitialized();
   const focused = useRef<number | null>(null);
-  const [savedViewport,setSavedViewport]=useWorkspaceState<{x:number;y:number;zoom:number}|undefined>('logic:'+scene.scene_id+':viewport',undefined);
+  const viewKey='logic:'+scene.scene_id+(machineFocus==='*'?'':':machine:'+(machineFocus||'staged'))+':viewport';
+  const [savedViewport,setSavedViewport]=useWorkspaceState<{x:number;y:number;zoom:number}|undefined>(viewKey,undefined);
+  const restoringView=useRef(true),requestedView=useRef(viewKey);
+  if(requestedView.current!==viewKey){requestedView.current=viewKey;restoringView.current=true;}
   const openingFit = useRef<string | null>(null);
   useEffect(() => {
-    if (!nodesInitialized || !nodes.length || openingFit.current === scene.scene_id) return;
+    if (!nodesInitialized || !nodes.length || openingFit.current === viewKey) return;
     let second = 0;
     // Let content measurement update the machine frames before the final opening fit.
     const first = requestAnimationFrame(() => {
       second = requestAnimationFrame(() => {
-        openingFit.current = scene.scene_id;
-        if (!focusConnection){if(savedViewport)void flow.setViewport(savedViewport);else void flow.fitView({ padding: 0.18, maxZoom: 1 });}
+        openingFit.current = viewKey;
+        const finish=()=>{if(requestedView.current===viewKey)restoringView.current=false;};
+        if(focusConnection){finish();return;}
+        const visible=flow.getNodes().filter(n=>!n.hidden);
+        const targets=machineFocus&&machineFocus!=='*'?visible.filter(n=>n.id==='m:'+machineFocus):visible;
+        if(savedViewport)void flow.setViewport(savedViewport).finally(finish);
+        else if(targets.length)void flow.fitView({nodes:targets,padding:0.18,maxZoom:1}).finally(finish);
+        else void flow.setViewport({x:0,y:0,zoom:1}).finally(finish);
       });
     });
     return () => { cancelAnimationFrame(first); cancelAnimationFrame(second); };
-  }, [scene.scene_id, nodesInitialized, nodes, contentBounds, focusConnection, flow]);
+  }, [viewKey, nodesInitialized, nodes, contentBounds, focusConnection, flow, savedViewport, machineFocus]);
 
   useEffect(() => {
     if (
@@ -998,14 +1012,17 @@ export function LogicCanvas({
   useEffect(()=>()=>clearTimeout(hoverTimer.current),[]);
   const hoverEdge=(id:string|null)=>{clearTimeout(hoverTimer.current);if(id)setHoveredEdge(id);else hoverTimer.current=setTimeout(()=>setHoveredEdge(null),250);};
   // Unused controls default to Main; explicit per-State assignments move only their presentation.
-  const visibleRoute=(id:string,state='',seen=new Set<string>()):boolean=>{if(seen.has(id))return false;seen.add(id);if(layout.transitionJoins?.[scene.scene_id]?.joins[id]){const incoming=scene.machine_logic.routes.filter(r=>r.response?.nodes.some(n=>n.target_state===id));return incoming.length?incoming.some(r=>visibleRoute(r.route_id,r.from_states[0],new Set(seen))):routeLayer(layout,scene.scene_id,id)===layerView.layer;}return inputRouteVisible(scene,layout,state,id,layerView.layer);};
-  const hiddenMachines=unusedLayerMachines(nodes,visibleRoute);
+  const visibleRoute=(id:string,state='',seen=new Set<string>()):boolean=>{const response=scene.machine_logic.routes.find(r=>r.route_id===id);const owner=id.startsWith('draft:')?stateMachine(scene,state,layout):response?.machine_ref==='studio.workspace'?stateMachine(scene,state||response.from_states[0],layout):response?.machine_ref??layout.transitionJoins?.[scene.scene_id]?.joins[id]?.route.machine_ref??'';if(machineLayer&&machineFocus!=='*'&&owner!==machineFocus)return false;const shownLayer=machineLayer?machineLayer(owner):layerView.layer;if(seen.has(id))return false;seen.add(id);if(layout.transitionJoins?.[scene.scene_id]?.joins[id]){const incoming=scene.machine_logic.routes.filter(r=>r.response?.nodes.some(n=>n.target_state===id));return incoming.length?incoming.some(r=>visibleRoute(r.route_id,r.from_states[0],new Set(seen))):routeLayer(layout,scene.scene_id,id)===shownLayer;}return inputRouteVisible(scene,layout,state,id,shownLayer);};
+  const hiddenMachines=machineLayer?new Set(nodes.filter(n=>n.type==='machine'&&machineFocus!=='*'&&n.id.slice(2)!==machineFocus).map(n=>n.id)):unusedLayerMachines(nodes,visibleRoute);
+  const hiddenPlacement=(id:string)=>{const value=layersFor(layout,scene.scene_id),owner=value.placementMachines?.[id]??'';if(machineLayer&&!owner)return machineFocus!=='*';return !!(machineLayer&&machineFocus!=='*'&&owner!==machineFocus)||(value.placements?.[id]??'base')!==(machineLayer?machineLayer(owner):layerView.layer);};
   const hiddenNodes=new Set(nodes.filter(n=>{
     if(hiddenMachines.has(n.id)||n.parentId&&hiddenMachines.has(n.parentId))return true;
+    if(machineLayer&&machineFocus!== '*'&&n.id.startsWith('s:')&&!n.parentId&&machineFocus!=='')return true;
+    if(n.id.startsWith('x:')&&layout.goToDrafts?.[scene.scene_id]?.[n.id.slice(2)]&&layersFor(layout,scene.scene_id).placementMachines?.[n.id])return hiddenPlacement(n.id);
     if(n.type==='transitionJoin')return !visibleRoute(n.id.slice(2));
     if(n.id.startsWith('b:'))return !visibleRoute(n.id.slice(2));
-    if(n.id.startsWith('f:')){const callers=uses(scene,n.id.slice(2));return callers.length?!callers.some(c=>visibleRoute(c.route.route_id)):(layersFor(layout,scene.scene_id).placements?.[n.id]??'base')!==layerView.layer;}
-    return n.id.startsWith('a:')&&(layersFor(layout,scene.scene_id).placements?.[n.id]??'base')!==layerView.layer;
+    if(n.id.startsWith('f:')){const callers=uses(scene,n.id.slice(2));return callers.length?!callers.some(c=>visibleRoute(c.route.route_id)):hiddenPlacement(n.id);}
+    return n.id.startsWith('a:')&&hiddenPlacement(n.id);
   }).map(n=>n.id));
   const edges: Edge[] = [];
   scene.machine_logic.machines.forEach((m) => {
@@ -1321,19 +1338,9 @@ export function LogicCanvas({
         if (node?.parentId?.startsWith("m:"))
           include(node.parentId.slice(2), element);
         else if(node?.type === "behaviorDecision"){const r=scene.machine_logic.routes.find(r=>r.route_id===node.id.slice(2));if(r)include(r.machine_ref,element);}
+        else if(node?.type==='stagedAction'){const owner=layout.logicLayers?.[scene.scene_id]?.placementMachines?.[node.id];if(owner)include(owner,element);}
         else if (node?.type === "flow") {
-          const owners = [
-            ...new Set(
-              scene.machine_logic.routes
-                .filter((r) =>
-                  r.response?.nodes.some(
-                    (n) =>
-                      n.kind === "call" && n.flowchart_ref === node.id.slice(2),
-                  ),
-                )
-                .map((r) => r.machine_ref),
-            ),
-          ];
+          const owners=flowHierarchy(document,scene,layout).find(f=>f.id===node.id.slice(2))?.machineIds??[];
           if (owners.length === 1) include(owners[0], element);
         }
       });
@@ -1402,10 +1409,12 @@ export function LogicCanvas({
       x: event.clientX,
       y: event.clientY,
     });
-    if(tool==='action'){placeWorkspaceAction(point,selection.kind==='flow'?'typed_callable_flow':undefined);setTool('select');return;}
-    if(tool==='exit'){placeGoToDraft(point);return;}
+    const owner=machine??authoringMachine;
+    if(['action','flow','state','exit'].includes(tool)&&machineLayer&&!owner){requireMachine?.();return;}
+    if(tool==='action'){placeWorkspaceAction(point,selection.kind==='flow'?'typed_callable_flow':undefined,owner);setTool('select');return;}
+    if(tool==='exit'){placeGoToDraft(point,owner);return;}
     if (tool === "flow") {
-      placeNewFlow(point);
+      placeNewFlow(point,undefined,owner);
     } else if (tool === "machine") {
       setTool("select");
       let id = "";
@@ -1420,10 +1429,12 @@ export function LogicCanvas({
       );
     } else if (tool === "state") {
       setTool("select");let id='';
-      apply(s=>{id=nextId('state',s.states.map(state=>state.state_id));return [{kind:'state.add',scene_id:s.scene_id,state:{state_id:id,display_name:'New State',object_overrides:[]}}];},()=>select({kind:'state',id}),l=>{const next=cloneLayout(l);next.scenes[scene.scene_id]??={machines:{},states:{}};next.scenes[scene.scene_id].states[id]=point;return next;});
+      apply(s=>{id=nextId('state',s.states.map(state=>state.state_id));return [{kind:'state.add',scene_id:s.scene_id,state:{state_id:id,display_name:'New State',object_overrides:[]}}];},()=>select({kind:'state',id}),l=>{const next=cloneLayout(l);next.scenes[scene.scene_id]??={machines:{},states:{}};next.scenes[scene.scene_id].states[id]=point;return owner?assignEditorState(next,scene.scene_id,id,owner):next;});
     } else select({ kind: "scene", id: scene.scene_id });
   }
-  function placeNewFlow(point: Point, routeId?: string) {
+  function placeNewFlow(point: Point, routeId?: string, machine?:string) {
+    const owner=routeId?scene.machine_logic.routes.find(r=>r.route_id===routeId)?.machine_ref:machine??authoringMachine;
+    if(machineLayer&&!owner){requireMachine?.();return;}
     const behavior=routeId?behaviorSelection(scene,routeId):null;
     if(behavior){setTool('select');apply(s=>addBehaviorCheck(s,behavior.behavior.behavior_id,behavior.id),()=>select({kind:'route',id:routeId!}),(l)=>{const next=cloneLayout(l);next.scenes[scene.scene_id]??={machines:{},states:{}};(next.scenes[scene.scene_id].flows??={})[routeId!]=point;return next;});return;}
 
@@ -1441,7 +1452,7 @@ export function LogicCanvas({
       () => select({ kind: "flow", id }),
       (l, d) =>
         moveItem(
-          l,
+          owner?placeOnLogicLayer(l,scene.scene_id,'f:'+id,machineLayer?.(owner)??activeLayer,owner):l,
           d,
           d.document.scenes.find((s) => s.scene_id === scene.scene_id)!,
           "flow",
@@ -1617,7 +1628,9 @@ export function LogicCanvas({
       tabIndex={0}
       onKeyDown={event=>{if((event.key==='Delete'||event.key==='Backspace')&&selection.kind==='route'&&selection.edgeId&&!(event.target as HTMLElement).closest('input,textarea,select,button,[contenteditable=true]')){event.preventDefault();event.stopPropagation();deleteTransition();}}}
       nodes={nodes.map(original => {const node={...original,hidden:hiddenNodes.has(original.id)};return (
-        node.type === "state"
+        node.type === "machine"&&machineLayer
+          ? {...node,data:{...node.data,layerRows:machineLayersFor(layout,scene,node.id.slice(2)),currentLayer:machineLayer(node.id.slice(2)),selectLayer:(layer:string)=>selectMachineLayer?.(node.id.slice(2),layer)}}
+          : node.type === "state"
           ? {
               ...node,
               data: {
@@ -1668,9 +1681,9 @@ export function LogicCanvas({
       deleteKeyCode={null}
       minZoom={0.25}
       maxZoom={8}
-      fitView={!savedViewport}
+      fitView={false}
       defaultViewport={savedViewport}
-      onMoveEnd={(_,view)=>setSavedViewport(view)}
+      onMoveEnd={(_,view)=>{if(!restoringView.current&&openingFit.current===viewKey)setSavedViewport(view);}}
       fitViewOptions={{ padding: 0.18, maxZoom: 1 }}
       panOnDrag={tool === "select" ? [0, 1, 2] : [1, 2]}
       nodesDraggable={editable && !busy && tool === "select"}
@@ -1730,6 +1743,7 @@ export function LogicCanvas({
       onNodeDragStart={(_, node) => {
         dragStart.current = { ...node.position };
         draggedFlows.current=node.type==='machine'?flowHierarchy(document,scene,layout).filter(f=>f.machineIds.length===1&&f.machineIds[0]===node.id.slice(2)).flatMap(f=>{const n=flow.getNode(`f:${f.id}`);return n?[{id:n.id,position:{...n.position}}]:[];}).concat(scene.machine_logic.routes.filter(r=>r.machine_ref===node.id.slice(2)).flatMap(r=>{const n=flow.getNode(`b:${r.route_id}`);return n?[{id:n.id,position:{...n.position}}]:[];})):[];
+        if(node.type==='machine')draggedFlows.current.push(...nodes.filter(n=>n.type==='stagedAction'&&layout.logicLayers?.[scene.scene_id]?.placementMachines?.[n.id]===node.id.slice(2)).map(n=>({id:n.id,position:{...n.position}})));
         if(node.type==='machine')draggedFlows.current.push(...nodes.filter(n=>n.type==='transitionJoin'&&layout.transitionJoins?.[scene.scene_id]?.joins[n.id.slice(2)]?.route.machine_ref===node.id.slice(2)).map(n=>({id:n.id,position:{...n.position}})));
         select({
           kind:

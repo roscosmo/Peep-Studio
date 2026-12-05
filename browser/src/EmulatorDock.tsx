@@ -205,7 +205,7 @@ export function EmulatorDock(props: Props) {
   const content = (
     <section
       className={`device-dock ${panel.floating?"device-floating":""}`}
-      style={panel.floating?{left:panel.x,top:panel.y,width:panel.width,height:panel.height}:undefined}
+      style={{backgroundImage:`url("${import.meta.env.BASE_URL}emulator_bg.png")`,...(panel.floating?{left:panel.x,top:panel.y,width:panel.width,height:panel.height}:{})}}
       id="device-emulator"
       aria-label="Device emulator"
     >

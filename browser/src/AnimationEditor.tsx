@@ -1,3 +1,4 @@
+import {ToolIcon} from './WorkspaceControls';
 import {InspectorIdentity} from './InspectorIdentity';
 import {useState,useEffect} from 'react';
 import type {AnimationClip,DocumentResult,Command} from './model';
@@ -20,6 +21,6 @@ export function AnimationEditor({clip,doc,sources,colour,busy,edit,selectedFrame
  <div className="animation-tools"><button disabled={busy||step===0} onClick={()=>move(-1)}>← Earlier</button><button disabled={busy||step>=clip.frame_refs.length-1} onClick={()=>move(1)}>Later →</button><button disabled={busy||clip.frame_refs.length>=256} onClick={()=>{const refs=[...clip.frame_refs],times=[...clip.frame_duration_ms];refs.splice(step+1,0,refs[step]);times.splice(step+1,0,times[step]);commit({...clip,frame_refs:refs,frame_duration_ms:times});}}>Repeat frame</button><button disabled={busy||clip.frame_refs.length===1} onClick={()=>{commit({...clip,frame_refs:clip.frame_refs.filter((_,i)=>i!==step),frame_duration_ms:clip.frame_duration_ms.filter((_,i)=>i!==step)});setStep(Math.max(0,step-1));}}>Remove frame</button></div>
  <button disabled={busy||!selectedFrames.length} onClick={()=>commit({...clip,frame_refs:[...clip.frame_refs,...selectedFrames],frame_duration_ms:[...clip.frame_duration_ms,...selectedFrames.map(()=>250)]})}>Append selected frames</button>
  {error&&<p role="alert">{error}</p>}
- <button disabled={busy||used.length>0} title={used.length?'Assigned to '+used.map(o=>o.display_name??o.object_id).join(', '):undefined} onClick={()=>edit([{kind:'animation.delete',animation_id:clip.animation_id}],onDeleted)}>Delete animation</button>
+ <button className="asset-icon-action asset-icon-only" aria-label="Delete animation" disabled={busy||used.length>0} title={used.length?'Assigned to '+used.map(o=>o.display_name??o.object_id).join(', '):'Delete animation'} onClick={()=>edit([{kind:'animation.delete',animation_id:clip.animation_id}],onDeleted)}><ToolIcon name="delete"/></button>
  </fieldset>;
 }

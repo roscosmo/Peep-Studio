@@ -1,0 +1,25 @@
+import {useState,type Dispatch,type SetStateAction} from 'react';
+import {ToolIcon} from './WorkspaceControls';
+import {normalizeTag} from './variableWorkspaceData';
+export type AssetTags=Record<string,string[]>;
+export type TaggedAsset={key:string;name:string};
+export function readAssetTags(value:unknown):AssetTags{
+ if(!value||typeof value!=='object'||Array.isArray(value))throw Error('Invalid asset tags.');
+ const out:AssetTags={};for(const [key,tags] of Object.entries(value)){
+  if(!/^(artwork|animation|font|audio):.+$/.test(key)||key.length>256||!Array.isArray(tags)||tags.length>64||tags.some(t=>typeof t!=='string'))throw Error('Invalid asset tags.');
+  out[key]=[...new Set(tags.map(t=>{const n=normalizeTag(t);return n.toLowerCase()==='terrain'?'Terrain':n;}))];
+ }return out;
+}
+export function migrateAssetTags(tags:AssetTags={},categories:Record<string,string>={}):AssetTags{
+ const next={...tags};for(const [id,tag] of Object.entries(categories)){const key='artwork:'+id;next[key]=[...new Set([...(next[key]??[]),tag.toLowerCase()==='terrain'?'Terrain':tag])];}return next;
+}
+export function assetMatches(item:TaggedAsset,tags:AssetTags,query:string,filters:string[],all:boolean){return [item.name,...tags[item.key]??[]].join(' ').toLowerCase().includes(query.toLowerCase())&&(!filters.length||filters[all?'every':'some'](t=>t===''?!tags[item.key]?.length:tags[item.key]?.includes(t)));}
+export function AssetTagEditor({keys,tags,change,busy}:{keys:string[];tags:AssetTags;change:(changes:AssetTags)=>void;busy:boolean}){
+ const [draft,setDraft]=useState(''),[error,setError]=useState('');const names=[...new Set(['Terrain',...Object.values(tags).flat()])].sort();const assigned=[...new Set(keys.flatMap(key=>tags[key]??[]))];
+ function add(){try{let tag=normalizeTag(draft);if(tag.toLowerCase()==='terrain')tag='Terrain';const changes:AssetTags={};for(const key of keys){changes[key]=[...new Set([...(tags[key]??[]),tag])];if(changes[key].length>64)throw Error('Use at most 64 tags per asset.');}change(changes);setDraft('');setError('');}catch(e){setError((e as Error).message);}}
+ return <section className="asset-tag-editor"><h3>Tags{keys.length>1?` · ${keys.length} assets`:''}</h3><div className="variable-tag-chips">{assigned.map(t=><button key={t} disabled={busy} aria-label={'Remove asset tag '+t} onClick={()=>change(Object.fromEntries(keys.map(key=>[key,(tags[key]??[]).filter(v=>v!==t)])))}>{t} ×</button>)}</div><form onSubmit={e=>{e.preventDefault();add();}}><label>Add or create tag<input aria-label="Asset tag" value={draft} maxLength={64} disabled={busy} onChange={e=>setDraft(e.target.value)}/></label><div className="variable-tag-chips">{names.filter(n=>!assigned.includes(n)).slice(0,8).map(n=><button type="button" key={n} disabled={busy} onClick={()=>setDraft(n)}>{n}</button>)}</div><button disabled={busy||!draft.trim()||!keys.length}>Add tag</button></form>{error&&<p role="alert">{error}</p>}</section>;
+}
+export function AssetTagTools({items,tags,change,busy,query,setQuery,filters,setFilters,all,setAll}:{items:TaggedAsset[];tags:AssetTags;change:(changes:AssetTags)=>void;busy:boolean;query:string;setQuery:(s:string)=>void;filters:string[];setFilters:Dispatch<SetStateAction<string[]>>;all:boolean;setAll:(v:boolean)=>void}){
+ const [picked,setPicked]=useState<string[]>([]);const visible=items.filter(i=>assetMatches(i,tags,query,filters,all));const chosen=picked.filter(k=>items.some(i=>i.key===k));
+ return <details className="workspace-settings asset-tag-tools"><summary className="workspace-tool" aria-label="Asset tags and search" title={filters.length?'Tags and search · '+filters.length+' active tags':'Tags and search'}><ToolIcon name="tags"/></summary><div className="workspace-settings-content"><label>Search assets<input aria-label="Search assets" maxLength={256} value={query} onChange={e=>setQuery(e.target.value)}/></label><label>Match tags<select aria-label="Asset tag matching" value={all?'all':'any'} onChange={e=>setAll(e.target.value==='all')}><option value="any">Any selected tag</option><option value="all">All selected tags</option></select></label><div className="variable-tag-chips">{[...new Set(['Terrain',...Object.values(tags).flat()]),''].map(t=><button key={t} aria-pressed={filters.includes(t)} onClick={()=>setFilters(previous=>previous.includes(t)?previous.filter(v=>v!==t):[...previous,t])}>{t||'Untagged'}</button>)}</div><button onClick={()=>{setQuery('');setFilters([]);}}>Clear filters</button><hr/><h3>Bulk tagging</h3><button onClick={()=>setPicked(visible.map(i=>i.key))}>Select filtered assets ({visible.length})</button><button onClick={()=>setPicked([])}>Clear selection</button><div className="asset-tag-pick-list">{visible.map(i=><label className="check-field" key={i.key}><input type="checkbox" checked={chosen.includes(i.key)} onChange={e=>setPicked(p=>e.target.checked?[...p,i.key]:p.filter(k=>k!==i.key))}/>{i.name}</label>)}</div>{!!chosen.length&&<AssetTagEditor keys={chosen} tags={tags} change={change} busy={busy}/>}</div></details>;
+}

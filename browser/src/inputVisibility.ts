@@ -19,10 +19,10 @@ export function inputLayers(scene:Scene,layout:Layout,state:string,key:string):s
  const routes=stateInputRoutes(scene,layout,state,cardRoutes(scene,state)).filter(r=>r.source===source&&(r.event??'press')===event);
  return [...new Set(routes.map(r=>r.id.startsWith('draft:')?controlLayer(layout,scene.scene_id,state,r.id):routeLayer(layout,scene.scene_id,r.id)))];
 }
-export function toggleInputLayer(scene:Scene,layout:Layout,state:string,key:string,layer:string):Layout{
+export function toggleInputLayer(scene:Scene,layout:Layout,state:string,key:string,layer:string,exclusive=false):Layout{
  const value=layersFor(layout,scene.scene_id),before=inputLayers(scene,layout,state,key);
  const initial=Object.fromEntries(inputSources(scene).flatMap(source=>inputEvents(scene,source).map(event=>{const key=source+':'+event;return [key,inputLayers(scene,layout,state,key)];})));
- const visible=before.includes(layer)?before.filter(id=>id!==layer):[...before,layer];
+ const visible=exclusive?[layer]:before.includes(layer)?before.filter(id=>id!==layer):[...before,layer];
  return {...layout,logicLayers:{...layout.logicLayers,[scene.scene_id]:{...value,inputs:{...value.inputs,[state]:{...initial,...value.inputs?.[state],[key]:visible}}}}};
 }
 export function inputRouteVisible(scene:Scene,layout:Layout,state:string,id:string,layer:string){

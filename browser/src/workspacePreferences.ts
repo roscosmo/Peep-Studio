@@ -10,6 +10,10 @@ export function validViewPreference(key:string,value:unknown):boolean{
  if(field==='layer')return [1,2,3,4].includes(Number(value));
  if(field==='zoom'||field==='tileZoom')return typeof value==='number'&&Number.isFinite(value)&&value>0&&value<=100;
  if(field==='viewport'||field==='view'){const v=value as {x:number;y:number;zoom:number};return !!v&&[v.x,v.y,v.zoom].every(Number.isFinite)&&v.zoom>0&&v.zoom<=100;}
+ if(field==='terrainFilter')return value==='*'||value==='Terrain';
+ if(field==='tagAll')return typeof value==='boolean';
+ if(field==='tagQuery')return typeof value==='string'&&value.length<=256;
+ if(field==='tagFilters')return Array.isArray(value)&&value.length<=64&&value.every(t=>typeof t==='string'&&t.length<=64);
  if(field==='tab')return typeof value==='string'&&value.length<32;
  return false;
 }

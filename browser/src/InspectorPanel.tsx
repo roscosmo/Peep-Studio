@@ -1,4 +1,3 @@
-import {PanelLeftClose,PanelRightClose} from "lucide-react";
 import {
   useEffect,
   useLayoutEffect,
@@ -35,31 +34,40 @@ export function InspectorPanel({
   selectionKey,
   onToggle,
   lowerPanel,
+  headingActions,
+  headingTitle,
+  propertiesActive,
 }: {
   children: ReactNode;
   selectionKey: string;onToggle?:()=>void;
   lowerPanel?: ReactNode;
+  headingActions?:ReactNode;headingTitle?:string;propertiesActive?:boolean;
 }) {
   return (
-    <ResizablePanel side="inspector" selectionKey={selectionKey} onToggle={onToggle} lowerPanel={lowerPanel}>
+    <ResizablePanel side="inspector" selectionKey={selectionKey} onToggle={onToggle} lowerPanel={lowerPanel} headingActions={headingActions} headingTitle={headingTitle} propertiesActive={propertiesActive}>
       {children}
     </ResizablePanel>
   );
 }
-export function ProjectPanel({ children,onToggle }: { children: ReactNode;onToggle?:()=>void }) {
-  return <ResizablePanel side="project" onToggle={onToggle}>{children}</ResizablePanel>;
+export function ProjectPanel({ children,onToggle,dock }: { children: ReactNode;onToggle?:()=>void;dock?:ReactNode }) {
+  return <ResizablePanel side="project" onToggle={onToggle} dock={dock}>{children}</ResizablePanel>;
 }
 function ResizablePanel({
+  dock,
   children,
   selectionKey,
   side,
   onToggle,
   lowerPanel,
+  headingActions,
+  headingTitle,
+  propertiesActive,
 }: {
   children: ReactNode;
   selectionKey?: string;
-  side: Side;onToggle?:()=>void;
+  side: Side;onToggle?:()=>void;dock?:ReactNode;
   lowerPanel?: ReactNode;
+  headingActions?:ReactNode;headingTitle?:string;propertiesActive?:boolean;
 }) {
   const preferenceKey = `peep-studio.${side === "project" ? "project" : "inspector"}-width`;
   const defaultWidth = side === "project" ? 320 : 390;
@@ -187,13 +195,14 @@ function ResizablePanel({
           remember(value);
         }}
       />
-      {onToggle&&<div className="panel-heading"><span>{side==='project'?'PROJECT':'INSPECTOR'}</span><button title={side==='project'?'Hide project panel':'Hide inspector'} aria-label={side==='project'?'Toggle project panel':'Toggle inspector'} aria-expanded="true" onClick={onToggle}>{side==='project'?<PanelLeftClose size={20}/>:<PanelRightClose size={20}/>}</button></div>}
+      {onToggle&&side==='project'?<div className="panel-heading hierarchy-heading"><button title="Hide hierarchy" aria-label="Toggle project panel" aria-expanded="true" onClick={onToggle}><img className="panel-toggle-icon" src={`${import.meta.env.BASE_URL}tool-icons/hierarchy.png`} alt=""/></button><span>HIERARCHY</span></div>:onToggle&&<div className="panel-heading"><span>{side==='project'?'PROJECT':headingTitle??'INSPECTOR'}</span><div className="panel-heading-actions">{headingActions}<button title={side==='project'?'Hide project panel':'Hide inspector'} aria-label={side==='project'?'Toggle project panel':'Toggle inspector'} aria-expanded="true" aria-pressed={side==='inspector'?propertiesActive:undefined} onClick={onToggle}><img className="panel-toggle-icon" src={`${import.meta.env.BASE_URL}tool-icons/${side==='project'?'hierarchy':'inspector'}.png`} alt=""/></button></div></div>}
       {lowerPanel ? <InspectorSplit selectionKey={selectionKey} lowerPanel={lowerPanel}>{children}</InspectorSplit> : <div
         ref={scroll}
         className={side === "project" ? "project-scroll" : "inspector-scroll"}
       >
         {children}
       </div>}
+      {dock}
     </aside>
   );
 }
