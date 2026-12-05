@@ -34,7 +34,8 @@ app.whenReady().then(async()=>{try{
  const graph=structuredClone(scene().machine_logic);graph.machines[0].variable_writes=[{scope:'package',variable_ref:'count'}];await apply([{kind:'scene.machines.set',scene_id:'main',machine_logic:graph}]);
  const route=scene().machine_logic.routes.find(x=>x.route_id===added.id);
  await apply([{kind:'scene.response.set',scene_id:'main',route:{...route,response:{root:'check',nodes:[
- {node_id:'check',kind:'decision',label:'Count is zero',condition:{variable_scope:'package',variable_ref:'count',operator:'eq',value:0},when_true:{label:'Yes',next:'add'},when_false:{label:'No',next:'finish'}},
+ {node_id:'check',kind:'decision',label:'Count is zero',condition:{variable_scope:'package',variable_ref:'count',operator:'eq',value:0},when_true:{label:'Yes',next:'empty_stub'},when_false:{label:'No',next:'finish'}},
+ {node_id:'empty_stub',kind:'actions',actions:[],next:'add'},
  {node_id:'add',kind:'actions',actions:[{kind:'set_variable',variable_scope:'package',variable_ref:'count',operation:'add',value:1},{kind:'set_variable',variable_scope:'package',variable_ref:'count',operation:'add',value:2}],next:'finish'},
  {node_id:'finish',kind:'return',target_state:'start'}]}}}]);
  await h.unlock();await h.start(d,'main');const normal=await h.input('BUTTON_A',true,h.snapshot.scope_input?.generation);
@@ -46,7 +47,7 @@ app.whenReady().then(async()=>{try{
  snap=await h.debug({command:'continue'});check(snap.debugger.startup_complete&&!snap.debugger.next,'startup Continue settles');
  snap=await h.debug({command:'input',logical_source:'BUTTON_A',event_kind:'press',...(snap.scope_input?{focus_generation:snap.scope_input.generation}:{})});
  const committed=JSON.stringify(snap.debugger.committed),frame=snap.framebuffer.data_base64;
- snap=await h.debug({command:'step',mode:'logic'});check(snap.debugger.executed.some(e=>e.kind==='decision'),'logic step records actual decision');
+ snap=await h.debug({command:'step',mode:'logic'});check(snap.debugger.executed.some(e=>e.kind==='decision'),'logic step records actual decision');check(snap.debugger.next.node_id==='add','empty action stub is not a separate logic stop: '+JSON.stringify(snap.debugger.next));
  snap=await h.debug({command:'step',mode:'logic'});check(snap.debugger.next.action_index===1,'individual action stepping');
  check(JSON.stringify(snap.debugger.committed)===committed&&snap.framebuffer.data_base64===frame,'pending writes retain committed values and frame');
  const cursor=snap.debugger.debug_revision;await h.debug({command:'inspect'});check(h.snapshot.debugger.debug_revision===cursor,'inspect leaves cursor unchanged');
@@ -66,7 +67,7 @@ app.whenReady().then(async()=>{try{
  const edited=await h.applyVisualEdit('project.apply_commands',{project_revision:d.project_revision,commands:[{kind:'scene.background.set',scene_id:'main',mode:'black'}]});check(!h.snapshot,'visual source edit stops a pending debugger before mutation');
  d=await r.rpc('project.undo',{project_revision:edited.project_revision});await h.start(d,'main','logic');await h.stop();check(true,'debugger restarts after edit and Undo');
  const saved=await r.rpc('project.save',{project_revision:d.project_revision});check(JSON.stringify(saved.document)===JSON.stringify(d.document),'debugging never edits source');
- const uiRoute=scene().machine_logic.routes.find(x=>x.route_id===added.id);await apply([{kind:'scene.response.set',scene_id:'main',route:{...uiRoute,response:{root:'add',nodes:uiRoute.response.nodes.filter(n=>n.node_id!=='check')}}}]);
+ const uiRoute=scene().machine_logic.routes.find(x=>x.route_id===added.id);await apply([{kind:'scene.response.set',scene_id:'main',route:{...uiRoute,response:{root:'add',nodes:uiRoute.response.nodes.filter(n=>n.node_id!=='check'&&n.node_id!=='empty_stub')}}}]);
  const released=model.addTrigger(scene(),'start','BUTTON_A','release');await apply(released.commands);const releaseRoute=scene().machine_logic.routes.find(x=>x.route_id===released.id);
  await apply([{kind:'scene.response.set',scene_id:'main',route:{...releaseRoute,response:{root:'released',nodes:[{node_id:'released',kind:'actions',actions:[{kind:'set_variable',variable_scope:'package',variable_ref:'count',operation:'add',value:4}],next:'done'},{node_id:'done',kind:'return',target_state:'start'}]}}}]);
  await h.start(d,'main');await h.input('BUTTON_A',true,undefined);const releasedNormal=await h.input('BUTTON_A',false,undefined);h.snapshot=await r.rpc('project.preview_debug',{project_revision:releasedNormal.project_revision,preview_revision:releasedNormal.preview_revision,command:'start',mode:'logic'});const expectedRelease=JSON.stringify(h.snapshot.debugger.committed);await h.stop();
@@ -97,15 +98,22 @@ app.whenReady().then(async()=>{try{
  await js(`(()=>{const dt=new DataTransfer();dt.items.add(new File([Uint8Array.from(atob(${JSON.stringify(result.archive)}),c=>c.charCodeAt(0))],'debugger.zip'));const e=document.querySelector('input[type=file][accept=".zip"]');e.files=dt.files;e.dispatchEvent(new Event('change',{bubbles:true}));})()`);
  await wait(`!!document.querySelector('[data-id="main"]')`);
  const click=async selector=>{await wait(`!!document.querySelector(${JSON.stringify(selector)})&&!document.querySelector(${JSON.stringify(selector)}).disabled`);await js(`document.querySelector(${JSON.stringify(selector)}).click()`);};
- const button=label=>click('[aria-label="'+label+'"]');
+ const button=async label=>{
+  if(['Logic step','State step','Pause next'].includes(label)){
+   if(!await js(`!!document.querySelector('[aria-label="Debug controls"]')`))await click('[aria-label="Show emulator"]');
+   if(await js(`document.querySelector('[aria-label="Debug controls"]').getAttribute('aria-expanded')!=='true'`))await click('[aria-label="Debug controls"]');
+  }
+  await click('[aria-label="'+label+'"]');
+ };
  const settlePaused=async()=>{for(let i=0;i<30;i++){if(await js(`!document.querySelector('[aria-label="Button A"]').disabled`))return;await button('State step');await new Promise(r=>setTimeout(r,100));}throw Error('Paused response did not settle');};
  const tap=async label=>{const selector='[aria-label="'+label+'"]';await wait(`!document.querySelector(${JSON.stringify(selector)})?.disabled`);const p=await js(`(()=>{const r=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)};})()`);win.webContents.sendInputEvent({type:'mouseDown',...p,button:'left',clickCount:1});await new Promise(r=>setTimeout(r,150));win.webContents.sendInputEvent({type:'mouseUp',...p,button:'left',clickCount:1});await new Promise(r=>setTimeout(r,150));};
- if(!await js(`!!document.querySelector('[aria-label="Logic step"]')`))await click('[aria-label="Show emulator"]');
+ if(!await js(`!!document.querySelector('[aria-label="Debug controls"]')`))await click('[aria-label="Show emulator"]');
+ await click('[aria-label="Debug controls"]');
  await click('[aria-label="Logic step"]');await wait(`document.querySelector('[data-execution-current]')?.textContent.includes('Scene entry')`);
  assert.equal(await js(`!!document.querySelector('.debug-panel,#device-emulator select,#device-emulator input')`),false);
  assert.equal(await js(`(()=>{const label=document.querySelector('[data-execution-current]>span').getBoundingClientRect(),palette=document.querySelector('[aria-label="Logic tools"]').getBoundingClientRect();return label.left>=palette.right&&label.top>=document.querySelector('.react-flow').getBoundingClientRect().top;})()`),true,'unanchored execution label stays beside the palette and inside canvas');
 
- await button('Debug values');
+ await button('Toggle debug panel');
  assert.equal(await js(`document.querySelector('[aria-label="Set emulated time"]').disabled`),true,'clock editing is disabled during pending Scene entry');
  assert.equal(await js(`!!document.querySelector('#device-emulator [aria-label="Live map"],#device-emulator [aria-label="Active States"]')`),false,'dock contains only playback and floating controls');
  await settlePaused();
@@ -141,7 +149,7 @@ app.whenReady().then(async()=>{try{
  for(let i=0;i<8&&!await js(`document.querySelector('[data-execution-current]')?.dataset.executionKind==='flow_return'`);i++){await button('Logic step');await new Promise(r=>setTimeout(r,150));}
  await wait(`document.querySelector('[data-execution-current]')?.dataset.executionKind==='flow_return'`);
  const exitBox=await js(`(()=>{const m=document.querySelector('[data-execution-current]').getBoundingClientRect(),h=document.querySelector('.react-flow__node[data-id="f:reusable"] [data-flow-socket="out"]').getBoundingClientRect();return {mx:m.x,my:m.y,hx:h.x,hy:h.y,mw:m.width,hw:h.width};})()`);assert.ok(Math.abs(exitBox.mx-exitBox.hx+5)<2&&Math.abs(exitBox.my-exitBox.hy+5)<2&&Math.abs(exitBox.mw-exitBox.hw-10)<2,'flow return marker encloses selected exit when outputs share a destination');
- await click('.device-panel-header > button:last-child');await wait(`!!document.querySelector('.device-resize-e')`);const edge=await js(`(()=>{const r=document.querySelector('.device-resize-e').getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)};})()`);win.webContents.sendInputEvent({type:'mouseDown',...edge,button:'left',clickCount:1});win.webContents.sendInputEvent({type:'mouseMove',x:edge.x-100,y:edge.y});win.webContents.sendInputEvent({type:'mouseUp',x:edge.x-100,y:edge.y,button:'left',clickCount:1});await new Promise(r=>setTimeout(r,200));
+ await button('Float emulator');await wait(`!!document.querySelector('.device-resize-e')`);const edge=await js(`(()=>{const r=document.querySelector('.device-resize-e').getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)};})()`);win.webContents.sendInputEvent({type:'mouseDown',...edge,button:'left',clickCount:1});win.webContents.sendInputEvent({type:'mouseMove',x:edge.x-100,y:edge.y});win.webContents.sendInputEvent({type:'mouseUp',x:edge.x-100,y:edge.y,button:'left',clickCount:1});await new Promise(r=>setTimeout(r,200));
  assert.equal(await js(`(()=>{const h=document.querySelector('.device-panel-header');return h.scrollWidth<=h.clientWidth;})()`),true,'compact playback fits the minimum floating width');
  await click('[aria-label="Stop"]');await wait(`!document.querySelector('[data-execution-current]')`);await click('[aria-label="Play"]');await wait(`!!document.querySelector('[aria-label="Pause"]')`);await click('[aria-label="Stop"]');
  assert.equal(await js(`!!document.querySelector('.operation-error')`),false);
@@ -154,7 +162,7 @@ app.whenReady().then(async()=>{try{
  assert.ok(memberLabels.some(s=>s.includes('Enemy ·'))&&memberLabels.some(s=>s.includes('Enemy 2 ·')),'canvas identifies both members while stepping their behaviour');await button('Stop');
  await js(`(()=>{const dt=new DataTransfer();dt.items.add(new File([Uint8Array.from(atob(${JSON.stringify(visual.archive)}),c=>c.charCodeAt(0))],'visual.zip'));const e=document.querySelector('input[type=file][accept=".zip"]');e.files=dt.files;e.dispatchEvent(new Event('change',{bubbles:true}));})()`);
  await wait(`!!document.querySelector('[data-id="main"]')`);await button('Logic step');await settlePaused();await tap('Button A');await button('Logic step');await new Promise(r=>setTimeout(r,100));await button('Logic step');
- const pixel=(x,y)=>`document.querySelector('.device-frame')?.getContext('2d').getImageData(${x},${y},1,1).data[0]`;
+ const pixel=(x,y)=>`document.querySelector('canvas.device-frame')?.getContext('2d').getImageData(${x},${y},1,1).data[0]`;
  await button('Map');await wait(`!!document.querySelector('.map-options [aria-label="Live map"]')`);await button('Live map');
  assert.equal(await js(`document.querySelector('.map-options [aria-label="Live map"]').getAttribute('aria-pressed')`),'true','Live map belongs to Map workspace controls');
  await button('Logic');
@@ -162,13 +170,13 @@ app.whenReady().then(async()=>{try{
  await wait(`${pixel(33,33)}>128&&${pixel(49,33)}<128`);await button('Logic step');await wait(`${pixel(49,33)}>128&&${pixel(57,33)}<128`);
  assert.deepEqual(await js(`Array.from(document.querySelector('[data-debug-object="player"] [data-debug-value="Facing"]').querySelectorAll('td'),c=>c.textContent)`),['Left','Right'],'inspector shows named facing rather than integers');
  win.webContents.invalidate();await new Promise(r=>setTimeout(r,150));fs.writeFileSync(path.join(out,'visual-actions.png'),(await win.webContents.capturePage()).toPNG());
- await button('Stop');await wait(`!document.querySelector('.device-frame')`);await button('Logic step');await wait(`${pixel(33,33)}<128&&${pixel(49,33)}>128`);await settlePaused();await tap('Button A');await settlePaused();await wait(`${pixel(49,33)}>128&&${pixel(57,33)}<128`);await button('Stop');
+ await button('Stop');await wait(`!document.querySelector('canvas.device-frame')`);await button('Logic step');await wait(`${pixel(33,33)}<128&&${pixel(49,33)}>128`);await settlePaused();await tap('Button A');await settlePaused();await wait(`${pixel(49,33)}>128&&${pixel(57,33)}<128`);await button('Stop');
  await js(`(()=>{const dt=new DataTransfer();dt.items.add(new File([Uint8Array.from(atob(${JSON.stringify(actions.archive)}),c=>c.charCodeAt(0))],'actions.zip'));const e=document.querySelector('input[type=file][accept=".zip"]');e.files=dt.files;e.dispatchEvent(new Event('change',{bubbles:true}));})()`);
  await wait(`!!document.querySelector('[data-id="main"]')`);await button('Logic step');await settlePaused();await tap('Button L');await button('Logic step');
  await wait(`${pixel(101,81)}>128&&${pixel(109,81)}<128`,16);await wait(`${pixel(101,81)}<128&&${pixel(109,81)}>128`);
  assert.ok(await js(`document.querySelector('[data-execution-result]')?.textContent.includes('Clip started')`),'canvas identifies the executed clip');
  await button('Logic step');await wait(`document.querySelector('[data-execution-result]')?.textContent.includes('Clip cancelled')`);await button('Logic step');
- await wait(`${pixel(101,81)}>128`,16);await button('Stop');await wait(`!document.querySelector('.device-frame')`);
+ await wait(`${pixel(101,81)}>128`,16);await button('Stop');await wait(`!document.querySelector('canvas.device-frame')`);
  await js(`(()=>{const dt=new DataTransfer();dt.items.add(new File([Uint8Array.from(atob(${JSON.stringify(actions.waitingArchive)}),c=>c.charCodeAt(0))],'waiting.zip'));const e=document.querySelector('input[type=file][accept=".zip"]');e.files=dt.files;e.dispatchEvent(new Event('change',{bubbles:true}));})()`);
  await wait(`!!document.querySelector('[data-id="main"]')`);await button('Logic step');await settlePaused();await tap('Button L');await settlePaused();
  await new Promise(r=>setTimeout(r,700));assert.equal(await js(`!!document.querySelector('[data-execution-current]')`),false,'global Pause freezes the armed timer');

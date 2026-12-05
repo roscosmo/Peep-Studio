@@ -1,0 +1,15 @@
+import {inputLayers,toggleInputLayer} from '../browser/src/inputVisibility';
+import {outputPoint} from '../browser/src/stateConnections';
+import type {Scene} from '../browser/src/model';
+import type {Layout} from '../browser/src/layout';
+const scene={scene_id:'main',joystick_policy:'four_way',input_actions:[],machine_logic:{routes:[]}} as unknown as Scene;
+const layout={version:1,scenes:{},logicLayers:{main:{layers:[{id:'base',name:'Main'},{id:'layer_1',name:'Other'}],routes:{},inputs:{idle:{'BUTTON_A:press':['base','layer_1'],'BUTTON_A:release':[]}}}}} as Layout;
+const check=(value:boolean,message:string)=>{if(!value)throw Error(message);};
+const next=toggleInputLayer(scene,layout,'idle','BUTTON_A:release','base');
+check(inputLayers(scene,next,'idle','BUTTON_A:release').join()==='base','Release occupies Main');
+check(inputLayers(scene,next,'idle','BUTTON_A:press').join()==='layer_1','Press stays on other layer');
+check(inputLayers(scene,layout,'idle','BUTTON_A:press').length===2,'Original metadata unchanged');
+const routes=['press','release','hold','short_press','repeat'].map(event=>({id:event,event,source:'BUTTON_A',label:event,status:'',unfinished:false}));
+const points=routes.map(r=>JSON.stringify(outputPoint(r.id,routes,{x:0,y:0,width:200,height:250})));
+check(new Set(points).size===1,'All gestures use identical socket coordinates');
+console.log('PASS input layer exclusivity, retained sharing, immutable edits and stable sockets');

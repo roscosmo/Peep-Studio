@@ -1,3 +1,4 @@
+import {DeleteLabel} from './DeleteLabel';
 import {InspectorIdentity} from './InspectorIdentity';
 import {AnimatedMoveFields} from './AnimatedMoveFields';
 import {behaviorSelection} from './behaviorAuthoring';
@@ -126,7 +127,7 @@ export function ObjectInspector({fonts=[],bakedText,changeText,resizeText,busy=f
         if(object.animation_ref===id)return;
         edit((s,d)=>{const clip=d.document.animations?.find(c=>c.animation_id===id),frame=d.document.compiled_asset_frames?.find(f=>f.frame_id===clip?.frame_refs[0]);if(!frame)throw Error('Animation frame is missing.');return [...assignSprite(s,object.object_id,frame),{kind:'object.bind_animation',scene_id:s.scene_id,object_id:object.object_id,animation_ref:id}];});
       }}/>}
-    <button className="danger" onClick={()=>edit(s=>[{kind:'object.delete',scene_id:s.scene_id,object_id:object.object_id}])}>Delete artwork</button>
+    <button className="danger" onClick={()=>edit(s=>[{kind:'object.delete',scene_id:s.scene_id,object_id:object.object_id}])}><DeleteLabel icon="artwork">Delete artwork</DeleteLabel></button>
   </fieldset>;
 }
 export function ActionInspector({
@@ -168,8 +169,8 @@ export function ActionInspector({
   const action = found.action as MoveAction;
   const cells=checkedCells(document,scene,route,nodeId);
   const unavailable=action.destination_ref&&action.destination_ref!=="choose_cell"&&!cells.some(c=>c.id===action.destination_ref);
-  if(action.kind==='movement.start'||animatedDraft===animatedKey)return <><h2>Transition action</h2>{orderControls}<AnimatedMoveFields close={()=>setAnimatedDraft('')} key={route.route_id+nodeId+index+String(action.move_ref??'draft')} scene={scene} route={route} nodeId={nodeId} index={index} doc={document} edit={edit}/><button onClick={()=>edit(s=>removeMoveAction(s,route.route_id,nodeId,index))}>Delete action</button></>;
-  if ((!hasTransitionFields(action.kind)||action.kind==='send_event'&&action.machine_ref||!route.machine_ref.startsWith('behavior.')&&['object.play_effect','object.play_clip','object.cancel_clip'].includes(action.kind))&&actionCatalog.some(c=>c[0]===action.kind))return <><h2>{detached?'Action':'Transition action'}</h2>{orderControls}<ActionValueFields behaviorId={behaviorSelection(scene,route.route_id)?.behavior.behavior_id} actionContext={route.machine_ref.startsWith('behavior.')?'shared_behavior':'ordinary_response'} doc={document} scene={scene} id="studio_action_fields" value={action} change={value=>edit(s=>updateMoveAction(s,route.route_id,nodeId,index,value as MoveAction))}/><button className="danger" onClick={()=>edit(s=>removeMoveAction(s,route.route_id,nodeId,index))}>Delete action</button></>;
+  if(action.kind==='movement.start'||animatedDraft===animatedKey)return <><h2>Transition action</h2>{orderControls}<AnimatedMoveFields close={()=>setAnimatedDraft('')} key={route.route_id+nodeId+index+String(action.move_ref??'draft')} scene={scene} route={route} nodeId={nodeId} index={index} doc={document} edit={edit}/><button onClick={()=>edit(s=>removeMoveAction(s,route.route_id,nodeId,index))}><DeleteLabel icon="action">Delete action</DeleteLabel></button></>;
+  if ((!hasTransitionFields(action.kind)||action.kind==='send_event'&&action.machine_ref||!route.machine_ref.startsWith('behavior.')&&['object.play_effect','object.play_clip','object.cancel_clip'].includes(action.kind))&&actionCatalog.some(c=>c[0]===action.kind))return <><h2>{detached?'Action':'Transition action'}</h2>{orderControls}<ActionValueFields behaviorId={behaviorSelection(scene,route.route_id)?.behavior.behavior_id} actionContext={route.machine_ref.startsWith('behavior.')?'shared_behavior':'ordinary_response'} doc={document} scene={scene} id="studio_action_fields" value={action} change={value=>edit(s=>updateMoveAction(s,route.route_id,nodeId,index,value as MoveAction))}/><button className="danger" onClick={()=>edit(s=>removeMoveAction(s,route.route_id,nodeId,index))}><DeleteLabel icon="action">Delete action</DeleteLabel></button></>;
   if (!hasTransitionFields(action.kind))
     return (
       <>{orderControls}<p>This action is preserved. Its editor is not part of this slice.</p></>
@@ -193,7 +194,7 @@ export function ActionInspector({
     <>
       <h2>{detached?'Action':'Transition action'}</h2>
       {orderControls}
-      <button className="danger" onClick={()=>edit(s=>removeMoveAction(s,route.route_id,nodeId,index))}>Delete action</button>
+      <button className="danger" onClick={()=>edit(s=>removeMoveAction(s,route.route_id,nodeId,index))}><DeleteLabel icon="action">Delete action</DeleteLabel></button>
       <label>
         Action
         <select

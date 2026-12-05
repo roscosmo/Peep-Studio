@@ -310,3 +310,10 @@
 .device-dock .device-panel-header button {border-color:rgb(230 255 225 / 35%);}
 .device-dock .device-artwork-controls {background:transparent;}
 .device-dock .device-status {background:rgb(0 20 0 / 75%);color:#f2fff0;}
+
+.device-panel-header button img {display:block;width:100%;height:100%;object-fit:contain;pointer-events:none;}
+.device-dock .device-panel-header>button:last-child {margin-left:0;}
+
+.device-dock .device-panel-header {flex-wrap:wrap;}
+.device-header-window-controls {display:flex;align-items:center;gap:4px;margin-left:auto;flex:none;}
+.device-header-debug {display:flex;gap:4px;flex-basis:100%;}

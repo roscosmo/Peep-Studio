@@ -1,3 +1,4 @@
+import {DeleteLabel} from './DeleteLabel';
 import {MachineLayerControls} from './MachineLayerControls';
 import {assignEditorState,editorMachineStates,machineLayersFor,stateMachine} from './logicLayers';
 import {VariablesWorkspace} from './VariablesWorkspace';
@@ -2336,7 +2337,7 @@ export default function App() {
                 return <><h2>{source.replace('JOY_','Joystick ').replace('BUTTON_','Button ').replaceAll('_',' ')} · {eventLabels[event]??event}</h2>
                   <label>Trigger layer<select aria-label="Trigger layer" disabled={busy||updating>0} value={controlLayer(layout,sceneId,selection.id,selection.nodeId!)} onChange={e=>{const layer=e.target.value;journal.current.record('layout',moveControlLayer(journal.current.layout,sceneId,selection.id,selection.nodeId!,layer,scene));publishLayout();setActiveLogicLayers(v=>({...v,[sceneId+':'+contextMachine]:layer}));}}>{layerSettings.layers.map(l=><option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
                   <p>No response connected.</p><button disabled={busy||updating>0} onClick={()=>{const id=selection.id;selected({kind:'state',id});setTriggerState(id);setInput(source);setEventKind(event);}}>Add response</button></>;
-              })():selection.kind==="route"&&selection.edgeId?<StateTransitionProperties scene={scene} document={doc!} layout={layout} edgeId={selection.edgeId} busy={busy||updating>0} remove={deleteSelected}/>:selection.kind!=="action"&&behaviorSelection(scene,selection.id)?<BehaviorInspector key={selection.id} scene={scene} selection={selection} triggerState={triggerState} busy={busy} edit={edit} select={selected} addTrigger={()=>setTriggerState(selection.id)} closeTrigger={()=>setTriggerState(null)}/> : selection.kind==="mapObject"&&gridEntities(scene).some(o=>o.entity_id===selection.id)?<><MapObjectInspector preview={preview} doc={doc} scene={scene} object={gridEntities(scene).find(o=>o.entity_id===selection.id)!} busy={busy} edit={make=>edit(make)} openBehavior={id=>{switchWorkspace("logic");selected({kind:"machine",id:behaviorKey(id,behaviors(scene).behaviors.find(b=>b.behavior_id===id)!.machine_logic.machines[0].machine_id)});}}/><button onClick={()=>{setSelectedMap(mapBinding(scene)?.asset_ref??'');switchWorkspace('map');}}>Open in Map editor</button></>:selection.kind === "map" ? <><InspectorIdentity icon="map" kind="Map" name={layout.mapNames?.[selection.id]??selection.id}/><button onClick={()=>switchWorkspace("map")}>Open in Map editor</button></> : selection.kind === "flow" ? (
+              })():selection.kind==="route"&&selection.edgeId?<StateTransitionProperties edit={edit} scene={scene} document={doc!} layout={layout} edgeId={selection.edgeId} busy={busy||updating>0} remove={deleteSelected}/>:selection.kind!=="action"&&behaviorSelection(scene,selection.id)?<BehaviorInspector key={selection.id} scene={scene} selection={selection} triggerState={triggerState} busy={busy} edit={edit} select={selected} addTrigger={()=>setTriggerState(selection.id)} closeTrigger={()=>setTriggerState(null)}/> : selection.kind==="mapObject"&&gridEntities(scene).some(o=>o.entity_id===selection.id)?<><MapObjectInspector preview={preview} doc={doc} scene={scene} object={gridEntities(scene).find(o=>o.entity_id===selection.id)!} busy={busy} edit={make=>edit(make)} openBehavior={id=>{switchWorkspace("logic");selected({kind:"machine",id:behaviorKey(id,behaviors(scene).behaviors.find(b=>b.behavior_id===id)!.machine_logic.machines[0].machine_id)});}}/><button onClick={()=>{setSelectedMap(mapBinding(scene)?.asset_ref??'');switchWorkspace('map');}}>Open in Map editor</button></>:selection.kind === "map" ? <><InspectorIdentity icon="map" kind="Map" name={layout.mapNames?.[selection.id]??selection.id}/><button onClick={()=>switchWorkspace("map")}>Open in Map editor</button></> : selection.kind === "flow" ? (
                 <FlowInspector
                   key={selection.id}
                   document={doc}
@@ -2636,14 +2637,9 @@ export default function App() {
                   disabled={busy}
                   onClick={deleteSelected}
                 >
-                  <Trash2 size={15} />
-                  {selection.kind === "entry"
-                    ? "Disconnect entry"
-                    : selection.kind === "flow"
-                      ? "Delete placement · disconnect response"
-                      : selection.kind === "machine"
-                        ? `Delete machine and its ${machine?.states.length ?? 0} States`
-                        : `Delete ${selection.kind === "route" ? "trigger" : selection.kind === "asset" ? "sprite" : selection.kind}`}
+                  <DeleteLabel icon={selection.kind==='entry'?'initial_state':selection.kind==='route'?'trigger':selection.kind==='asset'?'sprite':selection.kind==='flow'?'flow':selection.kind==='machine'?'machine':selection.kind==='state'?'state':'object'} secondaryIcon={selection.kind==='machine'?'state':undefined}>
+                    {selection.kind==='entry'?'Disconnect entry':selection.kind==='flow'?'Delete flowchart placement · disconnect response':selection.kind==='machine'?`Delete machine and its ${machine?.states.length??0} States`:`Delete ${selection.kind==='route'?'trigger':selection.kind==='asset'?'sprite':selection.kind}`}
+                  </DeleteLabel>
                 </button>
               )}
             </>

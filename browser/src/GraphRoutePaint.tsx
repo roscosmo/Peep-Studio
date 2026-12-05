@@ -6,7 +6,7 @@ export type {GraphRouteGeometry,GraphJumpObstacle} from './graphCrossings';
 export type GraphRoutePaintProps=GraphRouteGeometry&{peers?:GraphRouteGeometry[];selected?:boolean;pending?:boolean;scale?:number;background?:string|((point:Point)=>string);className?:string;color?:string;avoid?:GraphJumpObstacle[];jumps?:boolean};
 function lineStyle({selected=false,pending=false,scale=1,color='var(--graph-route)'}:GraphRoutePaintProps){const unit=1/scale;return {stroke:color,strokeWidth:(selected?GRAPH_SELECTED_ROUTE_WIDTH:GRAPH_ROUTE_WIDTH)*unit,strokeDasharray:`${(pending?3:GRAPH_DASH[0])*unit} ${(pending?4:GRAPH_DASH[1])*unit}`,opacity:pending?.65:1};}
 
-function useDashMotion(selected:boolean,unit:number){
+export function useDashMotion(selected:boolean,unit:number){
  const ref=useRef<SVGPathElement>(null);
  useEffect(()=>{const path=ref.current;if(!path||!selected)return;let frame=0,start=performance.now();const tick=(now:number)=>{path.style.strokeDashoffset=String(-13*unit*((now-start)%1000)/1000);frame=requestAnimationFrame(tick);};frame=requestAnimationFrame(tick);return()=>{cancelAnimationFrame(frame);path.style.removeProperty('stroke-dashoffset');};},[selected,unit]);return ref;
 }

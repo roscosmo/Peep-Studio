@@ -1,3 +1,4 @@
+import {DeleteLabel} from './DeleteLabel';
 import {InspectorIdentity} from './InspectorIdentity';
 import {BehaviorVisualBindings} from './BehaviorVisualBindings';
 import {PresentationDescriptors} from './PresentationDescriptors';
@@ -34,5 +35,5 @@ export function MapObjectInspector({duplicate,doc,scene,object,edit,busy,openBeh
 
 
  {instance&&duplicate&&<button onClick={duplicate}>Duplicate object</button>}
- <button onClick={()=>edit(s=>deleteMapObjects(s,[object.entity_id]))}>Delete object</button></fieldset>;
+ <button onClick={()=>edit(s=>deleteMapObjects(s,[object.entity_id]))}><DeleteLabel icon="object">Delete object</DeleteLabel></button></fieldset>;
 }

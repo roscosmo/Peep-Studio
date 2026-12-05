@@ -1,3 +1,5 @@
+import {freeEntryPort,entrySocket,portPoint,type CardRoute} from './stateConnections';
+import {eightWay} from './inputPolicy';
 import {assignEditorState,editorOwnedScene,placeOnLogicLayer,machineLayersFor,stateMachine} from './logicLayers';
 import {GraphZoomControls} from './GraphZoomControls';
 import {useWorkspaceState} from './workspaceMemory';
@@ -321,6 +323,7 @@ type ActionEdgeData = {
   active:boolean;
   peers:string[];
   socket?:EntrySocket;
+  entryPreviewSide?:Side;
   otherTips?:Point[];
   selectWire:()=>void;
   moveArrow?:(point:Point,placement?:EndpointPlacement)=>void;
@@ -335,6 +338,7 @@ type ActionEdgeData = {
   junctionTarget?:boolean;junctionSource?:boolean;junctionStationary?:boolean;junctionAxis?:'x'|'y';junctionAnchored?:boolean;junctionIndex?:number;junctionCount?:number;junctionReserved?:Point;junctionSourceDirection?:Side;junctionTargetDirection?:Side;junctionAssignedSide?:Side;junctionLane?:number;junctionSourceAnchors?:JunctionOutputSnapshot;joinPreviewPoint?:Point;
 };
 function ActionEdge(props: EdgeProps<Edge<ActionEdgeData>>) {
+  if(props.data?.entryPreviewSide)props={...props,targetPosition:props.data.entryPreviewSide as Position};
   const { sourceX: sx, sourceY: sy, targetX: tx, targetY: ty, data } = props;
   const [wireDraft,setWireDraft]=useState<Point[]|null>(null);
   const [wireDraftFractions,setWireDraftFractions]=useState<number[]|null>(null);
@@ -616,10 +620,12 @@ function buildLogicCanvasNodes({document,scene,tool,selection,preview,paused,set
           position: { x: positions[id].x - left, y: positions[id].y - top },
           data: {
             label: state.display_name,
+            eightWay: eightWay(scene),
+            freeEntries:[...new Set(Object.values(layout.scenes[scene.scene_id]?.connections??{}).filter(c=>c.target===id&&c.port.startsWith("entry-free-")).map(c=>c.port))],
             routes: displayedRoutes,
             selectedRouteIds:selection.kind==='triggers'?selection.triggers?.filter(p=>p.stateId===id||!p.routeId.startsWith('draft:')).map(p=>p.routeId):undefined,
             selectedRoute:
-              selection.kind === "route" ? selection.id : selection.kind==='inputControl'&&selection.id===id?selection.nodeId:undefined,
+              selection.kind === "route" && !selection.edgeId ? selection.id : selection.kind==='inputControl'&&selection.id===id?selection.nodeId:undefined,
             active: activeBehaviorState(scene,id,preview?.instances) || preview?.machines?.some(
               (m) => m.machine_id === machineId && m.state_id === id,
             ),
@@ -949,7 +955,7 @@ export function LogicCanvas({
         data: {
           ...node.data,
           selectedRouteIds:selection.kind==='triggers'?selection.triggers?.filter(p=>node.id==='s:'+p.stateId||!p.routeId.startsWith('draft:')).map(p=>p.routeId):undefined,
-          selectedRoute: selection.kind === "route" ? selection.id : selection.kind==='inputControl'&&node.id==='s:'+selection.id?selection.nodeId:undefined,
+          selectedRoute: selection.kind === "route" && !selection.edgeId ? selection.id : selection.kind==='inputControl'&&node.id==='s:'+selection.id?selection.nodeId:undefined,
           selectedEdge: selection.kind === "flow" && selection.id === node.id.slice(2) ? selection.edgeId : undefined,
           ...(node.type==="flow"&&node.data.graph?{graph:{...node.data.graph as FlowCanvasProps,selected:selection.kind==="flow"&&selection.id===node.id.slice(2)?selection.nodeId:undefined}}:{}),
         },
@@ -989,6 +995,14 @@ export function LogicCanvas({
       if(graph){const p=flowSocket(graph.definition,handle,graph.sockets);return {x:box.x+box.width*p.x,y:box.y+box.height*p.y,side:borderSide(p)};}
     }
     return { x: box.x + box.width, y: box.y + box.height / 2, side: "right" };
+  }
+  const [entryPreview,setEntryPreview]=useState<{node:string;entry:string;port:StatePort}|null>(null);
+  const borderPointer=useRef<Point>({x:0,y:0});
+  useEffect(()=>{const track=(event:MouseEvent|TouchEvent)=>{borderPointer.current=pointerClient(event);};window.addEventListener('mousemove',track,true);window.addEventListener('mouseup',track,true);window.addEventListener('touchmove',track,{capture:true,passive:true});window.addEventListener('touchend',track,true);return()=>{window.removeEventListener('mousemove',track,true);window.removeEventListener('mouseup',track,true);window.removeEventListener('touchmove',track,true);window.removeEventListener('touchend',track,true);};},[]);
+  function resolveBorderConnection(connection:Connection):Connection{
+    if(!connection.target?.startsWith('s:')||!connection.targetHandle?.startsWith('entry-border:'))return connection;
+    const box=bounds(connection.target),routes=(nodes.find(n=>n.id===connection.target)?.data.routes??[]) as CardRoute[];
+    return {...connection,targetHandle:freeEntryPort(flow.screenToFlowPosition(borderPointer.current),box,routes.map(r=>outputPoint(r.id,routes,box)))};
   }
   function entryPort(
     edgeId: string,
@@ -1267,12 +1281,15 @@ export function LogicCanvas({
     const state=edge.target.startsWith("s:")&&!junction,top=handle.startsWith("entry-top"),left=handle.includes("-left:");
     const corner=handle.split(":")[0];
     const peers=orderedPeers(edge.target,handle);
-    const socket=state?{center:{x:targetBox.x+(left?8:targetBox.width-8),y:targetBox.y+(top?9:targetBox.height-9)},width:20,height:29,rotation:(top===left?30:-30)*Math.PI/180}:undefined;
+    const movingEntry=entryPreview?.node===edge.target&&(handle===entryPreview.entry||handle.split(':')[0]===entryPreview.entry)?entryPreview:null;
+    const socket=state?entrySocket(movingEntry?.port??handle,targetBox):undefined;
     const otherTips=socket?edges.filter(e=>e.target===edge.target&&e.targetHandle!==edge.targetHandle&&e.targetHandle?.split(":")[0]===corner).map(e=>incomingArrow(socket,e.targetHandle!.split(":")[1] as Side,orderedPeers(e.target,e.targetHandle!),e.id).tip):[];
     const proposal=(point:Point)=>{
-      const port=nearestPort(point,targetBox);
+      const targetNode=nodes.find(n=>n.id===edge.target),routes=(targetNode?.data.routes??[]) as CardRoute[];
+      const exits=routes.map(r=>outputPoint(r.id,routes,targetBox));
+      const port=freeEntryPort(point,targetBox,exits);
       const top=port.startsWith("entry-top"),left=port.includes("-left:");
-      const s={center:{x:targetBox.x+(left?8:targetBox.width-8),y:targetBox.y+(top?9:targetBox.height-9)},width:20,height:29,rotation:(top===left?30:-30)*Math.PI/180};
+      const s=entrySocket(port,targetBox);
       const others=orderedPeers(edge.target,port).filter(id=>id!==edge.id);
       let best={port,order:[...others,edge.id],tip:s.center},distance=Infinity;
       for(let i=0;i<=others.length;i++){
@@ -1284,7 +1301,7 @@ export function LogicCanvas({
     };
     if((edge.data?.dataValues as unknown[]|undefined)?.length)edge.style={...edge.style,stroke:'var(--graph-data)'};
     edge.type="actions";
-    edge.data={actions:[],commitPositions:()=>{},self:false,...edge.data,hovered:hoveredEdge===edge.id,hoverLabel:(inside:boolean)=>hoverEdge(inside?edge.id:null),labelOffset:layout.scenes[scene.scene_id]?.dataLabelOffsets?.[edge.id],commitLabel:(offset:Point)=>apply(()=>[],undefined,l=>{const next=cloneLayout(l);next.scenes[scene.scene_id]??={machines:{},states:{}};(next.scenes[scene.scene_id].dataLabelOffsets??={})[edge.id]=offset;return next;}),wire:layout.scenes[scene.scene_id]?.wireRoutes?.[edge.id],commitWire:(wire:WireLayout|null,fractions?:number[])=>positionWire(edge.id,wire,fractions),editable:tool==='select'&&!busy,active:activeWire===edge.id&&selection.id===edge.id.split(':')[1]&&(selection.kind==='entry'||selection.kind==='route'),peers,socket,otherTips,selectWire:()=>{setActiveWire(edge.id);select({kind:edge.id.startsWith('entry:')?'entry':'route',id:edge.id.split(':')[1],...(edge.id.startsWith('entry:')?{}:{edgeId:edge.id})});},
+    edge.data={actions:[],commitPositions:()=>{},self:false,...edge.data,hovered:hoveredEdge===edge.id,hoverLabel:(inside:boolean)=>hoverEdge(inside?edge.id:null),labelOffset:layout.scenes[scene.scene_id]?.dataLabelOffsets?.[edge.id],commitLabel:(offset:Point)=>apply(()=>[],undefined,l=>{const next=cloneLayout(l);next.scenes[scene.scene_id]??={machines:{},states:{}};(next.scenes[scene.scene_id].dataLabelOffsets??={})[edge.id]=offset;return next;}),wire:layout.scenes[scene.scene_id]?.wireRoutes?.[edge.id],commitWire:(wire:WireLayout|null,fractions?:number[])=>positionWire(edge.id,wire,fractions),editable:tool==='select'&&!busy,active:activeWire===edge.id&&selection.id===edge.id.split(':')[1]&&(selection.kind==='entry'||selection.kind==='route'),peers,socket,entryPreviewSide:movingEntry?.port.split(':')[1] as Side|undefined,otherTips,selectWire:()=>{setActiveWire(edge.id);select({kind:edge.id.startsWith('entry:')?'entry':'route',id:edge.id.split(':')[1],...(edge.id.startsWith('entry:')?{}:{edgeId:edge.id})});},
       previewArrow:state?(point:Point)=>proposal(point).tip:undefined,moveArrow:state?(point:Point,placement?:EndpointPlacement)=>{const p=proposal(point);pinEntry(edge.id,edge.target.slice(2),p.port,p.order,placement);}:undefined};
     const transition=stateTransition(scene,edge.id);
     if(transition){
@@ -1637,6 +1654,19 @@ export function LogicCanvas({
                 ...node.data,
                 visibleRouteIds:(node.data.routes as {id:string}[]).filter(r=>visibleRoute(r.id,node.id.slice(2))).map(r=>r.id),
                 connectedEntries: connectedEntryCorners(node.id, edges),
+                previewEntry:(entry:string,client:Point|null)=>{
+                  if(!client){setEntryPreview(null);return;}
+                  const box=bounds(node.id),routes=(node.data.routes??[]) as CardRoute[];
+                  setEntryPreview({node:node.id,entry,port:freeEntryPort(flow.screenToFlowPosition(client),box,routes.map(r=>outputPoint(r.id,routes,box)))});
+                },
+                moveEntry:(entry:string,client:Point)=>{
+                  setEntryPreview(null);
+                  const box=bounds(node.id),routes=(node.data.routes??[]) as CardRoute[],point=flow.screenToFlowPosition(client),port=freeEntryPort(point,box,routes.map(r=>outputPoint(r.id,routes,box)));
+                  const attached=edges.filter(e=>e.target===node.id&&(e.targetHandle===entry||e.targetHandle?.split(':')[0]===entry));
+                  if(!attached.length)return;
+                  apply(()=>[],undefined,l=>attached.reduce((next,e)=>setConnectionPort(next,scene.scene_id,e.id,node.id.slice(2),port),l));
+                },
+
               },
             }
           : node.type==='transitionJoin'?{...node,data:{...node.data,direction:junctionDirectionDraft?.id===node.id.slice(2)?junctionDirectionDraft.direction:layout.transitionJoins?.[scene.scene_id]?.joins[node.id.slice(2)]?.orientation??'right',connectable:editable&&!busy&&tool==='select',mergeTarget:mergeTarget===node.id.slice(2),startDrag:(event:React.PointerEvent<HTMLDivElement>)=>startJunctionDrag(node.id.slice(2),event),startDirection:(event:React.PointerEvent<HTMLButtonElement>)=>startJunctionDirection(node.id.slice(2),event)}}:node.type==='flow'||node.type==='behaviorDecision'?{...node,data:{...node.data,...(node.type==='flow'?{actionDropContext:dropFlow===node.id,flowFeedback}:{}),boundaryConnections:flowBoundaries[node.id]}}:node
@@ -1645,9 +1675,17 @@ export function LogicCanvas({
       nodeTypes={nodeTypes}
       edgeTypes={edgeTypes}
       onNodesChange={onNodesChange}
-      onConnect={connection=>{const snapshot=junctionOutputSnapshot.current;if(!snapshot||!connection.target)return connect(connection);const target=layout.transitionJoins?.[scene.scene_id]?.joins[connection.target.slice(2)],box=bounds(connection.target);let end:Point|undefined=target?{x:target.position.x+8,y:target.position.y+8}:undefined;if(!end&&connection.target.startsWith('s:')&&isStatePort(connection.targetHandle)){const handle=connection.targetHandle,top=handle.startsWith('entry-top'),left=handle.includes('-left:'),socket={center:{x:box.x+(left?8:box.width-8),y:box.y+(top?9:box.height-9)},width:20,height:29,rotation:(top===left?30:-30)*Math.PI/180},peers=orderedPeers(connection.target,handle);if(!peers.includes(snapshot.edgeId))peers.push(snapshot.edgeId);end=incomingArrow(socket,handle.split(':')[1] as Side,peers,snapshot.edgeId).tip;}const placement=end?outputPlacement(snapshot,end):undefined;connect(connection,placement?l=>{const next=preserveEndpoint(l,snapshot.edgeId,placement,!!target),j=target&&next.transitionJoins?.[scene.scene_id]?.joins[connection.target!.slice(2)];if(j)j.anchoredEdges=[...new Set([...(j.anchoredEdges??[]),snapshot.edgeId])];return next;}:undefined);}}
+      onConnect={rawConnection=>{const connection=resolveBorderConnection(rawConnection);const snapshot=junctionOutputSnapshot.current;if(!snapshot||!connection.target)return connect(connection);const target=layout.transitionJoins?.[scene.scene_id]?.joins[connection.target.slice(2)],box=bounds(connection.target);let end:Point|undefined=target?{x:target.position.x+8,y:target.position.y+8}:undefined;if(!end&&connection.target.startsWith('s:')&&isStatePort(connection.targetHandle)){const handle=connection.targetHandle,top=handle.startsWith('entry-top'),left=handle.includes('-left:'),socket=entrySocket(handle,box),peers=orderedPeers(connection.target,handle);if(!peers.includes(snapshot.edgeId))peers.push(snapshot.edgeId);end=incomingArrow(socket,handle.split(':')[1] as Side,peers,snapshot.edgeId).tip;}const placement=end?outputPlacement(snapshot,end):undefined;connect(connection,placement?l=>{const next=preserveEndpoint(l,snapshot.edgeId,placement,!!target),j=target&&next.transitionJoins?.[scene.scene_id]?.joins[connection.target!.slice(2)];if(j)j.anchoredEdges=[...new Set([...(j.anchoredEdges??[]),snapshot.edgeId])];return next;}:undefined);}}
       connectionLineComponent={wire.line} onConnectStart={(_,params)=>{wire.start();joinStart.current=params.nodeId&&params.handleId?{source:params.nodeId,sourceHandle:params.handleId}:null;junctionOutputSnapshot.current=params.nodeId&&params.handleId?.startsWith('junction-output:')?captureJunctionOutput(`route:${params.nodeId.slice(2)}:${params.nodeId.slice(2)}`):null;}}
-      onConnectEnd={(event,state)=>{const start=joinStart.current,snapshot=junctionOutputSnapshot.current;joinStart.current=null;junctionOutputSnapshot.current=null;setMergeTarget(null);if(state.isValid||!start||!wire.allowed())return;const existing=junctionAt(pointerClient(event));if(existing){if(start.sourceHandle.startsWith('junction-output:')&&existing===start.source.slice(2))return;if(start.sourceHandle.startsWith('draft:')){apply(s=>{const [,input,event]=start.sourceHandle.split(':'),added=createTrigger(s,start.source.slice(2),input,event);return [...added.commands,{kind:'studio.connect_join',source_edge:`route:${added.id}:${start.source.slice(2)}`,join_id:existing}];});}else{const source=connectionEdge(start),target=layout.transitionJoins?.[scene.scene_id]?.joins[existing],placement=target?outputPlacement(snapshot,{x:target.position.x+8,y:target.position.y+8}):undefined;if(source)apply(()=>[{kind:'studio.connect_join',source_edge:source,join_id:existing}],undefined,placement?l=>{const next=preserveEndpoint(l,source,placement,true),j=next.transitionJoins?.[scene.scene_id]?.joins[existing];if(j)j.anchoredEdges=[...new Set([...(j.anchoredEdges??[]),source])];return next;}:undefined);}return;}const source=connectionEdge(start);if(!source)return;
+      onConnectEnd={(event,state)=>{const start=joinStart.current,snapshot=junctionOutputSnapshot.current;joinStart.current=null;junctionOutputSnapshot.current=null;setMergeTarget(null);if(state.isValid||!start||!wire.allowed())return;
+        const drop=flow.screenToFlowPosition(pointerClient(event)),tolerance=12/flow.getZoom();
+        const borderTargets=nodes.filter(n=>n.type==='state'&&!hiddenNodes.has(n.id)).flatMap(n=>{
+          const box=bounds(n.id),routes=(n.data.routes??[]) as CardRoute[],exits=routes.map(r=>outputPoint(r.id,routes,box)),port=freeEntryPort(drop,box,exits),point=portPoint(port,box),distance=Math.hypot(drop.x-point.x,drop.y-point.y);
+          const allowed=start.source.startsWith('b:')?!!scene.machine_logic.machines.find(m=>m.machine_id===scene.machine_logic.routes.find(r=>r.route_id===start.source.slice(2))?.machine_ref)?.states.includes(n.id.slice(2)):canConnectState(scene,start.source,start.sourceHandle.replace(/^junction-output:/,''),n.id);
+          return allowed&&distance<=tolerance&&(!reconnectTarget.current||reconnectTarget.current===n.id)?[{node:n,port,point,distance}]:[];
+        }).sort((a,b)=>a.distance-b.distance);
+        if(borderTargets.length){const hit=borderTargets[0],placement=outputPlacement(snapshot,hit.point);connect({...start,target:hit.node.id,targetHandle:hit.port},placement&&snapshot?l=>preserveEndpoint(l,snapshot.edgeId,placement,false):undefined);return;}
+        const existing=junctionAt(pointerClient(event));if(existing){if(start.sourceHandle.startsWith('junction-output:')&&existing===start.source.slice(2))return;if(start.sourceHandle.startsWith('draft:')){apply(s=>{const [,input,event]=start.sourceHandle.split(':'),added=createTrigger(s,start.source.slice(2),input,event);return [...added.commands,{kind:'studio.connect_join',source_edge:`route:${added.id}:${start.source.slice(2)}`,join_id:existing}];});}else{const source=connectionEdge(start),target=layout.transitionJoins?.[scene.scene_id]?.joins[existing],placement=target?outputPlacement(snapshot,{x:target.position.x+8,y:target.position.y+8}):undefined;if(source)apply(()=>[{kind:'studio.connect_join',source_edge:source,join_id:existing}],undefined,placement?l=>{const next=preserveEndpoint(l,source,placement,true),j=next.transitionJoins?.[scene.scene_id]?.joins[existing];if(j)j.anchoredEdges=[...new Set([...(j.anchoredEdges??[]),source])];return next;}:undefined);}return;}const source=connectionEdge(start);if(!source)return;
         if(start.sourceHandle.startsWith('draft:')){const hit=canvasRoot.current?nearestActionPath(canvasRoot.current,pointerClient(event),22,undefined,id=>stateTransition(scene,id)?.kind==='ending'):null;if(hit){const target=edges.find(e=>e.id===hit.edgeId),count=(target?.data?.actions as unknown[]|undefined)?.length??0,at=actionFractions(layout.scenes[scene.scene_id]?.actionPositions?.[hit.edgeId],count).filter(f=>f<hit.fraction).length;apply(s=>{const [,input,event]=start.sourceHandle.split(':'),added=createTrigger(s,start.source.slice(2),input,event);return [...added.commands,joinTransitionCommand(`route:${added.id}:${start.source.slice(2)}`,hit.edgeId,at,flow.screenToFlowPosition(hit.client))];});}return;}
         const hit=joinHit(source,pointerClient(event));setJoinPreview(null);if(hit)joinEdges(source,hit,outputPlacement(snapshot,flow.screenToFlowPosition(hit.client)));}}
       isValidConnection={(c) =>
@@ -1655,7 +1693,7 @@ export function LogicCanvas({
         !!c.target &&
         (!reconnectTarget.current || c.target === reconnectTarget.current) &&
         (layout.transitionJoins?.[scene.scene_id]?.joins[c.target.slice(2)] ? !!scene.machine_logic.routes.find(r=>r.route_id===connectionEdge({source:c.source!,sourceHandle:c.sourceHandle??''})?.split(':')[1]&&r.machine_ref===layout.transitionJoins![scene.scene_id].joins[c.target!.slice(2)].route.machine_ref) : c.target.startsWith('x:') ? (!!sceneExits(scene).find(e=>e.scene_exit_id===c.target!.slice(2))||!!layout.goToDrafts?.[scene.scene_id]?.[c.target!.slice(2)])&&((c.source.startsWith('s:')&&!c.source.startsWith('s:behavior.')&&!c.sourceHandle?.startsWith('behavior.'))||(c.source.startsWith('f:')&&!c.source.startsWith('f:behavior.')&&['out','blocked'].includes(c.sourceHandle??''))) : c.target.startsWith("s:")
-          ? isStatePort(c.targetHandle) &&
+          ? (isStatePort(c.targetHandle)||!!c.targetHandle?.startsWith('entry-border:')) &&
             (c.source.startsWith("b:") ? !!scene.machine_logic.machines.find(m=>m.machine_id===scene.machine_logic.routes.find(r=>r.route_id===c.source.slice(2))?.machine_ref)?.states.includes(c.target.slice(2)) : canConnectState(scene, c.source, c.sourceHandle?.replace(/^junction-output:/,''), c.target))
           : c.target.startsWith("f:") &&
             c.source.startsWith("s:") &&
@@ -1670,7 +1708,8 @@ export function LogicCanvas({
         reconnectTarget.current = null;
       }}
       edgesReconnectable={editable}
-      onReconnect={(edge, connection) => {
+      onReconnect={(edge, rawConnection) => {
+        const connection=resolveBorderConnection(rawConnection);
         if (
           connection.target === edge.target &&
           isStatePort(connection.targetHandle)

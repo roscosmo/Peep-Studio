@@ -61,11 +61,12 @@ export const statePorts = [
     y: -9,
   },
 ] as const;
-export type StatePort = (typeof statePorts)[number]["id"];
+export type StatePort = (typeof statePorts)[number]["id"] | `entry-free-${number}:${Side}`;
 export const isStatePort = (id: unknown): id is StatePort =>
-  statePorts.some((p) => p.id === id);
+  statePorts.some((p) => p.id === id) || typeof id==='string'&&/^entry-free-(0|[1-9][0-9]{0,3}|10000):(top|bottom|left|right)$/.test(id);
 export type Bounds = Point & { width: number; height: number };
 export function portPoint(id: StatePort, box: Bounds): Point {
+  if(id.startsWith('entry-free-')){const [value,side]=id.slice(11).split(':'),t=Number(value)/10000;return {x:box.x+(side==='left'?0:side==='right'?box.width:t*box.width),y:box.y+(side==='top'?0:side==='bottom'?box.height:t*box.height)};}
   const p = statePorts.find((p) => p.id === id)!;
   return {
     x: box.x + (p.corner.includes("right") ? box.width : 0) + p.x,
@@ -170,12 +171,10 @@ export function outputPoint(
   const socketY=hasDiagonals&&c.y<0&&c.source==='JOY_UP'?-126:c.y;
   const socketX=hasDiagonals&&c.source==='JOY_RIGHT'?144:c.socketX??c.x;
     const y = socketY < 0 ? box.height + socketY : socketY;
-  // A gesture always owns the same slot, even when it is the only visible one.
-  const index=Math.max(0,gestureOrder.indexOf(r?.event??'press'));
-  const offset=[0,-1,1,-2,2][index]*(c.source.startsWith("JOY_")?6:12);
+  // Each physical input has a stable exit, independent of its visible gesture.
   return {
-    x: box.x + (c.side === "left" ? 0 : c.side === "right" ? box.width : socketX+offset),
-    y: box.y + (c.side === "top" ? 0 : c.side === "bottom" ? box.height : y+offset),
+    x: box.x + (c.side === "left" ? 0 : c.side === "right" ? box.width : socketX),
+    y: box.y + (c.side === "top" ? 0 : c.side === "bottom" ? box.height : y),
     side: c.side,
   };
 }
@@ -321,4 +320,22 @@ export function controlWidth(source: string): number {
     : source === "BUTTON_L" || source === "BUTTON_R"
       ? 40
       : 30;
+}
+
+export function freeEntryPort(point:Point,box:Bounds,exits:Point[]=[]):StatePort{
+ const candidates: {port:StatePort;distance:number}[]=[];
+ for(const side of ['top','right','bottom','left'] as Side[]){
+  const horizontal=side==='top'||side==='bottom',length=horizontal?box.width:box.height,wanted=horizontal?point.x-box.x:point.y-box.y;
+  for(let offset=12;offset<=length-12;offset+=2){
+   const port=`entry-free-${Math.round(offset/length*10000)}:${side}` as StatePort,p=portPoint(port,box);
+   if(exits.some(e=>Math.hypot(e.x-p.x,e.y-p.y)<18))continue;
+   candidates.push({port,distance:(p.x-point.x)**2+(p.y-point.y)**2});
+  }
+ }
+ return candidates.sort((a,b)=>a.distance-b.distance)[0]?.port??nearestPort(point,box);
+}
+export function entrySocket(port:string,box:Bounds){
+ if(port.startsWith('entry-free-'))return {center:portPoint(port as StatePort,box),width:16,height:16,rotation:0};
+ const top=port.startsWith('entry-top'),left=port.includes('-left:');
+ return {center:{x:box.x+(left?8:box.width-8),y:box.y+(top?9:box.height-9)},width:20,height:29,rotation:(top===left?30:-30)*Math.PI/180};
 }

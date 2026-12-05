@@ -214,3 +214,58 @@
 .peep-state .peep-output.gesture-socket{width:10px!important;height:10px!important}
 .peep-state .peep-output.gesture-socket::before{display:none}
 .peep-state .peep-gesture-exit{z-index:9}
+
+.peep-state .peep-gesture-exit:is(.side-right,.side-left,.side-top,.side-bottom) {width:16.8px;height:16.8px;padding:0;background:transparent;border:0;transform:translate(-50%,-50%);border-radius:4px;}
+.peep-gesture-exit img {display:block;width:100%;height:100%;object-fit:contain;pointer-events:none;}
+.peep-state .peep-gesture-exit.chosen {outline:2px solid var(--accent,#34775a);}
+
+.peep-input-artwork {display:block;width:100%;height:100%;object-fit:contain;pointer-events:none;user-select:none;}
+.peep-state .peep-input:not(.authored) .peep-input-artwork {opacity:.5;}
+
+.peep-state .peep-input[data-input-unavailable=true] .peep-input-artwork {filter:grayscale(1);opacity:.4;}
+
+.peep-state .peep-input {overflow:visible;}
+.peep-input-artwork {transform:scale(1.3);transform-origin:center;}
+.peep-state .peep-gesture-exit[data-input-unused=true] .peep-gesture-artwork {opacity:.5;}
+.peep-state .peep-gesture-exit[data-input-unavailable=true] .peep-gesture-artwork {filter:grayscale(1);opacity:.4;}
+
+.peep-state .free-state-entry {width:16px!important;height:16px!important;border-radius:50%;background:#38b957!important;border:2px solid #284d35!important;opacity:1!important;}
+
+.peep-state .state-entry-zone.connected {pointer-events:auto;z-index:10;cursor:grab;touch-action:none;}
+.state-free-entry-grip {position:absolute;width:16px;height:16px;transform:translate(-50%,-50%);border-radius:50%;background:#40c057;border:1.5px solid #2c312e;z-index:10;cursor:grab;touch-action:none;}
+
+
+.peep-state .state-border-cursor {width:16px;height:16px;min-width:0;min-height:0;border-radius:50%;border:2px solid #236735;background:#9be8ac;z-index:12;transform:translate(-50%,-50%);}
+
+.peep-state .peep-entry {cursor:grab;}
+.peep-state .free-state-entry {min-width:16px;min-height:16px;}
+
+/* Shoulder artwork is 30% larger than the other enlarged input icons. */
+.peep-input:is([data-input-source="BUTTON_L"],[data-input-source="BUTTON_R"]) .peep-input-artwork {transform:scale(1.69);}
+
+/* An opaque artwork-shaped underlay hides stems even when the icon is dimmed. */
+.peep-state {--state-card-background:#e9ecef;}
+.peep-state.runtime-active {--state-card-background:#b9e8c4;}
+[data-theme="dark"] .peep-state {--state-card-background:#28332d;}
+[data-theme="dark"] .peep-state.runtime-active {--state-card-background:#245c38;}
+.peep-input-mask {position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain;pointer-events:none;transform:scale(1.3);transform-origin:center;}
+.peep-input-artwork {position:relative;}
+.peep-input:is([data-input-source="BUTTON_L"],[data-input-source="BUTTON_R"]) .peep-input-mask {transform:scale(1.69);}
+
+.peep-gesture-mask {position:absolute;inset:0;}
+.peep-gesture-artwork {position:relative;}
+/* Input, gesture and socket share one selected response treatment. */
+.peep-state .peep-input.chosen,
+.peep-state .peep-gesture-exit.chosen {outline:none;}
+.peep-state .peep-input.chosen .peep-input-artwork {filter:drop-shadow(0 0 1px #2685c0) drop-shadow(0 0 2px #2685c0);}
+.peep-stems path.chosen {stroke:#2685c0;stroke-width:2.5;}
+.peep-state .peep-output.chosen {outline:2.8px solid #2685c0;outline-offset:4px;}
+
+/* Artwork controls must not acquire the global rectangular button hover fill. */
+.peep-state .peep-input:hover:not(:disabled),
+.peep-state .peep-gesture-exit:hover:not(:disabled),
+[data-theme="dark"] .peep-state .peep-input:hover:not(:disabled),
+[data-theme="dark"] .peep-state .peep-gesture-exit:hover:not(:disabled) {background:transparent;border-color:transparent;}
+.peep-stems path.chosen {stroke-dasharray:8 5;}
+
+.peep-stems path.peep-stem-hit {stroke:transparent;stroke-width:12;pointer-events:stroke;cursor:pointer;}

@@ -2600,3 +2600,14 @@ html body .junction-direction:hover {box-shadow:0 0 0 2px #2685c0;}
 .studio-tooltip {position:fixed;z-index:2147483647;pointer-events:none;max-width:min(300px,calc(100vw - 16px));padding:7px 10px;border:1px solid #82978b;border-radius:6px;background:#f8faf9;color:#17251e;box-shadow:0 3px 12px #0003;font:12px/1.4 system-ui,sans-serif;overflow-wrap:anywhere;}
 .studio-tooltip[hidden] {display:none;}
 [data-theme="dark"] .studio-tooltip {background:#26352d;color:#f1f6f2;border-color:#718779;}
+
+.context-delete-label {display:inline-flex;align-items:center;gap:8px;text-align:left;}
+.context-delete-label>img {width:28px;height:28px;object-fit:contain;flex:none;}
+.context-delete-label>span {min-width:0;}
+
+.transition-actions ol {list-style:none;padding:0;display:grid;gap:8px}
+.transition-actions li {display:flex;align-items:center;gap:8px}
+.transition-actions li > img {width:28px;height:28px;object-fit:contain}
+.transition-actions li > span {flex:1;min-width:0;overflow-wrap:anywhere}
+.transition-actions button {padding:5px;flex:none}
+.transition-actions button img {display:block;width:32px;height:32px;object-fit:contain}

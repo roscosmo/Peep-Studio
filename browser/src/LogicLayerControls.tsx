@@ -1,3 +1,4 @@
+import {DeleteLabel} from './DeleteLabel';
 import {WorkspaceControl,ToolIcon} from './WorkspaceControls';
 import { useEffect, useRef, useState } from 'react';
 import { Plus, Trash2, X } from 'lucide-react';
@@ -51,7 +52,7 @@ export function LogicLayerControls({ value, active, busy, select, change, follow
         }} />
       <button disabled={busy || active === 'base'} title={`Move this layer's logic to ${value.layers.find(l => l.id === 'base')?.name}`} onClick={() => {
         change(removeLogicLayer(value, active)); select('base');
-      }}><Trash2 size={14} />Remove layer</button>
+      }}><Trash2 size={14} /><DeleteLabel icon="layers">Remove layer</DeleteLabel></button>
       <button className="logic-layer-icon" aria-label="Close layer settings" onClick={() => setEditing(false)}><X size={16} /></button>
     </div>}
   </nav></WorkspaceControl>;

@@ -4,7 +4,7 @@ import {joystickSectorClip,joystickDirectionAtPoint} from './joystickArtwork';
 import {toolIcon} from './WorkspaceControls';
 import {eightWay} from './inputPolicy';
 import { useEffect, useRef, useState } from "react";
-import { Play, Pause, Square, StepForward, SkipForward, CirclePause, ExternalLink, PanelTop } from "lucide-react";
+
 import type { Preview } from "./preview";
 import { fromBase64 } from "./runtime";
 import "./EmulatorDock.css";
@@ -112,6 +112,7 @@ function Frame({ preview,document:doc,readImage }: Pick<Props,'preview'|'documen
 
 /** Presentation only. The page-owned PreviewHost keeps running when this hides. */
 export function EmulatorDock(props: Props) {
+  const [showDebug,setShowDebug]=useState(false);
   const [panel,setPanel]=useState(readPanel);
   const drag=useRef<{x:number;y:number;panel:Panel;edge:string}|null>(null);
   useEffect(()=>{try{localStorage.setItem(panelKey,JSON.stringify(panel));}catch{}},[panel]);
@@ -211,16 +212,20 @@ export function EmulatorDock(props: Props) {
     >
       <header className="device-panel-header" onPointerDown={e=>{if(!(e.target as HTMLElement).closest('button'))begin(e,'move');}} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>
         <div className="device-header-playback">
-          <button title={playLabel} aria-label={playLabel} disabled={props.busy||!props.canRun} onClick={active?props.pause:props.run}>{active?<Pause size={16}/>:<Play size={16}/>}</button>
-          <button title="Run until the next input or timer trigger" aria-label="Pause next" aria-pressed={props.pauseNextArmed} disabled={props.busy||!props.preview||!!pending||props.pauseNextArmed} onClick={props.pauseNext}><CirclePause size={16}/></button>
-          <button title="Stop" aria-label="Stop" disabled={props.busy||(!props.running&&!paused)} onClick={props.stop}><Square size={16}/></button>
+          <button title={playLabel} aria-label={playLabel} disabled={props.busy||!props.canRun} onClick={active?props.pause:props.run}>{<img src={toolIcon(active?"emulator_pause":"emulator_play")} alt=""/>}</button>
+
+          <button title="Stop" aria-label="Stop" disabled={props.busy||(!props.running&&!paused)} onClick={props.stop}><img src={toolIcon("emulator_stop")} alt=""/></button>
         </div>
-        {props.debugStep&&<>
-          <button title={pending?'Step one logic operation':props.preview?'No pending logic to step':'Pause at Scene entry'} aria-label="Logic step" disabled={props.busy||props.running||!props.canRun||(!!props.preview&&!pending)} onClick={()=>props.debugStep?.('logic')}><StepForward size={16}/></button>
-          <button title="Step to the next State boundary" aria-label="State step" disabled={props.busy||props.running||!pending} onClick={()=>props.debugStep?.('state')}><SkipForward size={16}/></button>
-        </>}
+        <button title="Debug controls" aria-label="Debug controls" aria-expanded={showDebug} aria-pressed={showDebug} onClick={()=>setShowDebug(v=>!v)}><img src={toolIcon("debug")} alt=""/></button>
         <span className="device-header-drag" role="status" title={props.pauseNextArmed?'Running until next trigger':props.running?'Playing':paused?'Paused · time frozen':'Stopped'}>{props.pauseNextArmed?'Armed':props.running?'Playing':paused?'Paused':'Stopped'}</span>
-        <button title={panel.floating?'Dock emulator':'Float emulator'} aria-label={panel.floating?'Dock emulator':'Float emulator'} onClick={()=>setPanel(p=>constrain({...p,floating:!p.floating}))}>{panel.floating?<PanelTop size={16}/>:<ExternalLink size={16}/>}</button>
+        <div className="device-header-window-controls">
+        <button title={panel.floating?'Dock emulator':'Float emulator'} aria-label={panel.floating?'Dock emulator':'Float emulator'} onClick={()=>setPanel(p=>constrain({...p,floating:!p.floating}))}><img src={toolIcon(panel.floating?'emulator_redock':'emulator_undock')} alt=""/></button>
+        <button title="Close emulator" aria-label="Close emulator" onClick={props.hide}><img src={toolIcon("emulator_close")} alt=""/></button>
+        </div>
+        {showDebug&&<div className="device-header-debug">          <button title="Run until the next input or timer trigger" aria-label="Pause next" aria-pressed={props.pauseNextArmed} disabled={props.busy||!props.preview||!!pending||props.pauseNextArmed} onClick={props.pauseNext}><img src={toolIcon("emulator_pause_next_trigger")} alt=""/></button>
+          <button title={pending?'Step one logic operation':props.preview?'No pending logic to step':'Pause at Scene entry'} aria-label="Logic step" disabled={!props.debugStep||props.busy||props.running||!props.canRun||(!!props.preview&&!pending)} onClick={()=>props.debugStep?.('logic')}><img src={toolIcon("emulator_step_logic")} alt=""/></button>
+          <button title="Step to the next State boundary" aria-label="State step" disabled={!props.debugStep||props.busy||props.running||!pending} onClick={()=>props.debugStep?.('state')}><img src={toolIcon("emulator_step_state")} alt=""/></button>
+        </div>}
       </header>
       {panel.floating&&['n','s','e','w','ne','nw','se','sw'].map(edge=><div key={edge} className={`device-resize device-resize-${edge}`} onPointerDown={e=>begin(e,edge)} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}/>)}
       <div className="device-panel-content">

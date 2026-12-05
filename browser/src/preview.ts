@@ -1,3 +1,4 @@
+import {behaviors} from './behaviorAuthoring';
 import {adaptMovementDebug} from './debugMovementAdapter';
 import {joystickSample} from './inputPolicy';
 import { BrowserRuntime, PublicError, fromBase64 } from "./runtime";
@@ -204,6 +205,21 @@ export class PreviewHost {
     return this.snapshot;
   }
   private async settleDebug(){
+    // Empty action nodes are connection plumbing, not authored operations.
+    const evidence=[...(this.snapshot?.debugger?.executed??[])];
+    const visited=new Set<string>();
+    while(this.debugDocument&&this.snapshot?.debugger?.next){
+      const debug=this.snapshot.debugger,next=debug.next!;
+      if(next.kind!=='actions'||debug.reason==='breakpoint')break;
+      const scene=this.debugDocument.document.scenes.find(s=>s.scene_id===next.scene_id);
+      const graph=scene&&(next.behavior_id?behaviors(scene).behaviors.find(b=>b.behavior_id===next.behavior_id)?.machine_logic:scene.machine_logic);
+      const node=graph?.routes.find(r=>r.route_id===next.route_id)?.response?.nodes.find(n=>n.node_id===next.node_id);
+      if(node?.kind!=='actions'||!Array.isArray(node.actions)||node.actions.length||!node.next)break;
+      const key=JSON.stringify(next);if(visited.has(key))break;visited.add(key);
+      await this.raw('project.preview_debug',{command:'step',mode:'logic',debug_revision:debug.debug_revision});
+      evidence.push(...(this.snapshot?.debugger?.executed??[]));
+    }
+    if(visited.size&&this.snapshot?.debugger)this.snapshot.debugger={...this.snapshot.debugger,executed:evidence};
     const snapshot=this.snapshot!;
     if(snapshot.debugger?.host_audio_stop_required || snapshot.scope_audio?.pending_stop){
       await this.stopAudio(snapshot.scope_audio?.pending_stop?.scopes);

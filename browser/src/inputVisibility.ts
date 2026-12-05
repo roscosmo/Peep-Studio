@@ -13,17 +13,25 @@ export function stateInputRoutes(scene:Scene,layout:Layout,state:string,routes:C
  }
  return result;
 }
-export function inputLayers(scene:Scene,layout:Layout,state:string,key:string):string[]{
+function assignedInputLayers(scene:Scene,layout:Layout,state:string,key:string):string[]{
  const saved=layersFor(layout,scene.scene_id).inputs?.[state]?.[key];if(saved)return saved;
  const [source,event]=key.split(':');
  const routes=stateInputRoutes(scene,layout,state,cardRoutes(scene,state)).filter(r=>r.source===source&&(r.event??'press')===event);
  return [...new Set(routes.map(r=>r.id.startsWith('draft:')?controlLayer(layout,scene.scene_id,state,r.id):routeLayer(layout,scene.scene_id,r.id)))];
 }
+// Resolve older overlapping visibility without altering source or saved wiring.
+export function inputLayers(scene:Scene,layout:Layout,state:string,key:string):string[]{
+ const source=key.split(':')[0],order=['press','release','short_press','hold','repeat'];
+ const own=assignedInputLayers(scene,layout,state,key),event=key.split(':')[1];
+ return own.filter(layer=>!order.slice(0,order.indexOf(event)).some(other=>assignedInputLayers(scene,layout,state,source+':'+other).includes(layer)));
+}
 export function toggleInputLayer(scene:Scene,layout:Layout,state:string,key:string,layer:string,exclusive=false):Layout{
  const value=layersFor(layout,scene.scene_id),before=inputLayers(scene,layout,state,key);
  const initial=Object.fromEntries(inputSources(scene).flatMap(source=>inputEvents(scene,source).map(event=>{const key=source+':'+event;return [key,inputLayers(scene,layout,state,key)];})));
  const visible=exclusive?[layer]:before.includes(layer)?before.filter(id=>id!==layer):[...before,layer];
- return {...layout,logicLayers:{...layout.logicLayers,[scene.scene_id]:{...value,inputs:{...value.inputs,[state]:{...initial,...value.inputs?.[state],[key]:visible}}}}};
+ const inputs={...initial,...value.inputs?.[state],[key]:visible};
+ if(visible.includes(layer))for(const other of Object.keys(inputs))if(other!==key&&other.split(':')[0]===key.split(':')[0])inputs[other]=inputs[other].filter(id=>id!==layer);
+ return {...layout,logicLayers:{...layout.logicLayers,[scene.scene_id]:{...value,inputs:{...value.inputs,[state]:inputs}}}};
 }
 export function inputRouteVisible(scene:Scene,layout:Layout,state:string,id:string,layer:string){
  if(id.startsWith('draft:'))return inputLayers(scene,layout,state,id.slice(6)).includes(layer);
