@@ -1,7 +1,7 @@
 import {isOrdinaryFlow} from './ordinaryFlows';
 import {reachableFlowNodes} from './flowWorkspace';
 import type {Command,DocumentResult,FlowDefinition,Scene} from './model';
-import {targetActionAllowed,behaviorPresentationAllowed} from './targetCapabilities';
+import {availableActions} from './authoringAvailability';
 import {nextId} from './model';
 import {mapBinding} from './mapAuthoring';
 import {behaviors,behaviorSelection} from './behaviorAuthoring';
@@ -15,26 +15,10 @@ type EditorData={actionDrafts?:Record<string,FlowAction[]>;actionBindings?:Recor
 export const actionData=(d:FlowDefinition)=>(d.layout??{}) as EditorData;
 export function flowBehavior(s:Scene,d:FlowDefinition){return behaviors(s).behaviors.find(b=>b.machine_logic.flowcharts?.some(f=>f.flowchart_id===d.flowchart_id))??behaviorSelection(s,uses(s,d.flowchart_id)[0]?.route.route_id??'')?.behavior;}
 export const flowRoute=(s:Scene,d:FlowDefinition)=>uses(s,d.flowchart_id)[0]?.route??s.machine_logic.routes.find(r=>behaviorSelection(s,r.route_id)?.behavior.behavior_id===flowBehavior(s,d)?.behavior_id&&!!behaviorSelection(s,r.route_id));
-export const actionCatalog=[
- ['send_input','Send event to found object','both'],['send_event','Send event','both'],['emit_output','Send behaviour output','behavior'],
- ['set_variable','Change variable','scene'],['property.set','Set property','behavior'],['property.add','Add to property','behavior'],
- ['facing.set','Set Facing','both'],['destination.move','Move to checked cell','both'],
- ['play_sfx','Play SFX','both'],['object.play_effect','Shake / Invert','both'],['object.play_clip','Play one-shot animation','both'],['object.cancel_clip','Cancel one-shot animation','both'],
- ['object.set_position','Set position','scene'],['object.move_by','Move by','scene'],['object.set_visibility','Show / hide object','both'],
- ['object.set_frame','Set object artwork','both'],['object.clear_frame','Restore object artwork','both'],['object.set_inversion','Set inversion','both'],
- ['object.select_visual','Select base artwork / animation','both'],
- ['scene.set_inversion','Set Scene inversion','scene'],['presentation.start','Play object attack','scene'],['projectile.launch','Launch projectile','scene'],
- ['start_timer','Start timer','scene'],['restart_timer','Restart timer','scene'],['cancel_timer','Cancel timer','scene'],
- ['world.set','Set world position','scene'],['world.add','Add to world position','scene'],['world.copy','Copy world position','scene'],
- ['world.subtract','Subtract world position','scene'],['world.min','Limit world position maximum','scene'],['world.max','Limit world position minimum','scene'],
- ['camera.follow','Camera follow','scene'],['camera.look_at','Camera position','scene'],
- ['visibility.world','Show / hide world','scene'],['visibility.layer','Show / hide map layer','scene'],['visibility.group','Show / hide visual group','scene'],
- ['interact_ahead','Interact ahead','scene'],['request_render','Redraw','scene'],
-] as const;
+export {actionCatalog} from './authoringAvailability';
 export const flowExecutionContext=(s:Scene,d:FlowDefinition)=>isOrdinaryFlow(d)?(flowBehavior(s,d)?'shared_behavior':'ordinary_response'):'typed_callable_flow';
 export const availableFlowActions=(s:Scene,d:FlowDefinition,context?:string)=>{
- const behavior=context==='shared_behavior'||!!flowBehavior(s,d),execution=context??flowExecutionContext(s,d);
- return actionCatalog.filter(x=>(x[2]==='both'||x[2]===(behavior?'behavior':'scene'))&&targetActionAllowed(x[0],execution)&&(!behavior||!x[0].startsWith('object.')||behaviorPresentationAllowed(x[0],execution==='typed_callable_flow')));
+ return availableActions(s,context??flowExecutionContext(s,d),'flow',!!flowBehavior(s,d));
 };
 export function newFlowAction(kind:string):FlowAction{
  const base:Record<string,object>={set_variable:{operation:'assign',value:0},'property.set':{value:0},'property.add':{value:1},'facing.set':{direction:'right'},'object.move_by':{dx:0,dy:0},'object.set_position':{x:0,y:0},'object.set_visibility':{visible:true},'object.set_inversion':{mode:'inverted'},'scene.set_inversion':{mode:'inverted'},'object.play_effect':{effect:'shake',duration_ms:250,step_ms:50,amplitude:2},'object.play_clip':{end_policy:'restore'},'camera.follow':{offset:{x:0,y:0}},'camera.look_at':{position:{x:0,y:0}},'visibility.world':{visible:true},'visibility.layer':{visible:true},'visibility.group':{visible:true},'send_event':{},'send_input':{target_ref:'unconfigured',event_ref:'unconfigured',arguments:{}}};

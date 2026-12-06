@@ -37,3 +37,23 @@ test('Facing failures identify the same authored actor and numeric route paths r
  const {doc,workspaces,issue}=fixture();const context=diagnosticContext(doc,{...issue,path:issue.path.replace('routes[r]','routes[0]'),message:'Facing must be a named facing reference owned by the queried actor'},workspaces);
  assert.equal(context.subject?.property,'Facing');assert.equal(context.subject?.id,'drone');assert.ok(context.guidance?.includes('controller'));
 });
+
+test('checked result problems use the editor definition name and navigate to the placement, not its trigger',()=>{
+ const {doc,scene}=fixture();
+ scene.machine_logic.routes[0].response.nodes=[{node_id:'call',kind:'call',flowchart_ref:'placed_check'}];
+ scene.machine_logic.flowchart_links=[{flowchart_id:'placed_check',definition_ref:'shared_check'}];
+ doc.document.project.flowchart_definitions=[{flowchart_id:'shared_check',display_name:'clear right?',parameters:[],outputs:[],nodes:[],root:''}];
+ const issue={code:'CHECKED_DESTINATION_BINDING',message:'Bind each returned value exactly once to a distinct caller identity',path:'scenes[factory].machine_logic.routes[0].response.nodes[0]'};
+ const before=JSON.stringify(doc),context=diagnosticContext(doc,issue);
+ assert.deepEqual(context.repair,{kind:'flow',id:'placed_check',label:'clear right?',sceneId:'factory',routeId:'r',nodeId:undefined});
+ assert.ok(context.summary?.includes('clear right?'));assert.ok(!context.guidance?.includes('caller identity'));
+ assert.ok(renderToStaticMarkup(<DiagnosticLinks context={context} open={()=>{}}/>).includes('Show clear right?'));
+ assert.equal(JSON.stringify(doc),before);
+ doc.document.project.flowchart_definitions[0].display_name='Can the drone move?';
+ assert.equal(diagnosticContext(doc,issue).repair?.label,'Can the drone move?');
+ scene.machine_logic.flowcharts=[{...doc.document.project.flowchart_definitions[0],flowchart_id:'placed_check',display_name:'Local check'}];
+ assert.equal(diagnosticContext(doc,issue).repair?.label,'Local check');
+ scene.machine_logic.flowcharts=[];doc.document.project.flowchart_definitions=[];
+ const unresolved=diagnosticContext(doc,issue);assert.equal(unresolved.repair,undefined);assert.ok(unresolved.guidance?.includes('could not identify'));
+ assert.equal(diagnosticContext(doc,{...issue,message:'Different binding error'}).summary,undefined);
+});

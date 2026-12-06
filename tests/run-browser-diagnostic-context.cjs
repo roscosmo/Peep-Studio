@@ -1,2 +1,8 @@
-const path=require('node:path'),{spawnSync}=require('node:child_process');
-(async()=>{const {build}=await import('vite');await build({configFile:false,root:path.resolve('.'),publicDir:false,logLevel:'error',define:{'import.meta.env.BASE_URL':JSON.stringify('/')},build:{outDir:'dist-test/diagnostic-context',emptyOutDir:true,lib:{entry:path.resolve('tests/browser-diagnostic-context.test.tsx'),formats:['cjs'],fileName:()=> 'test.cjs'},rollupOptions:{external:[/^node:/,/^react(?:\/|$)/,/^react-dom(?:\/|$)/]}}});const result=spawnSync(process.execPath,['--test','dist-test/diagnostic-context/test.cjs'],{stdio:'inherit',windowsHide:true});process.exitCode=result.status??1;})().catch(e=>{console.error(e);process.exitCode=1;});
+const {spawnSync}=require('node:child_process');
+(async()=>{
+ const {build}=await import('vite');
+ await build({configFile:false,publicDir:false,logLevel:'error',define:{'import.meta.env.BASE_URL':JSON.stringify('/')},build:{outDir:'dist-test/diagnostic-context',emptyOutDir:true,lib:{entry:'tests/browser-diagnostic-context.test.tsx',formats:['cjs'],fileName:()=> 'test.cjs'},rollupOptions:{external:[/^node:/,/^react(?:\/|$)/,/^react-dom(?:\/|$)/]}}});
+ const result=spawnSync(process.execPath,['--test','dist-test/diagnostic-context/test.cjs'],{stdio:'inherit',windowsHide:true});
+ if(result.error)throw result.error;
+ process.exitCode=result.status??1;
+})().catch(error=>{console.error(error);process.exitCode=1;});

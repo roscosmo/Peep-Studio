@@ -169,12 +169,19 @@ function automaticCandidates(
   const from=direction[request.sourceSide],to=direction[request.targetSide];
   const a={x:source.x+from.x*48,y:source.y+from.y*48},b={x:target.x+to.x*48,y:target.y+to.y*48};
   const candidates:StateTransitionRoute[]=[buildStateTransitionRoute({sourceX:source.x,sourceY:source.y,targetX:target.x,targetY:target.y,sourceSide:request.sourceSide,targetSide:request.targetSide})];
+  // Simplifying an automatic candidate can erase an outward lead. Never choose
+  // that shorter route if it makes a socket face backwards into its own node.
+  const validCandidates=()=>candidates.filter(candidate=>{
+    const ps=candidate.controlPoints,first=ps[1],last=ps.at(-2);if(!first||!last)return false;
+    const forward=(p:EditorNodePosition,start:EditorNodePosition,v:EditorNodePosition)=>{const dx=p.x-start.x,dy=p.y-start.y;return dx*v.x+dy*v.y>.01&&Math.abs(dx*v.y-dy*v.x)<.01;};
+    return forward(first,source,from)&&forward(last,target,to);
+  });
   const add=(points:EditorNodePosition[])=>candidates.push(buildOrthogonalTransitionRoute([source,a,...points,b,target],request.targetSide));
   add([{x:a.x,y:b.y}]);add([{x:b.x,y:a.y}]);
   for(const x of uniqueRounded([a.x,b.x,...obstacles.flatMap(o=>[o.x-42,o.x+o.width+42])]))add([{x,y:a.y},{x,y:b.y}]);
   for(const y of uniqueRounded([a.y,b.y,...obstacles.flatMap(o=>[o.y-42,o.y+o.height+42])]))add([{x:a.x,y},{x:b.x,y}]);
   if (request.sourceSide !== "right" || request.targetSide !== "left") {
-    return candidates;
+    return validCandidates();
   }
 
   const forwardGap = target.x - source.x;
@@ -254,7 +261,7 @@ function automaticCandidates(
     ], request.targetSide));
   });
 
-  return candidates;
+  return validCandidates();
 }
 
 export function planSceneFlowRoutes(

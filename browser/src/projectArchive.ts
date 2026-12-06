@@ -179,3 +179,23 @@ export async function openArchive(
     layout,
   };
 }
+
+/** Preview-only archive projection. Never used by the authored Save path. */
+export function replaceArchiveFiles(archive:Uint8Array,files:Record<string,unknown>):Uint8Array {
+ const dir=directory(archive),parts=[archive.subarray(0,dir.start)],entries=dir.entries.filter(e=>{
+  const v=getView(e.bytes),name=new TextDecoder().decode(e.bytes.subarray(46,46+v.getUint16(28,true)));
+  return !Object.hasOwn(files,name);
+ }).map(e=>e.bytes);
+ let offset=dir.start;
+ for(const [name,value] of Object.entries(files)){
+  const filename=encode.encode(name),data=encode.encode(JSON.stringify(value)),crc=crc32(data);
+  const local=new Uint8Array(30+filename.length),lv=getView(local);
+  lv.setUint32(0,0x04034b50,true);lv.setUint16(4,20,true);lv.setUint16(6,0x800,true);lv.setUint16(12,33,true);
+  lv.setUint32(14,crc,true);lv.setUint32(18,data.length,true);lv.setUint32(22,data.length,true);lv.setUint16(26,filename.length,true);local.set(filename,30);
+  const central=new Uint8Array(46+filename.length),cv=getView(central);
+  cv.setUint32(0,0x02014b50,true);cv.setUint16(4,20,true);cv.setUint16(6,20,true);cv.setUint16(8,0x800,true);cv.setUint16(14,33,true);
+  cv.setUint32(16,crc,true);cv.setUint32(20,data.length,true);cv.setUint32(24,data.length,true);cv.setUint16(28,filename.length,true);cv.setUint32(42,offset,true);central.set(filename,46);
+  parts.push(local,data);entries.push(central);offset+=local.length+data.length;
+ }
+ return finish(join(parts),entries,archive.subarray(dir.end));
+}

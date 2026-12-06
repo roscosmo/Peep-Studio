@@ -8,7 +8,7 @@ import {sceneEditingView} from './sceneAuthoring';
 
 /** Editor source, not a package format or a second executor. Only attached
  * material is submitted to PeepOS, which remains the validator/executor. */
-export type LogicWorkspace={detachedSources?:Record<string,string[]>;ordinaryFlows?:OrdinaryFlows;flowNodes?:FlowNodeDrafts;states:State[];routes:Route[];inputs:Scene['input_actions'];managed:string[];flows?:FlowDefinition[];links?:NonNullable<Logic['flowchart_links']>;managedFlows?:string[];actions?:Record<string,import('./stagedActions').StagedAction>};
+export type LogicWorkspace={detachedMapLogic?:Logic;detachedMapBinding?:import('./mapAuthoring').MapBinding;detachedSources?:Record<string,string[]>;ordinaryFlows?:OrdinaryFlows;flowNodes?:FlowNodeDrafts;states:State[];routes:Route[];inputs:Scene['input_actions'];managed:string[];flows?:FlowDefinition[];links?:NonNullable<Logic['flowchart_links']>;managedFlows?:string[];actions?:Record<string,import('./stagedActions').StagedAction>};
 export const WORKSPACE_MACHINE='studio.workspace';
 export const emptyWorkspace=():LogicWorkspace=>({states:[],routes:[],inputs:[],managed:[]});
 const equal=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
@@ -17,10 +17,12 @@ export function readLogicWorkspace(value:unknown):LogicWorkspace{
  const w=value as LogicWorkspace;
  if(!w||typeof w!=='object'||!(['states','routes','inputs','managed'] as const).every(k=>Array.isArray(w[k])&&w[k].length<=4096)||JSON.stringify(w).length>2097152)throw Error('Invalid saved Logic workspace.');
  if(w.states.some(s=>!s||!id(s.state_id)||typeof s.display_name!=='string'||s.display_name.length>96||!Array.isArray(s.object_overrides))||w.routes.some(r=>!r||!id(r.route_id)||!id(r.machine_ref)||!id(r.event_ref)||!Array.isArray(r.from_states)||!r.from_states.every(id)||!r.response||typeof r.response.root!=='string'||!Array.isArray(r.response.nodes))||w.inputs.some(i=>!i||!id(i.action_id)||typeof i.logical_source!=='string')||!w.managed.every(id))throw Error('Invalid saved Logic workspace content.');
+ if(w.detachedMapBinding&&(!id(w.detachedMapBinding.asset_ref)||!Array.isArray(w.detachedMapBinding.occupancy)))throw Error('Invalid retained map binding.');
+ if(w.detachedMapLogic&&(!Array.isArray(w.detachedMapLogic.machines)||!Array.isArray(w.detachedMapLogic.routes)||w.detachedMapLogic.model!=='scene_machines_v1'))throw Error('Invalid retained map logic.');
  if(w.flows!==undefined&&(!Array.isArray(w.flows)||w.flows.length>4096||w.flows.some(f=>!f||!id(f.flowchart_id)||!Array.isArray(f.nodes)||!Array.isArray(f.parameters)||!Array.isArray(f.outputs)||typeof f.root!=='string')))throw Error('Invalid staged flowchart.');
  if(w.managedFlows!==undefined&&(!Array.isArray(w.managedFlows)||w.managedFlows.length>4096||!w.managedFlows.every(id)))throw Error('Invalid staged flowchart identities.');
  if(w.links!==undefined&&(!Array.isArray(w.links)||w.links.length>4096||w.links.some(l=>!l||!id(l.flowchart_id)||!id(l.definition_ref))))throw Error('Invalid staged flowchart links.');
- if(w.actions!==undefined&&(!w.actions||typeof w.actions!=='object'||Array.isArray(w.actions)||Object.keys(w.actions).length>4096||Object.entries(w.actions).some(([key,a])=>!id(key)||!a?.value||typeof a.value.kind!=='string'||(a.context!==undefined&&a.context!=='typed_callable_flow')||!a.position||![a.position.x,a.position.y].every(v=>Number.isFinite(v)&&Math.abs(v)<=100000))))throw Error('Invalid staged actions.');
+ if(w.actions!==undefined&&(!w.actions||typeof w.actions!=='object'||Array.isArray(w.actions)||Object.keys(w.actions).length>4096||Object.entries(w.actions).some(([key,a])=>!id(key)||!a?.value||typeof a.value.kind!=='string'||(a.context!==undefined&&a.context!=='typed_callable_flow')||(a.flowId!==undefined&&(typeof a.flowId!=='string'||!/^[a-z][a-z0-9_.-]{0,255}$/.test(a.flowId)||a.flowId==='__proto__'))||!a.position||![a.position.x,a.position.y].every(v=>Number.isFinite(v)&&Math.abs(v)<=100000))))throw Error('Invalid staged actions.');
  if(w.detachedSources!==undefined&&(!w.detachedSources||typeof w.detachedSources!=='object'||Array.isArray(w.detachedSources)||Object.entries(w.detachedSources).some(([key,rows])=>!id(key)||!Array.isArray(rows)||rows.length>4096||!rows.every(id))))throw Error('Invalid detached transition origins.');
  if(w.ordinaryFlows!==undefined&&(!w.ordinaryFlows||typeof w.ordinaryFlows!=='object'||Array.isArray(w.ordinaryFlows)||Object.values(w.ordinaryFlows).some(r=>!r?.definition||!id(r.definition.flowchart_id)||!Array.isArray(r.definition.nodes)||!Array.isArray(r.calls)||r.calls.some(c=>!id(c.route)||!c.call||!id(c.call.node_id)||!Array.isArray(c.nodes)||!c.nodes.every(id)||!Array.isArray(c.publishedNodes)||!Number.isInteger(c.index)||c.index<0||!Array.isArray(c.incoming)||c.incoming.some(e=>!id(e.node)||typeof e.port!=='string')))))throw Error('Invalid response-local flowchart metadata.');
  if(w.flowNodes!==undefined&&(!w.flowNodes||typeof w.flowNodes!=='object'||Array.isArray(w.flowNodes)||Object.entries(w.flowNodes).some(([key,d])=>(!/^[a-z][a-z0-9_.-]{0,255}$/.test(key)||key==='__proto__')||!d||!Array.isArray(d.nodes)||d.nodes.length>4096||d.nodes.some(n=>!id(n.node_id)||typeof n.kind!=='string')||!Array.isArray(d.managed)||!d.managed.every(id)||(d.parameters!==undefined&&(!Array.isArray(d.parameters)||d.parameters.length>4096||d.parameters.some(p=>!p||!id(p.parameter_id)||typeof p.type!=='string')))||(d.layout!==undefined&&(!d.layout||typeof d.layout!=='object'||Array.isArray(d.layout))))))throw Error('Invalid staged flow nodes.');
@@ -32,7 +34,7 @@ export function readLogicWorkspace(value:unknown):LogicWorkspace{
  return structuredClone(w);
 }
 export function workspaceScene(source:Scene,workspace?:LogicWorkspace,definitions:FlowDefinition[]=[]):Scene{
- const scene=structuredClone(sceneEditingView(source));scene.machine_logic=movementGraphView(scene.machine_logic,definitions);if(!workspace)return scene;
+ const scene=structuredClone(sceneEditingView(source));if(workspace?.detachedMapLogic)scene.machine_logic=structuredClone(workspace.detachedMapLogic);scene.machine_logic=movementGraphView(scene.machine_logic,definitions);if(!workspace)return scene;
  restoreOrdinaryFlows(scene.machine_logic,workspace.ordinaryFlows);
  const merge=<T,>(live:T[],draft:T[],key:(row:T)=>string)=>[...live,...draft.filter(d=>!live.some(s=>key(s)===key(d)))].map(row=>structuredClone(row));
  scene.states=merge(scene.states,workspace.states,s=>s.state_id);
@@ -94,9 +96,21 @@ export type WorkspaceEdit={projectedGraph?:Logic;commands:Command[];workspace:Lo
 /** Produce one atomic public transaction plus its matching saved editor state.
  * The caller publishes neither side if PeepOS rejects the transaction. */
 export function planWorkspaceEdit(source:Scene,workspace:LogicWorkspace|undefined,commands:Command[]):WorkspaceEdit{
+ if(workspace?.detachedMapLogic){
+  const full={...source,machine_logic:workspace.detachedMapLogic},prior={...workspace};delete prior.detachedMapLogic;
+  const normalized=commands.flatMap(c=>{
+   if(c.kind!=='scene.machine.remove')return [c];
+   const machine=full.machine_logic.machines.find(m=>m.machine_id===c.machine_id),removed=new Set(machine?.states??[]);
+   const graph={...full.machine_logic,machines:full.machine_logic.machines.filter(m=>m.machine_id!==c.machine_id),routes:full.machine_logic.routes.filter(r=>r.machine_ref!==c.machine_id)};
+   return [{kind:'scene.machines.set',scene_id:source.scene_id,machine_logic:graph},...[...removed].map(state_id=>({kind:'state.delete',scene_id:source.scene_id,state_id}))];
+  });
+  const plan=planWorkspaceEdit(full,prior,normalized);
+  return {...plan,projectedGraph:undefined,commands:plan.commands.filter(c=>c.kind!=='scene.machines.set'),workspace:{...plan.workspace,detachedMapLogic:structuredClone(plan.scene.machine_logic),detachedMapBinding:workspace.detachedMapBinding}};
+ }
+
  // Public deletion deliberately preserves unresolved references. Do not replace
  // its lifecycle policy with editor graph cleanup.
- if(commands.length===1&&commands[0].kind==='state.delete'&&source.states.some(s=>s.state_id===commands[0].state_id))return {commands,workspace:structuredClone(workspace??emptyWorkspace()),scene:workspaceScene(source,workspace),owners:stateAttachments(sceneEditingView(source))};
+ if(!workspace?.detachedMapBinding&&commands.length===1&&commands[0].kind==='state.delete'&&source.states.some(s=>s.state_id===commands[0].state_id))return {commands,workspace:structuredClone(workspace??emptyWorkspace()),scene:workspaceScene(source,workspace),owners:stateAttachments(sceneEditingView(source))};
  const before=workspaceScene(source,workspace),edited=editWorkspaceView(before,commands),scene=edited.scene,base=structuredClone(sceneEditingView(source));
  restoreOrdinaryFlows(base.machine_logic,workspace?.ordinaryFlows);
  const beforeOwners=stateAttachments(before),managed=new Set([...(workspace?.managed??[]),...Object.keys(beforeOwners),...scene.states.filter(s=>!base.states.some(b=>b.state_id===s.state_id)).map(s=>s.state_id)]);

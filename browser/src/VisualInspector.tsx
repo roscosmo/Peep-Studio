@@ -1,18 +1,18 @@
+import {sceneArtworkIdentity} from './sceneArtworkIdentity';
 import {DeleteLabel} from './DeleteLabel';
 import {InspectorIdentity} from './InspectorIdentity';
 import {AnimatedMoveFields} from './AnimatedMoveFields';
 import {behaviorSelection} from './behaviorAuthoring';
 import {actionObjectChoices} from './actionObjectChoices';
-import {ActionOptions} from './ActionOptions';
+import {ActionKindSelect} from './ActionKindSelect';
 import {ArtworkPaint} from "./ArtworkPaint";
 import {PlacementArtworkPicker} from "./PlacementArtworkPicker";
-import {TextFields} from "./TextFields";
+import {TextFields,TextFormatFields} from "./TextFields";
 import {SYSTEM_FONT,type FontAsset,type BakedText,type TextSpec} from "./fontAuthoring";
 import {SendValueFields} from './SendValueFields';
 import {ActionValueFields} from './ActionValueFields';
 import {hasTransitionFields} from './actionKinds';
 import {actionCatalog,newFlowAction} from './flowActions';
-import {targetActionAllowed,behaviorPresentationAllowed} from './targetCapabilities';
 import {inputArguments,propertyChoices} from "./objectProperties";
 import {objectName,type ObjectNameModes} from "./objectNames";
 import {gameplayGroups,groupInputs,setGroup} from "./gameplayGroups";
@@ -54,18 +54,18 @@ export function NumberField({
   change,
   min = -32768,
   max = 32767,
+  icon,
 }: {
   label: string;
   value: number;
   change: (n: number) => void;
   min?: number;
   max?: number;
+  icon?:string;
 }) {
   const [draft, setDraft] = useState(String(value));
   useEffect(() => setDraft(String(value)), [value]);
-  return (
-    <label>
-      {label}
+  const input = (
       <input
         type="number"
         aria-label={label}
@@ -84,13 +84,14 @@ export function NumberField({
           if (e.key === "Enter") e.currentTarget.blur();
         }}
       />
-    </label>
   );
+  return icon?<InspectorIdentity icon={icon} kind={label}>{input}</InspectorIdentity>:<label>{label}{input}</label>;
 }
 export function ObjectInspector({fonts=[],bakedText,changeText,resizeText,busy=false,nameModes,doc,object,scene,edit,openAssets}: {
   fonts?:FontAsset[];bakedText?:BakedText;changeText?:(spec:TextSpec)=>void;resizeText?:(box:{width:number;height:number})=>void;busy?:boolean;
   nameModes?:ObjectNameModes;doc:DocumentResult;object:SceneObject;scene:Scene;edit:Edit;openAssets?:()=>void;
 }) {
+  const identity=sceneArtworkIdentity(object.kind,!!bakedText);
   const resolvedName=objectName(doc,scene.scene_id,object,nameModes);
   const [name,setName]=useState(resolvedName);
   useEffect(()=>setName(resolvedName),[object.object_id,resolvedName]);
@@ -104,17 +105,17 @@ export function ObjectInspector({fonts=[],bakedText,changeText,resizeText,busy=f
   };
   const change=(properties:Record<string,unknown>)=>edit(s=>[objectProperties(s,object.object_id,properties)]);
   return <fieldset className="artwork-properties" disabled={busy}>
-    <InspectorIdentity icon={bakedText||object.kind==='text'?'text':object.kind==='sprite'?'sprite':object.kind.includes('rect')?'rectangle':object.kind==='line'?'line':'circle'} kind={bakedText||object.kind==='text'?'Text':object.kind==='sprite'?'Sprite':object.kind.includes('rect')?'Rectangle':object.kind==='line'?'Line':'Oval'}><input aria-label="Artwork name" value={name} maxLength={96} onChange={e=>setName(e.target.value)} onBlur={()=>{
+    <InspectorIdentity icon={identity.icon} kind={identity.label}><input aria-label="Artwork name" value={name} maxLength={96} onChange={e=>setName(e.target.value)} onBlur={()=>{
       if(name.trim()&&name!==resolvedName)edit(s=>[{kind:'object.rename',scene_id:s.scene_id,object_id:object.object_id,display_name:name.trim()}]);
     }} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/></InspectorIdentity>
     {(object.kind==='text'&&typeof object.text==='string'||bakedText)&&changeText&&<TextFields busy={busy} value={bakedText??{text:typeof object.text==='string'?object.text:'',fontId:SYSTEM_FONT,size:object.scale??1,alignment:object.alignment??'left'}} fonts={fonts} change={changeText}/>}
-    {object.kind==='text'&&typeof object.text!=='string'&&<><p>Bound text · PeepOS system font</p><div className="field-pair"><NumberField label="Text scale" min={1} max={8} value={object.scale??1} change={scale=>textChange({scale})}/><label>Alignment<select value={object.alignment??'left'} onChange={e=>textChange({alignment:e.target.value as 'left'|'center'|'right'})}>{['left','center','right'].map(v=><option key={v} value={v}>{v[0].toUpperCase()+v.slice(1)}</option>)}</select></label></div></>}
+    {object.kind==='text'&&typeof object.text!=='string'&&<><InspectorIdentity icon="fonts" kind="Font" name="Bound text · PeepOS system font"/><TextFormatFields fontId={SYSTEM_FONT} size={object.scale??1} alignment={object.alignment??'left'} change={fields=>textChange({...('size' in fields?{scale:fields.size}:{}),...('alignment' in fields?{alignment:fields.alignment}:{})})}/></>}
     <div className="field-pair">
-      <NumberField label="X · from left" value={object.defaults.x} change={x=>change({x})}/>
-      <NumberField label="Y · from top" value={object.defaults.y} change={y=>change({y})}/>
+      <NumberField icon="pixels_from_left" label="X · from left" value={object.defaults.x} change={x=>change({x})}/>
+      <NumberField icon="pixels_from_top" label="Y · from top" value={object.defaults.y} change={y=>change({y})}/>
     </div>
-    {(object.kind!=='sprite'||bakedText)&&<div className="field-pair"><NumberField label="Width" min={1} max={168} value={object.width} change={w=>size(w,object.height)}/><NumberField label="Height" min={1} max={144} value={object.height} change={h=>size(object.width,h)}/></div>}
-    {object.kind==='line'&&<label>Direction<select aria-label="Line direction" value={object.line_direction??'down_right'} onChange={e=>geometry({line_direction:e.target.value as 'up_right'|'down_right'})}><option value="down_right">↘ Down right</option><option value="up_right">↗ Up right</option></select></label>}
+    {(object.kind!=='sprite'||bakedText)&&<div className="field-pair"><NumberField icon="tile_width" label="Width" min={1} max={168} value={object.width} change={w=>size(w,object.height)}/><NumberField icon="tile_height" label="Height" min={1} max={144} value={object.height} change={h=>size(object.width,h)}/></div>}
+    {object.kind==='line'&&<InspectorIdentity icon="line" kind="Direction"><select aria-label="Line direction" value={object.line_direction??'down_right'} onChange={e=>geometry({line_direction:e.target.value as 'up_right'|'down_right'})}><option value="down_right">↘ Down right</option><option value="up_right">↗ Up right</option></select></InspectorIdentity>}
     <ArtworkPaint white={object.defaults.inverted??false} changeWhite={inverted=>change({inverted})}
       filled={shapeKindWithFill(object.kind,true)?object.kind.startsWith('filled_'):undefined}
       changeFilled={filled=>{const object_kind=shapeKindWithFill(object.kind,filled)!;edit(s=>[{kind:'object.set_kind',scene_id:s.scene_id,object_id:object.object_id,object_kind}]);}}/>
@@ -127,7 +128,7 @@ export function ObjectInspector({fonts=[],bakedText,changeText,resizeText,busy=f
         if(object.animation_ref===id)return;
         edit((s,d)=>{const clip=d.document.animations?.find(c=>c.animation_id===id),frame=d.document.compiled_asset_frames?.find(f=>f.frame_id===clip?.frame_refs[0]);if(!frame)throw Error('Animation frame is missing.');return [...assignSprite(s,object.object_id,frame),{kind:'object.bind_animation',scene_id:s.scene_id,object_id:object.object_id,animation_ref:id}];});
       }}/>}
-    <button className="danger" onClick={()=>edit(s=>[{kind:'object.delete',scene_id:s.scene_id,object_id:object.object_id}])}><DeleteLabel icon="artwork">Delete artwork</DeleteLabel></button>
+    <button className="danger" onClick={()=>edit(s=>[{kind:'object.delete',scene_id:s.scene_id,object_id:object.object_id}])}><DeleteLabel icon={identity.icon}>Delete artwork</DeleteLabel></button>
   </fieldset>;
 }
 export function ActionInspector({
@@ -139,6 +140,7 @@ export function ActionInspector({
   index,
   edit,
   detached=false,
+  removeAction,
 }: {
   document: DocumentResult;
   scene: Scene;
@@ -148,13 +150,15 @@ export function ActionInspector({
   index: number;
   edit: Edit;
   detached?:boolean;
+  removeAction?:()=>void;
 }) {
   const [animatedDraft,setAnimatedDraft]=useState('');
   const animatedKey=route.route_id+':'+nodeId+':'+index;
   const found = moveActions(route).find(
     (a) => a.nodeId === nodeId && a.index === index,
   );
-  if (!found) return <p>This action no longer exists.</p>;
+  const deleteControl=<button className="danger" onClick={()=>removeAction?removeAction():edit(s=>removeMoveAction(s,route.route_id,nodeId,index))}><DeleteLabel icon="action">Delete action</DeleteLabel></button>;
+  if (!found) return <><p>This action no longer exists.</p>{deleteControl}</>;
   const ordered = moveActions(route,actionPhase(route,nodeId));
   const ordinal = ordered.findIndex(a => a.nodeId === nodeId && a.index === index);
   const reorder = (direction: -1 | 1) => {
@@ -167,13 +171,39 @@ export function ActionInspector({
     <button disabled={ordinal===ordered.length-1} onClick={()=>reorder(1)}>↓ Later</button>
   </div>;
   const action = found.action as MoveAction;
+  const changeKind=(kind:string)=>{
+            if(kind==='movement.start'){setAnimatedDraft(animatedKey);return;}
+            edit((s) =>
+              updateMoveAction(
+                s,
+                route.route_id,
+                nodeId,
+                index,
+                kind==='movement.start'?{kind,destination_ref:action.destination_ref,_studioDraft:true} as MoveAction : !hasTransitionFields(kind) ? {...newFlowAction(kind),_studioDraft:true} as MoveAction : kind === 'property.set' ? {kind,property_ref:'',_studioDraft:true} : kind === 'input.apply' ? {kind,argument_ref:'',property_ref:'',operation:'subtract',_studioDraft:true} : kind === 'send_input' ? {kind,instance_ref:'choose_instance',event_ref:'choose_input',arguments:{},_studioDraft:true} : kind === "object.play_effect" ? {kind,object_ref:"",effect:"shake",duration_ms:250,step_ms:50,amplitude:2,_studioDraft:true} : kind === "object.play_clip" ? {kind,object_ref:"",animation_ref:"",end_policy:"restore",_studioDraft:true} : kind === "object.cancel_clip" ? {kind,object_ref:"",_studioDraft:true} : kind === "play_sfx" ? {kind:"play_sfx",cue_ref:"",_studioDraft:true} : kind === "facing.set" ? {kind:"facing.set",direction:"down",...(route.machine_ref.startsWith("behavior.")?{property_ref:""}:{reference_ref:""}),_studioDraft:true} : kind === "studio.group" ? {kind:"studio.group",group_ref:"choose_group"} : kind === "send_event" ? {kind:"send_event",machine_ref:"",event_ref:"",_studioDraft:true} : kind === "destination.move" ? {kind:"destination.move",destination_ref:"choose_cell"} : kind === "object.move_by"
+                  ? {
+                      kind: "object.move_by",
+                      object_ref: action.object_ref,
+                      dx: 0,
+                      dy: 0,
+                    }
+                  : {
+                      kind: "object.set_position",
+                      object_ref: action.object_ref,
+                      x: 0,
+                      y: 0,
+                    },
+              ),
+            );
+  };
+  const actionContext=route.machine_ref.startsWith('behavior.')?'shared_behavior':'ordinary_response';
+  const kindSelector=<ActionKindSelect scene={scene} document={document} context={actionContext} behaviorId={behaviorSelection(scene,route.route_id)?.behavior.behavior_id} surface="transition" kind={animatedDraft===animatedKey?'movement.start':action.kind} change={kind=>{setAnimatedDraft('');changeKind(kind);}}/>;
   const cells=checkedCells(document,scene,route,nodeId);
   const unavailable=action.destination_ref&&action.destination_ref!=="choose_cell"&&!cells.some(c=>c.id===action.destination_ref);
-  if(action.kind==='movement.start'||animatedDraft===animatedKey)return <><h2>Transition action</h2>{orderControls}<AnimatedMoveFields close={()=>setAnimatedDraft('')} key={route.route_id+nodeId+index+String(action.move_ref??'draft')} scene={scene} route={route} nodeId={nodeId} index={index} doc={document} edit={edit}/><button onClick={()=>edit(s=>removeMoveAction(s,route.route_id,nodeId,index))}><DeleteLabel icon="action">Delete action</DeleteLabel></button></>;
-  if ((!hasTransitionFields(action.kind)||action.kind==='send_event'&&action.machine_ref||!route.machine_ref.startsWith('behavior.')&&['object.play_effect','object.play_clip','object.cancel_clip'].includes(action.kind))&&actionCatalog.some(c=>c[0]===action.kind))return <><h2>{detached?'Action':'Transition action'}</h2>{orderControls}<ActionValueFields behaviorId={behaviorSelection(scene,route.route_id)?.behavior.behavior_id} actionContext={route.machine_ref.startsWith('behavior.')?'shared_behavior':'ordinary_response'} doc={document} scene={scene} id="studio_action_fields" value={action} change={value=>edit(s=>updateMoveAction(s,route.route_id,nodeId,index,value as MoveAction))}/><button className="danger" onClick={()=>edit(s=>removeMoveAction(s,route.route_id,nodeId,index))}><DeleteLabel icon="action">Delete action</DeleteLabel></button></>;
+  if(action.kind==='movement.start'||animatedDraft===animatedKey)return <><h2>Transition action</h2>{orderControls}{kindSelector}<AnimatedMoveFields close={()=>setAnimatedDraft('')} key={route.route_id+nodeId+index+String(action.move_ref??'draft')} scene={scene} route={route} nodeId={nodeId} index={index} doc={document} edit={edit}/>{deleteControl}</>;
+  if ((!hasTransitionFields(action.kind)||action.kind==='send_event'&&!action.instance_ref&&!action.target_ref||!route.machine_ref.startsWith('behavior.')&&['object.play_effect','object.play_clip','object.cancel_clip'].includes(action.kind))&&actionCatalog.some(c=>c[0]===action.kind))return <><h2>{detached?'Action':'Transition action'}</h2>{orderControls}<ActionValueFields routeId={route.route_id} behaviorId={behaviorSelection(scene,route.route_id)?.behavior.behavior_id} actionContext={actionContext} actionSurface="transition" changeKind={changeKind} doc={document} scene={scene} id="studio_action_fields" value={action} change={value=>edit(s=>updateMoveAction(s,route.route_id,nodeId,index,value as MoveAction))}/>{deleteControl}</>;
   if (!hasTransitionFields(action.kind))
     return (
-      <>{orderControls}<p>This action is preserved. Its editor is not part of this slice.</p></>
+      <>{orderControls}{kindSelector}{deleteControl}{action.kind!=='unconfigured'&&<p>This action is preserved. Its editor is not part of this slice.</p>}</>
     );
   const update = (patch: Partial<MoveAction>) =>
     edit((s) => {
@@ -194,52 +224,8 @@ export function ActionInspector({
     <>
       <h2>{detached?'Action':'Transition action'}</h2>
       {orderControls}
-      <button className="danger" onClick={()=>edit(s=>removeMoveAction(s,route.route_id,nodeId,index))}><DeleteLabel icon="action">Delete action</DeleteLabel></button>
-      <label>
-        Action
-        <select
-          value={action.kind==='send_event'?'send_input':action.kind}
-          onChange={(e) => {
-            const kind=e.target.value;
-            if(kind==='movement.start'){setAnimatedDraft(animatedKey);return;}
-            edit((s) =>
-              updateMoveAction(
-                s,
-                route.route_id,
-                nodeId,
-                index,
-                kind==='movement.start'?{kind,destination_ref:action.destination_ref,_studioDraft:true} as MoveAction : !hasTransitionFields(kind) ? {...newFlowAction(kind),_studioDraft:true} as MoveAction : kind === 'property.set' ? {kind,property_ref:'',_studioDraft:true} : kind === 'input.apply' ? {kind,argument_ref:'',property_ref:'',operation:'subtract',_studioDraft:true} : kind === 'send_input' ? {kind,instance_ref:'choose_instance',event_ref:'choose_input',arguments:{},_studioDraft:true} : kind === "object.play_effect" ? {kind,object_ref:"",effect:"shake",duration_ms:250,step_ms:50,amplitude:2,_studioDraft:true} : kind === "object.play_clip" ? {kind,object_ref:"",animation_ref:"",end_policy:"restore",_studioDraft:true} : kind === "object.cancel_clip" ? {kind,object_ref:"",_studioDraft:true} : kind === "play_sfx" ? {kind:"play_sfx",cue_ref:"",_studioDraft:true} : kind === "facing.set" ? {kind:"facing.set",direction:"down",...(route.machine_ref.startsWith("behavior.")?{property_ref:""}:{reference_ref:""}),_studioDraft:true} : kind === "studio.group" ? {kind:"studio.group",group_ref:"choose_group"} : kind === "send_event" ? {kind:"send_event",instance_ref:"choose_instance",event_ref:"choose_input"} : kind === "destination.move" ? {kind:"destination.move",destination_ref:"choose_cell"} : kind === "object.move_by"
-                  ? {
-                      kind: "object.move_by",
-                      object_ref: action.object_ref,
-                      dx: 0,
-                      dy: 0,
-                    }
-                  : {
-                      kind: "object.set_position",
-                      object_ref: action.object_ref,
-                      x: 0,
-                      y: 0,
-                    },
-              ),
-            );
-          }}
-        >
-          <option value="studio.unconfigured" disabled>Choose action…</option>
-          <ActionOptions>
-          {!route.machine_ref.startsWith('behavior.')&&actionCatalog.filter(c=>c[2]!=='behavior'&&(!hasTransitionFields(c[0])||['object.play_effect','object.play_clip','object.cancel_clip'].includes(c[0]))&&targetActionAllowed(c[0],'ordinary_response')).map(c=><option key={c[0]} value={c[0]}>{c[1]}</option>)}
-          {route.machine_ref.startsWith('behavior.')&&actionCatalog.filter(c=>c[2]!=='scene'&&!hasTransitionFields(c[0])&&targetActionAllowed(c[0],'shared_behavior')&&(!c[0].startsWith('object.')||behaviorPresentationAllowed(c[0]))).map(c=><option key={c[0]} value={c[0]}>{c[1]}</option>)}
-          {!route.machine_ref.startsWith("behavior.")&&targetActionAllowed('studio.group','ordinary_response')&&<option value="studio.group">Send event to group</option>}
-          {targetActionAllowed('send_input',route.machine_ref.startsWith('behavior.')?'shared_behavior':'ordinary_response')&&<option value="send_input">Send event to object</option>}{route.machine_ref.startsWith('behavior.')&&<><option value="input.apply">Use received value</option><option value="property.set">Set object property</option></>}
-          <option value="facing.set">Set Facing</option>
-          <option value="play_sfx">Play SFX</option>
-          {route.machine_ref.startsWith("behavior.")&&<><option value="object.play_effect">Play effect</option><option value="object.play_clip">Play clip</option><option value="object.cancel_clip">Cancel clip</option></>}
-          <option value="destination.move">Move to checked cell</option>{targetActionAllowed('movement.start',route.machine_ref.startsWith('behavior.')?'shared_behavior':'ordinary_response')&&<option value="movement.start">Animated Move</option>}
-          <option value="object.move_by">Move Scene artwork · pixels</option>
-          <option value="object.set_position">Set Scene artwork position</option>
-          </ActionOptions>
-        </select>
-      </label>
+      {deleteControl}
+      {kindSelector}
       {action.kind==='studio.unconfigured'?null:['object.play_effect','object.play_clip','object.cancel_clip'].includes(action.kind)?<>
       <label>Object<select value={action.object_ref??''} onChange={e=>update({object_ref:e.target.value})}><option value="">Choose visual…</option>{behaviors(scene).instances.filter(i=>route.machine_ref.startsWith(`behavior.${i.behavior_ref}.`)).every(i=>{const entity=gridEntities(scene).find(e=>e.entity_id===i.entity.owner_id);return new Set([entity?.visual_ref,...(entity?.visual_bindings??[]).map(b=>b.object_ref)].filter(Boolean)).size===1;})&&<option value="self">Self</option>}{Array.from(new Set(behaviors(scene).instances.filter(i=>route.machine_ref.startsWith(`behavior.${i.behavior_ref}.`)).flatMap(i=>(i as typeof i & {visual_bindings?:{binding_ref:string}[]}).visual_bindings?.map(b=>b.binding_ref)??[]))).map(ref=><option key={ref} value={ref}>{ref}</option>)}</select></label>
       {action.kind==='object.play_effect'&&<><label>Effect<select value={action.effect??'shake'} onChange={e=>update({effect:e.target.value as 'shake'|'invert',amplitude:e.target.value==='shake'?2:undefined})}><option value="shake">Shake</option><option value="invert">Invert</option></select></label>{(['duration_ms','step_ms',...(action.effect==='shake'?['amplitude']:[])] as const).map(field=><NumberField key={`${route.route_id}:${nodeId}:${index}:${field}`} label={field==='duration_ms'?'Duration (ms)':field==='step_ms'?'Interval (ms)':'Amplitude'} min={1} max={field==='amplitude'?127:65535} value={Number((action as unknown as Record<string,unknown>)[field]??1)} change={value=>update({[field]:value})}/>)}</>}

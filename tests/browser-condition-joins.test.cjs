@@ -4,6 +4,19 @@ const w=require('../dist-test/condition-model/logicWorkspace.js'),f=require('../
 const plain=()=>({scene_id:'main',display_name:'Main',states:[{state_id:'start',display_name:'Start',object_overrides:[]}],objects:[],input_actions:[{action_id:'a',logical_source:'BUTTON_A',event_kind:'press'}],machine_logic:{model:'state_machine_graph_v1',seed:1,machines:[{machine_id:'main',display_name:'Main',states:['start'],entry_state:'start',variable_writes:[],object_writes:[]}],routes:[{route_id:'a',machine_ref:'main',event_ref:'a',from_states:['start'],response:{root:'call',nodes:[{node_id:'call',kind:'call',flowchart_ref:'flow',arguments:{},continuations:{out:'end'}},{node_id:'end',kind:'return',target_state:'start'}]}}],events:[],input_receivers:{a:'main'},timer_receivers:{},flowcharts:[f.blankFlow('flow')]}});
 const condition=id=>({node_id:id,kind:'decision',label:'Condition',condition:{binding:{variable_scope:'package',variable_ref:'score'},operator:'ge',value:3},when_true:{label:'True',next:'unconnected'},when_false:{label:'False',next:'unconnected'}});
 
+test('a blank check has no assumed type; an explicitly chosen Variable survives serialization and staging',()=>{
+ const {checkType,changeCheckType}=require('../dist-test/condition-model/flowConditions.js'),{projectFlowNodes,overlayFlowNodes}=require('../dist-test/condition-model/flowWorkspace.js');
+ const source=plain(),def=source.machine_logic.flowcharts[0];def.nodes.push({...condition('pending'),condition:{binding:{variable_scope:'package',variable_ref:'unconfigured'},operator:'eq',value:0}});
+ assert.equal(checkType(def.nodes.at(-1),def),undefined);
+ const chosen=changeCheckType(def,'pending','variable');
+ assert.equal(checkType(chosen.nodes.at(-1),chosen),'variable');
+ assert.equal(checkType(def.nodes.at(-1),def),undefined,'Choosing must not mutate the original');
+ const view=structuredClone(source);view.machine_logic.flowcharts[0]=chosen;
+ const graph=structuredClone(view.machine_logic),drafts=projectFlowNodes(source,view,graph);
+ const restored=JSON.parse(JSON.stringify({...source,machine_logic:graph}));overlayFlowNodes(restored,JSON.parse(JSON.stringify(drafts)));
+ const reopened=restored.machine_logic.flowcharts[0];assert.equal(checkType(reopened.nodes.find(n=>n.node_id==='pending'),reopened),'variable');
+});
+
 test('merging flow junctions preserves each incoming action and adopts the target continuation',()=>{
  const {mergeFlowJunction}=require('../dist-test/condition-model/flowWireGestures.js');const def={...f.blankFlow('flow'),root:'root',nodes:[{...condition('root'),when_true:{next:'one'},when_false:{next:'two'}},{...condition('one'),when_true:{next:'old'},when_false:{next:'old'}},{...condition('two'),when_true:{next:'new'},when_false:{next:'new'}},{node_id:'old',kind:'actions',actions:[{kind:'set_variable',value:7}],next:'old_end'},{node_id:'new',kind:'actions',actions:[{kind:'set_variable',value:9}],next:'new_end'},{node_id:'old_end',kind:'return',output_ref:'out'},{node_id:'new_end',kind:'return',output_ref:'out'}]};const before=structuredClone(def),merged=mergeFlowJunction(def,'old','new');assert.deepEqual(def,before);const one=merged.definition.nodes.find(n=>n.node_id==='one'),a=merged.definition.nodes.find(n=>n.node_id===one.when_true.next),b=merged.definition.nodes.find(n=>n.node_id===one.when_false.next);assert.notEqual(a.node_id,b.node_id);assert.equal(a.actions[0].value,7);assert.equal(b.actions[0].value,7);assert.equal(a.next,'new');assert.equal(b.next,'new');assert.equal(merged.definition.nodes.find(n=>n.node_id==='new').actions[0].value,9);assert.throws(()=>mergeFlowJunction(def,'new','root'),/loop/);
 });

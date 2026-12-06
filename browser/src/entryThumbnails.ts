@@ -3,9 +3,12 @@ import type {Command,DocumentResult} from './model';
 export type EntryFrame={width:number;height:number;row_stride_bytes:number;data_base64:string};
 export class EntryThumbnails {
  private generation=0;
+ private initialRefreshStarted=false;
+ /** One initial render per opened project, shared across workspace remounts. */
+ beginInitialRefresh(){if(this.initialRefreshStarted)return false;this.initialRefreshStarted=true;return true;}
  private epochs=new Map<string,number>();
  private frames=new Map<string,{epoch:number;frame:EntryFrame}>();
- reset(){this.generation++;this.epochs.clear();this.frames.clear();diagnostics.gauge('thumbnails.cached',0);}
+ reset(){this.generation++;this.initialRefreshStarted=false;this.epochs.clear();this.frames.clear();diagnostics.gauge('thumbnails.cached',0);}
  changed(sceneIds:string[],commands?:Command[],document?:DocumentResult['document'],previous?:DocumentResult['document']){
   const affected=new Set<string>();
   if(!commands){

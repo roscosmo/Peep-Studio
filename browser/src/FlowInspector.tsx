@@ -1,3 +1,4 @@
+import {DirectionField} from './DirectionField';
 import {InspectorIdentity} from './InspectorIdentity';
 import {FlowNodeProperties} from "./FlowNodeProperties";
 import {FlowTransitionProperties} from './FlowTransitionProperties';
@@ -10,7 +11,7 @@ import {blockedDestination,connectBlockedOutput} from "./flowAuthoring";
 import {setObjectCollision} from "./mapObjects";
 import {bindCheckVariable} from "./variableTypeChange";
 import {collisionOccupancyCount,bindGridCheck,gridEntities,gridDestinations,gridObjectLabel} from "./gridAuthoring";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { Command, DocumentResult, Scene } from "./model";
 import { connectRoute, disconnectRoute, routeDestination } from "./model";
 import {
@@ -33,6 +34,8 @@ type Props = {
   document: DocumentResult;
   scene: Scene;
   alias: string;
+  ownership?:ReactNode;
+  removeFlow?:()=>void;
   nodeId?:string;
   edgeId?:string;
   removeTransition?:()=>void;
@@ -44,7 +47,7 @@ type Props = {
     after?: () => void,
   ) => void;
 };
-export function FlowInspector({ document, scene, alias, busy, edit,gridDraft,configureGrid,nodeId,edgeId,removeTransition }: Props) {
+export function FlowInspector({ document, scene, alias, ownership, removeFlow, busy, edit,gridDraft,configureGrid,nodeId,edgeId,removeTransition }: Props) {
   const [newVariable, setNewVariable] = useState(false);
   const [showUnused,setShowUnused]=useState(false);
   const def = definitionFor(document, scene, alias);
@@ -73,7 +76,7 @@ export function FlowInspector({ document, scene, alias, busy, edit,gridDraft,con
   const allowed = editableFlow(def);
   const selectedCondition=def?.nodes.find(n=>n.node_id===nodeId);
   if(def&&edgeId)return <fieldset className="flow-properties-fields" disabled={busy}><FlowTransitionProperties change={value=>edit(s=>updateFlowDefinition(s,alias,value))} definition={def} scene={scene} edgeId={edgeId} remove={removeTransition}/></fieldset>;
-  if(def&&(!nodeId||!def.parameters.length||selectedCondition?.kind!=="decision"||!JSON.stringify(selectedCondition.condition).includes('"parameter_ref"')))return <fieldset className="flow-properties-fields" disabled={busy}><FlowNodeProperties definition={def} nodeId={nodeId} scene={scene} document={document} edit={edit} remove={()=>edit(s=>removePlacement(s,alias))} change={value=>edit(s=>updateFlowDefinition(s,alias,value))}/></fieldset>;
+  if(def&&(!nodeId||!def.parameters.length||selectedCondition?.kind!=="decision"||!JSON.stringify(selectedCondition.condition).includes('"parameter_ref"')))return <fieldset className="flow-properties-fields" disabled={busy}><FlowNodeProperties connected={instances.length>0} ownership={ownership} definition={def} nodeId={nodeId} scene={scene} document={document} edit={edit} remove={removeFlow??(()=>edit(s=>removePlacement(s,alias)))} change={value=>edit(s=>updateFlowDefinition(s,alias,value))}/></fieldset>;
   const sourcePicker = (
     <details className="flow-secondary" open={!check}>
       <summary>Flowchart source &amp; presets</summary>
@@ -113,11 +116,11 @@ export function FlowInspector({ document, scene, alias, busy, edit,gridDraft,con
   );
   return (
     <section className="flow-inspector">
-      {!def&&<InspectorIdentity icon="flow" kind="Flowchart"/>}
+      {!def&&<InspectorIdentity icon="flow" kind="Flow"/>}
       {!def && sourcePicker}
       {def && (
         <>
-          <InspectorIdentity icon="flow" kind="Flowchart"><input aria-label="Flowchart name"
+          <InspectorIdentity icon="flow" kind="Flow"><input aria-label="Flow name"
               key={def.flowchart_id + def.display_name}
               defaultValue={def.display_name}
               maxLength={96}
@@ -165,10 +168,9 @@ export function FlowInspector({ document, scene, alias, busy, edit,gridDraft,con
                       ))}
                     </select>
                   </label>
-                  <div className="flow-comparison">
-                    <label>
-                      Comparison
-                      <select
+                  <div>
+                    <InspectorIdentity icon="comparison" kind="Comparison">
+                      <select aria-label="Comparison"
                         value={String((check.condition as any).operator)}
                         disabled={busy}
                         onChange={(e) =>
@@ -191,10 +193,9 @@ export function FlowInspector({ document, scene, alias, busy, edit,gridDraft,con
                           </option>
                         ))}
                       </select>
-                    </label>
-                    <label>
-                      Compare with
-                      {booleanCheck?<select disabled={busy} value={String(args?.limit??false)} onChange={e=>edit(s=>setArguments(s,alias,{limit:e.target.value==='true'}))}><option value="false">False</option><option value="true">True</option></select>:<input
+                    </InspectorIdentity>
+                    <InspectorIdentity icon="value" kind="Value">
+                      {booleanCheck?<select aria-label="Value" disabled={busy} value={String(args?.limit??false)} onChange={e=>edit(s=>setArguments(s,alias,{limit:e.target.value==='true'}))}><option value="false">False</option><option value="true">True</option></select>:<input aria-label="Value"
                         key={alias + ":" + args?.limit}
                         type="number"
                         step="1"
@@ -217,7 +218,7 @@ export function FlowInspector({ document, scene, alias, busy, edit,gridDraft,con
                           if (e.key === "Enter") e.currentTarget.blur();
                         }}
                       />}
-                    </label>
+                    </InspectorIdentity>
                   </div>
                   {!booleanCheck&&<button
                     onClick={() => setNewVariable(!newVariable)}
@@ -383,14 +384,14 @@ function GridCheckFields({scene,alias,busy,edit,gridDraft,configureGrid}:Pick<Pr
     if(configureGrid)configureGrid({entityId:entity,direction:dir,includeObjects:include});
     else if(entity&&use)edit(s=>bindGridCheck(s,alias,entity,dir,include));
   };
-  return <><h3>Cell clear</h3><>
-    <label>Object<select disabled={busy} value={entityId??""} onChange={e=>change(e.target.value)}><option value="" disabled>Choose object…</option>{objects.map(o=><option key={o.entity_id} value={o.entity_id}>{gridObjectLabel(scene,o)}</option>)}</select></label>
+  return <><InspectorIdentity icon="check_cell" kind="Cell clear"/><>
+    <InspectorIdentity icon="object" kind="Object"><select aria-label="Object" disabled={busy} value={entityId??""} onChange={e=>change(e.target.value)}><option value="" disabled>Choose object…</option>{objects.map(o=><option key={o.entity_id} value={o.entity_id}>{gridObjectLabel(scene,o)}</option>)}</select></InspectorIdentity>
     {object&&occupancy!==1&&<div className="issue-inline" role="status">
       <p>{object.display_name}{occupancy===0?" isn’t configured for collision checks.":" has duplicate collision settings."}</p>
       <button disabled={busy} onClick={()=>edit(s=>[setObjectCollision(s,object.entity_id,true)])}>{occupancy===0?"Enable collision occupancy":"Repair collision occupancy"}</button>
     </div>}
     {!objects.length&&<p>Set an object's position to Map grid in its inspector.</p>}
-    <label>Adjacent cell<select disabled={busy} value={direction} onChange={e=>change(undefined,e.target.value)}>{["left","right","up","down"].map(d=><option key={d} value={d}>{d[0].toUpperCase()+d.slice(1)}</option>)}</select></label>
-    <label className="check-field"><input type="checkbox" disabled={busy} checked={includeObjects} onChange={e=>change(undefined,undefined,e.target.checked)}/>Check other objects</label>
+    <DirectionField label="Adjacent cell" value={direction} disabled={busy} change={value=>change(undefined,value)}/>
+    <label className="check-field condition-checkbox"><input type="checkbox" disabled={busy} checked={includeObjects} onChange={e=>change(undefined,undefined,e.target.checked)}/>Include objects as obstacles</label><p className="field-note">Terrain is always checked. Enable this to also treat occupied object cells as blocked.</p>
   </></>;
 }

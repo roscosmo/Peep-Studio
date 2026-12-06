@@ -1,3 +1,5 @@
+import {InspectorIdentity} from './InspectorIdentity';
+import {sceneArtworkIdentity} from './sceneArtworkIdentity';
 import {WorkspaceControl,ZoomControls,ToolIcon} from './WorkspaceControls';
 import {useWorkspaceState} from './workspaceMemory';
 import {usePlacementMoves,type PlacementMove} from "./usePlacementMoves";
@@ -71,10 +73,11 @@ export function PlacementWorkspace({fonts,textSpec,setTextSpec,projectKey,readIm
   return {x:dx?Math.round((start.origin.x+dx)/spacing)*spacing:start.origin.x,y:dy?Math.round((start.origin.y+dy)/spacing)*spacing:start.origin.y};
  };
  const bounded=(p:Point)=>({x:Math.max(0,Math.min(167,p.x)),y:Math.max(0,Math.min(143,p.y))});
- const inspectorContent=<fieldset disabled={busy} className="placement-tool-properties"><h2>{tool==='animation'?'Sprite':tools.find(t=>t[0]===tool)?.[1]}</h2>
+ const identity=sceneArtworkIdentity(tool);
+ const inspectorContent=<fieldset disabled={busy} className="placement-tool-properties"><InspectorIdentity icon={identity.icon} kind={identity.label}/>
+  {tool==='text'&&<TextFields value={textSpec} fonts={fonts} change={setTextSpec}/>}
   {tool!=='select'&&<ArtworkPaint white={white} changeWhite={setWhite} filled={tool==='rectangle'||tool==='circle'?filled:undefined} changeFilled={setFilled}/>}
   {(tool==='sprite'||tool==='animation')&&<PlacementArtworkPicker doc={doc} urls={urls} frameId={frameId} animationId={animationId} chooseFrame={id=>{setAnimation('');setFrame(id);}} chooseAnimation={id=>{setAnimation(id);setFrame('');}} openAssets={openAssets}/>}
-  {tool==='text'&&<TextFields value={textSpec} fonts={fonts} change={setTextSpec}/>}
  </fieldset>;
  return <div className="placement-workspace">
   {tool!=='select'&&inspector&&createPortal(inspectorContent,inspector)}

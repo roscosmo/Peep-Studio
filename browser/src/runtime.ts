@@ -12,6 +12,7 @@ export class PublicError extends Error {
   }
 }
 export class BrowserRuntime {
+  projectRoot:string|undefined;
   private sequence = 0;
   private pending = new Map<
     number,
@@ -144,6 +145,7 @@ export class BrowserRuntime {
         envelope.error.message,
         envelope.error.details,
       );
+    if((operation==='project.load'||operation==='project.create')&&typeof params.path==='string')this.projectRoot=params.path;
     return envelope.result;
   }
   transport<T = any>(

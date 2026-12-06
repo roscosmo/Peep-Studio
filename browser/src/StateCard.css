@@ -235,7 +235,8 @@
 .state-free-entry-grip {position:absolute;width:16px;height:16px;transform:translate(-50%,-50%);border-radius:50%;background:#40c057;border:1.5px solid #2c312e;z-index:10;cursor:grab;touch-action:none;}
 
 
-.peep-state .state-border-cursor {width:16px;height:16px;min-width:0;min-height:0;border-radius:50%;border:2px solid #236735;background:#9be8ac;z-index:12;transform:translate(-50%,-50%);}
+.peep-state .state-border-cursor {width:16px;height:16px;min-width:0;min-height:0;border:0!important;background:transparent!important;outline:none!important;box-shadow:none!important;opacity:0!important;z-index:12;transform:translate(-50%,-50%);}
+.peep-state[data-wiring=true] .peep-entry {background:transparent!important;outline:none!important;box-shadow:none!important;}
 
 .peep-state .peep-entry {cursor:grab;}
 .peep-state .free-state-entry {min-width:16px;min-height:16px;}
@@ -269,3 +270,12 @@
 .peep-stems path.chosen {stroke-dasharray:8 5;}
 
 .peep-stems path.peep-stem-hit {stroke:transparent;stroke-width:12;pointer-events:stroke;cursor:pointer;}
+
+/* One capsule per live entry group; invisible handles supply connection geometry. */
+.peep-state .free-state-entry {background:transparent!important;border:0!important;}
+.state-free-entry-grip {border-radius:999px;}
+.peep-state :is(.state-free-entry-grip,.state-entry-zone).entry-selected {outline:2.8px solid #2685c0;outline-offset:4px;}
+.peep-state :is(.state-free-entry-grip,.state-entry-zone):hover {box-shadow:0 0 0 2px #2685c080;}
+.entry-member-highlight {position:absolute;width:16px;height:16px;border-radius:50%;outline:2.8px solid #2685c0;outline-offset:3px;transform:translate(-50%,-50%);pointer-events:none;}
+.state-entry-order-preview {position:absolute;border:1.5px dashed #2685c0;border-radius:999px;background:#40c05733;pointer-events:none;z-index:11;}
+.entry-order-slot {position:absolute;width:14px;height:14px;border-radius:50%;outline:2.8px solid #2685c0;background:#2685c040;transform:translate(-50%,-50%);pointer-events:none;}

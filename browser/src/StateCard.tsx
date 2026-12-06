@@ -1,5 +1,6 @@
 import {useDashMotion} from './GraphRoutePaint';
-import {freeEntryPort,portPoint,type StatePort} from './stateConnections';
+import {stateEntryDrop,entrySocket,freeEntryPort,portPoint,type StatePort,type Side,type StateEntryGroup} from './stateConnections';
+import {incomingArrow} from './graphArrowGeometry';
 import {joystickSectorClip} from './joystickArtwork';
 import {toolIcon} from './WorkspaceControls';
 import { Fragment, useId, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -21,7 +22,13 @@ import "./StateCard.css";
 export type StateCardData = {
   eightWay?:boolean;
   freeEntries?:StatePort[];
-  previewEntry?:(entry:string,point:{x:number;y:number}|null)=>void;
+  entryGroups?:StateEntryGroup[];
+  entryDropPreview?:{port:StatePort;order:string[];moving:string[]};
+  selectedEntry?:string;
+  selectedEntryEdge?:string;
+  selectEntry?:(entry:string)=>void;
+  clearEntrySelection?:()=>void;
+  previewEntry?:(entry:string,point:{x:number;y:number}|null)=>StatePort|void;
   moveEntry?:(entry:string,point:{x:number;y:number})=>void;
   visibleRouteIds?:string[];
   label: string;
@@ -68,8 +75,8 @@ export function StateCard({
     const track=(event:MouseEvent|TouchEvent)=>{
       const rect=cardRef.current?.getBoundingClientRect(),client='touches' in event?event.touches[0]:event;if(!rect||!client)return;
       const box={x:0,y:0,width:STATE_WIDTH,height},point={x:(client.clientX-rect.left)*STATE_WIDTH/rect.width,y:(client.clientY-rect.top)*height/rect.height};
-      const port=freeEntryPort(point,box,data.routes.map(r=>outputPoint(r.id,data.routes,box))),p=portPoint(port,box);
-      setBorderPreview(Math.hypot(p.x-point.x,p.y-point.y)<=12*STATE_WIDTH/rect.width?{...p,side:port.split(':')[1] as keyof typeof side}:null);
+      const drop=stateEntryDrop(point,box,data.routes.map(r=>outputPoint(r.id,data.routes,box)),12*STATE_WIDTH/rect.width);
+      setBorderPreview(drop?{...drop.point,side:drop.port.split(':')[1] as keyof typeof side}:null);
     };
     window.addEventListener('mousemove',track,true);window.addEventListener('touchmove',track,{capture:true,passive:true});
     return()=>{window.removeEventListener('mousemove',track,true);window.removeEventListener('touchmove',track,true);};
@@ -83,6 +90,7 @@ export function StateCard({
     height,
     data.visibleRouteIds?.join('|'),
     data.freeEntries?.join('|'),
+    data.entryGroups?.map(g=>g.id+':'+g.members.map(m=>m.id).join(',')).join('|'),
     data.routes.map((r) => r.id + ":" + r.source + ":" + r.event).join("|"),
     update,
   ]);
@@ -98,21 +106,37 @@ export function StateCard({
   };
   const dragCleanup=useRef<()=>void>(()=>{});
   useEffect(()=>()=>dragCleanup.current(),[]);
+  const groups=data.entryGroups??(data.freeEntries??[]).map(port=>({id:port,port,members:[]}));
+  const entryClass=(entry:string)=>data.selectedEntry===entry&&!data.entryDropPreview?' entry-selected':'';
+  const memberHighlights=(entry:string)=>{
+    const group=groups.find(g=>g.id===entry);if(!group||data.selectedEntry===entry||data.entryDropPreview)return null;
+    const member=group.members.find(m=>m.id===data.selectedEntryEdge);if(!member)return null;
+    const socket=entrySocket(group.port,box,group.members.length);
+    const tip=incomingArrow(socket,member.port.split(':')[1] as Side,group.members.filter(m=>m.port===member.port).map(m=>m.id),member.id).tip;
+    const horizontal=member.port.endsWith(':top')||member.port.endsWith(':bottom'),dx=horizontal?tip.x-socket.center.x:0,dy=horizontal?0:tip.y-socket.center.y,r=socket.rotation;
+    return <span className="entry-member-highlight" data-entry-member-selected={member.id} style={{left:socket.width/2+dx*Math.cos(r)+dy*Math.sin(r),top:socket.height/2-dx*Math.sin(r)+dy*Math.cos(r)}}/>;
+  };
   const entryDrag=(entry:string)=>({
+    onClick:(e:React.MouseEvent)=>e.stopPropagation(),
+    onKeyDown:(e:React.KeyboardEvent)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();data.selectEntry?.(entry);}},
     onPointerDown:(e:React.PointerEvent<HTMLElement>)=>{
-      if(!data.editable)return;e.preventDefault();e.stopPropagation();dragCleanup.current();
-      const element=e.currentTarget,card=element.closest('.peep-state')!,originalStyle=element.getAttribute('style');
+      if(!data.editable||e.button!==0)return;e.preventDefault();e.stopPropagation();dragCleanup.current();data.selectEntry?.(entry);
+      const element=e.currentTarget,card=element.closest<HTMLElement>('.peep-state')!,originalStyle=element.getAttribute('style'),pointer=e.pointerId,start={x:e.clientX,y:e.clientY};let moved=false;
+      const restore=()=>{if(originalStyle===null)element.removeAttribute('style');else element.setAttribute('style',originalStyle);};
       const move=(event:PointerEvent)=>{
-        const rect=card.getBoundingClientRect(),box={x:0,y:0,width:STATE_WIDTH,height},point={x:(event.clientX-rect.left)*STATE_WIDTH/rect.width,y:(event.clientY-rect.top)*height/rect.height};
-        const p=portPoint(freeEntryPort(point,box,data.routes.map(r=>outputPoint(r.id,data.routes,box))),box);
-        Object.assign(element.style,{left:p.x+'px',top:p.y+'px',right:'auto',bottom:'auto',transform:'translate(-50%,-50%)'});
-        data.previewEntry?.(entry,{x:event.clientX,y:event.clientY});
+        if(event.pointerId!==pointer)return;event.preventDefault();event.stopPropagation();
+        if(!moved&&Math.hypot(event.clientX-start.x,event.clientY-start.y)<3)return;
+        if(!moved)try{card.setPointerCapture(pointer);}catch{}moved=true;
+        const rect=card.getBoundingClientRect(),point={x:(event.clientX-rect.left)*STATE_WIDTH/rect.width,y:(event.clientY-rect.top)*height/rect.height};
+        const port=data.previewEntry?.(entry,{x:event.clientX,y:event.clientY})??freeEntryPort(point,box,data.routes.map(r=>outputPoint(r.id,data.routes,box))),socket=entrySocket(port,box,groups.find(g=>g.id===entry)?.members.length??1),p=socket.center;
+        Object.assign(element.style,{left:p.x+'px',top:p.y+'px',right:'auto',bottom:'auto',width:socket.width+'px',height:socket.height+'px',transform:`translate(-50%,-50%) rotate(${socket.rotation}rad)`});
       };
-      const cleanup=()=>{window.removeEventListener('pointermove',move,true);window.removeEventListener('pointerup',up,true);window.removeEventListener('pointercancel',cancel,true);window.removeEventListener('blur',cancel);};
-      const cancel=()=>{cleanup();if(originalStyle===null)element.removeAttribute('style');else element.setAttribute('style',originalStyle);data.previewEntry?.(entry,null);};
-      const up=(event:PointerEvent)=>{cleanup();data.moveEntry?.(entry,{x:event.clientX,y:event.clientY});};
-      dragCleanup.current=cleanup;
-      window.addEventListener('pointermove',move,true);window.addEventListener('pointerup',up,true);window.addEventListener('pointercancel',cancel,true);window.addEventListener('blur',cancel);
+      const cleanup=()=>{window.removeEventListener('pointermove',move,true);window.removeEventListener('pointerup',up,true);window.removeEventListener('pointercancel',cancel,true);window.removeEventListener('blur',cancel);window.removeEventListener('keydown',key,true);dragCleanup.current=()=>{};if(card.hasPointerCapture(pointer))card.releasePointerCapture(pointer);};
+      const cancel=()=>{cleanup();restore();data.previewEntry?.(entry,null);};
+      const key=(event:KeyboardEvent)=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();cancel();}};
+      const up=(event:PointerEvent)=>{if(event.pointerId!==pointer)return;cleanup();restore();if(moved)data.moveEntry?.(entry,{x:event.clientX,y:event.clientY});else data.previewEntry?.(entry,null);};
+      dragCleanup.current=cancel;
+      window.addEventListener('pointermove',move,{capture:true,passive:false});window.addEventListener('pointerup',up,true);window.addEventListener('pointercancel',cancel,true);window.addEventListener('blur',cancel);window.addEventListener('keydown',key,true);
     }
   });
   return (
@@ -121,7 +145,9 @@ export function StateCard({
       className={`peep-state ${selected ? "selected" : ""} ${data.active ? "runtime-active" : ""}`}
       style={{ height }}
       aria-label={data.label}
+      data-wiring={connection.inProgress||undefined}
       aria-current={data.active ? "step" : undefined}
+      onPointerDown={e=>{if(!(e.target as Element).closest('.state-entry-zone,.state-free-entry-grip,.peep-entry'))data.clearEntrySelection?.();}}
     >
       {[
         "entry-top-left",
@@ -131,8 +157,8 @@ export function StateCard({
       ].filter(c=>data.connectedEntries?.includes(c)).map((c) => (
         <span
           key={c}
-          title="Drag entry along the State border" {...entryDrag(c)} className={`state-entry-zone nodrag nopan ${c} ${data.connectedEntries?.includes(c) ? "connected" : ""}`}
-        />
+          title="Move shared entry; drag an incoming arrow to separate a connection" role="button" tabIndex={0} data-state-entry={c} data-entry-count={groups.find(g=>g.id===c)?.members.length??1} {...entryDrag(c)} className={`state-entry-zone nodrag nopan ${c} connected${entryClass(c)}`}
+        >{memberHighlights(c)}</span>
       ))}
       {borderPreview&&<Handle id={'entry-border:'+borderPreview.side} type="target" isConnectableStart={false} position={side[borderPreview.side]} isConnectable={data.editable} className="state-border-cursor" aria-label={`${data.label} entry at cursor`} style={{left:borderPreview.x,top:borderPreview.y}}/>}
       {statePorts.map((p) => (
@@ -151,7 +177,8 @@ export function StateCard({
           }}
         />
       ))}
-      {data.freeEntries?.map(port=>{const point=portPoint(port,{x:0,y:0,width:STATE_WIDTH,height}),entrySide=port.split(':')[1] as keyof typeof side;return <Fragment key={port}><span className="state-free-entry-grip nodrag nopan" title="Drag entry along the State border" style={{left:point.x,top:point.y}} {...entryDrag(port)}/><Handle key={port} id={port} type="target" isConnectableStart={false} position={side[entrySide]} isConnectable={data.editable} className="peep-entry free-state-entry nodrag nopan" {...entryDrag(port)} aria-label={`${data.label} border entry`} style={{left:point.x,top:point.y}}/></Fragment>;})}
+      {groups.filter(g=>g.port.startsWith('entry-free-')).map(group=>{const port=group.port,socket=entrySocket(port,box,group.members.length),point=socket.center,entrySide=port.split(':')[1] as keyof typeof side;return <Fragment key={port}><span role="button" tabIndex={0} data-state-entry={group.id} data-entry-count={group.members.length} className={'state-free-entry-grip nodrag nopan'+entryClass(group.id)} title="Move shared entry; drag an incoming arrow to separate a connection" style={{left:point.x,top:point.y,width:socket.width,height:socket.height}} {...entryDrag(group.id)}>{memberHighlights(group.id)}</span><Handle id={port} type="target" isConnectableStart={false} position={side[entrySide]} isConnectable={data.editable} className="peep-entry free-state-entry nodrag nopan" {...entryDrag(group.id)} aria-label={`${data.label} border entry`} style={{left:point.x,top:point.y}}/></Fragment>;})}
+      {data.entryDropPreview&&(()=>{const p=data.entryDropPreview,socket=entrySocket(p.port,box,p.order.length),side=p.port.split(':')[1] as Side,horizontal=side==='top'||side==='bottom';return <span className="state-entry-order-preview" data-entry-order-preview={p.order.join('|')} style={{left:socket.center.x,top:socket.center.y,width:socket.width,height:socket.height,transform:`translate(-50%,-50%) rotate(${socket.rotation}rad)`}}>{p.moving.map(id=>{const tip=incomingArrow(socket,side,p.order,id).tip,dx=horizontal?tip.x-socket.center.x:0,dy=horizontal?0:tip.y-socket.center.y,r=socket.rotation;return <span key={id} className="entry-order-slot" data-entry-order-slot={id} style={{left:socket.width/2+dx*Math.cos(r)+dy*Math.sin(r),top:socket.height/2-dx*Math.sin(r)+dy*Math.cos(r)}}/>;})}</span>;})()}
       <svg
         className="peep-stems"
         style={{width:STATE_WIDTH,height}}

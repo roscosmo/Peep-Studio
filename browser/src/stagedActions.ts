@@ -8,7 +8,7 @@ import {targetActionAllowed} from './targetCapabilities';
 import {definitionFor,updateFlowDefinition} from './flowAuthoring';
 import {flowPorts,wireFlow} from './flowGraph';
 import {flowExecutionContext,setFlowAction,type FlowAction} from './flowActions';
-export type StagedAction={position:Point;value:Record<string,unknown>;context?:'typed_callable_flow'};
+export type StagedAction={position:Point;value:Record<string,unknown>;context?:'typed_callable_flow';flowId?:string};
 export type ActionOrigin={routeId:string;nodeId:string;index:number;edgeId?:string};
 export type ActionTarget={edgeId:string;fraction:number;flow?:{alias:string;source:string;port:string;point:Point}};
 export function sameFlowActionSlot(def:import('./model').FlowDefinition,nodeId:string,source:string,port:string){
@@ -20,8 +20,9 @@ export function placeStagedAction(layout:Layout,sceneId:string,point:Point,value
  const next=cloneLayout(layout),workspace=(next.logicWorkspaces??={})[sceneId]??=emptyWorkspace();
  const actions=workspace.actions??={},id=nextId('draft_action',Object.keys(actions));actions[id]={position:{...point},value:structuredClone(value)};return {id,layout:next};
 }
-export function actionEditingScene(scene:Scene,id:string,draft:StagedAction){
- const route:Route={route_id:id,machine_ref:WORKSPACE_MACHINE,event_ref:'studio.workspace',from_states:[],response:{root:'action',nodes:[{node_id:'action',kind:'actions',actions:[structuredClone(draft.value)],next:'unconnected'}]}};
+export function actionEditingScene(scene:Scene,id:string,draft:StagedAction,machineId?:string){
+ const prefix=machineId?.startsWith('behavior.')?machineId.slice(0,machineId.lastIndexOf('.')+1):'';
+ const route:Route={route_id:prefix+id,machine_ref:machineId??WORKSPACE_MACHINE,event_ref:'studio.workspace',from_states:[],response:{root:'action',nodes:[{node_id:'action',kind:'actions',actions:[structuredClone(draft.value)],next:'unconnected'}]}};
  return {scene:{...scene,machine_logic:{...scene.machine_logic,routes:[...scene.machine_logic.routes,route]}},route};
 }
 export function editedStagedAction(scene:Scene,id:string,commands:Command[]):Record<string,unknown>|null{

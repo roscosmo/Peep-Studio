@@ -1,0 +1,24 @@
+const {app,BrowserWindow}=require('electron'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const out=path.resolve('dist-test/initial-entry-preview');app.setPath('userData',path.join(out,'profile'));app.setPath('crashDumps',path.join(out,'crashes'));
+app.whenReady().then(async()=>{let server,w;try{
+ const {createServer}=await import('vite');server=await createServer({configFile:'browser/vite.config.mts',cacheDir:path.join(out,'vite'),server:{host:'127.0.0.1',port:0,open:false}});await server.listen();w=new BrowserWindow({show:false,width:1600,height:1000,webPreferences:{offscreen:true,backgroundThrottling:false}});await w.loadURL(server.resolvedUrls.local[0]);
+ const js=s=>w.webContents.executeJavaScript(s),wait=async s=>{for(let i=0;i<200;i++){if(await js(s))return;await new Promise(r=>setTimeout(r,80));}throw Error('Timeout '+s);};
+ const archive=fs.readFileSync('Peep Studio production tests/Dungeon.peepproj.zip').toString('base64');
+ await js(`(()=>{const dt=new DataTransfer();dt.items.add(new File([Uint8Array.from(atob(${JSON.stringify(archive)}),c=>c.charCodeAt(0))],'border.zip'));const e=document.querySelector('input[accept=".zip"]');e.files=dt.files;e.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+ await wait(`!!document.querySelector('[aria-label="Logic"]')&&!document.querySelector('[aria-label="Logic"]').disabled`);
+ await js(`document.querySelector('[aria-label="Scene flow"]').click()`);
+ await wait(`!!document.querySelector('.scene-entry-preview canvas')`);
+ const count=()=>js(`import('/src/diagnostics.ts').then(({diagnostics})=>Object.entries(diagnostics.snapshot().operations).filter(([key])=>key.includes('scene_thumbnails')).reduce((n,[,value])=>n+value.count,0))`);
+ const initial=await count();assert.ok(initial>0,'Initial thumbnail operation ran');
+ await js(`document.querySelector('[aria-label="Logic"]').click()`);
+ await wait(`!!document.querySelector('.peep-state')`);
+ await js(`document.querySelector('[aria-label="Scene flow"]').click()`);
+ await wait(`!!document.querySelector('.scene-entry-preview canvas')`);
+ await new Promise(r=>setTimeout(r,400));assert.equal(await count(),initial,'Workspace remount does not refresh thumbnails');
+ await js(`document.querySelector('[aria-label="Refresh entry previews"]').click()`);
+ await wait(`!document.querySelector('[aria-label="Refresh entry previews"]').disabled`);
+ assert.ok(await count()>initial,'Manual refresh remains available');
+ const policy=await js(`import('/src/entryThumbnails.ts').then(({EntryThumbnails})=>{const c=new EntryThumbnails(),first=c.beginInitialRefresh();c.changed(['main']);const edit=c.beginInitialRefresh();c.reset();return {first,edit,reopened:c.beginInitialRefresh()};})`);
+ assert.deepEqual(policy,{first:true,edit:false,reopened:true});
+ console.log('PASS automatic initial entry preview, cached workspace return, manual refresh and once-per-project policy');
+ }catch(e){console.error(e);process.exitCode=1;}finally{w?.destroy();await server?.close();app.exit(process.exitCode||0);}});

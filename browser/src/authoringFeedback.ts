@@ -1,3 +1,4 @@
+import {conditionPreviewIssues} from './conditionSupport';
 import {eventLabels} from './inputPolicy';
 import {backgroundGuidance} from './sceneBackground';
 import {collisionOccupancyCount,gridDestinations,gridEntities} from "./gridAuthoring";
@@ -123,8 +124,10 @@ export function authoringFeedback(document: DocumentResult | null,names:Record<s
   const unfinished: UnfinishedConnection[] = [];
   const errors: ObjectReferenceIssue[] = [];
   if (!document) return { unfinished, errors };
+  errors.push(...conditionPreviewIssues(document));
   errors.push(...missingObjectReferences(document),...missingArtworkReferences(document),...collisionCheckIssues(document));
   for (const scene of document.document.scenes) {
+    if(workspaces[scene.scene_id]?.detachedMapLogic)errors.push({code:'STUDIO_MAP_LOGIC_DETACHED',path:`scenes[${scene.scene_id}]`,message:`${scene.display_name}: map-dependent logic is retained but cannot run without its map.`,guidance:'Reattach the map or resolve its map references.'});
     for (const route of scene.machine_logic?.routes ?? []) {
       const item = unfinishedConnection(scene, route);
       if (item) unfinished.push(item);

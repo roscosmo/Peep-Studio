@@ -10,6 +10,41 @@ Actions can move directly between transitions or return to blank workspace. Deta
 
 General registry-admitted actions reuse the callable value fields as an inspector adapter; that adapter is never submitted as gameplay source. Original transition actions retain their existing fields. Attached general actions use the same value fields and public writer operations. The context remains authoritative: this increment does not claim every action kind in every response/behaviour/callable context has been exercised.
 
+## Flow ownership and stranded-action correction — 6 December 2026
+
+Flow-created drafts now carry an explicit editor-only flowId. Moving a Flow
+translates configured and unconfigured drafts with it, with live drag feedback
+and one layout history entry. Moving a machine carries both once. Resizing from
+the Flow's top/left edge also carries drafts with the changed origin.
+
+An action's drawing scale follows its current placement: 40% inside a Flow,
+normal State-action size in the outer workspace. Dragging between them preserves
+the action centre and configuration; cancelling restores its starting position
+and size. Insertion-ring scale follows the destination, not the action's origin.
+GUI machine/layer ownership is retained on detachment and inherited from a new
+Flow where available. These are authoring metadata, never runtime ownership.
+
+Unconfigured, unknown and unavailable kinds keep the Delete action button. A
+staged action's delete callback removes its metadata directly, without requiring
+executable configuration or a valid runtime response. The earlier missing button
+for kind unconfigured was an inspector regression and is corrected.
+
+Legacy marker-only drafts contained by an existing Flow can recover its layout
+parent on the next deliberate move. Already stranded drafts outside all Flows
+render at normal State size and remain deletable; opening a project never invents
+a parent, moves source or creates history. Save/reopen retains explicit ownership.
+
+Qualification: tests/run-browser-condition-tests.cjs passes 101 checks, including
+legacy recovery, centre-preserving size changes, Flow/machine translation and
+metadata validation. tests/run-browser-staged-flow-actions-ui.cjs reproduces the
+reported sequence in a fresh built-app project with five workflow checks: live
+zoomed-out Flow movement, in/out sizing, cancellation, deletion/history and
+Save/archive reopen. Counters remain unchanged for semantic/build/reset/thumbnail
+requests during draft layout work. npm run browser:build passes.
+
+Save current work, then refresh Studio to load the correction. Existing stranded
+actions can then be selected and deleted without configuring them first.
+
 ## Evidence
 
 - `npm run test:browser:staged-actions`: 11 actual GUI checks from New, with artwork and transitions created through the UI. Placement/configuration, insertion preview and cancellation, deletion/history, transition attachment and ordering, drag off, direct transfer, expanded-flow attachment/detachment, blank-flow placement, Save/fresh reopen and actual framebuffer results pass. Set X=20 followed by Move X=3 renders at X=23; transfer to B renders X=20 after A, then X=23 after B. Reports and inspected screenshots are in `dist-test/browser/staged-actions/`.

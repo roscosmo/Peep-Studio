@@ -5,12 +5,48 @@ import assert from 'node:assert/strict';
 import {FlowCanvas,type FlowCanvasProps} from '../browser/src/FlowCanvas';
 import type {FlowDefinition} from '../browser/src/model';
 
-const definition:FlowDefinition={flowchart_id:'flow',display_name:'Flow',parameters:[],root:'check',outputs:[{output_id:'out',label:'Out'},{output_id:'unused',label:'Unused'}],nodes:[{node_id:'check',kind:'decision',when_true:{next:'end'},when_false:{next:'unconnected'}},{node_id:'end',kind:'return',output_ref:'out'},{node_id:'isolated',kind:'return',output_ref:'unused'}]};
+const definition:FlowDefinition={flowchart_id:'flow',display_name:'Flow',parameters:[],root:'check',outputs:[{output_id:'out',label:'Out'},{output_id:'unused',label:'Unused'}],nodes:[{node_id:'check',kind:'decision',condition:{binding:{variable_scope:'package',variable_ref:'score'},operator:'eq',value:0},when_true:{next:'end'},when_false:{next:'unconnected'}},{node_id:'end',kind:'return',output_ref:'out'},{node_id:'isolated',kind:'return',output_ref:'unused'}]};
 const render=(props:Partial<FlowCanvasProps>={})=>renderToStaticMarkup(<FlowCanvas definition={definition} positions={{}} select={()=>{}} change={()=>assert.fail('Rendering sockets must not author wiring')} place={()=>assert.fail('Rendering sockets must not place nodes')} move={()=>assert.fail('Rendering sockets must not move nodes')} {...props}/>);
 const socket=(html:string,id:string)=>{
  const match=html.match(new RegExp('<button[^>]*data-flow-socket="'+id+'"[^>]*>'));
  assert.ok(match,`Missing ${id} boundary socket`);return match[0];
 };
+
+test('unfinished checks have an icon and no unused exits; configuring restores exits without changing source',()=>{
+ const pending:FlowDefinition={...definition,outputs:[],nodes:[{node_id:'check',kind:'decision',condition:{binding:{variable_scope:'package',variable_ref:'unconfigured'},operator:'eq',value:0},when_true:{label:'True',next:'unconnected'},when_false:{label:'False',next:'unconnected'}}]};
+ const before=JSON.stringify(pending),html=render({definition:pending});
+ assert.match(html,/data-flow-unconfigured=""/);assert.match(html,/>Unconfigured</);
+ assert.doesNotMatch(html,/data-flow-output="check:/);
+ assert.equal(JSON.stringify(pending),before,'Rendering must preserve the authoring placeholder');
+ const configured=structuredClone(pending);(configured.nodes[0].condition as any).binding.variable_ref='score';
+ const ready=render({definition:configured});
+ assert.doesNotMatch(ready,/data-flow-unconfigured/);
+ assert.match(ready,/data-flow-output="check:when_true"/);assert.match(ready,/data-flow-output="check:when_false"/);
+ const connected=structuredClone(pending);(connected.nodes[0].when_false as any).next='end';connected.nodes.push({node_id:'end',kind:'return',output_ref:'out'});connected.outputs=[{output_id:'out',label:'Out'}];
+ const preserved=render({definition:connected});
+ assert.doesNotMatch(preserved,/data-flow-output="check:when_true"/);
+ assert.match(preserved,/data-flow-output="check:when_false"[^>]*cy="46"/,'Existing connected exits keep their original positions');
+});
+
+test('condition types share icon, type and check content without moving their sockets',()=>{
+ const examples=[
+  {kind:'decision',condition:{binding:{variable_scope:'package',variable_ref:'score'},operator:'eq',value:3},icon:'variables',type:'Variable'},
+  {kind:'decision',condition:{kind:'destination.clear',destination_ref:'cell'},icon:'check_cell',type:'Cell clear'},
+  {kind:'destination.check',destination_ref:'cell',icon:'check_cell',type:'Cell clear'},
+  {kind:'decision',condition:{kind:'property.compare',property_ref:'health',operator:'gt',value:0},icon:'property',type:'Property'},
+  {kind:'target',actor_ref:'player',group_ref:'enemies',icon:'find_object',type:'Group in range'},
+ ];
+ for(const {icon,type,...fields}of examples){
+  const def={...definition,nodes:[{node_id:'check',...fields,when_true:{label:'True',next:'end'},when_false:{label:'False',next:'unconnected'}},definition.nodes[1]]} as FlowDefinition;
+  const before=JSON.stringify(def),html=render({definition:def,labels:{check:'Player / Health > 0'}});
+  assert.match(html,new RegExp('href="[^\"]*'+icon+'\\.png"'));
+  assert.ok(html.includes('>'+type+'</text>'));
+  assert.match(html,/data-flow-condition-check="" x="54" y="34"/);
+  assert.match(html,/data-flow-input="check"[^>]*cx="0" cy="24"/);
+  assert.match(html,/data-flow-output="check:when_true"[^>]*cx="200" cy="24"/);
+  assert.equal(JSON.stringify(def),before);
+ }
+});
 
 test('caller boundary wiring determines entry and exit activity at overview and editing detail',()=>{
  for(const interactive of [false,true])for(const selected of [undefined,'check']){

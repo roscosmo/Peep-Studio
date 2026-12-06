@@ -22,9 +22,20 @@ export function targetActionAllowed(kind:string,context:string){
  return targetSupportAllowed(contexts?.[context]??contexts?.all_contexts);
 }
 
-export function targetConditionAllowed(){
+export function targetConditionAllowed(context='ordinary_response'){
  const conditions=registry?.conditions as Record<string,Record<string,Support>>|undefined;
- return targetContextAllowed('typed_callable_flow')&&targetSupportAllowed(conditions?.variable_world_facing_collision_distance_destination?.ordinary_response);
+ return targetContextAllowed(context)&&targetSupportAllowed(conditions?.variable_world_facing_collision_distance_destination?.[context]);
+}
+/** Local Flow boxes inherit their response context; they are not callable functions. */
+export function firstPassConditionAllowed(type:string,context:string){
+ const conditions=registry?.conditions as Record<string,any>|undefined;
+ if(!targetContextAllowed(context))return false;
+ // Advertised by API168, but fresh public-worker qualification returns True for
+ // false predicates. See CONDITIONS_FIRST_PASS_RUNTIME_HANDOFF.md.
+ if(type==='machineState')return false;
+ if(type==='distance')return context==='ordinary_response'&&targetConditionAllowed(context);
+ if(type==='probability')return targetSupportAllowed(conditions?.probability?.[context==='typed_callable_flow'?'ordinary_response':context]);
+ return targetConditionAllowed(context==='typed_callable_flow'?'ordinary_response':context);
 }
 
 export type BehaviorPresentation = {actions:string[];action_bindings:Record<string,{direct_response:boolean;typed_callable:boolean;completion_input:boolean;selector_compatible:boolean}>;binding_rules:Record<string,unknown>;persistent_visuals:{actions:string[]}};

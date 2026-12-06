@@ -1,5 +1,5 @@
 import type {Point} from "./model";
-import type {Side} from "./stateConnections";
+import {loopPoints,type Bounds,type Side} from "./stateConnections";
 import {buildStateTransitionRoute,buildOrthogonalTransitionRoute,routeRailsFromPoints,moveStateTransitionRouteSection,insertStateTransitionRouteSection,removeStateTransitionRouteSection,type StateTransitionEndpointBounds} from "./desktopTransitionRouting";
 export type WireLayout={source:Point;points:Point[];manualJunctionInput?:boolean};
 export type WireEndpointBounds=StateTransitionEndpointBounds;
@@ -13,6 +13,32 @@ export function routePoints(source:Point,target:Point,from:Side,to:Side,saved?:W
  return buildStateTransitionRoute({sourceX:source.x,sourceY:source.y,targetX:target.x,targetY:target.y,sourceSide:from,targetSide:to,rails,preserveManual:true,endpointBounds:bounds}).controlPoints;
 }
 export function renderedRoute(points:Point[],to:Side){return buildOrthogonalTransitionRoute(points,to,true);}
+
+/** A self-transition needs an exposed rail, not a path hidden under its own card.
+ * Repair old/retargeted layouts for display without rewriting saved metadata. */
+export function exposedSelfLoop(points:Point[],from:Side,to:Side,box:Bounds,clearance=60):Point[]{
+ const source=points[0],target=points.at(-1);if(!source||!target)return points;
+ const outward=(a:Point,b:Point,s:Side)=>{const v=junctionVector(s),dx=b.x-a.x,dy=b.y-a.y;return dx*v.x+dy*v.y>=24&&Math.abs(dx*v.y-dy*v.x)<.01;};
+ const margin=24,left=box.x-margin,right=box.x+box.width+margin,top=box.y-margin,bottom=box.y+box.height+margin;
+ const hidden=points.slice(1,-2).some((a,i)=>{const b=points[i+2];return a.y===b.y?a.y>top&&a.y<bottom&&Math.min(a.x,b.x)<right&&Math.max(a.x,b.x)>left:a.x>left&&a.x<right&&Math.min(a.y,b.y)<bottom&&Math.max(a.y,b.y)>top;});
+ return points.length<4||!outward(source,points[1],from)||!outward(target,points.at(-2)!,to)||hidden?loopPoints(source,target,from,to,box,clearance):points;
+}
+
+/** Keep an exposed loop rail outside its own State while it follows the pointer.
+ * Other nodes and manually authored crossings remain freely traversable. */
+export function selfLoopSectionDelta(points:Point[],index:number,delta:Point,box:Bounds):Point{
+ const a=points[index],b=points[index+1];if(!a||!b||index===0||index===points.length-2)return delta;
+ const gap=32;
+ if(a.x===b.x&&Math.min(a.y,b.y)<box.y+box.height+gap&&Math.max(a.y,b.y)>box.y-gap){
+  if(a.x<=box.x-gap)return {...delta,x:Math.min(a.x+delta.x,box.x-gap)-a.x};
+  if(a.x>=box.x+box.width+gap)return {...delta,x:Math.max(a.x+delta.x,box.x+box.width+gap)-a.x};
+ }
+ if(a.y===b.y&&Math.min(a.x,b.x)<box.x+box.width+gap&&Math.max(a.x,b.x)>box.x-gap){
+  if(a.y<=box.y-gap)return {...delta,y:Math.min(a.y+delta.y,box.y-gap)-a.y};
+  if(a.y>=box.y+box.height+gap)return {...delta,y:Math.max(a.y+delta.y,box.y+box.height+gap)-a.y};
+ }
+ return delta;
+}
 function edited(points:Point[],rails:ReturnType<typeof routeRailsFromPoints>|null,from:Side,to:Side,bounds?:WireEndpointBounds){
  if(rails===null)return points;
  const a=points[0],b=points[points.length-1];
@@ -104,6 +130,12 @@ export function manualRoutePoints(source:Point,target:Point,wire:WireLayout):Poi
 }
 
 /** Keep the route through the last action and extend only its remaining end. */
+export function prefixThroughAction(points:Point[],action:Point):{points:Point[];side:Side}{
+ let best=Infinity,index=0,anchor=points[0];
+ for(let i=0;i<points.length-1;i++){const a=points[i],b=points[i+1],dx=b.x-a.x,dy=b.y-a.y,t=Math.max(0,Math.min(1,((action.x-a.x)*dx+(action.y-a.y)*dy)/(dx*dx+dy*dy||1))),q={x:a.x+t*dx,y:a.y+t*dy},distance=Math.hypot(action.x-q.x,action.y-q.y);if(distance<best){best=distance;index=i;anchor=q;}}
+ return {points:[...points.slice(0,index+1),anchor].filter((p,i,all)=>!i||Math.hypot(p.x-all[i-1].x,p.y-all[i-1].y)>.001),side:side(points[index],points[index+1])};
+}
+
 export function endpointAfterActions(points:Point[],lastAction:Point,end:Point):Point[]{
  let best=Infinity,index=0,anchor=lastAction;for(let i=0;i<points.length-1;i++){const a=points[i],b=points[i+1],dx=b.x-a.x,dy=b.y-a.y,t=Math.max(0,Math.min(1,((lastAction.x-a.x)*dx+(lastAction.y-a.y)*dy)/(dx*dx+dy*dy||1))),q={x:a.x+t*dx,y:a.y+t*dy},d=Math.hypot(lastAction.x-q.x,lastAction.y-q.y);if(d<best){best=d;index=i;anchor=q;}}
  const prefix=[...points.slice(0,index+1).map(p=>({...p})),anchor],a=points[index],b=points[index+1],horizontal=Math.abs(a.y-b.y)<.01,forward=horizontal?Math.sign(b.x-a.x)*(end.x-anchor.x):Math.sign(b.y-a.y)*(end.y-anchor.y);

@@ -1,4 +1,4 @@
-import type { Command, Scene, SpriteAsset, SpriteFrame } from "./model";
+import type { Command, Scene, SpriteAsset, SpriteFrame, DocumentResult } from "./model";
 export type TileCell = {x:number;y:number;tile:number};
 export type TileSet = {firstgid:number;name?:string;image:string;imagewidth:number;imageheight:number;tilewidth:number;tileheight:number;columns:number;tilecount:number;margin?:number;spacing?:number};
 export type MapAsset = {asset_id:string;source_path:string;source_kind?:string;base_colour?:"white"|"black";snapshot:{width:number;height:number;tilewidth:number;tileheight:number;tilesets:TileSet[];layers:{id:number;name:string;type:string;data?:number[];visible?:boolean}[]}};
@@ -72,4 +72,13 @@ export function resolveMapBrush(map:MapAsset|undefined,assets:SpriteAsset[],shee
   const asset=assets.find(a=>a.asset_id===sheet&&map&&sheetCompatible(map,a));
   const tileset=asset?undefined:mapPaintingSheets(map).find(t=>String(t.firstgid)===sheet);
   return {asset,tileset};
+}
+
+/** One undoable authoring operation: a blank map and its mandatory camera. */
+export function defaultSceneMap(document:DocumentResult,scene:Scene){
+ const used=new Set([...(document.document.map_assets??[]),...(document.document.assets??[])].map(a=>a.asset_id));
+ let n=1;while(used.has(`map_${n}`))n++;
+ const id=`map_${n}`,width=32,height=24,tilewidth=16,tileheight=16;
+ const map:MapAsset={asset_id:id,source_path:'',snapshot:{width,height,tilewidth,tileheight,tilesets:[],layers:[]}};
+ return {id,commands:[{kind:'map.create',asset_id:id,width,height,tile_width:tilewidth,tile_height:tileheight,base_colour:'white'},attachMap(scene,map),{kind:'scene.background.set',scene_id:scene.scene_id,mode:'map'}] as Command[]};
 }

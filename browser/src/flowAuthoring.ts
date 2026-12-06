@@ -268,7 +268,8 @@ export function conditionFlow(def:FlowDefinition):FlowDefinition {
 }
 export function placeFlow(_doc: DocumentResult, scene: Scene, empty=false) {
   const id=nextId("flow",flowPlacements(scene).map(f=>f.flowchart_id));
-  const definition=empty?{...blankFlow(id),layout:{responseLocal:true},outputs:[],root:"unconnected",nodes:[]}:blankFlow(id);
+  const local={...blankFlow(id),layout:{responseLocal:true}};
+  const definition=empty?{...local,outputs:[],root:"unconnected",nodes:[]}:local;
   return {id,definition,commands:[{kind:"scene.machines.set",scene_id:scene.scene_id,machine_logic:{...scene.machine_logic,flowcharts:[...(scene.machine_logic.flowcharts??[]),definition]}}] as Command[]};
 }
 
@@ -574,7 +575,7 @@ export function conditionLabel(
     const checks=def.nodes.filter(n=>n.kind==='decision'||n.kind==='target');
     if(checks.length>1)return `${checks.length} checks`;
     const node=checks[0];if(!node)return def.nodes.some(n=>n.kind==='send_input')?'Send event':'In / Out';
-    if(node.kind==='target')return 'Find object';
+    if(node.kind==='target')return 'Check group in range';
     const c=node.condition as {kind?:string;destination_ref?:string;property_ref?:string;binding?:{variable_ref?:string};operator:keyof typeof operators;value:number|boolean};
     if(c.kind==='destination.clear')return scene?`${destinationLabel(scene,c.destination_ref)} - clear`:'Cell clear';
     const name=c.binding?.variable_ref??c.property_ref??'Choose value';

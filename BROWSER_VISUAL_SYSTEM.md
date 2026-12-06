@@ -1,5 +1,111 @@
 # Browser Studio visual and interaction system — design brief
 
+## Scene UI inspector field artwork — 6 December 2026
+
+Use one identity mapping for active drawing tools and selected Scene artwork.
+Keep the existing 44px icon/type/value pattern and the same Text, Fill and Colour
+field components across both paths. Imported-font bitmap text still identifies
+as Text. X/Y and Width/Height keep paired fields with their position/dimension
+icons. Preserve numeric scrubbing, direct entry, bounds and edit/history behavior.
+Fill is a keyboard-accessible pressed button with filled/unfilled artwork and an
+explicit Filled/Outline value; retain the Black/White swatches beside base_colour.
+Keep actual Sprite/Animation previews and full source names; type/group icons
+supplement those previews. Generic navigation chevrons and reorder handles remain
+standard affordances. Use the supplied delete icon and the selected object type.
+
+
+## Unfinished actions inside Flows — 6 December 2026
+
+A Flow carries all staged actions placed inside it, including unconfigured ones.
+Keep a saved editor Flow owner instead of inferring ownership from creation mode.
+Follow the Flow live during a drag, and commit all positions together. Moving the
+owning machine carries each child once. Actions use 40% scale inside a Flow and
+normal State-action size outside; preserve the diamond centre during transfer.
+Insertion rings match the destination. Escape restores position, owner and size.
+Every action kind retains the icon-and-label Delete action control, even when its
+configuration or previous container is missing. Old stranded drafts display at
+normal size without rewriting source or guessing their former parent on load.
+
+
+## Shared State entries — 6 December 2026
+
+Corners are part of the attachable State border. New connections and moved
+entries use the existing rounded corner capsules for those positions; do not
+clamp every new pin 12 px away from them. StateCard's temporary receiver and
+Logic's preview/drop admission share stateEntryDrop, including corner hit regions,
+exit clearance and screen-space zoom tolerance. The native receiver is invisible;
+only the actual entry/insertion preview supplies feedback. Invisible legacy
+handles must not paint an extra hover circle during a connection gesture.
+Regression: tests/run-browser-state-corners-ui.cjs, including all four corners
+at magnified zoom, exact outer corners, movement, history and Save/reopen.
+
+Only live incoming transitions create visible State entries. Dormant saved pin
+positions do not create sockets; Undo/reconnection can reuse them. Dropping one
+entry or incoming arrow onto another entry combines their presentation at one
+saved border pin, without joining runtime continuations. State entry drops take
+priority over nearby wire-to-wire joining. Free entries use the existing green
+fill/dark outline and elongate along the border: 16 px for one connection, 28 px
+for two, adding 12 px per additional connection up to 96 px. Arrows meet the same
+capsule geometry used by its visible face. Legacy corners remain supported.
+
+Ordering follows the drop location along the capsule: above/below on a vertical
+edge and left/right on a horizontal edge. Use one insertion rule for new wires,
+incoming-arrow moves and whole-group merges. Show the proposed slot and move
+the existing approaches live before release. A whole group remains an ordered
+block; do not sort its members by identity. An arrow can change slots directly
+inside its existing capsule. The entire capsule length accepts ordering drops.
+Persist the explicit order with the pin change in one layout edit, with ordinary
+Undo/Redo, cancellation and Save/reopen. Preview-only identities must never save.
+
+Click the capsule to select the whole entry and its incoming transitions. Drag
+it to move all of them. Click an incoming arrow to select/highlight just that
+member; drag that arrow to a free border position to separate it. Clicking makes
+no layout edit. Group movement previews every attached wire, commits once and
+supports cancellation, Undo/Redo and explicit Save/reopen. Removing a member
+shrinks the capsule; removing its last live wire removes the entry entirely.
+Regression: tests/run-browser-state-entry-groups-ui.cjs.
+
+## Exposed transitions and endpoint direction — 6 December 2026
+
+Self-transitions must retain an exposed rail outside their own State. An inward
+rail drag stops with 32 px of space outside that State; other nodes can still be
+crossed by a manually dragged route. Recover a folded saved self-loop for display
+without an implicit metadata edit. Preserve usable manual bends and action order.
+Automatic routes must leave and approach sockets on their outward-facing sides,
+including right-to-left connections. During entry dragging use the proposed
+border side and the destination bounds for both the preview and committed path.
+Keep the route through preceding actions, then plan the remaining tail outside
+the destination. This is editor geometry only; it authors no gameplay commands.
+Regression: tests/browser-transition-routing.cjs (96 cardinal routing cases and
+mounted ActionEdge pointer gestures), plus tests/run-browser-route-drag-ui.cjs.
+
+## Number field dragging — 6 December 2026
+
+Native number fields support horizontal dragging: right increases, left decreases.
+Allow 5 px before scrubbing begins, then use one declared field step per 4 px.
+Keep the field's minimum, maximum and decimal step. A plain click still focuses
+text entry; native spinner buttons and keyboard Up/Down retain fine adjustment.
+Dragging previews locally and releases through the existing field commit path
+once, preserving Undo and explicit Save. Escape, pointer cancellation, loss of
+focus or hiding the page restores the original value. Disabled/read-only fields
+do not scrub, and a vertical gesture remains available for scrolling. No field
+sizes or layout change. The global interaction lives in StudioNumberScrub;
+data-number-scrub="off" is available for exceptional numeric controls.
+
+## Logic socket consistency — 6 December 2026
+
+Flow and condition entries use the State entry green (#40c057) with a dark
+outline (#2c312e), including unwired entries. Condition outlines stay solid
+when disconnected. Condition exits use the State exit treatment: pale red when
+unwired, red when connected, with the same dark outline. Selection and wiring
+feedback may highlight the outline without changing the socket's meaning.
+
+Condition content uses one layout: the type icon at left, a short type label
+beside it, and the specific check below that label. Variable, Cell clear/blocked,
+Property and Group in range share this presentation. Long checks wrap to two
+lines with the full text available on hover. Keep existing node dimensions and
+socket coordinates. Blank checks retain their Unconfigured icon and label.
+
 ## Inspector selection identity — 4 December 2026
 
 Named selections use the supplied 44 px item icon beside two lines: item type

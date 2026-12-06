@@ -1,4 +1,5 @@
 import {diagonalInputs,eventLabels} from './inputPolicy';
+import {incomingArrow,type EntrySocket} from './graphArrowGeometry';
 import type { Point, Scene } from "./model";
 export type Side = "top" | "right" | "bottom" | "left";
 export const STATE_WIDTH = 300;
@@ -324,6 +325,9 @@ export function controlWidth(source: string): number {
 
 export function freeEntryPort(point:Point,box:Bounds,exits:Point[]=[]):StatePort{
  const candidates: {port:StatePort;distance:number}[]=[];
+ // The rounded corners belong to the border too. Retain their existing
+ // two-sided capsule representation instead of clamping all drops 12px away.
+ for(const corner of statePorts){const p=portPoint(corner.id,box);if(!exits.some(e=>Math.hypot(e.x-p.x,e.y-p.y)<18))candidates.push({port:corner.id,distance:(p.x-point.x)**2+(p.y-point.y)**2});}
  for(const side of ['top','right','bottom','left'] as Side[]){
   const horizontal=side==='top'||side==='bottom',length=horizontal?box.width:box.height,wanted=horizontal?point.x-box.x:point.y-box.y;
   for(let offset=12;offset<=length-12;offset+=2){
@@ -334,8 +338,47 @@ export function freeEntryPort(point:Point,box:Bounds,exits:Point[]=[]):StatePort
  }
  return candidates.sort((a,b)=>a.distance-b.distance)[0]?.port??nearestPort(point,box);
 }
-export function entrySocket(port:string,box:Bounds){
- if(port.startsWith('entry-free-'))return {center:portPoint(port as StatePort,box),width:16,height:16,rotation:0};
+function entryDropDistance(point:Point,box:Bounds,port:StatePort):number{
+ if(port.startsWith('entry-free-')){const p=portPoint(port,box);return Math.max(0,Math.hypot(point.x-p.x,point.y-p.y)-1.5);}
+ const left=port.includes('-left:'),top=port.startsWith('entry-top'),x=box.x+(left?0:box.width-12),y=box.y+(top?0:box.height-12);
+ // A corner is one rounded authoring target, approached from either adjoining
+ // edge. Its hit region must not vanish as screen-space tolerance shrinks.
+ return Math.max(0,Math.hypot(Math.max(x-point.x,0,point.x-x-12),Math.max(y-point.y,0,point.y-y-12))-1.5);
+}
+export function stateEntryDrop(point:Point,box:Bounds,exits:Point[]=[],tolerance=12){
+ const port=freeEntryPort(point,box,exits),distance=entryDropDistance(point,box,port);
+ return distance<=tolerance?{port,point:portPoint(port,box),distance}:null;
+}
+export function entrySocket(port:string,box:Bounds,count=1){
+ if(port.startsWith('entry-free-')){const vertical=port.endsWith(':left')||port.endsWith(':right'),length=Math.min(96,16+12*Math.max(0,count-1));return {center:portPoint(port as StatePort,box),width:vertical?16:length,height:vertical?length:16,rotation:0};}
  const top=port.startsWith('entry-top'),left=port.includes('-left:');
  return {center:{x:box.x+(left?8:box.width-8),y:box.y+(top?9:box.height-9)},width:20,height:29,rotation:(top===left?30:-30)*Math.PI/180};
+}
+
+export const entryGroupKey=(port:string)=>port.startsWith('entry-free-')?port:port.split(':')[0];
+export type StateEntryGroup={id:string;port:StatePort;members:{id:string;port:StatePort}[]};
+/** Saved pins may outlive a disconnected response. Only real incoming edges
+ * create visible entries; shared pins group presentation, never runtime logic. */
+export function stateEntryGroups(target:string,edges:{id:string;target:string;targetHandle?:string|null}[]):StateEntryGroup[]{
+ const groups=new Map<string,StateEntryGroup>();
+ for(const edge of edges){if(edge.target!==target||!isStatePort(edge.targetHandle))continue;const port=edge.targetHandle,id=entryGroupKey(port),group=groups.get(id)??{id,port,members:[]};group.members.push({id:edge.id,port});groups.set(id,group);}
+ return [...groups.values()];
+}
+export function snapEntryPort(point:Point,box:Bounds,groups:StateEntryGroup[],exits:Point[]=[],tolerance=18):StatePort{
+ const natural=freeEntryPort(point,box,exits),corner=!natural.startsWith('entry-free-')&&entryDropDistance(point,box,natural)===0;
+ let nearest:StatePort|undefined,distance=tolerance;
+ for(const group of groups){const socket=entrySocket(group.port,box,group.members.length),dx=point.x-socket.center.x,dy=point.y-socket.center.y,r=socket.rotation,x=dx*Math.cos(r)+dy*Math.sin(r),y=-dx*Math.sin(r)+dy*Math.cos(r),vertical=socket.height>=socket.width,along=vertical?y:x,cross=vertical?x:y,stem=Math.abs(socket.height-socket.width)/2,radius=Math.min(socket.width,socket.height)/2,d=Math.max(0,Math.hypot(cross,along-Math.max(-stem,Math.min(stem,along)))-radius);if(corner&&group.port.startsWith('entry-free-')&&d>0)continue;if(d<=distance){nearest=!group.port.startsWith('entry-free-')&&entryGroupKey(group.port)===entryGroupKey(natural)?natural:group.port;distance=d;}}
+ return nearest??natural;
+}
+
+/** Insert a connection or whole ordered block where it is dropped along the
+ * capsule. Normal approach distance never decides above/below or left/right. */
+export function entryInsertionOrder(socket:EntrySocket,side:Side,existing:string[],moving:string[],point:Point):string[]{
+ const block=[...new Set(moving)],others=[...new Set(existing)].filter(id=>!block.includes(id)),axis=side==='left'||side==='right'?'y':'x';
+ let best=[...block,...others],distance=Infinity;
+ for(let index=0;index<=others.length;index++){
+  const order=[...others.slice(0,index),...block,...others.slice(index)],at=block.reduce((sum,id)=>sum+incomingArrow(socket,side,order,id).tip[axis],0)/Math.max(1,block.length),delta=Math.abs(point[axis]-at);
+  if(delta<distance){distance=delta;best=order;}
+ }
+ return best;
 }

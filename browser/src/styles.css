@@ -1922,7 +1922,7 @@ html body .wire-arrow-hit:focus-visible {background:transparent;border:0;box-sha
 .flow-socket-grip {position:absolute;width:26px!important;height:26px!important;min-height:26px!important;max-height:26px!important;min-width:26px!important;max-width:26px!important;box-sizing:border-box;padding:0!important;transform:translate(-50%,-50%);border:2px solid #49a4df!important;border-radius:50%!important;background:transparent!important;cursor:grab;z-index:3;touch-action:none;opacity:.6;}
 .flow-socket-grip:hover,.flow-socket-grip:focus {opacity:1;}
 .flow-boundary-core,.flow-expanded .react-flow__handle,.flow-card .react-flow__handle {position:absolute;z-index:4;}
-.flow-boundary-core {width:12px!important;height:12px!important;min-height:12px!important;max-height:12px!important;min-width:12px!important;max-width:12px!important;box-sizing:border-box;padding:0!important;background:var(--flow-socket-colour,var(--flow-entry-disconnected))!important;border:1px solid white;border-radius:50%;transform:translate(-50%,-50%);}
+.flow-boundary-core {width:12px!important;height:12px!important;min-height:12px!important;max-height:12px!important;min-width:12px!important;max-width:12px!important;box-sizing:border-box;padding:0!important;background:var(--flow-socket-colour,var(--flow-entry-disconnected))!important;border:1.5px solid var(--graph-border)!important;border-radius:50%;transform:translate(-50%,-50%);}
 
 .flow-stable {position:relative;box-sizing:border-box;}
 .flow-stable>.flow-card {width:100%;height:100%;min-width:0;box-sizing:border-box;}
@@ -1943,8 +1943,8 @@ html body .wire-arrow-hit:focus-visible {background:transparent;border:0;box-sha
 
 .flow-expanded.flow-stable {border-width:2px;border-radius:10px;}
 .flow-stable .flow-canvas-title {visibility:visible;opacity:var(--flow-detail,1);font-size:18px;}
-.flow-stable .react-flow__handle {width:12px!important;height:12px!important;min-width:0!important;min-height:0!important;border:1px solid white!important;background:var(--flow-socket-colour,var(--flow-entry-disconnected))!important;}
-[data-flow-socket-kind="entry"] {--flow-socket-colour:var(--flow-entry-disconnected);}
+.flow-stable .react-flow__handle {width:12px!important;height:12px!important;min-width:0!important;min-height:0!important;border:1.5px solid var(--graph-border)!important;background:var(--flow-socket-colour,var(--graph-entry))!important;}
+[data-flow-socket-kind="entry"] {--flow-socket-colour:var(--graph-entry);}
 [data-flow-socket-kind="entry"][data-flow-connected="true"] {--flow-socket-colour:var(--graph-entry);}
 [data-flow-socket-kind="exit"] {--flow-socket-colour:var(--flow-exit-disconnected);}
 [data-flow-socket-kind="exit"][data-flow-connected="true"] {--flow-socket-colour:var(--graph-output);}
@@ -1952,6 +1952,13 @@ html body .wire-arrow-hit:focus-visible {background:transparent;border:0;box-sha
 /* Socket feedback changes the face outline, never its entry/output meaning or size. */
 .flow-internal:not(.flow-overview) .flow-inner-socket {stroke:transparent;stroke-width:2;}
 .flow-internal:not(.flow-overview) .flow-inner-socket[data-flow-connected="true"] {stroke:var(--flow-node-border);stroke-width:1;}
+/* Entry/exit meaning matches State sockets in both themes and detail levels. */
+.flow-internal .flow-inner-socket:is([data-flow-output],[data-flow-input]:not([data-flow-join])) {stroke:var(--graph-border);stroke-width:1.5;}
+.flow-internal .flow-inner-socket[data-flow-input]:not([data-flow-join]) {fill:var(--graph-entry);}
+.flow-internal .flow-inner-socket[data-flow-output] {fill:var(--flow-exit-disconnected);}
+.flow-internal .flow-inner-socket[data-flow-output][data-flow-connected="true"] {fill:var(--graph-output);}
+.flow-card .react-flow__handle[data-flow-socket-kind] {border:1.5px solid var(--graph-border)!important;}
+
 .flow-internal:not(.flow-overview) .flow-inner-socket:hover,
 .flow-internal:not(.flow-overview) .flow-inner-socket[data-flow-wire-source="true"],
 .flow-internal:not(.flow-overview) .flow-inner-socket[data-flow-wire-target="valid"] {stroke:var(--flow-selection);stroke-width:2.5;}
@@ -2042,6 +2049,12 @@ html body .wire-arrow-hit:focus-visible {background:transparent;border:0;box-sha
 .graph-data-label::before {content:"";display:inline-block;width:10px;margin-right:5px;border-top:2px solid var(--graph-data);vertical-align:middle;}
 
 .flow-properties-fields {border:0;padding:0;margin:0;min-width:0;}
+.inspector-field-disabled {opacity:.45;}
+input[type=number]:not(:disabled):not([readonly]) {cursor:ew-resize;touch-action:pan-y;}
+input[type=number]::-webkit-inner-spin-button {cursor:default;}
+body.studio-number-scrubbing,body.studio-number-scrubbing * {cursor:ew-resize!important;user-select:none!important;}
+.inspector .flow-properties-fields label.condition-checkbox {display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:8px;}
+.inspector .flow-properties-fields .condition-checkbox input[type=checkbox] {width:18px;height:18px;min-height:18px;flex:0 0 18px;margin:0;padding:0;}
 
 /* Shared launch/project chrome: equal outer tracks keep the brand centred. */
 .app-bar {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:12px;padding:0 10px;overflow:visible;}
@@ -2611,3 +2624,17 @@ html body .junction-direction:hover {box-shadow:0 0 0 2px #2685c0;}
 .transition-actions li > span {flex:1;min-width:0;overflow-wrap:anywhere}
 .transition-actions button {padding:5px;flex:none}
 .transition-actions button img {display:block;width:32px;height:32px;object-fit:contain}
+
+/* Scene UI uses the established 44px inspector artwork for tools and objects. */
+.inspector :is(.artwork-properties,.placement-tool-properties) .field-pair>.inspector-identity {margin:0;}
+.inspector .text-fields .inspector-identity:has(textarea) {align-items:start;}
+.inspector .text-fields textarea {font-size:14px;font-weight:400;line-height:1.4;}
+.inspector .artwork-paint .ink-picker {margin:0;}
+.inspector .artwork-fill-value {display:block;min-height:28px;margin:0;padding:0 2px;border:1px solid transparent;border-radius:4px;background:transparent;color:inherit;font:inherit;text-align:left;box-shadow:none;}
+.inspector .artwork-fill-value:hover {border-color:var(--line);}
+.inspector .artwork-fill-value:focus-visible {border-color:var(--accent);outline:1px solid var(--accent);background:var(--panel);}
+.placement-current-copy {flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;}
+.placement-artwork-kind {display:flex;align-items:center;gap:6px;font-size:12px;font-weight:500;}
+.placement-artwork-kind .workspace-tool-icon,.placement-sheet-heading .workspace-tool-icon,.placement-open-assets .workspace-tool-icon {width:22px;height:22px;flex:none;object-fit:contain;}
+.placement-current-preview .placement-animation-mark,.placement-artwork-thumb .placement-animation-mark {width:20px;height:20px;object-fit:contain;}
+.placement-open-assets {display:flex;align-items:center;gap:8px;}

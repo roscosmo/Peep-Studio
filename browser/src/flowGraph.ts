@@ -2,6 +2,15 @@ import {continuationNext,retargetContinuation} from './continuations';
 import type {FlowDefinition} from './model';
 export type FlowNode = FlowDefinition['nodes'][number];
 export type FlowPort = {id:string;label:string;next:string};
+/** Presentation of incomplete operands; never changes stored ports or wiring. */
+export function isUnconfiguredCheck(node:FlowNode,definition?:FlowDefinition):boolean {
+ const missing=(value:unknown):boolean=>value==='unconfigured'||!!(value&&typeof value==='object'&&Object.values(value).some(missing));
+ const layout=definition?.layout as {conditionBindings?:Record<string,unknown>}|undefined;
+ if(missing(layout?.conditionBindings?.[node.node_id]))return true;
+ if(node.kind==='decision')return !node.condition||missing(node.condition);
+ if(node.kind==='destination.check')return !node.destination_ref||missing(node.destination_ref);
+ return node.kind==='target'&&(!node.actor_ref||!node.group_ref||missing(node.actor_ref)||missing(node.group_ref));
+}
 export function flowPorts(node:FlowNode):FlowPort[] {
  const ports:FlowPort[]=[];
  if(typeof node.next==='string')ports.push({id:'next',label:'',next:node.next});

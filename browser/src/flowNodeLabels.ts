@@ -1,9 +1,10 @@
-import {conditionBindings} from './flowConditions';
+import {conditionBindings,conditionDistances,conditionDestinations,conditionFacingChoices} from './flowConditions';
 import {actionData} from './flowActions';
 import type {FlowDefinition,Scene} from './model';
 import type {FlowNode} from './flowGraph';
+import {isUnconfiguredCheck} from './flowGraph';
 import {conditionLabel} from './flowAuthoring';
-import {gridEntities} from './gridAuthoring';
+import {gridEntities,destinationLabel} from './gridAuthoring';
 import {gameplayGroups} from './gameplayGroups';
 import {moveLabel} from './visualAuthoring';
 
@@ -20,22 +21,42 @@ export function flowNodeLabel(node:FlowNode,definition:FlowDefinition,scene?:Sce
   return value;
  };
  const n=resolve(node) as FlowNode;
+ if(isUnconfiguredCheck(n,definition))return 'Unconfigured';
+ if(n.kind==='probability')return `${Number(n.chance_percent)}% chance`;
+ const predicate=(n.kind==='destination.check'?{kind:'destination.clear',destination_ref:n.destination_ref}:n.condition) as Record<string,any>|undefined;
+ if(predicate?.kind==='destination.clear'||predicate?.kind==='destination.blocked'){
+  const dest=scene?conditionDestinations(scene,definition).find(d=>d.destination_id===predicate.destination_ref):conditionBindings(definition)[n.node_id]?.destination as any;
+  const mode=predicate.kind==='destination.blocked'?'blocked':'clear';
+  if(dest){const cell=dest.cell,origin=scene?gridEntities(scene).find(e=>e.entity_id===dest.entity_ref)?.display_name??'Self':'Cell';return `${origin} / ${cell.kind==='adjacent'?String(cell.direction).replaceAll('_',' '):`${cell.kind==='cell'?'cell':'offset'} ${cell.x}, ${cell.y}`} / ${mode}`;}
+  return scene?`${destinationLabel(scene,String(predicate.destination_ref))} · ${mode}`:`${String(predicate.destination_ref)} · ${mode}`;
+ }
+ if(predicate?.kind==='facing.compare'){
+  const ref=predicate.property_ref??predicate.reference_ref,name=scene?conditionFacingChoices(scene,definition).find(r=>r.id===ref)?.label??ref:ref;
+  return `${name} ${predicate.operator==='ne'?'≠':'='} ${String(predicate.direction).replaceAll('_',' ')}`;
+ }
+ if(predicate?.kind==='distance.compare'){
+  const q=scene?conditionDistances(scene,definition).find(q=>q.query_id===predicate.query_ref):conditionBindings(definition)[n.node_id]?.distanceQuery as any;
+  if(!q)return 'Configure distance';
+  const name=(id:string)=>scene?gridEntities(scene).find(e=>e.entity_id===id)?.display_name??id:id,within=predicate.operator==='ne'?!predicate.value:predicate.value!==false;
+  return `${name(q.entity_ref)} → ${name(q.target_ref)} ${within?'≤':'>'} ${q.radius} cells`;
+ }
+ if(predicate?.machine_ref){const machine=scene?.machine_logic.machines.find(m=>m.machine_id===predicate.machine_ref);return `${machine?.display_name??predicate.machine_ref} / ${scene?.states.find(st=>st.state_id===predicate.state_ref)?.display_name??predicate.state_ref}`;}
  if(n.kind==='decision'){
   const check=n.condition as any,binding=conditionBindings(definition)[n.node_id];
   if(check?.kind==='destination.clear'&&binding?.destination){const dest=binding.destination as any;return `${scene?gridEntities(scene).find(e=>e.entity_id===dest.entity_ref)?.display_name??'Self':'Cell'} / ${dest.cell.direction} / clear`;}
   if(check?.kind==='world.compare'){const ref=binding?.worldReference??((scene?.machine_logic.world_references??[]) as any[]).find(r=>r.reference_id===check.reference_ref),target=(ref as any)?.target;return `${target?`${scene?gridEntities(scene).find(e=>e.entity_id===target.owner_id)?.display_name??target.owner_id:target.owner_id} / ${target.property_id}`:'Choose property'} ${check.operator} ${String(check.value)}`;}
   const c=n.condition as Record<string,unknown>;
   const text=conditionLabel({...definition,parameters:[],root:n.node_id,nodes:[n]},undefined,scene);
-  return text.includes('unconfigured')?'Configure check':text;
+  return text.includes('unconfigured')?'Unconfigured':text;
  }
  if(n.kind==='call')return 'Call '+String(n.flowchart_ref);
  if(n.kind==='target'){
   const actor=scene?gridEntities(scene).find(e=>e.entity_id===n.actor_ref):undefined;
   const group=scene?gameplayGroups(scene).find(g=>g.group_id===n.group_ref):undefined;
-  if(n.actor_ref==='unconfigured'||n.group_ref==='unconfigured')return 'Find object';
+  if(n.actor_ref==='unconfigured'||n.group_ref==='unconfigured')return 'Check group in range';
   const search=n.search as {direction?:string;range?:number};
   const name=actor?.display_name??String(n.actor_ref??'object');
-  return `Find ${group?.display_name??n.group_ref??'objects'} · ${search.direction==='facing'?'ahead of':search.direction??'near'} ${name}${search.range&&search.range!==1?` · ${search.range} cells`:''}`;
+  return `Check ${group?.display_name??n.group_ref??'group'} · ${search.direction==='facing'?'ahead of':search.direction??'near'} ${name} · ${search.range??1} ${(search.range??1)===1?'cell':'cells'}`;
  }
  if(n.kind==='actions'){
   const actions=n.actions as Record<string,unknown>[];

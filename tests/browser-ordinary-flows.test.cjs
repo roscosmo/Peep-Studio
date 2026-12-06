@@ -22,6 +22,15 @@ test('ordinary ownership rejects sharing while explicit callable source remains 
  assert.throws(()=>o.publishOrdinaryFlows(s.machine_logic),/belongs to one response/);
  delete s.machine_logic.flowcharts[0].layout.responseLocal;assert.deepEqual(o.publishOrdinaryFlows(s.machine_logic).graph,s.machine_logic);
  const placed=f.placeFlow({document:{project:{}}},scene(),true);assert.equal(o.isOrdinaryFlow(placed.definition),true);
+ const defaultPlacement=f.placeFlow({document:{project:{}}},scene());assert.equal(o.isOrdinaryFlow(defaultPlacement.definition),true,'Every creation path defaults to one-off logic');
+});
+
+test('ordinary condition tools do not depend on reusable callable support',()=>{
+ const capability=require('../dist-test/condition-model/targetCapabilities.js'),yes={author_save:true,strict_preview:true,build_supported:true,installed_runtime:true},no={author_save:false,strict_preview:false,build_supported:false,installed_runtime:false};
+ capability.setTargetAuthoring({version:1,contexts:{ordinary_response:yes,shared_behavior:yes,typed_callable_flow:no},actions:{},conditions:{variable_world_facing_collision_distance_destination:{ordinary_response:yes,shared_behavior:yes}}});
+ assert.equal(capability.targetConditionAllowed(),true);
+ assert.equal(capability.targetConditionAllowed('shared_behavior'),true);
+ assert.equal(capability.targetConditionAllowed('typed_callable_flow'),false);
 });
 test('stale box metadata does not overwrite native source edited elsewhere',()=>{
  const result=o.publishOrdinaryFlows(scene().machine_logic),r=result.graph.routes[0];

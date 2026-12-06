@@ -36,7 +36,7 @@ export function debugExecutionLabel(document:DocumentResult,next:DebugCheckpoint
     const state=scene?.states.find(s=>s.state_id===node?.target_state);
     if(state)return `Enter ${state.display_name} (pending)`;
   }
-  const label=next.operation==='scene_entry'?'Scene entry':next.kind==='handler'?'Input response':next.kind==='handler_complete'?'Response complete':next.kind==='terminal'?'State / Stay':next.kind==='action'?`Action ${(next.action_index??0)+1}`:next.kind==='flow_return'?'Return to caller':next.kind==='decision'?'Condition':next.kind==='target'?(next.operation==='apply'?'Receive value':next.operation==='enqueue'?'Send input':'Find object'):next.kind==='time'?'Advance time':next.kind==='timer'?'Timer':next.kind==='call'?'Enter flowchart':next.kind==='lifecycle'?'Scene / menu change':'Logic';
+  const label=next.operation==='scene_entry'?'Scene entry':next.kind==='handler'?'Input response':next.kind==='handler_complete'?'Response complete':next.kind==='terminal'?'State / Stay':next.kind==='action'?`Action ${(next.action_index??0)+1}`:next.kind==='flow_return'?'Return to caller':next.kind==='decision'?'Condition':next.kind==='target'?(next.operation==='apply'?'Receive value':next.operation==='enqueue'?'Send input':'Check group in range'):next.kind==='time'?'Advance time':next.kind==='timer'?'Timer':next.kind==='call'?'Enter flowchart':next.kind==='lifecycle'?'Scene / menu change':'Logic';
   return who?`${who} · ${label}`:label;
 }
 export function debugLocationLabel(location:DebugLocation):string {

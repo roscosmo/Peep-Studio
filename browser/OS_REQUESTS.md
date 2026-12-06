@@ -289,3 +289,169 @@ atomicity for this exception has not been qualified. This note records a GUI
 reproduction, not a captured full JSON command transcript. Backend source was
 not inspected or changed. Branch deletion testing continues independently with
 Variable conditions and an explicitly authored map-based Find object workflow.
+
+## API168 ordinary Machine State check takes the wrong branch — 6 December 2026
+
+**Status: open; OS investigation requested when available.** Confirmed against
+Studio's bundled API168 worker and pinned contracts at
+`241ebccbcfecda8f619ed4b5004edffac37967ab`.
+
+Required authoring result: an ordinary response can read a Scene machine's
+current State and take True or False correctly. A one-off Flow is an editor
+grouping of ordinary response nodes; it must not need reusable-callable semantics
+to perform this check.
+
+Fresh-project reproduction, with no imported project or previous preview:
+
+- Observer owns Quiet and Alert and starts in Quiet.
+- Main starts in Start. Its A-press response tests
+  `{"machine_ref":"observer","state_ref":"alert"}`.
+- True ends in Main/Yes; False ends in Main/No.
+- Preview reset confirms Main/Start and Observer/Quiet.
+- **Expected:** False, entering Main/No.
+- **Actual:** the public trace records `when_true`, result `true`, and enters
+  Main/Yes. Observer remains in Quiet.
+
+The public source validates without execution or target issues. The emitted
+decision is an ordinary response node, with no callable function or parameters.
+The failure also reproduced when querying the receiving machine itself, but the
+cross-machine case as the first preview rules out self-reference and stale preview
+state as necessary causes. The underlying cause has not been established.
+Discovery advertises ordinary Machine State predicates and sampling before the
+receiving machine's destination/actions.
+
+Run with Electron, with `ELECTRON_RUN_AS_NODE` unset:
+
+```text
+electron tests/browser-first-pass-conditions.cjs --probe-machine-state
+```
+
+This probe intentionally fails on the pinned worker. Evidence containing the
+authored graph, actual machine States and returned trace:
+[machine-state-failure.txt](../dist-test/first-pass-conditions/machine-state-failure.txt).
+Full reproduction and Studio handling:
+[CONDITIONS_FIRST_PASS_RUNTIME_HANDOFF.md](CONDITIONS_FIRST_PASS_RUNTIME_HANDOFF.md).
+
+Request: investigate ordinary Machine State predicate evaluation and reconcile it
+with the advertised sampling contract. Qualify both True and False for own-machine
+and other-machine checks in a fresh project, including reset, edits, Undo/Redo and
+Save/reopen. Identify preview, package-build and installed-runtime results
+separately; these Studio tests do not establish a device-runtime defect.
+
+Studio currently leaves the new Machine State choice unavailable, preserves saved
+checks and their inspector, and blocks unreliable ordinary Machine State preview
+with a diagnostic at the actual node. No substitute execution, invented wiring,
+backend changes or vendored-contract edits were made. Enable the choice only after
+the corrected public worker passes the reproduction and branch-outcome checks.
+
+## API168 incremental Cell offsets rejected despite advertised support — 6 December 2026
+
+**Status: open; OS investigation requested when available.** Same pinned API168
+worker/contract revision as above.
+
+Required authoring result: an ordinary Scene object's Cell clear/blocked check can
+inspect an object-relative endpoint, such as one column to its right, using the
+advertised public form. This is an endpoint check, not swept clearance or pathfinding.
+
+In the same fresh public-project fixture, `scene.machines.set` rejects a destination
+whose `cell` is:
+
+```json
+{"kind":"actor_relative","x":1,"y":0}
+```
+
+**Actual:** `AUTHORING_STRUCTURE_INVALID` at
+`scenes[checks].machine_logic.destinations[0].cell`, reporting that the object
+does not match any allowed schema. Rejection occurs before preview execution.
+
+Discovery advertises `actor_relative` destinations. The pinned
+`destination-v1.schema.json` and behaviour destination schema contain that form,
+but `incremental-destination-v1.schema.json`, used by ordinary incremental Studio
+projects, omits it. Adjacent, absolute-cell and facing-relative adjacent checks
+pass in the same fixture. These are ordinary one-off checks, not reusable calls.
+
+Run with Electron, with `ELECTRON_RUN_AS_NODE` unset:
+
+```text
+electron tests/browser-first-pass-conditions.cjs --probe-cell-offset
+```
+
+This probe intentionally fails on the pinned worker. Returned rejection:
+[cell-offset-failure.txt](../dist-test/first-pass-conditions/cell-offset-failure.txt).
+See also [CONDITIONS_FIRST_PASS_RUNTIME_HANDOFF.md](CONDITIONS_FIRST_PASS_RUNTIME_HANDOFF.md).
+
+Request: reconcile incremental authoring admission with the advertised destination
+capability, then qualify signed offsets, clear/blocked results, out-of-bounds
+behavior, registered occupancy, persistence/history, preview and package export.
+If the supported subset is narrower, publish that distinction explicitly so Studio
+can offer accurate choices. Behaviour-local schema support is not evidence that
+ordinary incremental authoring accepts the same form.
+
+Studio leaves ordinary object-relative Cell offsets unavailable, preserves existing
+source, and exposes the tested adjacent/absolute/facing alternatives. No schema
+validation was bypassed and no backend or vendored files were changed. Without
+probe flags, `tests/browser-first-pass-conditions.cjs` passes 60 checks for the
+available first-pass conditions, history, Save/reopen and public package build.
+
+## Scene artwork properties exposed to conditions — 6 December 2026
+
+**Status: open; new public capability requested by the author.** Reference:
+Studio's pinned API168 contracts at
+`241ebccbcfecda8f619ed4b5004edffac37967ab`. This is a missing authoring/runtime
+capability, not a reproduced predicate-evaluation defect.
+
+Required authoring result: conditions can select a Scene object—rectangle, line,
+text, sprite or other supported artwork—and compare its properties directly.
+This must work in White, Black and Map Scenes without adding a map, converting
+artwork into a map entity, creating a behaviour or maintaining mirror variables.
+Examples: “Rectangle / X > 40”, “Score text / Visible = True” and
+“Overlay / Inverted = False”. Ordinary one-off Flows must inherit ordinary
+response support; they must not require reusable/callable authoring.
+
+Current boundary, confirmed by contract/Studio inspection:
+
+- Scene-object actions already change position, visibility and inversion.
+  Their write support does not expose corresponding condition reads.
+- `event-response-v1.schema.json` exposes variable/world and specialised
+  conditions, but no general Scene-artwork property predicate/reference.
+- Existing world references expose `property`, `entity_x`, `entity_y` and camera
+  coordinates against map/world targets. Studio's Property selector consequently
+  reads map-entity custom properties or behaviour Self properties, not arbitrary
+  members of `scene.objects`. The filtering pass did not remove an existing
+  Scene-artwork property reader.
+- `scene-object-model-v2.schema.json` describes artwork and its defaults/State
+  overrides. That source model alone does not grant executable property reads.
+
+Request to OS:
+
+1. Publish typed, read-only Scene-object property references/conditions. Prioritise
+   current X/Y position, visibility and inversion. State whether dimensions,
+   drawing order/layer and selected artwork/animation identity are also readable;
+   distinguish static authored properties from changing runtime properties.
+   Explicitly document support or exclusions for text content and identifier
+   comparisons rather than treating strings as integer/Boolean properties.
+2. Define the value being observed: effective runtime value versus authored
+   default, State overrides and temporary visual effects. Specify transaction
+   sampling, including a property write followed by a check in the same response.
+   Reading must not acquire a writer or change existing writer ownership.
+3. Expose supported object kinds, property types, comparisons and execution
+   contexts through public discovery and incremental authoring schemas. Separate
+   author/save, strict preview, package build, installed runtime and hardware
+   qualification; do not infer one from another or from broad family support.
+4. Preserve unfinished/deleted-object references as editable, saveable source with
+   diagnostics identifying the actual condition, Scene object and property.
+   Never silently substitute defaults, omit a condition or invent supporting logic.
+5. Qualify True/False outcomes for rectangles, text and sprites in non-map and Map
+   Scenes, including earlier writes, State overrides, multiple objects, missing
+   references, Undo/Redo and Save/archive reopen. Include ordinary responses and
+   local Flows; document any separately qualified behaviour/callable subset.
+
+Studio integration after delivery: an object selector using each object's proper
+icon, followed by Property, Comparison and Value fields with the existing icons.
+Filter properties by the selected object and actual published support, keeping
+existing unavailable selections inspectable. This request covers property
+comparisons; overlap/hit-testing, animation completion and received-value/event
+semantics require separate deliberate contracts and are not implied here.
+
+No backend or vendored contracts were changed. Studio must consume a published
+capability before offering these as executable checks.

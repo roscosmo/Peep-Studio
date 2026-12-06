@@ -16,7 +16,7 @@ export function overlayFlowNodes(scene:Scene,drafts?:FlowNodeDrafts){
   for(const saved of draft.calls??[]){const response=graph.routes.find(r=>r.route_id===saved.route)?.response,call=response?.nodes.find(n=>n.node_id===saved.call);if(!response||!call)continue;
    const restored=Object.fromEntries(Object.entries(saved.continuations).filter(([id])=>def.outputs.some(o=>o.output_id===id)));if(!Object.keys(restored).length)continue;
    call.continuations={...restored,...call.continuations as object};response.nodes.push(...structuredClone(saved.nodes.filter(n=>!response.nodes.some(l=>l.node_id===n.node_id))));}
-  if(draft.layout){const live=def.layout as Record<string,unknown>|undefined,layout={...live};for(const key of ['actionBindings','actionDrafts','conditionBindings'])if(draft.layout[key])layout[key]={...draft.layout[key] as object,...live?.[key] as object};def.layout=layout;}
+  if(draft.layout){const live=def.layout as Record<string,unknown>|undefined,layout={...live};for(const key of ['actionBindings','actionDrafts','conditionBindings','checkTypes'])if(draft.layout[key])layout[key]={...draft.layout[key] as object,...live?.[key] as object};def.layout=layout;}
  }
 }
 export function projectFlowNodes(base:Scene,view:Scene,graph:Logic,prior?:FlowNodeDrafts):FlowNodeDrafts{
@@ -31,7 +31,7 @@ export function projectFlowNodes(base:Scene,view:Scene,graph:Logic,prior?:FlowNo
   // A deliberately disconnected Entry remains unfinished public source. Keep one
   // existing return record if required by the schema; never invent an executable root.
   if(!def.nodes.length){const output=full.nodes.find(n=>n.kind==='return');if(output)def.nodes.push(structuredClone(output));}
-  const data=full.layout as {actionBindings?:Record<string,unknown>;actionDrafts?:Record<string,unknown>;conditionBindings?:Record<string,unknown>}|undefined;
+  const data=full.layout as {actionBindings?:Record<string,unknown>;actionDrafts?:Record<string,unknown>;conditionBindings?:Record<string,unknown>;checkTypes?:Record<string,unknown>}|undefined;
   const used=JSON.stringify(def.nodes),bindings=data?.actionBindings??{};
   def.parameters=def.parameters.filter(p=>!Object.hasOwn(bindings,p.parameter_id)||used.includes('"parameter_ref":"'+p.parameter_id+'"'));
   if(data){const layout={...data};if(layout.conditionBindings){layout.conditionBindings=Object.fromEntries(Object.entries(layout.conditionBindings).filter(([id])=>def.nodes.some(n=>n.node_id===id)));if(!Object.keys(layout.conditionBindings).length)delete layout.conditionBindings;}if(layout.actionDrafts){layout.actionDrafts=Object.fromEntries(Object.entries(layout.actionDrafts).filter(([id])=>def.nodes.some(n=>n.node_id===id)));if(!Object.keys(layout.actionDrafts).length)delete layout.actionDrafts;}if(layout.actionBindings){layout.actionBindings=Object.fromEntries(Object.entries(layout.actionBindings).filter(([id])=>def.parameters.some(p=>p.parameter_id===id)));if(!Object.keys(layout.actionBindings).length)delete layout.actionBindings;}

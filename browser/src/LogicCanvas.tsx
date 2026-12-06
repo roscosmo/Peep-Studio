@@ -1,4 +1,5 @@
-import {freeEntryPort,entrySocket,portPoint,type CardRoute} from './stateConnections';
+import {flowWorkspaceFrames,stagedActionView,positionStagedAction} from './stagedActionPlacement';
+import {stateEntryDrop,entryInsertionOrder,stateEntryGroups,snapEntryPort,entryGroupKey,freeEntryPort,entrySocket,portPoint,type CardRoute} from './stateConnections';
 import {eightWay} from './inputPolicy';
 import {assignEditorState,editorOwnedScene,placeOnLogicLayer,machineLayersFor,stateMachine} from './logicLayers';
 import {GraphZoomControls} from './GraphZoomControls';
@@ -11,7 +12,7 @@ import type {TriggerPick} from './triggerSelection';
 import {useLogicLayerTransition} from './useLogicLayerTransition';
 import {layersFor,routeLayer,controlLayer} from './logicLayers';
 import {useLiveCallback} from './useLiveCallback';
-import {cloneLayout} from './layout';
+import {cloneLayout,setArrowPlacement} from './layout';
 import {ExecutionMarker} from './ExecutionMarker';
 import {disconnectStateTransition,flowOutputPath,pathRoute,responsePath,stateTransition} from './stateTransitions';
 import {diagnostics} from './diagnostics';
@@ -31,7 +32,7 @@ import {sceneExits,bindSceneExit,bindFlowSceneExit,exitName} from './sceneExits'
 import {planSceneFlowRoutes,type SceneFlowObstacle} from './sceneFlowRouting';
 import type {NewExitDraft} from './NewSceneExitProperties';
 import {flowNodeLabel} from './flowNodeLabels';
-import {flowMinimumSize,flowActionScale,FLOW_ACTION_PREVIEW_SIZE} from "./flowGeometry";
+import {flowMinimumSize,FLOW_ACTION_PREVIEW_SIZE} from "./flowGeometry";
 import {flowPrimaryPath} from "./flowPrimaryPath";
 import {FlowSocket,type SocketRender} from './FlowSocket';
 import {flowSocket,borderSide} from './flowBorder';
@@ -49,7 +50,7 @@ import {gridEntities} from "./gridAuthoring";
 import {activeBehaviorState,behaviorSelection,connectBehaviorBranch,addBehaviorCheck,setBehaviorMove} from './behaviorAuthoring';
 import {flowHierarchy} from "./hierarchy";
 import {incomingArrow,type EntrySocket} from "./graphArrowGeometry";
-import {endpointAfterActions,manualRoutePoints,moveSectionDirect,junctionApproach,junctionDirection,junctionVector,orientJunctionOutput,positionJunctionInput,hasRouteLoop,renderedRoute,compactPoints,routePoints,moveSection,insertBend,type WireLayout,type WireEndpointBounds} from "./transitionRouting";
+import {endpointAfterActions,prefixThroughAction,exposedSelfLoop,selfLoopSectionDelta,manualRoutePoints,moveSectionDirect,junctionApproach,junctionDirection,junctionVector,orientJunctionOutput,positionJunctionInput,hasRouteLoop,renderedRoute,compactPoints,routePoints,moveSection,insertBend,type WireLayout,type WireEndpointBounds} from "./transitionRouting";
 import {machineNodeDimensions} from "./machineBounds";
 import {actionFractions,actionDrag,actionDragDrop} from "./layout";
 import {TransitionActionIcon} from "./TransitionActionIcon";
@@ -262,8 +263,8 @@ export function BehaviorDecisionNode({id,data,selected}:NodeProps<CanvasNode>){
  const connected=data.boundaryConnections as FlowCanvasProps['boundaryConnections'];
  const socket=(name:'in'|'clear'|'blocked')=>({'data-flow-socket':name,'data-flow-socket-kind':name==='in'?'entry':'exit','data-flow-connected':(name==='in'?connected?.input:connected?.outputs[name])?'true':'false'});
  useEffect(()=>{update(id);},[id,detailed,data.blockedConnected,update]);
- if(data.foundLabel)return <FlowCardView label="Find object" expression={String(data.checkLabel)} hasCheck detailed={detailed} selected={selected} editCheck={()=> (data.editCheck as ()=>void)()}>
-  <Handle type="target" position={Position.Left} id="in" aria-label="Find object input" {...socket('in')}/>
+ if(data.foundLabel)return <FlowCardView label="Check group in range" expression={String(data.checkLabel)} hasCheck detailed={detailed} selected={selected} editCheck={()=> (data.editCheck as ()=>void)()}>
+  <Handle type="target" position={Position.Left} id="in" aria-label="Check group in range input" {...socket('in')}/>
   <Handle type="source" position={Position.Right} id="clear" aria-label="Found object output" title="Found" {...socket('clear')}/>
   {(detailed||!!data.blockedConnected)&&<Handle type="source" position={Position.Bottom} id="blocked" aria-label="Nothing found output" title="Nothing found" {...socket('blocked')}/>}
  </FlowCardView>;
@@ -308,6 +309,7 @@ const nodeTypes = {
   sceneExit: SceneExitNode,
 };
 type EndpointPlacement={wire:WireLayout;fractions:number[]};
+type ArrowEndpoint=Point&{side?:Side;bounds?:Bounds;node?:string};
 type JunctionOutputSnapshot={edgeId:string;controls:Point[];actions:Point[]};
 type ActionEdgeData = {
   dataValues?:FlowDatum[];
@@ -328,7 +330,7 @@ type ActionEdgeData = {
   selectWire:()=>void;
   moveArrow?:(point:Point,placement?:EndpointPlacement)=>void;
   cancelArrow?:()=>void;
-  previewArrow?:(point:Point)=>Point;
+  previewArrow?:(point:Point)=>ArrowEndpoint;
   self: boolean;
   bounds?: Bounds;
   lane?: number;
@@ -337,12 +339,12 @@ type ActionEdgeData = {
   endpointBounds?:WireEndpointBounds;
   junctionTarget?:boolean;junctionSource?:boolean;junctionStationary?:boolean;junctionAxis?:'x'|'y';junctionAnchored?:boolean;junctionIndex?:number;junctionCount?:number;junctionReserved?:Point;junctionSourceDirection?:Side;junctionTargetDirection?:Side;junctionAssignedSide?:Side;junctionLane?:number;junctionSourceAnchors?:JunctionOutputSnapshot;joinPreviewPoint?:Point;
 };
-function ActionEdge(props: EdgeProps<Edge<ActionEdgeData>>) {
+export function ActionEdge(props: EdgeProps<Edge<ActionEdgeData>>) {
   if(props.data?.entryPreviewSide)props={...props,targetPosition:props.data.entryPreviewSide as Position};
   const { sourceX: sx, sourceY: sy, targetX: tx, targetY: ty, data } = props;
   const [wireDraft,setWireDraft]=useState<Point[]|null>(null);
   const [wireDraftFractions,setWireDraftFractions]=useState<number[]|null>(null);
-  const [arrowDrag,setArrowDrag]=useState<Point|null>(null);
+  const [arrowDrag,setArrowDrag]=useState<ArrowEndpoint|null>(null);
   const [arrowHover,setArrowHover]=useState(false);
   const [arrowAnchors,setArrowAnchors]=useState<{controls:Point[];actions:Point[]}|null>(null);
   const arrow=incomingArrow(data?.socket??{center:{x:tx,y:ty},width:8,height:8},props.targetPosition as Side,data?.peers??[props.id],props.id,data?.otherTips);
@@ -350,7 +352,8 @@ function ActionEdge(props: EdgeProps<Edge<ActionEdgeData>>) {
   const obstacleKey=JSON.stringify(data?.obstacles);
   const planned=useMemo(()=>data?.obstacles?planSceneFlowRoutes([{id:props.id,sourceNode:props.source,targetNode:props.target,source,target,sourceSide:props.sourcePosition as Side,targetSide:props.targetPosition as Side}],data.obstacles)[props.id]?.route.controlPoints:undefined,[sx,sy,target.x,target.y,props.sourcePosition,props.targetPosition,obstacleKey]);
   const preserved=data?.junctionStationary&&data?.wire&&!data.wire.manualJunctionInput?(()=>{const dx=source.x-data.wire!.source.x,dy=source.y-data.wire!.source.y;const prefix=[source,...data.wire!.points.map(p=>({x:p.x+dx,y:p.y+dy}))],last=prefix.at(-1)!;const end={x:tx+8,y:ty};if(Math.abs(last.x-end.x)>.01&&Math.abs(last.y-end.y)>.01)prefix.push(data.junctionAxis==='y'?{x:last.x,y:end.y}:{x:end.x,y:last.y});return [...prefix,end];})():undefined;
-  const rawControls=wireDraft??preserved??(data?.wire?manualRoutePoints(source,target,data.junctionSource?{...data.wire,source}:data.wire):data?.self&&data.bounds?loopPoints(source,target,props.sourcePosition as Side,props.targetPosition as Side,data.bounds,60+(data.lane??0)*24):planned??routePoints(source,target,props.sourcePosition as Side,props.targetPosition as Side));
+  const baseControls=wireDraft??preserved??(data?.wire?(data.junctionSource||data.junctionTarget?manualRoutePoints(source,target,data.junctionSource?{...data.wire,source}:data.wire):routePoints(source,target,props.sourcePosition as Side,props.targetPosition as Side,data.wire,data.endpointBounds)):data?.self&&data.bounds?loopPoints(source,target,props.sourcePosition as Side,props.targetPosition as Side,data.bounds,60+(data.lane??0)*24):planned??routePoints(source,target,props.sourcePosition as Side,props.targetPosition as Side));
+  const rawControls=data?.self&&data.bounds?exposedSelfLoop(baseControls,props.sourcePosition as Side,props.targetPosition as Side,data.bounds,60+(data.lane??0)*24):baseControls;
   const joinControls=(data?.junctionTarget||data?.junctionSource)&&!wireDraft&&(!data?.wire||!data.wire.manualJunctionInput&&!data?.junctionStationary&&!data?.junctionAnchored&&hasRouteLoop(rawControls))?(()=>{const a=source,b=data.junctionTarget?{x:tx+8,y:ty}:target;if(data.junctionTarget)return junctionApproach(a,b,data.junctionIndex??0,data.junctionCount??1,props.sourcePosition as Side,data.junctionAxis);if(Math.abs(a.y-b.y)<1||Math.abs(a.x-b.x)<1)return [a,b];const x=(a.x+b.x)/2;return [a,{x,y:a.y},{x,y:b.y},b];})():undefined;
   const orientationKey=JSON.stringify([data?.junctionSource,data?.junctionSourceDirection,data?.junctionSourceAnchors,joinControls,rawControls,source,data?.fractions,data?.actions.length,props.targetPosition,!!wireDraft,!!arrowDrag]);
   const oriented=useMemo(()=>{if(!data?.junctionSource||!data.junctionSourceDirection||wireDraft||arrowDrag)return null;const base=data.junctionSourceAnchors?.controls??joinControls??rawControls,a=source,b=base[1],vector=junctionVector(data.junctionSourceDirection);if(!a||!b)return null;const dx=b.x-a.x,dy=b.y-a.y;if(!data.junctionSourceAnchors&&Math.abs(dx*vector.y-dy*vector.x)<.01&&dx*vector.x+dy*vector.y>0)return null;
@@ -361,14 +364,17 @@ function ActionEdge(props: EdgeProps<Edge<ActionEdgeData>>) {
     const oldPath=globalThis.document.createElementNS('http://www.w3.org/2000/svg','path');oldPath.setAttribute('d',renderedRoute(base,props.targetPosition as Side).path);const oldLength=oldPath.getTotalLength(),oldFractions=oriented?.fractions??actionFractions(data.fractions,data.actions.length),actions=oldFractions.map(f=>{const p=oldPath.getPointAtLength(oldLength*f);return {x:p.x,y:p.y};}),anchors=actions.length?[...actions].reverse():data.junctionSource?[base[1]]:[],reverse=orientJunctionOutput([...base].reverse(),anchors,end,data.junctionAssignedSide,lane);if(!reverse)return null;
     const route=reverse.reverse();
     const nextPath=globalThis.document.createElementNS('http://www.w3.org/2000/svg','path');nextPath.setAttribute('d',renderedRoute(route,props.targetPosition as Side).path);const length=nextPath.getTotalLength(),fractions=actions.map(a=>{let best=Infinity,at=0;for(let i=0;i<=400;i++){const p=nextPath.getPointAtLength(length*i/400),d=Math.hypot(p.x-a.x,p.y-a.y);if(d<best){best=d;at=i/400;}}return at;});return {route,fractions};},[separationKey]);
-  const previewControls=arrowDrag?(()=>{if(arrowAnchors?.actions.length)return endpointAfterActions(arrowAnchors.controls,arrowAnchors.actions.at(-1)!,arrowDrag);const dx=arrowDrag.x-source.x,dy=arrowDrag.y-source.y;
-    // Keep an approaching branch visibly separate when its endpoints align.
-    if(Math.abs(dy)<16&&Math.abs(dx)>32){const side=props.sourcePosition==='top'?-1:1,y=source.y+side*28;return [source,{x:source.x+dx*.25,y:source.y},{x:source.x+dx*.25,y},{x:source.x+dx*.75,y},{x:source.x+dx*.75,y:arrowDrag.y},arrowDrag];}
-    if(Math.abs(dx)<16&&Math.abs(dy)>32){const x=source.x+28;return [source,{x:source.x,y:source.y+dy*.25},{x,y:source.y+dy*.25},{x,y:source.y+dy*.75},{x:arrowDrag.x,y:source.y+dy*.75},arrowDrag];}
-    const x=(source.x+arrowDrag.x)/2;return [source,{x,y:source.y},{x,y:arrowDrag.y},arrowDrag];})():undefined;
+  function arrowRoute(endpoint:ArrowEndpoint,anchors=arrowAnchors){
+    const from=props.sourcePosition as Side,to=endpoint.side??props.targetPosition as Side,bounds={source:data?.endpointBounds?.source,target:endpoint.bounds??data?.endpointBounds?.target},self=endpoint.node===props.source,targetNode=endpoint.node??props.target;
+    const obstacles=[...(data?.obstacles??[]).filter(o=>o.id!==props.source&&o.id!==targetNode),...(bounds.source?[{id:props.source,...bounds.source}]:[]),...(bounds.target&&targetNode!==props.source?[{id:targetNode,...bounds.target}]:[])];
+    let points:Point[];
+    if(anchors?.actions.length){const prefix=prefixThroughAction(anchors.controls,anchors.actions.at(-1)!),anchor=prefix.points.at(-1)!,tail=planSceneFlowRoutes([{id:props.id,sourceNode:'action:'+props.id,targetNode,source:anchor,target:endpoint,sourceSide:prefix.side,targetSide:to}],obstacles)[props.id]?.route.controlPoints??routePoints(anchor,endpoint,prefix.side,to);points=[...prefix.points,...tail.slice(1)];}
+    else points=planSceneFlowRoutes([{id:props.id,sourceNode:props.source,targetNode,source,target:endpoint,sourceSide:from,targetSide:to}],obstacles)[props.id]?.route.controlPoints??routePoints(source,endpoint,from,to,undefined,bounds);
+    return self&&bounds.source?exposedSelfLoop(points,from,to,bounds.source,60+(data?.lane??0)*24):points;
+  }
+  const previewControls=arrowDrag?arrowRoute(arrowDrag):undefined;
   const rendered=renderedRoute(previewControls??separated?.route??oriented?.route??joinControls??rawControls,props.targetPosition as Side);
   const controls=rendered.controlPoints;
-  const currentControls=useRef(controls);currentControls.current=controls;
   const path=rendered.path+(data?.junctionTarget||arrowDrag?"":arrow.leadPath);
   const saveWire=(points:Point[],fractions?:number[])=>data?.commitWire({source,points:compactPoints(points.slice(1,-1)),...(data.junctionTarget?{manualJunctionInput:true}:{})},fractions);
   const ref = useRef<SVGPathElement>(null);
@@ -453,7 +459,7 @@ function ActionEdge(props: EdgeProps<Edge<ActionEdgeData>>) {
       moved=true;
       const current=screenToFlowPosition({x:e.clientX,y:e.clientY}),nearJunction=!!data.junctionTarget&&!!endPoint&&Math.hypot(current.x-endPoint.x,current.y-endPoint.y)<70/getZoom()&&Math.hypot(current.x-endPoint.x,current.y-endPoint.y)>5/getZoom(),side=nearJunction?junctionDirection(current.x-endPoint!.x,current.y-endPoint!.y):undefined;
       const adjusted=nearJunction&&side!==originalSide?positionJunctionInput(original,originalActions.length?originalActions:data.junctionSource?[original[1]]:[],current):null;
-      next=adjusted??moveSectionDirect(original,index,{x:current.x-startFlow.x,y:current.y-startFlow.y},GRAPH_STRAIGHTEN_SNAP_PX/getZoom());nextFractions=undefined;
+      const delta={x:current.x-startFlow.x,y:current.y-startFlow.y};next=adjusted??moveSectionDirect(original,index,data.self&&data.bounds?selfLoopSectionDelta(original,index,delta,data.bounds):delta,GRAPH_STRAIGHTEN_SNAP_PX/getZoom());nextFractions=undefined;
       if(adjusted&&originalActions.length){const path=globalThis.document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d',renderedRoute(next,props.targetPosition as Side).path);const total=path.getTotalLength();nextFractions=originalActions.map(action=>{let best=Infinity,at=0;for(let i=0;i<=600;i++){const p=path.getPointAtLength(total*i/600),distance=Math.hypot(p.x-action.x,p.y-action.y);if(distance<best){best=distance;at=i/600;}}return at;});}
       setWireDraftFractions(nextFractions??null);
       setWireDraft(next);
@@ -492,7 +498,7 @@ function ActionEdge(props: EdgeProps<Edge<ActionEdgeData>>) {
     const originalControls=controls.map(p=>({...p})),geometry=ref.current,originalActions=geometry?fractions.map(f=>{const p=geometry.getPointAtLength(geometry.getTotalLength()*f);return {x:p.x,y:p.y};}):[];setArrowAnchors({controls:originalControls,actions:originalActions});
     let moved=false;
     const move=(e:PointerEvent)=>{if(e.pointerId!==event.pointerId)return;e.preventDefault();if(!moved&&Math.hypot(e.clientX-start.x,e.clientY-start.y)<3)return;moved=true;const p=screenToFlowPosition({x:e.clientX,y:e.clientY});setArrowDrag(data.previewArrow?.(p)??p);};
-    const end=(e:PointerEvent)=>{if(e.pointerId!==event.pointerId)return;cleanup.current?.();cleanup.current=null;if(e.type!=="pointercancel"&&moved){const finalPoint=screenToFlowPosition({x:e.clientX,y:e.clientY}),endpoint=data.previewArrow?.(finalPoint)??finalPoint,route=originalActions.length?endpointAfterActions(originalControls,originalActions.at(-1)!,endpoint):currentControls.current;let adjusted=fractions;if(originalActions.length){const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d',renderedRoute(route,props.targetPosition as Side).path);const length=path.getTotalLength();adjusted=originalActions.map(a=>{let closest=Infinity,at=0;for(let i=0;i<=1000;i++){const q=path.getPointAtLength(length*i/1000),d=Math.hypot(q.x-a.x,q.y-a.y);if(d<closest){closest=d;at=i/1000;}}return at;});}data.moveArrow?.(finalPoint,{wire:{source,points:route.slice(1,-1)},fractions:adjusted});}setArrowDrag(null);setArrowAnchors(null);data.cancelArrow?.();};
+    const end=(e:PointerEvent)=>{if(e.pointerId!==event.pointerId)return;cleanup.current?.();cleanup.current=null;if(e.type!=="pointercancel"&&moved){const finalPoint=screenToFlowPosition({x:e.clientX,y:e.clientY}),endpoint=data.previewArrow?.(finalPoint)??finalPoint,route=arrowRoute(endpoint,{controls:originalControls,actions:originalActions});let adjusted=fractions;if(originalActions.length){const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d',renderedRoute(route,props.targetPosition as Side).path);const length=path.getTotalLength();adjusted=originalActions.map(a=>{let closest=Infinity,at=0;for(let i=0;i<=1000;i++){const q=path.getPointAtLength(length*i/1000),d=Math.hypot(q.x-a.x,q.y-a.y);if(d<closest){closest=d;at=i/1000;}}return at;});}data.moveArrow?.(finalPoint,{wire:{source,points:route.slice(1,-1)},fractions:adjusted});}setArrowDrag(null);setArrowAnchors(null);data.cancelArrow?.();};
     const cancel=()=>{cleanup.current?.();cleanup.current=null;setArrowDrag(null);setArrowAnchors(null);data.cancelArrow?.();};const key=(e:KeyboardEvent)=>{if(e.key==="Escape"){e.preventDefault();e.stopPropagation();cancel();}};
     cleanup.current?.();window.addEventListener("keydown",key,true);window.addEventListener("blur",cancel);window.addEventListener("pointermove",move,{passive:false});window.addEventListener("pointerup",end);window.addEventListener("pointercancel",end);cleanup.current=()=>{window.removeEventListener("keydown",key,true);window.removeEventListener("blur",cancel);window.removeEventListener("pointermove",move);window.removeEventListener("pointerup",end);window.removeEventListener("pointercancel",end);};
   }
@@ -578,7 +584,7 @@ const edgeTypes = { actions: ActionEdge };
 type NodeBuildInputs=Pick<Parameters<typeof LogicCanvas>[0],'document'|'scene'|'tool'|'selection'|'preview'|'paused'|'setTool'|'select'|'addTrigger'|'placeWorkspaceAction'|'dropWorkspaceAction'|'dropFlowAction'|'apply'|'layout'|'move'|'busy'|'positionWire'|'resize'|'openDestination'> & {
  positions:ReturnType<typeof statePositions>;contentBounds:Record<string,Bounds>;editable:boolean;
  flow:ReturnType<typeof useReactFlow>;
- movingAction:{current:{id:string;position:Point}|null};latestCanvas:{current:{layout:Layout;sceneId:string}};resizing:{current:boolean};
+ movingAction:{current:{id:string;position:Point;scale?:number}|null};latestCanvas:{current:{layout:Layout;sceneId:string}};resizing:{current:boolean};
  setNodes:React.Dispatch<React.SetStateAction<CanvasNode[]>>;
  setDropFlow:React.Dispatch<React.SetStateAction<string|null>>;
  setActionPreview:React.Dispatch<React.SetStateAction<{point:Point;order:number;flow:boolean}|null>>;
@@ -621,7 +627,6 @@ function buildLogicCanvasNodes({document,scene,tool,selection,preview,paused,set
           data: {
             label: state.display_name,
             eightWay: eightWay(scene),
-            freeEntries:[...new Set(Object.values(layout.scenes[scene.scene_id]?.connections??{}).filter(c=>c.target===id&&c.port.startsWith("entry-free-")).map(c=>c.port))],
             routes: displayedRoutes,
             selectedRouteIds:selection.kind==='triggers'?selection.triggers?.filter(p=>p.stateId===id||!p.routeId.startsWith('draft:')).map(p=>p.routeId):undefined,
             selectedRoute:
@@ -718,8 +723,8 @@ function buildLogicCanvasNodes({document,scene,tool,selection,preview,paused,set
           selectEdge: (edgeId?:string)=>select({kind:'flow',id:link.flowchart_id,edgeId}),
           hasCheck: !!def?.nodes.some(n=>n.kind==='decision'||n.kind==='target'),
           outputs:def?.outputs??[],
-          frame: (()=>{const p=layout.scenes[scene.scene_id]?.flows?.[link.flowchart_id+".size"];return p?{width:p.x,height:p.y}:undefined;})(),resizeFrame:(p:Bounds)=>apply(()=>[],undefined,l=>{const next=cloneLayout(l),settings=next.scenes[scene.scene_id]??={machines:{},states:{}},flows=settings.flows??={};flows[link.flowchart_id]={x:p.x,y:p.y};flows[link.flowchart_id+".size"]={x:p.width,y:p.height};return next;}),
-          graph: def ? {labelPositions:Object.fromEntries(Object.keys(flowDataEdges(def,flowReceivedData(scene,def))).flatMap(id=>{const q=layout.scenes[scene.scene_id]?.flows?.[link.flowchart_id+'.label.'+id.replaceAll(':','.')];return q?[[id,q]]:[];})),commitLabel:(id:string,q:Point)=>move('flow',link.flowchart_id+'.label.'+id.replaceAll(':','.'),q),routes:Object.fromEntries(Object.entries(layout.scenes[scene.scene_id]?.wireRoutes??{}).filter(([id])=>id.startsWith('flow-in:'+link.flowchart_id+':internal:')).map(([id,wire])=>[id.slice(('flow-in:'+link.flowchart_id+':internal:').length),wire])),commitRoute:(id:string,wire:WireLayout)=>positionWire('flow-in:'+link.flowchart_id+':internal:'+id,wire),dataValues:flowDataEdges(def,flowReceivedData(scene,def),id=>gameplayGroups(scene).find(g=>g.group_id===id)?.display_name??id),placeWorkspaceAction:(client:Point)=>placeWorkspaceAction(flow.screenToFlowPosition(client),'typed_callable_flow'),previewAction:(nodeId:string,client:Point)=>previewAction(client,{alias:link.flowchart_id,nodeId}),dropAction:(nodeId:string,client:Point,target?:ActionTarget)=>{setDropFlow(null);setActionPreview(null);void dropFlowAction(link.flowchart_id,nodeId,flow.screenToFlowPosition(client),target);},definition:def,labels:Object.fromEntries(def.nodes.map(n=>[n.node_id,flowNodeLabel(n,def,scene,instance?.call.arguments as Record<string,unknown>|undefined)])),tool,setTool,selected:selection.nodeId,sockets:Object.fromEntries(["in",...def.outputs.map(o=>o.output_id)].flatMap(id=>{const p=layout.scenes[scene.scene_id]?.flows?.[link.flowchart_id+".socket."+id];return p?[[id,p]]:[];})),moveSocket:(id:string,p:Point)=>move("flow",link.flowchart_id+".socket."+id,p),positions:Object.fromEntries([...def.nodes.map(n=>[n.node_id,layout.scenes[scene.scene_id]?.flows?.[link.flowchart_id+".node."+n.node_id]] as const),...Object.entries(layout.scenes[scene.scene_id]?.flows??{}).filter(([id])=>id.startsWith(link.flowchart_id+".node.join.")||id.startsWith(link.flowchart_id+".node.join-direction.")).map(([id,p])=>[id.slice((link.flowchart_id+".node.").length).replace(/^join-direction\./,"join-direction:").replace(/^join\./,"join:"),p] as const)].filter(([,p])=>p)),select:(nodeId:string)=>select({kind:"flow",id:link.flowchart_id,nodeId}),change:(value:import("./model").FlowDefinition,sockets?:Record<string,Point>,positions?:Record<string,Point>,wires?:Record<string,WireLayout>)=>apply(s=>updateFlowDefinition(s,link.flowchart_id,value),undefined,sockets||positions||wires?previous=>({...previous,scenes:{...previous.scenes,[scene.scene_id]:{...previous.scenes[scene.scene_id],flows:{...previous.scenes[scene.scene_id]?.flows,...Object.fromEntries(Object.entries(sockets??{}).map(([id,p])=>[link.flowchart_id+".socket."+id,p])),...Object.fromEntries(Object.entries(positions??{}).map(([id,p])=>[link.flowchart_id+".node."+id,p]))},wireRoutes:{...previous.scenes[scene.scene_id]?.wireRoutes,...Object.fromEntries(Object.entries(wires??{}).map(([id,w])=>["flow-in:"+link.flowchart_id+":internal:"+id,w]))}}}}):undefined),move:(id:string,p:Point)=>move("flow",link.flowchart_id+".node."+id,p),moveJunction:(id:string,point:Point,wires:Record<string,WireLayout>,positions:Record<string,Point>,direction?:Point)=>apply(()=>[],undefined,previous=>{const copy=cloneLayout(previous),local=copy.scenes[scene.scene_id]??={machines:{},states:{}},flows=local.flows??={},routes=local.wireRoutes??={};flows[link.flowchart_id+".node.join."+id]=point;if(direction)flows[link.flowchart_id+".node.join-direction."+id]=direction;for(const [key,value] of Object.entries(positions))flows[link.flowchart_id+".node."+key]=value;for(const [key,value] of Object.entries(wires))routes["flow-in:"+link.flowchart_id+":internal:"+key]=value;return copy;}),place:(kind:string,p:Point)=>{let added="",newOutput="";apply((s,d)=>{const value=structuredClone(definitionFor(d,s,link.flowchart_id)!);added=nextId("node",value.nodes.map(n=>n.node_id));if(["variable","grid","property"].includes(kind)){const preset=(kind==="grid"?gridCheckFlow:kind==="property"?propertyCheckFlow:checkFlow)(blankFlow(value.flowchart_id));const condition=kind==="grid"?{kind:"destination.clear",destination_ref:"unconfigured"}:kind==="property"?{kind:"property.compare",property_ref:"unconfigured",operator:"eq",value:0}:{binding:{variable_scope:"package",variable_ref:"unconfigured"},operator:"eq",value:0};value.nodes.push({...preset.nodes[0],condition,node_id:added,when_true:{label:"True",next:"unconnected"},when_false:{label:"False",next:"unconnected"}});}else if(kind==="target")value.nodes.push({node_id:added,kind:"target",target_id:added,actor_ref:"unconfigured",group_ref:"unconfigured",search:{direction:"right",range:1,stop_on_terrain:true},when_found:{label:"Found",next:"unconnected"},when_missing:{label:"Nothing found",next:"unconnected"}});else if(kind==="output"){const output=nextId("output",value.outputs.map(o=>o.output_id));newOutput=output;value.outputs.push({output_id:output,label:"Output"});value.nodes.push({node_id:added,kind:"return",output_ref:output});}else{value.nodes.push({node_id:added,kind:"actions",actions:[],next:"unconnected"});if(kind.startsWith("action:")){const [,source,...parts]=kind.split(":");const port=parts.join(":");const next=source==="entry"?value.root:source==="join"?port:flowPorts(value.nodes.find(n=>n.node_id===source)!).find(p=>p.id===port)?.next;value.nodes.at(-1)!.next=next??"unconnected";Object.assign(value,wireFlow(value,source,port,added));}}return updateFlowDefinition(s,link.flowchart_id,value);},()=>{select({kind:"flow",id:link.flowchart_id,nodeId:added});},previous=>({...previous,scenes:{...previous.scenes,[scene.scene_id]:{...previous.scenes[scene.scene_id],flows:{...previous.scenes[scene.scene_id]?.flows,[link.flowchart_id+(newOutput?".socket.":".node.")+(newOutput||added)]:p}}}}));}} : undefined,
+          frame: (()=>{const p=layout.scenes[scene.scene_id]?.flows?.[link.flowchart_id+".size"];return p?{width:p.x,height:p.y}:undefined;})(),resizeFrame:(p:Bounds)=>apply(()=>[],undefined,l=>{const next=moveItem(l,document,scene,'flow',link.flowchart_id,{x:p.x,y:p.y}),settings=next.scenes[scene.scene_id]??={machines:{},states:{}},flows=settings.flows??={};flows[link.flowchart_id+".size"]={x:p.width,y:p.height};return next;}),
+          graph: def ? {labelPositions:Object.fromEntries(Object.keys(flowDataEdges(def,flowReceivedData(scene,def))).flatMap(id=>{const q=layout.scenes[scene.scene_id]?.flows?.[link.flowchart_id+'.label.'+id.replaceAll(':','.')];return q?[[id,q]]:[];})),commitLabel:(id:string,q:Point)=>move('flow',link.flowchart_id+'.label.'+id.replaceAll(':','.'),q),routes:Object.fromEntries(Object.entries(layout.scenes[scene.scene_id]?.wireRoutes??{}).filter(([id])=>id.startsWith('flow-in:'+link.flowchart_id+':internal:')).map(([id,wire])=>[id.slice(('flow-in:'+link.flowchart_id+':internal:').length),wire])),commitRoute:(id:string,wire:WireLayout)=>positionWire('flow-in:'+link.flowchart_id+':internal:'+id,wire),dataValues:flowDataEdges(def,flowReceivedData(scene,def),id=>gameplayGroups(scene).find(g=>g.group_id===id)?.display_name??id),placeWorkspaceAction:(client:Point)=>placeWorkspaceAction(flow.screenToFlowPosition(client),'typed_callable_flow',undefined,link.flowchart_id),previewAction:(nodeId:string,client:Point)=>previewAction(client,{alias:link.flowchart_id,nodeId}),dropAction:(nodeId:string,client:Point,target?:ActionTarget)=>{setDropFlow(null);setActionPreview(null);void dropFlowAction(link.flowchart_id,nodeId,flow.screenToFlowPosition(client),target);},definition:def,labels:Object.fromEntries(def.nodes.map(n=>[n.node_id,flowNodeLabel(n,def,scene,instance?.call.arguments as Record<string,unknown>|undefined)])),tool,setTool,selected:selection.nodeId,sockets:Object.fromEntries(["in",...def.outputs.map(o=>o.output_id)].flatMap(id=>{const p=layout.scenes[scene.scene_id]?.flows?.[link.flowchart_id+".socket."+id];return p?[[id,p]]:[];})),moveSocket:(id:string,p:Point)=>move("flow",link.flowchart_id+".socket."+id,p),positions:Object.fromEntries([...def.nodes.map(n=>[n.node_id,layout.scenes[scene.scene_id]?.flows?.[link.flowchart_id+".node."+n.node_id]] as const),...Object.entries(layout.scenes[scene.scene_id]?.flows??{}).filter(([id])=>id.startsWith(link.flowchart_id+".node.join.")||id.startsWith(link.flowchart_id+".node.join-direction.")).map(([id,p])=>[id.slice((link.flowchart_id+".node.").length).replace(/^join-direction\./,"join-direction:").replace(/^join\./,"join:"),p] as const)].filter(([,p])=>p)),select:(nodeId:string)=>select({kind:"flow",id:link.flowchart_id,nodeId}),change:(value:import("./model").FlowDefinition,sockets?:Record<string,Point>,positions?:Record<string,Point>,wires?:Record<string,WireLayout>)=>apply(s=>updateFlowDefinition(s,link.flowchart_id,value),undefined,sockets||positions||wires?previous=>({...previous,scenes:{...previous.scenes,[scene.scene_id]:{...previous.scenes[scene.scene_id],flows:{...previous.scenes[scene.scene_id]?.flows,...Object.fromEntries(Object.entries(sockets??{}).map(([id,p])=>[link.flowchart_id+".socket."+id,p])),...Object.fromEntries(Object.entries(positions??{}).map(([id,p])=>[link.flowchart_id+".node."+id,p]))},wireRoutes:{...previous.scenes[scene.scene_id]?.wireRoutes,...Object.fromEntries(Object.entries(wires??{}).map(([id,w])=>["flow-in:"+link.flowchart_id+":internal:"+id,w]))}}}}):undefined),move:(id:string,p:Point)=>move("flow",link.flowchart_id+".node."+id,p),moveJunction:(id:string,point:Point,wires:Record<string,WireLayout>,positions:Record<string,Point>,direction?:Point)=>apply(()=>[],undefined,previous=>{const copy=cloneLayout(previous),local=copy.scenes[scene.scene_id]??={machines:{},states:{}},flows=local.flows??={},routes=local.wireRoutes??={};flows[link.flowchart_id+".node.join."+id]=point;if(direction)flows[link.flowchart_id+".node.join-direction."+id]=direction;for(const [key,value] of Object.entries(positions))flows[link.flowchart_id+".node."+key]=value;for(const [key,value] of Object.entries(wires))routes["flow-in:"+link.flowchart_id+":internal:"+key]=value;return copy;}),place:(kind:string,p:Point)=>{let added="",newOutput="";apply((s,d)=>{const value=structuredClone(definitionFor(d,s,link.flowchart_id)!);added=nextId("node",value.nodes.map(n=>n.node_id));if(["variable","grid","property"].includes(kind)){const preset=(kind==="grid"?gridCheckFlow:kind==="property"?propertyCheckFlow:checkFlow)(blankFlow(value.flowchart_id));const condition=kind==="grid"?{kind:"destination.clear",destination_ref:"unconfigured"}:kind==="property"?{kind:"property.compare",property_ref:"unconfigured",operator:"eq",value:0}:{binding:{variable_scope:"package",variable_ref:"unconfigured"},operator:"eq",value:0};value.nodes.push({...preset.nodes[0],condition,node_id:added,when_true:{label:"True",next:"unconnected"},when_false:{label:"False",next:"unconnected"}});}else if(kind==="target")value.nodes.push({node_id:added,kind:"target",target_id:added,actor_ref:"unconfigured",group_ref:"unconfigured",search:{direction:"right",range:1,stop_on_terrain:true},when_found:{label:"Found",next:"unconnected"},when_missing:{label:"Nothing found",next:"unconnected"}});else if(kind==="output"){const output=nextId("output",value.outputs.map(o=>o.output_id));newOutput=output;value.outputs.push({output_id:output,label:"Output"});value.nodes.push({node_id:added,kind:"return",output_ref:output});}else{value.nodes.push({node_id:added,kind:"actions",actions:[],next:"unconnected"});if(kind.startsWith("action:")){const [,source,...parts]=kind.split(":");const port=parts.join(":");const next=source==="entry"?value.root:source==="join"?port:flowPorts(value.nodes.find(n=>n.node_id===source)!).find(p=>p.id===port)?.next;value.nodes.at(-1)!.next=next??"unconnected";Object.assign(value,wireFlow(value,source,port,added));}}return updateFlowDefinition(s,link.flowchart_id,value);},()=>{select({kind:"flow",id:link.flowchart_id,nodeId:added});},previous=>({...previous,scenes:{...previous.scenes,[scene.scene_id]:{...previous.scenes[scene.scene_id],flows:{...previous.scenes[scene.scene_id]?.flows,[link.flowchart_id+(newOutput?".socket.":".node.")+(newOutput||added)]:p}}}}));}} : undefined,
           checkLabel: !instance && isGridFlow(def) && layout.scenes[scene.scene_id]?.flowChecks?.[link.flowchart_id]?.entityId
             ? (()=>{const draft=layout.scenes[scene.scene_id].flowChecks![link.flowchart_id];return `${gridEntities(scene).find(o=>o.entity_id===draft.entityId)?.display_name??draft.entityId} \u00b7 ${draft.direction} \u00b7 clear`;})()
             : conditionLabel(def, instance?.call, scene),
@@ -743,12 +748,23 @@ function buildLogicCanvasNodes({document,scene,tool,selection,preview,paused,set
     scene.machine_logic.routes.filter(r=>targetCheck(r)).forEach(r=>{
       const check=targetCheck(r)!,source=next.find(n=>n.id==='s:'+r.from_states[0]),parent=next.find(n=>n.id===source?.parentId);
       const object=gridEntities(scene).find(e=>e.entity_id===check.actor_ref),group=gameplayGroups(scene).find(g=>g.group_id===check.group_ref),search=check.search as {direction:string;range:number};
-      next.push({id:'b:'+r.route_id,type:'behaviorDecision',zIndex:2,position:layout.scenes[scene.scene_id]?.flows?.[r.route_id]??{x:(source?.position.x??0)+(parent?.position.x??0)+STATE_WIDTH+90,y:(source?.position.y??0)+(parent?.position.y??0)+20},data:{label:'Find object',blockedConnected:!!linearResponse(r)?.blockedConnected,foundLabel:'Found',missingLabel:'Nothing found',checkLabel:`${object?.display_name??'Choose object'} · ${search.direction} · ${group?.display_name??'Choose group'}`,editCheck:()=>select({kind:'route',id:r.route_id})},selected:selection.kind==='route'&&selection.id===r.route_id});
+      next.push({id:'b:'+r.route_id,type:'behaviorDecision',zIndex:2,position:layout.scenes[scene.scene_id]?.flows?.[r.route_id]??{x:(source?.position.x??0)+(parent?.position.x??0)+STATE_WIDTH+90,y:(source?.position.y??0)+(parent?.position.y??0)+20},data:{label:'Check group in range',blockedConnected:!!linearResponse(r)?.blockedConnected,foundLabel:'Found',missingLabel:'Nothing found',checkLabel:`${object?.display_name??'Choose object'} · ${search.direction} · ${group?.display_name??'Choose group'}`,editCheck:()=>select({kind:'route',id:r.route_id})},selected:selection.kind==='route'&&selection.id===r.route_id});
     });
     const exitX=Math.max(500,...next.filter(n=>n.type==='machine').map(n=>n.position.x+Number(n.style?.width??500)))+160;
     sceneExits(scene).forEach((exit,i)=>next.push({id:'x:'+exit.scene_exit_id,type:'sceneExit',position:layout.scenes[scene.scene_id]?.exitNodes?.[exit.scene_exit_id]??{x:exitX,y:100+i*120},data:{missingDestination:!document.document.scenes.some(s=>s.scene_id===exit.target_scene),chooseDestination:()=>select({kind:'sceneExit',id:exit.scene_exit_id}),openDestination:openDestination&&document.document.scenes.some(s=>s.scene_id===exit.target_scene)?()=>openDestination(exit.scene_exit_id):undefined,label:exitName(scene,exit,layout.sceneExitNames),destination:document.document.scenes.find(s=>s.scene_id===exit.target_scene)?.display_name??'Choose destination…'},selected:selection.kind==='sceneExit'&&selection.id===exit.scene_exit_id,style:{width:220,height:76}}));
     for(const [id,draft]of Object.entries(layout.goToDrafts?.[scene.scene_id]??{}))next.push({id:'x:'+id,type:'sceneExit',position:draft.position,data:{label:draft.name,destination:document.document.scenes.find(s=>s.scene_id===draft.target)?.display_name??'Choose destination…',pending:!draft.target,chooseDestination:()=>select({kind:'sceneExit',id})},selected:selection.kind==='sceneExit'&&selection.id===id,style:{width:220,height:76}});
-    for(const [id,draft]of Object.entries(layout.logicWorkspaces?.[scene.scene_id]?.actions??{}))next.push({id:'a:'+id,type:'stagedAction',draggable:false,zIndex:draft.context==='typed_callable_flow'?5000:undefined,position:movingAction.current?.id===id?movingAction.current.position:draft.position,data:{scale:flowActionScale(draft.context),position:draft.position,selectAction:()=>select({kind:'stagedAction',id}),previewAction:(p:Point)=>previewAction(p,undefined,undefined,draft.context==='typed_callable_flow'),moveDraft:(p:Point)=>{movingAction.current={id,position:p};setNodes(nodes=>nodes.map(n=>n.id==='a:'+id?{...n,position:p}:n));},resetDraft:()=>{movingAction.current=null;setNodes(nodes=>nodes.map(n=>n.id==='a:'+id?{...n,position:draft.position}:n));},dropDraft:async(p:Point,target?:ActionTarget)=>{try{await dropWorkspaceAction(id,p,target);}finally{movingAction.current=null;if(draft.context==='typed_callable_flow')requestAnimationFrame(()=>{if(latestCanvas.current.sceneId!==scene.scene_id)return;const live=latestCanvas.current.layout.logicWorkspaces?.[scene.scene_id]?.actions?.[id];setNodes(nodes=>live?nodes.map(n=>n.id==='a:'+id?{...n,position:live.position}:n):nodes.filter(n=>n.id!=='a:'+id));});}},label:['unconfigured','studio.unconfigured'].includes(String(draft.value.kind))?'Unconfigured action':moveLabel(draft.value,scene),kind:draft.value._studioDraft||draft.value.kind==='unconfigured'?'studio.unconfigured':String(draft.value.kind)},selected:selection.kind==='stagedAction'&&selection.id===id,style:{width:30*flowActionScale(draft.context),height:30*flowActionScale(draft.context)}});
+    const actionFrames=flowWorkspaceFrames(document,scene,layout);
+    for(const [id,draft]of Object.entries(layout.logicWorkspaces?.[scene.scene_id]?.actions??{})){
+      const view=stagedActionView(draft,actionFrames),live=movingAction.current?.id===id?movingAction.current:undefined,scale=live?.scale??view.scale;
+      const show=(position:Point,scale:number)=>setNodes(nodes=>nodes.map(n=>n.id==='a:'+id?{...n,position,zIndex:scale!==1?5000:undefined,style:{width:30*scale,height:30*scale},data:{...n.data,scale}}:n));
+      const reset=()=>{movingAction.current=null;show(view.position,view.scale);};
+      next.push({id:'a:'+id,type:'stagedAction',draggable:false,zIndex:scale!==1?5000:undefined,position:live?.position??view.position,data:{scale,position:view.position,selectAction:()=>select({kind:'stagedAction',id}),
+        previewAction:(p:Point)=>previewAction(p),
+        moveDraft:(p:Point)=>{const moved=positionStagedAction(draft,{x:p.x+15*view.scale,y:p.y+15*view.scale},actionFrames),display=stagedActionView(moved,actionFrames);movingAction.current={id,position:display.position,scale:display.scale};show(display.position,display.scale);},
+        resetDraft:reset,
+        dropDraft:async(p:Point,target?:ActionTarget)=>{try{await dropWorkspaceAction(id,p,target);}finally{movingAction.current=null;requestAnimationFrame(()=>{if(latestCanvas.current.sceneId!==scene.scene_id)return;const live=latestCanvas.current.layout.logicWorkspaces?.[scene.scene_id]?.actions?.[id];if(live){const display=stagedActionView(live,actionFrames);show(display.position,display.scale);}else setNodes(nodes=>nodes.filter(n=>n.id!=='a:'+id));});}},
+        label:['unconfigured','studio.unconfigured'].includes(String(draft.value.kind))?'Unconfigured action':moveLabel(draft.value,scene),kind:draft.value._studioDraft||draft.value.kind==='unconfigured'?'studio.unconfigured':String(draft.value.kind)},selected:selection.kind==='stagedAction'&&selection.id===id,style:{width:30*scale,height:30*scale}});
+    }
     for(const node of next.filter(n=>n.type==='sceneExit')){
       const id=node.id.slice(2),owner=layout.goToDrafts?.[scene.scene_id]?.[id]?.machineId??layout.goToOwners?.[scene.scene_id]?.[id],parent=next.find(n=>n.id==='m:'+owner);
       if(parent){node.parentId=parent.id;node.position={x:node.position.x-parent.position.x,y:node.position.y-parent.position.y};}
@@ -796,7 +812,7 @@ export function LogicCanvas({
   setTool: (tool: Tool) => void;
   select: (s: Selection, additive?: boolean) => void;
   addTrigger: (state: string, source?: string, event?: string) => void;
-  placeWorkspaceAction:(point:Point,context?:'typed_callable_flow',machine?:string)=>void;
+  placeWorkspaceAction:(point:Point,context?:'typed_callable_flow',machine?:string,flowId?:string)=>void;
   dropWorkspaceAction:(id:string,point:Point,target?:ActionTarget)=>void|Promise<void>;
   dropAttachedAction:(origin:ActionOrigin,point:Point,target?:ActionTarget)=>void|Promise<void>;
   dropFlowAction:(alias:string,nodeId:string,point:Point,target?:ActionTarget)=>void|Promise<void>;
@@ -842,7 +858,7 @@ export function LogicCanvas({
   const [dropFlow,setDropFlow]=useState<string|null>(null);
   const [actionPreview,setActionPreview]=useState<{point:Point;order:number;flow:boolean}|null>(null);
   const latestCanvas=useRef({layout,sceneId:scene.scene_id});latestCanvas.current={layout,sceneId:scene.scene_id};
-  const movingAction=useRef<{id:string;position:Point}|null>(null);
+  const movingAction=useRef<{id:string;position:Point;scale?:number}|null>(null);
   const draggedFlows=useRef<{id:string;position:Point}[]>([]);
   const reconnectTarget = useRef<string | null>(null);
   const joinStart=useRef<{source:string;sourceHandle:string}|null>(null);
@@ -996,13 +1012,17 @@ export function LogicCanvas({
     }
     return { x: box.x + box.width, y: box.y + box.height / 2, side: "right" };
   }
-  const [entryPreview,setEntryPreview]=useState<{node:string;entry:string;port:StatePort}|null>(null);
+  const [entryPreview,setEntryPreview]=useState<{node:string;entry:string;port:StatePort;edges:string[];order:string[]}|null>(null);
+  const [entrySelection,setEntrySelection]=useState<{node:string;entry:string;edges:string[]}|null>(null);
+  useEffect(()=>{setEntrySelection(current=>current&&(selection.kind!=='state'||selection.id!==current.node.slice(2))?null:current);},[selection.kind,selection.id,selection.edgeId,scene.scene_id]);
+  useEffect(()=>{const clear=()=>setEntryPreview(null),key=(e:KeyboardEvent)=>{if(e.key==='Escape')clear();};window.addEventListener('keydown',key,true);window.addEventListener('blur',clear);window.addEventListener('pointercancel',clear,true);return()=>{window.removeEventListener('keydown',key,true);window.removeEventListener('blur',clear);window.removeEventListener('pointercancel',clear,true);};},[]);
+  const connectionEntryPreview=useRef<(client:Point)=>void>(()=>{});
   const borderPointer=useRef<Point>({x:0,y:0});
-  useEffect(()=>{const track=(event:MouseEvent|TouchEvent)=>{borderPointer.current=pointerClient(event);};window.addEventListener('mousemove',track,true);window.addEventListener('mouseup',track,true);window.addEventListener('touchmove',track,{capture:true,passive:true});window.addEventListener('touchend',track,true);return()=>{window.removeEventListener('mousemove',track,true);window.removeEventListener('mouseup',track,true);window.removeEventListener('touchmove',track,true);window.removeEventListener('touchend',track,true);};},[]);
+  useEffect(()=>{const track=(event:MouseEvent|TouchEvent)=>{borderPointer.current=pointerClient(event);if(joinStart.current)connectionEntryPreview.current(borderPointer.current);};window.addEventListener('mousemove',track,true);window.addEventListener('mouseup',track,true);window.addEventListener('touchmove',track,{capture:true,passive:true});window.addEventListener('touchend',track,true);return()=>{window.removeEventListener('mousemove',track,true);window.removeEventListener('mouseup',track,true);window.removeEventListener('touchmove',track,true);window.removeEventListener('touchend',track,true);};},[]);
   function resolveBorderConnection(connection:Connection):Connection{
     if(!connection.target?.startsWith('s:')||!connection.targetHandle?.startsWith('entry-border:'))return connection;
     const box=bounds(connection.target),routes=(nodes.find(n=>n.id===connection.target)?.data.routes??[]) as CardRoute[];
-    return {...connection,targetHandle:freeEntryPort(flow.screenToFlowPosition(borderPointer.current),box,routes.map(r=>outputPoint(r.id,routes,box)))};
+    return {...connection,targetHandle:borderEntryPort(connection.target,flow.screenToFlowPosition(borderPointer.current))};
   }
   function entryPort(
     edgeId: string,
@@ -1179,11 +1199,30 @@ export function LogicCanvas({
       }),
     );
   });
-  const orderedPeers=(target:string,handle:string)=>{
-    const ids=edges.filter(e=>e.target===target&&e.targetHandle===handle).map(e=>e.id).sort();
-    const saved=layout.scenes[scene.scene_id]?.arrowOrders?.[`${target.slice(2)}:${handle}`]??[];
+  const effectiveHandle=(edge:Edge)=>entryPreview?.node===edge.target&&entryPreview.edges.includes(edge.id)?entryPreview.port:edge.targetHandle;
+  const entryGroupsFor=(target:string)=>{
+    const displayed=edges.map(e=>entryPreview?.edges.includes(e.id)?{...e,target:entryPreview.node,targetHandle:entryPreview.port}:e);
+    if(entryPreview?.node===target)for(const id of entryPreview.edges)if(!displayed.some(e=>e.id===id))displayed.push({id,target,targetHandle:entryPreview.port,source:''});
+    return stateEntryGroups(target,displayed);
+  };
+  function borderEntryPort(target:string,point:Point,except:string[]=[]):StatePort{
+    const box=bounds(target),routes=(nodes.find(n=>n.id===target)?.data.routes??[]) as CardRoute[];
+    return snapEntryPort(point,box,stateEntryGroups(target,edges.filter(e=>!except.includes(e.id))),routes.map(r=>outputPoint(r.id,routes,box)),18/flow.getZoom());
+  }
+  const storedPeers=(target:string,handle:string)=>{
+    const ids=edges.filter(e=>e.target===target&&e.targetHandle===handle).map(e=>e.id).sort(),saved=layout.scenes[scene.scene_id]?.arrowOrders?.[`${target.slice(2)}:${handle}`]??[];
     return [...saved.filter(id=>ids.includes(id)),...ids.filter(id=>!saved.includes(id))];
   };
+  const orderedPeers=(target:string,handle:string)=>{
+    const ids=edges.filter(e=>e.target===target&&effectiveHandle(e)===handle).map(e=>e.id);
+    if(entryPreview?.node===target&&entryPreview.port===handle)return entryPreview.order;
+    return storedPeers(target,handle).filter(id=>ids.includes(id));
+  };
+  function entryPlan(target:string,moving:string[],point:Point,pin?:StatePort){
+    const port=pin??borderEntryPort(target,point,moving),box=bounds(target),group=stateEntryGroups(target,edges.filter(e=>!moving.includes(e.id))).find(g=>g.id===entryGroupKey(port)),socket=entrySocket(port,box,(group?.members.length??0)+moving.length),order=entryInsertionOrder(socket,port.split(':')[1] as Side,storedPeers(target,port),moving,point);
+    return {port,order,socket,tip:incomingArrow(socket,port.split(':')[1] as Side,order,moving[0]).tip};
+  }
+  const previewEntryOrder=(node:string,moving:string[],plan:ReturnType<typeof entryPlan>)=>setEntryPreview({node,entry:entryGroupKey(plan.port),port:plan.port,edges:moving,order:plan.order});
   function connectionEdge(c:{source:string;sourceHandle:string}){
     if(c.source.startsWith('s:')&&c.sourceHandle.startsWith('junction-output:')){const id=c.source.slice(2);return `route:${id}:${id}`;}
     const existing=edges.find(e=>e.source===c.source&&e.sourceHandle===c.sourceHandle);if(existing)return existing.id;
@@ -1259,8 +1298,16 @@ export function LogicCanvas({
       return preserveEndpoint(next,sourceId,placement,true);
     });
   }
-  const previewAction=(client:Point,ignore?:{alias:string;nodeId:string},suppressEdge?:string,flowOrigin=false)=>{const hovered=[...canvasRoot.current?.querySelectorAll('.react-flow__node-flow')??[]].find(element=>{const r=element.getBoundingClientRect();return client.x>=r.left&&client.x<=r.right&&client.y>=r.top&&client.y<=r.bottom;});setDropFlow(hovered?.getAttribute('data-id')??null);const hit=canvasRoot.current?nearestActionPath(canvasRoot.current,client,22,ignore):null;if(!hit){setActionPreview(null);return null;}const edge=edges.find(e=>e.id===hit.edgeId),count=(edge?.data?.actions as unknown[]|undefined)?.length??0,at=actionFractions(layout.scenes[scene.scene_id]?.actionPositions?.[hit.edgeId],count);setActionPreview(hit.edgeId===suppressEdge?null:{point:flow.screenToFlowPosition(hit.client),order:hit.order??at.filter(f=>f<hit.fraction).length+1,flow:flowOrigin||!!ignore||!!hit.flow});return hit;};
+  const previewAction=(client:Point,ignore?:{alias:string;nodeId:string},suppressEdge?:string,flowOrigin=false)=>{const hovered=[...canvasRoot.current?.querySelectorAll('.react-flow__node-flow')??[]].find(element=>{const r=element.getBoundingClientRect();return client.x>=r.left&&client.x<=r.right&&client.y>=r.top&&client.y<=r.bottom;});setDropFlow(hovered?.getAttribute('data-id')??null);const hit=canvasRoot.current?nearestActionPath(canvasRoot.current,client,22,ignore):null;if(!hit){setActionPreview(null);return null;}const edge=edges.find(e=>e.id===hit.edgeId),count=(edge?.data?.actions as unknown[]|undefined)?.length??0,at=actionFractions(layout.scenes[scene.scene_id]?.actionPositions?.[hit.edgeId],count);setActionPreview(hit.edgeId===suppressEdge?null:{point:flow.screenToFlowPosition(hit.client),order:hit.order??at.filter(f=>f<hit.fraction).length+1,flow:!!hit.flow});return hit;};
   const livePreviewAction=useLiveCallback(previewAction);
+  const stateAtPoint=(point:Point)=>nodes.find(n=>n.type==='state'&&!hiddenNodes.has(n.id)&&(()=>{const b=bounds(n.id),padding=18/flow.getZoom();return point.x>=b.x-padding&&point.x<=b.x+b.width+padding&&point.y>=b.y-padding&&point.y<=b.y+b.height+padding;})());
+  connectionEntryPreview.current=(client:Point)=>{
+    const start=joinStart.current;if(!start||!wire.allowed())return;const point=flow.screenToFlowPosition(client),node=stateAtPoint(point);
+    if(!node){setEntryPreview(null);return;}const box=bounds(node.id),routes=(node.data.routes??[]) as CardRoute[],drop=stateEntryDrop(point,box,routes.map(r=>outputPoint(r.id,routes,box)),12/flow.getZoom());
+    const allowed=start.source.startsWith('b:')?!!scene.machine_logic.machines.find(m=>m.machine_id===scene.machine_logic.routes.find(r=>r.route_id===start.source.slice(2))?.machine_ref)?.states.includes(node.id.slice(2)):canConnectState(scene,start.source,start.sourceHandle.replace(/^junction-output:/,''),node.id);
+    if(!allowed||!drop){setEntryPreview(null);return;}
+    const id=start.sourceHandle.startsWith('draft:')?'$new-entry':connectionEdge(start)??'$new-entry',plan=entryPlan(node.id,[id],point);previewEntryOrder(node.id,[id],plan);
+  };
   for(const edge of edges){
     const routeForAction=scene.machine_logic.routes.find(r=>r.route_id===edge.id.split(':')[1]);
     if(routeForAction){edge.data={...edge.data,previewAction:(client:Point)=>previewAction(client,undefined,edge.id),dropAction:(index:number,point:Point,target?:ActionTarget)=>{const item=moveActions(flowPrimaryPath(routeForAction),actionPhaseForEdge(edge.id))[index];if(item)return dropAttachedAction({routeId:routeForAction.route_id,nodeId:item.nodeId,index:item.index,edgeId:edge.id},point,target);}};}
@@ -1273,7 +1320,8 @@ export function LogicCanvas({
       const ending=edge.id.startsWith('blocked:')||edge.id.startsWith('when_false:')?chain?.blockedTerminal:chain?.terminal;
       if(ending&&selection.kind==='route'&&selection.id===route?.route_id&&selection.nodeId===ending.node_id){edge.className='scene-origin-selected';edge.style={...edge.style,strokeWidth:4.5};}
     }
-    const targetBox=bounds(edge.target),handle=edge.targetHandle??"";
+    const targetBox=bounds(edge.target),handle=effectiveHandle(edge)??"";
+    if(!edge.data?.obstacles)edge.data={...edge.data,obstacles:[{id:edge.source,...bounds(edge.source)},...(edge.target===edge.source?[]:[{id:edge.target,...targetBox}])]};
     const sourceJoin=layout.transitionJoins?.[scene.scene_id]?.joins[edge.source.slice(2)],targetJoin=layout.transitionJoins?.[scene.scene_id]?.joins[edge.target.slice(2)],direction=(id:string,j:{orientation?:Side}|undefined)=>j?(junctionDirectionDraft?.id===id?junctionDirectionDraft.direction:j.orientation??'right'):undefined;
     edge.data={...edge.data,endpointBounds:{source:bounds(edge.source),target:targetBox},junctionTarget:!!targetJoin,junctionSource:!!sourceJoin,junctionSourceDirection:direction(edge.source.slice(2),sourceJoin),junctionTargetDirection:direction(edge.target.slice(2),targetJoin),junctionSourceAnchors:junctionDirectionDraft?.id===edge.source.slice(2)?junctionDirectionDraft.snapshot??undefined:undefined,junctionStationary:targetJoin?.stationaryEdge===edge.id,junctionAxis:targetJoin?.stationaryAxis,junctionAnchored:!!targetJoin?.anchoredEdges?.includes(edge.id)};
     const junction=!!layout.transitionJoins?.[scene.scene_id]?.joins[edge.target.slice(2)];
@@ -1281,45 +1329,45 @@ export function LogicCanvas({
     const state=edge.target.startsWith("s:")&&!junction,top=handle.startsWith("entry-top"),left=handle.includes("-left:");
     const corner=handle.split(":")[0];
     const peers=orderedPeers(edge.target,handle);
-    const movingEntry=entryPreview?.node===edge.target&&(handle===entryPreview.entry||handle.split(':')[0]===entryPreview.entry)?entryPreview:null;
-    const socket=state?entrySocket(movingEntry?.port??handle,targetBox):undefined;
+    const movingEntry=entryPreview?.node===edge.target&&entryPreview.edges.includes(edge.id)?entryPreview:null;
+    const socket=state?entrySocket(movingEntry?.port??handle,targetBox,entryGroupsFor(edge.target).find(g=>g.id===entryGroupKey(handle))?.members.length??1):undefined;
     const otherTips=socket?edges.filter(e=>e.target===edge.target&&e.targetHandle!==edge.targetHandle&&e.targetHandle?.split(":")[0]===corner).map(e=>incomingArrow(socket,e.targetHandle!.split(":")[1] as Side,orderedPeers(e.target,e.targetHandle!),e.id).tip):[];
-    const proposal=(point:Point)=>{
-      const targetNode=nodes.find(n=>n.id===edge.target),routes=(targetNode?.data.routes??[]) as CardRoute[];
-      const exits=routes.map(r=>outputPoint(r.id,routes,targetBox));
-      const port=freeEntryPort(point,targetBox,exits);
-      const top=port.startsWith("entry-top"),left=port.includes("-left:");
-      const s=entrySocket(port,targetBox);
-      const others=orderedPeers(edge.target,port).filter(id=>id!==edge.id);
-      let best={port,order:[...others,edge.id],tip:s.center},distance=Infinity;
-      for(let i=0;i<=others.length;i++){
-        const order=[...others.slice(0,i),edge.id,...others.slice(i)];
-        const tip=incomingArrow(s,port.split(":")[1] as Side,order,edge.id).tip;
-        const d=(point.x-tip.x)**2+(point.y-tip.y)**2;if(d<distance){distance=d;best={port,order,tip};}
-      }
-      return best;
-    };
+    const proposal=(point:Point)=>entryPlan(edge.target,[edge.id],point);
     if((edge.data?.dataValues as unknown[]|undefined)?.length)edge.style={...edge.style,stroke:'var(--graph-data)'};
     edge.type="actions";
     edge.data={actions:[],commitPositions:()=>{},self:false,...edge.data,hovered:hoveredEdge===edge.id,hoverLabel:(inside:boolean)=>hoverEdge(inside?edge.id:null),labelOffset:layout.scenes[scene.scene_id]?.dataLabelOffsets?.[edge.id],commitLabel:(offset:Point)=>apply(()=>[],undefined,l=>{const next=cloneLayout(l);next.scenes[scene.scene_id]??={machines:{},states:{}};(next.scenes[scene.scene_id].dataLabelOffsets??={})[edge.id]=offset;return next;}),wire:layout.scenes[scene.scene_id]?.wireRoutes?.[edge.id],commitWire:(wire:WireLayout|null,fractions?:number[])=>positionWire(edge.id,wire,fractions),editable:tool==='select'&&!busy,active:activeWire===edge.id&&selection.id===edge.id.split(':')[1]&&(selection.kind==='entry'||selection.kind==='route'),peers,socket,entryPreviewSide:movingEntry?.port.split(':')[1] as Side|undefined,otherTips,selectWire:()=>{setActiveWire(edge.id);select({kind:edge.id.startsWith('entry:')?'entry':'route',id:edge.id.split(':')[1],...(edge.id.startsWith('entry:')?{}:{edgeId:edge.id})});},
-      previewArrow:state?(point:Point)=>proposal(point).tip:undefined,moveArrow:state?(point:Point,placement?:EndpointPlacement)=>{const p=proposal(point);pinEntry(edge.id,edge.target.slice(2),p.port,p.order,placement);}:undefined};
+      previewArrow:state?(point:Point)=>{const p=proposal(point);previewEntryOrder(edge.target,[edge.id],p);return {...p.tip,side:p.port.split(':')[1] as Side,bounds:targetBox,node:edge.target};}:undefined,moveArrow:state?(point:Point,placement?:EndpointPlacement)=>{const p=proposal(point);setEntryPreview(null);pinEntry(edge.id,edge.target.slice(2),p.port,p.order,placement);}:undefined,cancelArrow:()=>setEntryPreview(null)};
+    if(entrySelection?.edges.includes(edge.id)){edge.selected=true;edge.style={...edge.style,strokeWidth:4};edge.data.active=true;}
     const transition=stateTransition(scene,edge.id);
     if(transition){
       // The custom arrow handle owns endpoint dragging. React Flow's large
       // invisible reconnection circle otherwise steals nearby line drags.
       if(transition.kind==='ending')edge.reconnectable=false;
       if(transition.kind==='ending')edge.data={...edge.data,
-        previewArrow:(point:Point)=>{const id=junctionAt(flow.flowToScreenPosition(point));if(id){const box=bounds('s:'+id);setJoinPreview(null);return {x:box.x+box.width/2,y:box.y+box.height/2};}const hit=joinHit(edge.id,flow.flowToScreenPosition(point));setJoinPreview(hit?{edgeId:hit.edgeId,point:flow.screenToFlowPosition(hit.client)}:null);return hit?flow.screenToFlowPosition(hit.client):state&&point.x>=targetBox.x-18&&point.x<=targetBox.x+targetBox.width+18&&point.y>=targetBox.y-18&&point.y<=targetBox.y+targetBox.height+18?proposal(point).tip:point;},
-        moveArrow:(point:Point,placement?:EndpointPlacement)=>{const junction=junctionAt(flow.flowToScreenPosition(point));setJoinPreview(null);if(junction){apply(()=>[{kind:'studio.connect_join',source_edge:edge.id,join_id:junction}],undefined,l=>{const next=cloneLayout(l),j=next.transitionJoins?.[scene.scene_id]?.joins[junction];if(j&&placement?.fractions.length)j.anchoredEdges=[...new Set([...(j.anchoredEdges??[]),edge.id])];return preserveEndpoint(next,edge.id,placement,true);});return;}const hit=joinHit(edge.id,flow.flowToScreenPosition(point));if(hit){joinEdges(edge.id,hit,placement);return;}const destination=nodes.find(n=>n.type==='state'&&(()=>{const b=bounds(n.id);return point.x>=b.x-16&&point.x<=b.x+b.width+16&&point.y>=b.y-16&&point.y<=b.y+b.height+16;})());
-          if(destination?.id===edge.target&&state){const p=proposal(point);pinEntry(edge.id,edge.target.slice(2),p.port,p.order,placement);}
-          else if(destination){const owner=scene.machine_logic.machines.find(m=>m.states.includes(destination.id.slice(2)));if(owner?.machine_id!==transition.route.machine_ref)return;connect({source:edge.source,sourceHandle:edge.sourceHandle??null,target:destination.id,targetHandle:nearestPort(point,bounds(destination.id))},l=>preserveEndpoint(l,edge.id,placement));}
+        previewArrow:(point:Point)=>{
+          // A drop on a State entry combines its presentation. It must not join
+          // the nearby incoming line into a new executable shared continuation.
+          const destination=stateAtPoint(point);
+          if(destination){setJoinPreview(null);const p=entryPlan(destination.id,[edge.id],point);previewEntryOrder(destination.id,[edge.id],p);return {...p.tip,side:p.port.split(':')[1] as Side,bounds:bounds(destination.id),node:destination.id};}setEntryPreview(null);
+          const id=junctionAt(flow.flowToScreenPosition(point));if(id){const box=bounds('s:'+id);setJoinPreview(null);return {x:box.x+box.width/2,y:box.y+box.height/2};}
+          const hit=joinHit(edge.id,flow.flowToScreenPosition(point));setJoinPreview(hit?{edgeId:hit.edgeId,point:flow.screenToFlowPosition(hit.client)}:null);return hit?flow.screenToFlowPosition(hit.client):point;
+        },
+        moveArrow:(point:Point,placement?:EndpointPlacement)=>{
+          setJoinPreview(null);const destination=stateAtPoint(point);
+          if(destination){
+            if(destination.id===edge.target&&state){const p=proposal(point);pinEntry(edge.id,edge.target.slice(2),p.port,p.order,placement);}
+            else{const owner=scene.machine_logic.machines.find(m=>m.states.includes(destination.id.slice(2)));if(owner?.machine_id!==transition.route.machine_ref)return;connect({source:edge.source,sourceHandle:edge.sourceHandle??null,target:destination.id,targetHandle:borderEntryPort(destination.id,point,[edge.id])},l=>preserveEndpoint(l,edge.id,placement));}
+            return;
+          }
+          const junction=junctionAt(flow.flowToScreenPosition(point));if(junction){apply(()=>[{kind:'studio.connect_join',source_edge:edge.id,join_id:junction}],undefined,l=>{const next=cloneLayout(l),j=next.transitionJoins?.[scene.scene_id]?.joins[junction];if(j&&placement?.fractions.length)j.anchoredEdges=[...new Set([...(j.anchoredEdges??[]),edge.id])];return preserveEndpoint(next,edge.id,placement,true);});return;}
+          const hit=joinHit(edge.id,flow.flowToScreenPosition(point));if(hit)joinEdges(edge.id,hit,placement);
           // Releasing in empty space cancels; deletion is always explicit.
         },
-        cancelArrow:()=>setJoinPreview(null)};
+        cancelArrow:()=>{setJoinPreview(null);setEntryPreview(null);}};
       let selectedId=selection.kind==='route'?selection.edgeId:undefined;
       const followed=new Set<string>();
       while(selectedId&&!followed.has(selectedId)&&selectedId!==edge.id){followed.add(selectedId);const selectedEdge=edges.find(item=>item.id===selectedId),join=selectedEdge?.target.startsWith('s:')?selectedEdge.target.slice(2):'';selectedId=join&&layout.transitionJoins?.[scene.scene_id]?.joins[join]?`route:${join}:${join}`:undefined;}
-      const chosen=selectedId===edge.id;
+      const chosen=selectedId===edge.id||!!entrySelection?.edges.includes(edge.id);
       edge.selected=chosen;edge.style={...edge.style,strokeWidth:chosen?4:GRAPH_ROUTE_WIDTH};
       edge.data={...edge.data,active:chosen,selectWire:()=>{setActiveWire(edge.id);select({kind:'route',id:transition.route.route_id,edgeId:edge.id});canvasRoot.current?.focus();}};
       if(transition.kind==='ending')edge.data.actions=moveActions(pathRoute(transition.route,transition.path)).map(a=>({routeId:transition.route.route_id,nodeId:a.nodeId,index:a.index,kind:a.action._studioDraft?'studio.unconfigured':a.action.kind,label:moveLabel(a.action,scene),selected:selection.kind==='action'&&selection.id===transition.route.route_id&&selection.nodeId===a.nodeId&&selection.index===a.index,select:()=>select({kind:'action',id:transition.route.route_id,nodeId:a.nodeId,index:a.index})}));
@@ -1480,6 +1528,8 @@ export function LogicCanvas({
   }
   function connect(connection: Connection,layoutAdjust?:(layout:Layout)=>Layout) {
     if(!wire.allowed())return;
+    const dropPoint=flow.screenToFlowPosition({...borderPointer.current});
+    const pinConnectedEntry=(l:Layout,id:string,target:string,port:StatePort)=>{const plan=entryPlan('s:'+target,[id],dropPoint,port);return setArrowPlacement(l,scene.scene_id,id,target,port,plan.order);};
     // Capture before changing the caller: output edge IDs contain the old
     // response/State, and automatic geometry must not be recalculated either.
     const outputEdges=connection.target?.startsWith('f:')?edges.filter(e=>e.source===connection.target):[];
@@ -1531,9 +1581,8 @@ export function LogicCanvas({
             );
           return connection.target!.startsWith("s:") &&
             isStatePort(connection.targetHandle)
-            ? setConnectionPort(
+            ? pinConnectedEntry(
                 next,
-                scene.scene_id,
                 `route:${routeId}:${state}`,
                 connection.target!.slice(2),
                 connection.targetHandle,
@@ -1605,9 +1654,8 @@ export function LogicCanvas({
         ],
         undefined,
         (l) =>
-          setConnectionPort(
+          pinConnectedEntry(
             l,
-            scene.scene_id,
             `entry:${machine}`,
             target,
             port,
@@ -1627,10 +1675,9 @@ export function LogicCanvas({
         (s) => connection.source?.startsWith("f:") ? connectFlowOutput(s,connection.source.slice(2),connection.sourceHandle??"out",target) : [connectRoute(s,route.route_id,target)],
         undefined,
         (l) =>
-          (layoutAdjust??(x=>x))(setConnectionPort(
+          (layoutAdjust??(x=>x))(pinConnectedEntry(
             l,
-            scene.scene_id,
-            `${connection.sourceHandle === "blocked" ? "blocked" : "route"}:${route.route_id}:${from}`,
+            connectionEdge({source:connection.source!,sourceHandle:connection.sourceHandle??""})??`${connection.sourceHandle === "blocked" ? "blocked" : "route"}:${route.route_id}:${from}`,
             target,
             port,
           )),
@@ -1650,21 +1697,31 @@ export function LogicCanvas({
           : node.type === "state"
           ? {
               ...node,
+              selected:node.selected&&entrySelection?.node!==node.id,
               data: {
                 ...node.data,
                 visibleRouteIds:(node.data.routes as {id:string}[]).filter(r=>visibleRoute(r.id,node.id.slice(2))).map(r=>r.id),
                 connectedEntries: connectedEntryCorners(node.id, edges),
+                freeEntries:stateEntryGroups(node.id,edges).filter(g=>g.port.startsWith('entry-free-')).map(g=>g.port),
+                entryGroups:stateEntryGroups(node.id,edges).map(g=>({...g,members:g.members.sort((a,b)=>a.port===b.port?orderedPeers(node.id,a.port).indexOf(a.id)-orderedPeers(node.id,b.port).indexOf(b.id):a.port.localeCompare(b.port))})),
+                selectedEntry:entrySelection?.node===node.id?entrySelection.entry:undefined,
+                clearEntrySelection:()=>setEntrySelection(null),
+                selectedEntryEdge:selection.kind==='route'?selection.edgeId:selection.kind==='entry'?'entry:'+selection.id:undefined,
+                selectEntry:(entry:string)=>{const attached=edges.filter(e=>e.target===node.id&&isStatePort(e.targetHandle)&&entryGroupKey(e.targetHandle)===entry);if(!attached.length)return;select({kind:'state',id:node.id.slice(2)});setEntrySelection({node:node.id,entry,edges:attached.map(e=>e.id)});},
+                entryDropPreview:entryPreview?.node===node.id?{port:entryPreview.port,order:entryPreview.order,moving:entryPreview.edges}:undefined,
                 previewEntry:(entry:string,client:Point|null)=>{
                   if(!client){setEntryPreview(null);return;}
-                  const box=bounds(node.id),routes=(node.data.routes??[]) as CardRoute[];
-                  setEntryPreview({node:node.id,entry,port:freeEntryPort(flow.screenToFlowPosition(client),box,routes.map(r=>outputPoint(r.id,routes,box)))});
+                  const group=stateEntryGroups(node.id,edges).find(g=>g.id===entry),moving=group?.members.slice().sort((a,b)=>a.port===b.port?storedPeers(node.id,a.port).indexOf(a.id)-storedPeers(node.id,b.port).indexOf(b.id):a.port.localeCompare(b.port)).map(m=>m.id)??[];
+                  if(!moving.length)return;
+                  const plan=entryPlan(node.id,moving,flow.screenToFlowPosition(client));previewEntryOrder(node.id,moving,plan);return plan.port;
                 },
                 moveEntry:(entry:string,client:Point)=>{
                   setEntryPreview(null);
-                  const box=bounds(node.id),routes=(node.data.routes??[]) as CardRoute[],point=flow.screenToFlowPosition(client),port=freeEntryPort(point,box,routes.map(r=>outputPoint(r.id,routes,box)));
-                  const attached=edges.filter(e=>e.target===node.id&&(e.targetHandle===entry||e.targetHandle?.split(':')[0]===entry));
-                  if(!attached.length)return;
-                  apply(()=>[],undefined,l=>attached.reduce((next,e)=>setConnectionPort(next,scene.scene_id,e.id,node.id.slice(2),port),l));
+                  const group=stateEntryGroups(node.id,edges).find(g=>g.id===entry),moving=group?.members.slice().sort((a,b)=>a.port===b.port?storedPeers(node.id,a.port).indexOf(a.id)-storedPeers(node.id,b.port).indexOf(b.id):a.port.localeCompare(b.port)).map(m=>m.id)??[];
+                  if(!moving.length)return;const plan=entryPlan(node.id,moving,flow.screenToFlowPosition(client));
+                  setEntrySelection({node:node.id,entry:entryGroupKey(plan.port),edges:plan.order});
+                  const samePin=group?.members.every(e=>e.port===plan.port),oldOrder=storedPeers(node.id,plan.port);if(samePin&&oldOrder.join('|')===plan.order.join('|'))return;
+                  apply(()=>[],undefined,l=>moving.reduce((next,id)=>setArrowPlacement(next,scene.scene_id,id,node.id.slice(2),plan.port,plan.order),l));
                 },
 
               },
@@ -1675,12 +1732,12 @@ export function LogicCanvas({
       nodeTypes={nodeTypes}
       edgeTypes={edgeTypes}
       onNodesChange={onNodesChange}
-      onConnect={rawConnection=>{const connection=resolveBorderConnection(rawConnection);const snapshot=junctionOutputSnapshot.current;if(!snapshot||!connection.target)return connect(connection);const target=layout.transitionJoins?.[scene.scene_id]?.joins[connection.target.slice(2)],box=bounds(connection.target);let end:Point|undefined=target?{x:target.position.x+8,y:target.position.y+8}:undefined;if(!end&&connection.target.startsWith('s:')&&isStatePort(connection.targetHandle)){const handle=connection.targetHandle,top=handle.startsWith('entry-top'),left=handle.includes('-left:'),socket=entrySocket(handle,box),peers=orderedPeers(connection.target,handle);if(!peers.includes(snapshot.edgeId))peers.push(snapshot.edgeId);end=incomingArrow(socket,handle.split(':')[1] as Side,peers,snapshot.edgeId).tip;}const placement=end?outputPlacement(snapshot,end):undefined;connect(connection,placement?l=>{const next=preserveEndpoint(l,snapshot.edgeId,placement,!!target),j=target&&next.transitionJoins?.[scene.scene_id]?.joins[connection.target!.slice(2)];if(j)j.anchoredEdges=[...new Set([...(j.anchoredEdges??[]),snapshot.edgeId])];return next;}:undefined);}}
+      onConnect={rawConnection=>{const connection=resolveBorderConnection(rawConnection);const snapshot=junctionOutputSnapshot.current;if(!snapshot||!connection.target)return connect(connection);const target=layout.transitionJoins?.[scene.scene_id]?.joins[connection.target.slice(2)],box=bounds(connection.target);let end:Point|undefined=target?{x:target.position.x+8,y:target.position.y+8}:undefined;if(!end&&connection.target.startsWith('s:')&&isStatePort(connection.targetHandle)){end=entryPlan(connection.target,[snapshot.edgeId],flow.screenToFlowPosition(borderPointer.current),connection.targetHandle).tip;}const placement=end?outputPlacement(snapshot,end):undefined;connect(connection,placement?l=>{const next=preserveEndpoint(l,snapshot.edgeId,placement,!!target),j=target&&next.transitionJoins?.[scene.scene_id]?.joins[connection.target!.slice(2)];if(j)j.anchoredEdges=[...new Set([...(j.anchoredEdges??[]),snapshot.edgeId])];return next;}:undefined);}}
       connectionLineComponent={wire.line} onConnectStart={(_,params)=>{wire.start();joinStart.current=params.nodeId&&params.handleId?{source:params.nodeId,sourceHandle:params.handleId}:null;junctionOutputSnapshot.current=params.nodeId&&params.handleId?.startsWith('junction-output:')?captureJunctionOutput(`route:${params.nodeId.slice(2)}:${params.nodeId.slice(2)}`):null;}}
-      onConnectEnd={(event,state)=>{const start=joinStart.current,snapshot=junctionOutputSnapshot.current;joinStart.current=null;junctionOutputSnapshot.current=null;setMergeTarget(null);if(state.isValid||!start||!wire.allowed())return;
+      onConnectEnd={(event,state)=>{const start=joinStart.current,snapshot=junctionOutputSnapshot.current;joinStart.current=null;junctionOutputSnapshot.current=null;setMergeTarget(null);setEntryPreview(null);if(state.isValid||!start||!wire.allowed())return;
         const drop=flow.screenToFlowPosition(pointerClient(event)),tolerance=12/flow.getZoom();
         const borderTargets=nodes.filter(n=>n.type==='state'&&!hiddenNodes.has(n.id)).flatMap(n=>{
-          const box=bounds(n.id),routes=(n.data.routes??[]) as CardRoute[],exits=routes.map(r=>outputPoint(r.id,routes,box)),port=freeEntryPort(drop,box,exits),point=portPoint(port,box),distance=Math.hypot(drop.x-point.x,drop.y-point.y);
+          const box=bounds(n.id),routes=(n.data.routes??[]) as CardRoute[],hit=stateEntryDrop(drop,box,routes.map(r=>outputPoint(r.id,routes,box)),tolerance);if(!hit)return [];const port=borderEntryPort(n.id,drop),point=portPoint(port,box),distance=hit.distance;
           const allowed=start.source.startsWith('b:')?!!scene.machine_logic.machines.find(m=>m.machine_id===scene.machine_logic.routes.find(r=>r.route_id===start.source.slice(2))?.machine_ref)?.states.includes(n.id.slice(2)):canConnectState(scene,start.source,start.sourceHandle.replace(/^junction-output:/,''),n.id);
           return allowed&&distance<=tolerance&&(!reconnectTarget.current||reconnectTarget.current===n.id)?[{node:n,port,point,distance}]:[];
         }).sort((a,b)=>a.distance-b.distance);
@@ -1782,6 +1839,10 @@ export function LogicCanvas({
       onNodeDragStart={(_, node) => {
         dragStart.current = { ...node.position };
         draggedFlows.current=node.type==='machine'?flowHierarchy(document,scene,layout).filter(f=>f.machineIds.length===1&&f.machineIds[0]===node.id.slice(2)).flatMap(f=>{const n=flow.getNode(`f:${f.id}`);return n?[{id:n.id,position:{...n.position}}]:[];}).concat(scene.machine_logic.routes.filter(r=>r.machine_ref===node.id.slice(2)).flatMap(r=>{const n=flow.getNode(`b:${r.route_id}`);return n?[{id:n.id,position:{...n.position}}]:[];})):[];
+        if(node.type==='flow'){
+          const frames=flowWorkspaceFrames(document,scene,layout);
+          draggedFlows.current=nodes.filter(n=>n.type==='stagedAction'&&(()=>{const draft=layout.logicWorkspaces?.[scene.scene_id]?.actions?.[n.id.slice(2)];return draft&&stagedActionView(draft,frames).flowId===node.id.slice(2);})()).map(n=>({id:n.id,position:{...n.position}}));
+        }
         if(node.type==='machine')draggedFlows.current.push(...nodes.filter(n=>n.type==='stagedAction'&&layout.logicLayers?.[scene.scene_id]?.placementMachines?.[n.id]===node.id.slice(2)).map(n=>({id:n.id,position:{...n.position}})));
         if(node.type==='machine')draggedFlows.current.push(...nodes.filter(n=>n.type==='transitionJoin'&&layout.transitionJoins?.[scene.scene_id]?.joins[n.id.slice(2)]?.route.machine_ref===node.id.slice(2)).map(n=>({id:n.id,position:{...n.position}})));
         select({
@@ -1797,7 +1858,7 @@ export function LogicCanvas({
         });
       }}
       onNodeDrag={(event,node)=>{
-        if(node.type!=='machine'||!dragStart.current)return;
+        if(!['machine','flow'].includes(node.type??'')||!dragStart.current)return;
         const dx=node.position.x-dragStart.current.x,dy=node.position.y-dragStart.current.y;
         setNodes(current=>current.map(n=>{const original=draggedFlows.current.find(f=>f.id===n.id);return original?{...n,position:{x:original.position.x+dx,y:original.position.y+dy}}:n;}));
       }}
@@ -1836,7 +1897,7 @@ export function LogicCanvas({
           move("machine", id, node.position, origin ?? undefined);
         } else if(node.type==="sceneExit"){const parent=flow.getNode(node.parentId??'');move("sceneExit",node.id.slice(2),{x:node.position.x+(parent?.position.x??0),y:node.position.y+(parent?.position.y??0)});}
         else if (node.type === "behaviorDecision" || node.type === "flow")
-          move("flow", node.id.slice(2), node.position);
+          move("flow", node.id.slice(2), node.position,dragStart.current??undefined);
         dragStart.current = null;
       }}
       onPaneContextMenu={(event) => event.preventDefault()}

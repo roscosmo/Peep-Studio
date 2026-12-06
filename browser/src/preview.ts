@@ -1,3 +1,5 @@
+import {prepareScenePreview} from './scenePreview';
+import {conditionPreviewIssues} from './conditionSupport';
 import {behaviors} from './behaviorAuthoring';
 import {adaptMovementDebug} from './debugMovementAdapter';
 import {joystickSample} from './inputPolicy';
@@ -46,6 +48,9 @@ export type Preview = {
   }[];
 };
 export class PreviewHost {
+  private isolatedPreview:Awaited<ReturnType<typeof prepareScenePreview>>=null;
+  private get previewRuntime(){return this.isolatedPreview?.runtime??this.runtime;}
+  private closeIsolatedPreview(){this.isolatedPreview?.close();this.isolatedPreview=null;}
   private debugDocument:DocumentResult|null=null;
   snapshot: Preview | null = null;
   paused = false;
@@ -142,7 +147,7 @@ export class PreviewHost {
   private async raw(operation: string, params: Record<string, unknown> = {}, trace:TraceMeta={}) {
     if (!this.snapshot)
       throw Error("Run the project before sending preview input.");
-    this.snapshot = await this.runtime.rpc<Preview>(operation, {
+    this.snapshot = await this.previewRuntime.rpc<Preview>(operation, {
       project_revision: this.snapshot.project_revision,
       preview_revision: this.snapshot.preview_revision,
       ...params,
@@ -420,12 +425,18 @@ export class PreviewHost {
   async start(document: DocumentResult, sceneId: string, debugMode?:DebugMode) {
     this.debugDocument=document;
     await this.stop();
+    if(!document.document)throw new PublicError('PREVIEW_NOT_READY','Finish the reported execution requirements before Run',{issues:document.execution_issues??[],project_revision:document.project_revision});
+    this.isolatedPreview=await prepareScenePreview(this.runtime,document,sceneId);
+    document=this.isolatedPreview?.document??document;
+    try {
     // Public execution diagnostics already describe why this source cannot Run.
     // Surface them before cue compilation can disguise a logic error as audio.
+    const conditionIssues=conditionPreviewIssues(document);
+    if(conditionIssues.length)throw new PublicError('PREVIEW_NOT_READY',conditionIssues[0].message,{issues:conditionIssues,project_revision:document.project_revision});
     if(document.execution_issues?.length)throw new PublicError('PREVIEW_NOT_READY','Finish the reported execution requirements before Run',{issues:document.execution_issues,project_revision:document.project_revision});
     const audioGeneration=this.audioGeneration;
     if(debugMode){
-      const hello=await this.runtime.rpc('service.hello');
+      const hello=await this.previewRuntime.rpc('service.hello');
       if(hello.preview_debugging?.operation!=='project.preview_debug'||!hello.preview_debugging?.modes?.includes(debugMode))throw Error('This backend does not support logic debugging.');
     }
     this.clearBuffers();
@@ -435,7 +446,7 @@ export class PreviewHost {
     this.debugCueVolumes=new Map((document.document.audio_cues??[]).map(cue=>[cue.cue_id,cue.volume]));
     for (const cue of document.document.audio_cues ?? []) {
       let r;
-      try { r = await this.runtime.rpc("project.audio_audition", {
+      try { r = await this.previewRuntime.rpc("project.audio_audition", {
         project_revision: document.project_revision,
         cue_id: cue.cue_id,
         scope_host: { version: 1 },
@@ -448,7 +459,7 @@ export class PreviewHost {
       this.buffers.set(cue.cue_id,buffer);const bytes=buffer.length*buffer.numberOfChannels*4;
       this.bufferBytes+=bytes;diagnostics.adjustGauge('audio.cachedBufferBytes',bytes);
     }
-    this.snapshot = await this.runtime.rpc("project.preview_reset", {
+    this.snapshot = await this.previewRuntime.rpc("project.preview_reset", {
       project_revision: document.project_revision,
       scene_id: sceneId,
       scope_host: { version: 1 },
@@ -457,12 +468,15 @@ export class PreviewHost {
     if(this.debugDocument&&this.snapshot)this.snapshot=adaptMovementDebug(this.debugDocument,this.snapshot);
     this.operationSequence++;
     this.audioEnabled = audioGeneration===this.audioGeneration;
-    return this.settle();
+    return await this.settle();
+    }catch(error){this.silence();this.clearBuffers();this.closeIsolatedPreview();this.snapshot=null;throw error;}
   }
   async applyVisualEdit(operation:string,params:Record<string,unknown>,trace:TraceMeta={},deferDebuggerStop=false):Promise<DocumentResult> {
     // Visual edits stop pending debugging upfront; asset edits may ask the
     // runtime first and honor PREVIEW_DEBUG_EDIT_REQUIRES_STOP if returned.
     if(this.debugging&&!deferDebuggerStop)await this.stop();
+    const isolated=!!this.isolatedPreview;
+    if(isolated)await this.stop();
     let result:DocumentResult;
     try { result=await this.runtime.rpc<DocumentResult>(operation,params,trace); }
     catch(error){
@@ -474,6 +488,7 @@ export class PreviewHost {
       // runtime's required debugger/audio lifecycle has completed.
       result=await this.runtime.rpc<DocumentResult>(operation,params,trace);
     }
+    if(isolated)result={...result,preview_update:'restart_required',preview_update_reason:'execution_change'};
     if(result.preview_update==='restart_required'){
       await this.stopAudio();this.clearBuffers();this.snapshot=null;this.paused=false;this.held.clear();
     } else if(this.snapshot)this.acceptEdit(result);
@@ -594,6 +609,7 @@ export class PreviewHost {
         this.held.clear();this.stickFocus=undefined;
         this.debugPressed=null;this.debugRelease=null;this.pausedHeld.clear();this.pausedReleases=[];
         this.clearDebugAuditions();this.debugCueVolumes.clear();
+        this.closeIsolatedPreview();
       }
     }
   }

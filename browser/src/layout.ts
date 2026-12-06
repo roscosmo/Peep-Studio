@@ -1,3 +1,4 @@
+import {flowWorkspaceFrames,stagedActionView} from './stagedActionPlacement';
 import {readAssetTags,migrateAssetTags,type AssetTags} from './assetTags';
 import {readVariableTags,variableRows,type VariableTags} from './variableWorkspaceData';
 import {readSheetCategories,type SheetCategories} from './sheetCategoryData';
@@ -433,7 +434,14 @@ export function moveItem(
   const result = copy.scenes[scene.scene_id];
   const next = kind === "flow" && id.includes(".socket.") ? {...point} : { x: Math.round(point.x), y: Math.round(point.y) };
   if (kind === "entry") (result.entries ??= {})[id] = next;
-  else if (kind === "flow") (result.flows ??= {})[id] = next;
+  else if (kind === "flow") {
+    const frames=flowWorkspaceFrames(document,scene,layout),frame=frames.find(f=>f.id===id),start=origin??frame;
+    if(frame&&start)for(const action of Object.values(copy.logicWorkspaces?.[scene.scene_id]?.actions??{})){
+      const view=stagedActionView(action,frames);if(view.flowId!==id)continue;
+      action.position={x:view.position.x+next.x-start.x,y:view.position.y+next.y-start.y};action.flowId=id;action.context='typed_callable_flow';
+    }
+    (result.flows ??= {})[id] = next;
+  }
   else if (kind === "state") result.states[id] = next;
   else {
     const frame = origin ?? machineFrame(document, scene, layout, id),

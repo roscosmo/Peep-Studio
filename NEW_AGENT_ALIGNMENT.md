@@ -1,5 +1,155 @@
 # Peep Studio new agent alignment
 
+## Scene UI inspector icon consistency — 6 December 2026
+
+Drawing-tool and selected-object identities share sceneArtworkIdentity and the
+existing 44px InspectorIdentity layout. Shared text/formatting and paint/fill
+fields use supplied icons in both paths; preserve Text identity for baked text.
+Geometry uses the supplied position/dimension artwork. Delete shows the actual
+selected object type, and Layers uses the supplied delete icon. Keep actual
+Sprite previews and source names beside their type artwork; do not replace the
+preview with a generic icon. See browser/PLACEMENT_INSPECTORS.md. This is a Studio
+presentation change, without new authoring fields or backend capabilities.
+
+## Unfinished Flow action placement — 6 December 2026
+
+Staged actions inside a Flow record flowId as editor layout ownership. Move them
+live and persistently with that Flow, including before configuration/connection.
+Flow-owned drafts use the internal 40% drawing scale; dragging into the outer
+State workspace restores normal size, with the centre preserved. Insertion rings
+follow their destination's size. Origin/legacy callable markers do not determine
+execution scope or permanently lock a drawing size. Machine movement carries
+its Flow and drafts once. Keep all unfinished/unknown action kinds deletable.
+Older marker-only drafts inside an existing Flow recover its layout ownership
+on an explicit move; already stranded drafts display at normal size and remain
+editable/deletable. Do not invent their lost parent or move saved source on load.
+See browser/STAGED_ACTIONS.md and tests/run-browser-staged-flow-actions-ui.cjs.
+
+## Condition/action availability audit — 6 December 2026
+
+See browser/AUTHORING_AVAILABILITY_AUDIT.md before changing either picker.
+The author requests per-Scene/context filtering, starting with conditions and
+then actions. Map tools should not appear as new choices in non-map Scenes.
+The author explicitly chose to keep relevant tools available when resources are
+missing, with missing-resource guidance. Preserve existing selected/unavailable
+work and all references; filtering must not mutate source or invent readiness.
+The audit records fresh API168 discovery, all eight current condition types,
+41 distinct current action kinds, inconsistent action-picker policy and the
+implementation/qualification sequence. Filtering is now implemented through
+shared authoringAvailability and ActionKindSelect policy. Keep ordinary local
+Flows ordinary; preserve current unavailable selections and fields. The three
+transition composition tools retain their containing-transition placement needs.
+Staged GUI machine ownership determines permissions; historical placement markers
+and temporary inspector definitions must not accidentally impose callable scope.
+
+## Live and shared State entries — 6 December 2026
+
+The entire border includes the rounded corners. freeEntryPort retains their
+existing corner capsule approaches, and stateEntryDrop is the shared preview/
+admission calculation. Never restore a 12 px exclusion that rejects corner drops
+as zoom tolerance shrinks. Temporary native receivers and legacy handle hover
+must remain invisible during wiring; show only the actual entry/insertion cue.
+Fresh-project regression: tests/run-browser-state-corners-ui.cjs.
+
+Derive visible entries from actual incoming edges, never saved connection pins
+alone. Dropping entries or arrows together combines only their border layout;
+do not introduce an executable join. Shared entries elongate like the legacy
+corner capsules. Capsule selection/dragging handles the whole group, while an
+individual incoming arrow selects and separates its member. Deletion shrinks
+or removes the entry as live wires disappear. Retain saved dormant positions for
+Undo/reconnection. See BROWSER_VISUAL_SYSTEM.md and the fresh-project regression
+tests/run-browser-state-entry-groups-ui.cjs for history and Save/reopen evidence.
+Ordering is chosen at drop time along the capsule, with a visible insertion cue
+and live wire positions. The same rule handles new wires, individual arrows and
+whole groups. Preserve a moved group's internal order; never re-sort it by ID.
+Allow in-place arrow reordering without first separating the connection. Persist
+the explicit order in arrowOrders with the pin edit, and discard preview on cancel.
+
+## Transition clearance correction — 6 December 2026
+
+Self-loops remain outside their own State with an exposed draggable rail. Recover
+folded saved loops for display without writing metadata merely on load. Entry
+dragging uses the proposed border side and endpoint bounds; reverse connections
+must not fold back into either endpoint. Retain preceding action positions/order
+while routing the remaining tail. Other manually crossed nodes remain traversable.
+See BROWSER_VISUAL_SYSTEM.md and tests/browser-transition-routing.cjs.
+
+## Shared number field interaction — 6 December 2026
+
+Number inputs support horizontal scrubbing while retaining click/type, native
+spinner arrows and keyboard adjustment. Reuse StudioNumberScrub rather than
+adding per-inspector drag handlers. Preview locally during a drag and commit
+once on release using the field's existing authoring path, bounds and step.
+Cancellation restores the starting value; this adds no autosave or layout change.
+See BROWSER_VISUAL_SYSTEM.md for the shared interaction specification.
+
+## Condition first pass — 6 December 2026
+
+See browser/CONDITIONS_FIRST_PASS.md for scope, inspector icons and qualification.
+New checks read existing state and literal thresholds: Facing, Distance and
+Probability, plus expanded Cell clear/blocked location controls. Received values,
+completion responses, clocks, aggregation and new behaviour-binding semantics
+remain deferred. Conditions keep the common icon/type/check canvas layout and
+generic Condition icon on the inspector's Check type selector.
+API168 qualification found two confirmed public-worker dependencies: ordinary
+Machine State false predicates can execute True, and incremental ordinary Cell
+offsets are rejected structurally. Do not enable those authoring choices based
+only on broad discovery. Preserve their existing source; block unreliable Machine
+State preview with an exact diagnostic. Reproduction and re-enable criteria:
+browser/CONDITIONS_FIRST_PASS_RUNTIME_HANDOFF.md. Never patch backend source or
+vendored contracts here. Probability uses the supplied probability artwork.
+Range is the author-approved permanent icon for Distance as well as range.
+No first-pass condition artwork remains missing.
+
+## Ordinary Flows are one-offs — 6 December 2026
+
+Every newly authored Flow is local to its containing response, machine and layer.
+A Flow box is an editor grouping of ordinary logic, not an implicit callable
+function. Its tools and conditions inherit ordinary-response or owning-behaviour
+capabilities; callable restrictions must not leak in through its visual container.
+Duplicating a Flow must create independent content. Sharing/reusable callable
+behaviour requires a deliberate, named authoring operation and a reason; do not
+introduce it automatically when placing, wiring, editing or duplicating a Flow.
+Sharing a prefab/behaviour does not make each internal Flow a callable function.
+Preserve previously authored shared/callable definitions and their references;
+this rule is not permission to silently migrate or sever existing sharing.
+Studio may compose supported ordinary response operations for local Flows, while
+retaining genuine runtime, ownership and graph limits. Missing condition controls
+remain Studio integration work wherever the public ordinary context supports them.
+
+## Scene map creation — 6 December 2026
+
+Game background always offers Map. Choosing it for an unmapped Scene creates a
+blank 32 by 24 map with 16px cells, attaches it with the default clamped manual
+camera and selects Map background in one undoable operation. Existing maps can
+be attached from the Scene map selector or dragged from the hierarchy onto a
+Scene Flow card. Map attachment selects Map background. Do not hide this option
+merely because a Scene has no map yet. White/Black detach without deleting the
+map. Warn first when logic references map resources or objects. Retain dependent
+logic and the original camera/occupancy binding in saved Logic workspace metadata
+while detached; keep that logic visible/editable, and block Run/export until the
+map is reattached or references are resolved. Never discard it to satisfy the API.
+Detaching and changing background is one Undo step. Regression: tests/browser-scene-map-creation.cjs.
+
+## Disconnected Scene execution ownership — 6 December 2026
+
+Studio owns the distinction between the complete authoring project and the Scene
+execution graph. A disconnected Scene is normal authoring work and must not break
+preview of another Scene. Do not send the whole authoring collection to strict
+preview and then declare its failure a backend dependency.
+
+PreviewHost prepares an isolated worker project for the selected Scene and its
+transitive Scene destinations (including referenced callable definitions). Only
+map assets referenced by that graph enter the preview catalogue; unused imported
+maps must not force a blank non-map Scene into the map execution profile. The
+projection uses current unsaved source and resource bytes, never an implicit Save.
+The editor, authoring worker, undo history and saved archive retain every Scene.
+Connected unfinished Scenes remain in the projection and must still be validated.
+Stop/error closes the extra worker. Editing a projected preview stops it before
+changing source; Run creates a fresh projection. Build/export remain explicit and
+continue to validate the complete authored project; never export stale/pruned work.
+Regression: tests/browser-disconnected-scene-preview.cjs.
+
 ## GUI ownership is not runtime membership — 5 December 2026
 
 Placing or assigning an unfinished State to a GUI machine must NEVER publish

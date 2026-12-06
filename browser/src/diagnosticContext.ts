@@ -2,9 +2,10 @@ import type {DocumentResult,Issue,Scene} from './model';
 import type {LogicWorkspace} from './logicWorkspace';
 import {gridEntities,collisionOccupancyCount} from './gridAuthoring';
 import {flowNodeLabel} from './flowNodeLabels';
+import {definitionFor} from './flowAuthoring';
 
 export type DiagnosticLink={label:string;kind:'scene'|'machine'|'state'|'route'|'flow'|'object';sceneId:string;id:string;routeId?:string;nodeId?:string;property?:'Collision'|'Facing'};
-export type DiagnosticContext={chain:DiagnosticLink[];subject?:DiagnosticLink;summary?:string;guidance?:string};
+export type DiagnosticContext={chain:DiagnosticLink[];subject?:DiagnosticLink;repair?:DiagnosticLink;summary?:string;guidance?:string};
 const token=(path:string,key:string)=>path.match(new RegExp('(?:^|\\.)'+key+'\\[([^\\]]+)\\]'))?.[1];
 function find<T>(items:T[],key:string|undefined,id:(v:T)=>string):T|undefined{return key===undefined?undefined:items.find(v=>id(v)===key)??(/^\d+$/.test(key)?items[Number(key)]:undefined);}
 /** Read-only resolution. Publication IDs are opaque: use the recorded correspondence. */
@@ -41,7 +42,17 @@ export function diagnosticContext(doc:DocumentResult,issue:Issue,workspaces:Reco
   chain.push(link('flow',record.definition.flowchart_id,record.definition.display_name));
   let label=String(source.label??'');if(!label){try{label=flowNodeLabel(source,record.definition,scene,call.call.arguments as Record<string,unknown>??{});}catch{label='Logic operation';}}
   chain.push(link('flow',record.definition.flowchart_id,label,source.node_id));
- }else if(node)chain.push(link('route',route.route_id,String(node.label??({target:'Find object',decision:'Condition',actions:'Actions',call:'Flow call'} as Record<string,string>)[node.kind]??'Logic operation'),node.node_id));
+ }else if(node){
+  const alias=node.kind==='call'&&typeof node.flowchart_ref==='string'?node.flowchart_ref:undefined;
+  const definition=alias?definitionFor(doc,scene,alias):undefined;
+  if(alias&&definition)chain.push(link('flow',alias,definition.display_name));
+  else chain.push(link('route',route.route_id,String(node.label??({target:'Check group in range',decision:'Condition',actions:'Actions',call:'Flow call'} as Record<string,string>)[node.kind]??'Logic operation'),node.node_id));
+ }
+ if(issue.code==='CHECKED_DESTINATION_BINDING'&&issue.message==='Bind each returned value exactly once to a distinct caller identity'){
+  const repair=chain.at(-1)?.kind==='flow'?chain.at(-1):undefined;
+  return {chain,repair,summary:repair?`“${repair.label}” has an incomplete or conflicting result connection.`:'A flowchart has an incomplete or conflicting result connection.',
+   guidance:'Each result passed out of this flowchart needs its own result in the following logic. Connect every returned result once, and keep different results separate. Review the flowchart’s outputs and the connections that use them.'+(repair?'':' Studio could not identify the exact flowchart from this report; use the technical details to trace it.')};
+ }
  const actor=typeof node?.actor_ref==='string'?gridEntities(scene).find(e=>e.entity_id===node.actor_ref):undefined;
  const occupancy=issue.code==='TARGETED_INPUT_INVALID'&&issue.message==='Directional target requires registered map occupancy coordinates';
  const facing=issue.code==='TARGETED_INPUT_INVALID'&&issue.message==='Facing must be a named facing reference owned by the queried actor';
