@@ -1,5 +1,16 @@
 # Peep Studio new agent alignment
 
+## Studio model routing — 6 December 2026
+
+The author approved automatic Studio delegation: Astra for critical authoring,
+persistence, graph semantics and runtime integration; Sol for routine UI work;
+Luna for bounded evidence/test execution. See STUDIO_AGENT_ROUTING.md and
+.codex/VALIDATION.md. Classify changes, not entire files; delegate before doing
+all the work, keep review proportional and tie checks to a stable code snapshot.
+Reuse existing handoff/feature plans. No forced context/compaction override.
+Existing project/OS boundaries remain. Explicit user commit/push requests override
+the historical blanket Git prohibition below. This setup changes no application code.
+
 ## Scene UI inspector icon consistency — 6 December 2026
 
 Drawing-tool and selected-object identities share sceneArtworkIdentity and the

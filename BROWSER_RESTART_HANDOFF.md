@@ -1,5 +1,47 @@
 # Browser Studio restart handoff
 
+## Current startup checkpoint — 6 December 2026
+
+This section supersedes the historical implementation status and blanket Git
+prohibition below; those older sections remain design/history evidence, not a
+fresh roadmap. Read AGENTS.md and the relevant NEW_AGENT_ALIGNMENT.md sections.
+
+- Last application checkpoint: d3dbf3decbee2c905f386e2877b882863c9efcb3,
+  `codex/studio-integration-cleanup`, pushed to origin. The agent-routing setup
+  is subsequent configuration/documentation work; inspect Git log and status
+  for its checkpoint and any later changes.
+- Start with STUDIO_AGENT_ROUTING.md and .codex/VALIDATION.md for the approved
+  Astra/Sol/Luna split, verified capabilities and remaining activation checks.
+  Do not copy old chat history or treat recommendations as approved UI design.
+- Browser runtime/contracts: API168, pinned revision
+  241ebccbcfecda8f619ed4b5004edffac37967ab. Use vendor/peepos-contract/contracts/README.md;
+  PeepOS/sibling source remains out of scope. Never hand-edit the snapshot.
+- Latest delivered UI: shared Scene tool/object identities, paint/text/geometry
+  icons, current artwork identity and contextual deletion. See
+  browser/PLACEMENT_INSPECTORS.md. Existing 44px identity/toolbar/palette sizing
+  remains authoritative; no shrinking icons to fit.
+- Recent logic work: condition/action availability and standalone Flow action
+  ownership/deletion. See browser/AUTHORING_AVAILABILITY_AUDIT.md,
+  browser/STAGED_ACTIONS.md and browser/CONDITIONS_FIRST_PASS.md.
+- Application-checkpoint evidence: browser build passed; Scene inspector suite
+  16 checks; fonts `--inspectors-only` 14; condition/model suite 101; staged Flow
+  actions 5. These are recorded previous results, not a new full regression run.
+  Legacy staged-actions journey still has obsolete UI selectors; see the audit.
+- OS dependencies: ordinary Machine State predicates and Cell offset admission
+  are documented in browser/CONDITIONS_FIRST_PASS_RUNTIME_HANDOFF.md. Scene artwork
+  property reads are requested in browser/OS_REQUESTS.md, not implemented.
+- Preserve unfinished authoring and editor-only ownership/layout; no fabricated
+  runtime membership/wiring. Ordinary Flows are one-offs. Save is explicit.
+- The user has not selected another product feature after this agent setup.
+  Do not infer a new roadmap from old pending items. For future frontend changes,
+  explicitly state save/refresh/reopen requirements; configuration alone needs
+  no Studio refresh. Author visual/hardware acceptance remains separate.
+
+Maintain this current checkpoint in place at meaningful boundaries. Keep accepted
+decisions in alignment and feature-specific progress/evidence in the linked plans.
+
+## Historical planning baseline — 23 November 2026
+
 Updated 23 November 2026. This is a planning baseline for a new chat, not a claim that the current interface is finished. **Plan the complete authoring workflow and visual system before rebuilding or extending controls.** Use the existing browser app and desktop app as references, inspect actual behavior, then decide what to retain or replace. Do not silently import legacy design decisions.
 
 ## Read first

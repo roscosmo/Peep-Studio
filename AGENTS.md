@@ -1,5 +1,20 @@
 # Peep Studio Agent Rules
 
+## Model routing and delegation
+
+Apply [STUDIO_AGENT_ROUTING.md](STUDIO_AGENT_ROUTING.md) automatically. The author
+requests delegation without repeated model-selection prompts: Astra owns critical
+authoring/runtime/persistence decisions; Sol handles bounded routine UI work;
+Luna gathers facts and runs assigned checks. Classify the change briefly, not the
+whole file. Delegate before doing the worker's full investigation; avoid repeating
+its checks. Trivial direct operations need no worker. Use `.codex/agents/` profiles,
+or their explicit model/effort and instructions when tools cannot select a named
+profile. No agent may weaken the boundary below. Follow the routing document for
+assignments, stable test snapshots, proportionate review and continuity.
+
+Explicit user commit/push requests supersede historical blanket Git prohibitions;
+ordinary implementation does not imply Git mutation permission.
+
 ## HARD BOUNDARY: STUDIO DEVELOPMENT; CODEX DIRECTORY ALLOWED
 
 Studio development work stays inside `C:\Peepshow\Peep Studio`.
