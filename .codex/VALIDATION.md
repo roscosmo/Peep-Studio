@@ -26,7 +26,7 @@ See [routing](../STUDIO_AGENT_ROUTING.md), [config](config.toml), and
 [startup checkpoint](../BROWSER_RESTART_HANDOFF.md). All existing Studio-only,
 Codex-support, pinned-contract and unfinished-authoring rules remain intact.
 
-## Completed checks
+## Initial setup checks
 
 - Seven TOML files parsed with Python 3.14.3 `tomllib`. Required custom-agent
   fields, model/effort assignments and unique names checked against the policy.
@@ -53,11 +53,9 @@ Codex-support, pinned-contract and unfinished-authoring rules remain intact.
   the available collaboration response/list exposes task name/status, not
   actual assigned model metadata, so requested settings are not presented as
   independently confirmed execution identity.
-- Existing desktop chat metadata still reports `gpt-6-astra` / `high`. Changing
-  repository defaults did not switch that existing chat. The current tool
-  advertises the configured model IDs and reasoning levels, but has no named
-  profile selector. Explicit spawning with profile instructions is documented
-  as the fallback, rather than claiming automatic custom-profile discovery.
+- The earlier desktop chat reported `gpt-6-astra` / `high`. Its spawn interface
+  lacked a named profile selector, so that check used explicit model and effort
+  settings with the matching profile instructions.
 - CLI prompt-input inspection completed but did not expose profile identities.
   This is inconclusive for custom-agent discovery, not a passing discovery test.
 - Git diff/whitespace, original instruction preservation and file-scope checks
@@ -69,21 +67,18 @@ The isolated server emitted a network/cache warning for the featured-plugin
 catalogue; its configuration read still completed. No inference request or
 new user-owned chat was started by the CLI checks.
 
-## Activation and remaining verification
+## Desktop activation at `d9f3a93` — 6 December 2026
 
-1. Start a **new Codex chat in this Studio repository**. Read AGENTS.md,
-   STUDIO_AGENT_ROUTING.md and the current BROWSER_RESTART_HANDOFF.md checkpoint.
-   This does not require refreshing Studio or reopening the game project.
-2. Verify the new chat's model/effort is Astra 6.2 / low and speed is Standard.
-   Explicit composer settings and managed policy can supersede project defaults.
-   If the app retains an older selection, select these settings once; do not
-   assume the config file silently changed the active chat.
-3. Confirm named profile discovery if that client's spawn interface exposes it.
-   Otherwise use explicit model/effort plus the matching profile instructions.
-   Check assigned worker metadata if exposed; a worker's self-description is
-   not proof. Do not start extra workers simply to fill the concurrency limit.
-4. Verify effective context capacity and normal compaction from runtime metadata
-   if available. Do not force a larger value to match the original OS proposal.
+- The primary chat's `turn_context` recorded `gpt-6.2-astra` with `low` reasoning.
+- The desktop spawn interface exposed all six Studio profiles listed above.
+  The checkout check used `explorer` by name. Its worker's `turn_context`
+  confirmed `gpt-6-luna` with `medium` reasoning. Discovery was verified for
+  the other five profiles. Their execution settings were not exercised.
+- Standard speed is configured in [the project config](config.toml) as
+  `service_tier = "default"`. The active turn metadata omitted the service
+  tier, so effective speed remains unverified.
+- Effective context capacity and compaction behaviour were outside this
+  activation check.
 
 Role/write boundaries and classification are instruction-based, not independent
 sandboxes or a guaranteed routing engine. All workers inherit parent permissions.
